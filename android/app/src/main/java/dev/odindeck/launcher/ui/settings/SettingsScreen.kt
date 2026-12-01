@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -54,6 +56,7 @@ import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
+import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.RommConnectionUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
@@ -78,10 +81,16 @@ fun SettingsScreen(
     emulators: List<ResolvedEmulator>,
     diagnostics: SaveStorageDiagnostics,
     rommState: RommConnectionUiState = RommConnectionUiState(),
+    initialSection: String? = null,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
-    var selectedCategory by remember { mutableStateOf(SettingsCategory.ROMM_BIOS) }
+    val resolvedInitial =
+        remember(initialSection) {
+            SettingsCategory.entries.firstOrNull { it.name.equals(initialSection, ignoreCase = true) }
+                ?: SettingsCategory.ROMM_BIOS
+        }
+    var selectedCategory by remember(resolvedInitial) { mutableStateOf(resolvedInitial) }
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -507,15 +516,40 @@ private fun ScrapersAndRaCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SystemAndHomeCard(
     prefs: LauncherPreferences,
     onUpdatePrefs: ((LauncherPreferences) -> LauncherPreferences) -> Unit,
     onRequestHomeRole: () -> Unit,
 ) {
-    SettingsCard("Gamepad Layout & Default Home App") {
+    SettingsCard("Gamepad Layout, Startup Tab & Default Home App") {
         SettingToggleRow("Nintendo A/B Button Swap", prefs.swapNintendoButtons) { v ->
             onUpdatePrefs { it.copy(swapNintendoButtons = v) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Default Startup Tab",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ConsoleTab.entries.forEach { tab ->
+                    val isSelected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true)
+                    if (isSelected) {
+                        Button(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
+                            Text(tab.label)
+                        }
+                    } else {
+                        FilledTonalButton(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
+                            Text(tab.label)
+                        }
+                    }
+                }
+            }
         }
         FilledTonalButton(onClick = onRequestHomeRole) { Text("Set OdinDeck as Default Home App") }
     }

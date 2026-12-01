@@ -222,6 +222,8 @@
     "displayName": "XenDroid+ (Xbox 360)",
     "platformSlugs": ["xbox360", "x360"],
     "packageNames": [
+      "xendroid.compose.fork",
+      "xendroid.compose.fork.opt",
       "xendroid.compose",
       "xendroid.compose.debug"
     ],
@@ -338,5 +340,69 @@
       "/storage/emulated/0/Android/data/info.cemu.cemu/files/mlc01/usr/save"
     ],
     "isAndroidDataLocked": true
+  },
+  {
+    "id": "hakux",
+    "displayName": "hakuX (Xbox)",
+    "platformSlugs": ["xbox", "ogxbox"],
+    "packageNames": [
+      "com.rfandango.haku_x",
+      "com.rfandango.hakux",
+      "com.jdewitz.hakux",
+      "com.wannamingo.boxforever"
+    ],
+    "activity": null,
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["iso", "xiso"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "xenia",
+    "displayName": "Xenia (Xbox 360)",
+    "platformSlugs": ["xbox360", "x360"],
+    "packageNames": [
+      "jp.xenia.emulator",
+      "com.x360mobile.emulator"
+    ],
+    "activity": null,
+    "action": "android.intent.action.MAIN",
+    "romArgType": "APP_ONLY",
+    "extraKey": null,
+    "supportedExtensions": ["iso", "xex", "zar"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "gamenative",
+    "displayName": "GameNative (PC)",
+    "platformSlugs": ["pc", "steam", "windows"],
+    "packageNames": [
+      "app.gamenative"
+    ],
+    "activity": ".MainActivity",
+    "action": "app.gamenative.LAUNCH_GAME",
+    "romArgType": "GAMENATIVE_SHORTCUT",
+    "extraKey": null,
+    "supportedExtensions": ["steam", "gamenative", "pcgame"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "droiddeck",
+    "displayName": "DroidDeck (PC)",
+    "platformSlugs": ["pc", "steam", "windows"],
+    "packageNames": [
+      "com.droiddeck.launcher"
+    ],
+    "activity": null,
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DROIDDECK_SHORTCUT",
+    "extraKey": null,
+    "supportedExtensions": ["steam", "droiddeck", "pcgame"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
   }
 ]

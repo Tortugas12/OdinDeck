@@ -96,6 +96,15 @@ class SettingsViewModel
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RommConnectionUiState())
 
+        val pcStreamingConfigured: StateFlow<Boolean> =
+            combine(
+                serverConfigDao.observeByKey(PlayniteBridgeClient.CONFIG_KEY_PLAYNITE),
+                serverConfigDao.observeByKey(ApolloAdminClient.CONFIG_KEY_APOLLO),
+            ) { playnite, apollo ->
+                (playnite?.isEnabled == true && playnite.hostIp.isNotBlank()) ||
+                    (apollo?.isEnabled == true && apollo.hostIp.isNotBlank())
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
         private val _installedApps = MutableStateFlow<List<InstalledAppItem>>(emptyList())
         val installedApps: StateFlow<List<InstalledAppItem>> = _installedApps.asStateFlow()
 
@@ -222,6 +231,45 @@ class SettingsViewModel
                 if (sgdbKey.isNotBlank()) scraperRepository.saveSteamGridDbKey(sgdbKey)
                 if (raUser.isNotBlank() || raKey.isNotBlank()) raRepository.saveCredentials(raUser, raKey)
                 emitBanner("Saved SteamGridDB & RetroAchievements keys.")
+            }
+        }
+
+        fun observeGameEmulatorState(
+            platformSlug: String,
+            gameId: String,
+        ): kotlinx.coroutines.flow.Flow<GameEmulatorUiState> =
+            emulatorRegistry.observeOverrides().map {
+                val active = emulatorRegistry.resolveForGame(platformSlug, gameId)
+                val gameOverride = emulatorRegistry.getGameOverride(gameId)
+                val compatible = emulatorRegistry.getCandidateEmulatorsForPlatform(platformSlug)
+                val defaultEmu = compatible.firstOrNull { it.isInstalled } ?: compatible.firstOrNull()
+                GameEmulatorUiState(
+                    activeEmulator = active,
+                    defaultEmulator = defaultEmu,
+                    isGameOverride = gameOverride != null,
+                    compatibleEmulators = compatible,
+                    otherInstalledEmulators = emulatorRegistry.getOtherInstalledEmulators(platformSlug),
+                )
+            }
+
+        fun updateGameEmulatorOverride(
+            game: dev.odindeck.launcher.core.model.GameItem,
+            emulator: ResolvedEmulator?,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                if (emulator == null) {
+                    emulatorRegistry.clearOverride("game:${game.id}")
+                    emitBanner("Reset ${game.title} to system default emulator.")
+                } else {
+                    emulatorRegistry.saveOverride(
+                        EmulatorOverrideEntity(
+                            key = "game:${game.id}",
+                            emulatorId = emulator.spec.id,
+                            customPackageName = emulator.installedPackage,
+                        ),
+                    )
+                    emitBanner("Emulator for ${game.title}: ${emulator.spec.displayName}")
+                }
             }
         }
 

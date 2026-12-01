@@ -25,7 +25,15 @@ enum class RomArgType {
     TITLE_ID,
     VITA_START_PARAMS,
     APP_ONLY,
+    GAMENATIVE_SHORTCUT,
+    DROIDDECK_SHORTCUT,
 }
+
+data class PcShortcutSpec(
+    val source: String = "STEAM",
+    val appId: Int? = null,
+    val directUri: String? = null,
+)
 
 @Serializable
 data class EmulatorSpec(
@@ -90,6 +98,27 @@ class EmulatorRegistryRepository
                     installedPackage = findInstalledPackage(spec.packageNames),
                 )
             }
+
+        fun getCandidateEmulatorsForPlatform(platformSlug: String): List<ResolvedEmulator> =
+            cachedSpecs
+                .filter { spec -> spec.platformSlugs.any { it.equals(platformSlug, ignoreCase = true) } }
+                .map { spec ->
+                    ResolvedEmulator(
+                        spec = spec,
+                        installedPackage = findInstalledPackage(spec.packageNames),
+                    )
+                }
+
+        fun getOtherInstalledEmulators(platformSlug: String): List<ResolvedEmulator> =
+            cachedSpecs
+                .filter { spec -> spec.platformSlugs.none { it.equals(platformSlug, ignoreCase = true) } }
+                .mapNotNull { spec ->
+                    findInstalledPackage(spec.packageNames)?.let { pkg ->
+                        ResolvedEmulator(spec = spec, installedPackage = pkg)
+                    }
+                }
+
+        suspend fun getGameOverride(gameId: String): EmulatorOverrideEntity? = overrideDao.getByKey("game:$gameId")
 
         suspend fun resolveForGame(
             platformSlug: String,
@@ -188,12 +217,27 @@ class EmulatorIntentBuilder
             val pkg = resolved.effectivePackage ?: return null
             val argType = resolved.effectiveRomArgType
 
-            if (argType == RomArgType.APP_ONLY || romPathOrUri.isNullOrBlank()) {
-                return context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return when {
+                argType == RomArgType.APP_ONLY || romPathOrUri.isNullOrBlank() -> launchAppOnly(pkg)
+                argType == RomArgType.GAMENATIVE_SHORTCUT -> {
+                    val shortcut = readShortcutText(romPathOrUri)?.let(::parsePcShortcutContent)
+                    shortcut?.let { buildGameNativeIntent(pkg, it) } ?: launchAppOnly(pkg)
                 }
+                argType == RomArgType.DROIDDECK_SHORTCUT -> {
+                    val shortcut = readShortcutText(romPathOrUri)?.let(::parsePcShortcutContent)
+                    shortcut?.let { buildDroidDeckIntent(pkg, it) } ?: launchAppOnly(pkg)
+                }
+                else -> buildStandardRomIntent(resolved, pkg, romPathOrUri, platformSlug, titleId)
             }
+        }
 
+        private fun buildStandardRomIntent(
+            resolved: ResolvedEmulator,
+            pkg: String,
+            romPathOrUri: String,
+            platformSlug: String,
+            titleId: String?,
+        ): Intent? {
             val isContentUri = romPathOrUri.startsWith("content://", ignoreCase = true)
             val romFile = if (isContentUri) null else File(romPathOrUri)
             val contentUri: Uri =
@@ -223,7 +267,15 @@ class EmulatorIntentBuilder
                 platformSlug = platformSlug,
                 titleId = titleId,
             )
-            return intent
+
+            return if (resolved.effectiveRomArgType == RomArgType.DATA_URI &&
+                resolved.effectiveActivity.isNullOrBlank() &&
+                intent.resolveActivity(context.packageManager) == null
+            ) {
+                launchAppOnly(pkg)
+            } else {
+                intent
+            }
         }
 
         fun buildLaunchIntent(
@@ -232,6 +284,23 @@ class EmulatorIntentBuilder
             platformSlug: String,
             titleId: String? = null,
         ): Intent? = buildLaunchIntent(resolved, romFile?.absolutePath, platformSlug, titleId)
+
+        private fun launchAppOnly(pkg: String): Intent? =
+            context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+        private fun readShortcutText(romPathOrUri: String): String? =
+            runCatching {
+                if (romPathOrUri.startsWith("content://", ignoreCase = true)) {
+                    context.contentResolver
+                        .openInputStream(Uri.parse(romPathOrUri))
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                } else {
+                    File(romPathOrUri).takeIf { it.exists() }?.readText()
+                }
+            }.getOrNull()
 
         private fun applyTargetComponent(
             intent: Intent,
@@ -289,7 +358,10 @@ class EmulatorIntentBuilder
                         intent.putExtra(resolved.effectiveExtraKey ?: "AppStartParameters", arrayOf("-r", titleId))
                     }
                 }
-                RomArgType.APP_ONLY -> Unit
+                RomArgType.APP_ONLY,
+                RomArgType.GAMENATIVE_SHORTCUT,
+                RomArgType.DROIDDECK_SHORTCUT,
+                -> Unit
             }
         }
 
@@ -305,6 +377,93 @@ class EmulatorIntentBuilder
             } else {
                 intent.putExtra("uri", contentUri.toString())
                 intent.putExtra("path", romPath)
+            }
+        }
+
+        companion object {
+            const val GAMENATIVE_ACTION = "app.gamenative.LAUNCH_GAME"
+
+            fun parsePcShortcutContent(rawContent: String): PcShortcutSpec? {
+                val lines =
+                    rawContent
+                        .lineSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() && !it.startsWith("#") }
+                        .toList()
+                if (lines.isEmpty()) return null
+
+                val directUri =
+                    lines.firstOrNull {
+                        it.startsWith("steam://", ignoreCase = true) ||
+                            it.startsWith("droiddeck://", ignoreCase = true)
+                    }
+                if (directUri != null) {
+                    val extractedId =
+                        Regex("""(\d+)$""")
+                            .find(directUri)
+                            ?.groupValues
+                            ?.getOrNull(1)
+                            ?.toIntOrNull()
+                    return PcShortcutSpec(source = "STEAM", appId = extractedId, directUri = directUri)
+                }
+
+                if (lines.any { it.contains('=') }) {
+                    parseKeyValueShortcut(lines)?.let { return it }
+                }
+
+                val firstNumeric = lines.first().toIntOrNull() ?: return null
+                return PcShortcutSpec(source = "STEAM", appId = firstNumeric)
+            }
+
+            private fun parseKeyValueShortcut(lines: List<String>): PcShortcutSpec? {
+                var source = "STEAM"
+                var appId: Int? = null
+                var uri: String? = null
+                for (line in lines) {
+                    val key = line.substringBefore('=').trim().lowercase()
+                    val value = line.substringAfter('=', "").trim()
+                    when (key) {
+                        "source", "game_source" -> if (value.isNotBlank()) source = value.uppercase()
+                        "app_id", "appid", "steam_app_id" -> appId = value.toIntOrNull()
+                        "uri", "url" -> if (value.isNotBlank()) uri = value
+                    }
+                }
+                return if (appId != null || !uri.isNullOrBlank()) {
+                    PcShortcutSpec(source = source, appId = appId, directUri = uri)
+                } else {
+                    null
+                }
+            }
+
+            fun resolveDroidDeckUriString(shortcut: PcShortcutSpec): String? =
+                when {
+                    !shortcut.directUri.isNullOrBlank() -> shortcut.directUri
+                    shortcut.appId != null -> "steam://rungameid/${shortcut.appId}"
+                    else -> null
+                }
+
+            fun buildGameNativeIntent(
+                pkg: String,
+                shortcut: PcShortcutSpec,
+            ): Intent? {
+                val appId = shortcut.appId ?: return null
+                return Intent(GAMENATIVE_ACTION).apply {
+                    component = ComponentName(pkg, "$pkg.MainActivity")
+                    putExtra("game_source", shortcut.source.ifBlank { "STEAM" })
+                    putExtra("app_id", appId)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+
+            fun buildDroidDeckIntent(
+                pkg: String,
+                shortcut: PcShortcutSpec,
+            ): Intent? {
+                val uriStr = resolveDroidDeckUriString(shortcut) ?: return null
+                return Intent(Intent.ACTION_VIEW, Uri.parse(uriStr)).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
         }
     }

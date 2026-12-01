@@ -177,6 +177,13 @@ class LocalRomScanner
                     "wux",
                     "zip",
                     "7z",
+                    "xiso",
+                    "xex",
+                    "zar",
+                    "steam",
+                    "gamenative",
+                    "droiddeck",
+                    "pcgame",
                 )
 
             private val SLUG_ALIASES =
@@ -199,6 +206,8 @@ class LocalRomScanner
                     "psp" to "psp",
                     "vita" to "psvita",
                     "psvita" to "psvita",
+                    "xbox" to "xbox",
+                    "ogxbox" to "xbox",
                     "xbox360" to "xbox360",
                     "x360" to "xbox360",
                     "switch" to "switch",
@@ -220,6 +229,11 @@ class LocalRomScanner
                     "arcade" to "arcade",
                     "mame" to "arcade",
                     "fbneo" to "arcade",
+                    "pc" to "pc",
+                    "steam" to "pc",
+                    "windows" to "pc",
+                    "gamenative" to "pc",
+                    "droiddeck" to "pc",
                 )
 
             private val DISPLAY_NAMES =
@@ -234,6 +248,7 @@ class LocalRomScanner
                     "ps3" to ("PlayStation 3" to "PS3"),
                     "psp" to ("PlayStation Portable" to "PSP"),
                     "psvita" to ("PlayStation Vita" to "VITA"),
+                    "xbox" to ("Xbox" to "XBOX"),
                     "xbox360" to ("Xbox 360" to "360"),
                     "switch" to ("Nintendo Switch" to "NSW"),
                     "snes" to ("Super Nintendo" to "SNES"),
@@ -246,6 +261,7 @@ class LocalRomScanner
                     "genesis" to ("Sega Genesis / Mega Drive" to "MD"),
                     "saturn" to ("Sega Saturn" to "SAT"),
                     "arcade" to ("Arcade" to "ARC"),
+                    "pc" to ("PC" to "PC"),
                 )
 
             fun resolvePlatformSlug(folderName: String): String {

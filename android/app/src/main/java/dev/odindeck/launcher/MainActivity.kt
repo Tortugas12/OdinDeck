@@ -12,10 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.OdinDeckAppHost
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.GamepadKeyMapper
+import dev.odindeck.launcher.ui.systems.SystemIconCatalog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -35,9 +38,13 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var safHelper: SafDirectoryHelper
 
+    @Inject
+    lateinit var platformDao: PlatformDao
+
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
+    private var pendingSystemIconTarget: Pair<String, String>? = null
 
     private val roleLauncher =
         registerForActivityResult(
@@ -82,6 +89,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val pickSystemIconLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val target = pendingSystemIconTarget ?: return@registerForActivityResult
+            pendingSystemIconTarget = null
+            if (uri != null) {
+                val (platformId, slug) = target
+                lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openInputStream(uri)?.use { stream ->
+                            val saved = SystemIconCatalog.saveCustomIconStream(filesDir, slug, stream)
+                            platformDao.updateCustomIcon(platformId, saved.absolutePath)
+                        }
+                    }
+                }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -101,6 +125,10 @@ class MainActivity : ComponentActivity() {
                 onPickRomFolder = { pickRomFolderLauncher.launch(null) },
                 onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
                 onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                onPickSystemIcon = { platformId, slug ->
+                    pendingSystemIconTarget = platformId to slug
+                    pickSystemIconLauncher.launch(arrayOf("image/*"))
+                },
             )
         }
     }

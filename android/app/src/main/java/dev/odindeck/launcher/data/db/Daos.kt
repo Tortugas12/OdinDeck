@@ -36,6 +36,12 @@ interface PlatformDao {
     )
     suspend fun refreshInstalledCounts()
 
+    @Query("UPDATE platforms SET customIconPath = :iconPath WHERE id = :platformId")
+    suspend fun updateCustomIcon(
+        platformId: String,
+        iconPath: String?,
+    )
+
     @Query("DELETE FROM platforms WHERE sourceType = :sourceType")
     suspend fun deleteBySourceType(sourceType: String)
 }
@@ -50,6 +56,9 @@ interface GameDao {
 
     @Query("SELECT * FROM games WHERE isHidden = 0 ORDER BY sortTitle ASC")
     fun observeAllVisible(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE isHidden = 0 AND isFavorite = 1 ORDER BY sortTitle ASC")
+    fun observeFavorites(): Flow<List<GameEntity>>
 
     @Query("SELECT * FROM games WHERE id = :id LIMIT 1")
     fun observeById(id: String): Flow<GameEntity?>

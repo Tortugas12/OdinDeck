@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.detail
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,12 +23,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -35,11 +40,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -48,18 +59,24 @@ import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
+import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.scraper.ArtworkCandidate
 import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.ui.GameDetailActions
+import dev.odindeck.launcher.ui.GameEmulatorUiState
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
 @Composable
 fun GameDetailScreen(
     game: GameItem,
     achievements: List<RetroAchievementEntity>,
     artworkCandidates: List<ArtworkCandidate>,
+    emulatorState: GameEmulatorUiState? = null,
     actions: GameDetailActions,
     modifier: Modifier = Modifier,
 ) {
+    var showEmulatorPicker by remember { mutableStateOf(false) }
+
     LaunchedEffect(game.id) {
         if (game.raGameId != null) actions.onRefreshRa()
     }
@@ -77,6 +94,14 @@ fun GameDetailScreen(
             }
         }
         item { GameDetailHeroSection(game = game, actions = actions) }
+        if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
+            item(key = "emulator_selector") {
+                EmulatorSelectorCard(
+                    state = emulatorState,
+                    onClick = { showEmulatorPicker = true },
+                )
+            }
+        }
         if (artworkCandidates.isNotEmpty()) {
             item { ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork) }
         }
@@ -90,6 +115,21 @@ fun GameDetailScreen(
             }
             items(achievements.take(20), key = { it.key }) { ach -> AchievementRow(ach) }
         }
+    }
+
+    if (showEmulatorPicker && emulatorState != null) {
+        SelectEmulatorDialog(
+            state = emulatorState,
+            onUseSystemDefault = {
+                actions.onResetEmulatorToDefault()
+                showEmulatorPicker = false
+            },
+            onSelectEmulator = { emu ->
+                actions.onSelectEmulator(emu)
+                showEmulatorPicker = false
+            },
+            onDismiss = { showEmulatorPicker = false },
+        )
     }
 }
 
@@ -276,3 +316,199 @@ private fun primaryButtonLabel(game: GameItem): String =
         game.isInstalled -> "Play"
         else -> "Download ROM"
     }
+
+@Composable
+private fun EmulatorSelectorCard(
+    state: GameEmulatorUiState,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val activeName = state.activeEmulator?.spec?.displayName ?: "None detected"
+    val subtitle =
+        if (state.isGameOverride) {
+            "Override: $activeName"
+        } else {
+            "Default ($activeName)"
+        }
+    val isInstalled = state.activeEmulator?.isInstalled == true
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = 16.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).onFocusChanged { focused = it.isFocused }
+                .focusable()
+                .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Memory,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column {
+                    Text("Emulator", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (isInstalled) "Installed" else "Not Installed",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(onClick = onClick) { Text("Change") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectEmulatorDialog(
+    state: GameEmulatorUiState,
+    onUseSystemDefault: () -> Unit,
+    onSelectEmulator: (ResolvedEmulator) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val defaultName = state.defaultEmulator?.spec?.displayName ?: "Auto"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select Emulator", fontWeight = FontWeight.Bold) },
+        text = {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "system_default") {
+                    EmulatorOptionRow(
+                        title = "Use System Default",
+                        subtitle = "Auto ($defaultName)",
+                        isInstalled = state.defaultEmulator?.isInstalled == true,
+                        isSelected = !state.isGameOverride,
+                        onClick = onUseSystemDefault,
+                    )
+                }
+                if (state.compatibleEmulators.isNotEmpty()) {
+                    item(key = "hdr_compatible") {
+                        Text(
+                            text = "Compatible Emulators",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(state.compatibleEmulators, key = { "compat_${it.spec.id}" }) { emu ->
+                        EmulatorOptionRow(
+                            title = emu.spec.displayName,
+                            subtitle = emu.installedPackage ?: "Package not found",
+                            isInstalled = emu.isInstalled,
+                            isSelected = state.isGameOverride && state.activeEmulator?.spec?.id == emu.spec.id,
+                            onClick = { onSelectEmulator(emu) },
+                        )
+                    }
+                }
+                if (state.otherInstalledEmulators.isNotEmpty()) {
+                    item(key = "hdr_other") {
+                        Text(
+                            text = "Other Installed Emulators",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(state.otherInstalledEmulators, key = { "other_${it.spec.id}" }) { emu ->
+                        EmulatorOptionRow(
+                            title = emu.spec.displayName,
+                            subtitle = emu.installedPackage.orEmpty(),
+                            isInstalled = true,
+                            isSelected = state.isGameOverride && state.activeEmulator?.spec?.id == emu.spec.id,
+                            onClick = { onSelectEmulator(emu) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun EmulatorOptionRow(
+    title: String,
+    subtitle: String,
+    isInstalled: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color =
+            if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = 12.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).onFocusChanged { focused = it.isFocused }
+                .focusable()
+                .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (isInstalled) "Installed" else "Not Installed",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,6 +1,5 @@
 package dev.odindeck.launcher.ui.home
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,11 +21,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
@@ -46,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -55,33 +53,27 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
-import dev.odindeck.launcher.core.model.PlatformItem
-import dev.odindeck.launcher.core.model.SourceType
-import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.ui.HomeActions
+import dev.odindeck.launcher.ui.HomeLibraryStats
 import dev.odindeck.launcher.ui.apps.AppIconBadge
-import dev.odindeck.launcher.ui.components.PlatformCard
 import dev.odindeck.launcher.ui.components.SquareGameTile
-import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
 @Composable
 fun HomeScreen(
-    platforms: List<PlatformItem>,
     recentGames: List<GameItem>,
+    favoriteGames: List<GameItem>,
     installedApps: List<InstalledAppItem>,
+    homeStats: HomeLibraryStats,
     isSyncing: Boolean,
     actions: HomeActions,
     modifier: Modifier = Modifier,
 ) {
     val visibleApps = remember(installedApps) { InstalledAppsRepository.filterApps(installedApps, null) }
     val pinnedApps = remember(visibleApps) { visibleApps.filter { it.isPinned } }
-    val gamesCount = remember(visibleApps) { visibleApps.count { it.category == AppCategory.GAME } }
-    val emulatorsCount = remember(visibleApps) { visibleApps.count { it.category == AppCategory.EMULATOR } }
-    val appsCount = remember(visibleApps) { visibleApps.count { it.category == AppCategory.APP } }
-    val hasPcPlatform = remember(platforms) { platforms.any { it.sourceType == SourceType.PLAYNITE_PC } }
+    val combinedStats = remember(homeStats, pinnedApps.size) { homeStats.copy(pinnedAppsCount = pinnedApps.size) }
 
     var spotlightGame by remember(recentGames) { mutableStateOf(recentGames.firstOrNull()) }
     val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
@@ -111,13 +103,31 @@ fun HomeScreen(
             }
         }
 
-        if (recentGames.isNotEmpty()) {
+        item(key = "console_stats_bar") {
+            ConsoleStatsBar(
+                stats = combinedStats,
+                isSyncing = isSyncing,
+                onSyncNow = actions.onSyncNow,
+            )
+        }
+
+        item(key = "favorites_section") {
+            FavoritesHubSection(
+                favoriteGames = favoriteGames,
+                pinnedApps = pinnedApps,
+                onOpenGame = actions.onOpenGame,
+                onFocusGame = { g ->
+                    spotlightGame = g
+                    actions.onFocusGame(g)
+                    actions.onFocusHero(g.effectiveHero ?: g.effectiveCover)
+                },
+                onLaunchApp = actions.onLaunchApp,
+            )
+        }
+
+        if (recentGames.size > 1) {
             item(key = "continue_playing") {
-                SectionHeaderRow(
-                    title = "Continue Playing",
-                    trailingActionLabel = if (isSyncing) "Syncing..." else "Sync Libraries",
-                    onTrailingClick = actions.onSyncNow,
-                )
+                SectionTitle("Continue Playing")
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(recentGames, key = { it.id }) { game ->
@@ -129,31 +139,161 @@ fun HomeScreen(
                                 actions.onFocusGame(game)
                                 actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
                             },
-                            modifier = Modifier.width(142.dp),
+                            modifier = Modifier.width(138.dp),
                         )
                     }
                 }
             }
         }
+    }
+}
 
-        item(key = "systems_and_folders") {
-            SystemsAndFoldersRow(
-                platforms = platforms,
-                hasPcPlatform = hasPcPlatform,
-                gamesCount = gamesCount,
-                emulatorsCount = emulatorsCount,
-                appsCount = appsCount,
-                actions = actions,
+@Composable
+private fun ConsoleStatsBar(
+    stats: HomeLibraryStats,
+    isSyncing: Boolean,
+    onSyncNow: () -> Unit,
+) {
+    val playtimeText =
+        if (stats.totalPlaytimeSeconds > 0L) {
+            ParsingUtils.formatPlaytime(stats.totalPlaytimeSeconds)
+        } else {
+            "0m"
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionTitle("Library Overview")
+            FilledTonalButton(onClick = onSyncNow) {
+                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (isSyncing) "Syncing..." else "Sync Libraries")
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StatTile(
+                label = "Total Playtime",
+                value = playtimeText,
+                icon = Icons.Rounded.Schedule,
+                accent = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                label = "Installed Games",
+                value = stats.installedCount.toString(),
+                icon = Icons.Rounded.DownloadDone,
+                accent = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                label = "Total Library",
+                value = stats.totalGamesCount.toString(),
+                icon = Icons.Rounded.SportsEsports,
+                accent = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                label = "Favorites",
+                value = stats.totalFavoritesCount.toString(),
+                icon = Icons.Rounded.Favorite,
+                accent = Color(0xFFFF5C8A),
+                modifier = Modifier.weight(1f),
             )
         }
+    }
+}
 
-        if (pinnedApps.isNotEmpty()) {
-            item(key = "pinned_apps") {
-                SectionTitle("Pinned Android Apps")
-                Spacer(Modifier.height(10.dp))
+@Composable
+private fun StatTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(22.dp),
+            )
+            Column {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoritesHubSection(
+    favoriteGames: List<GameItem>,
+    pinnedApps: List<InstalledAppItem>,
+    onOpenGame: (GameItem) -> Unit,
+    onFocusGame: (GameItem) -> Unit,
+    onLaunchApp: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionTitle("Favorites")
+        if (favoriteGames.isEmpty() && pinnedApps.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Star any game (X → Favorite) or pin any app in Apps to keep it here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                )
+            }
+        } else {
+            if (favoriteGames.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(favoriteGames, key = { it.id }) { game ->
+                        SquareGameTile(
+                            game = game,
+                            onClick = { onOpenGame(game) },
+                            onFocused = { onFocusGame(game) },
+                            modifier = Modifier.width(142.dp),
+                        )
+                    }
+                }
+            }
+            if (pinnedApps.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(pinnedApps, key = { it.packageName }) { app ->
-                        PinnedAppChip(app = app, onClick = { actions.onLaunchApp(app.packageName) })
+                        PinnedAppChip(app = app, onClick = { onLaunchApp(app.packageName) })
                     }
                 }
             }
@@ -339,91 +479,6 @@ private fun WelcomeSpotlightBanner(
 }
 
 @Composable
-private fun SystemsAndFoldersRow(
-    platforms: List<PlatformItem>,
-    hasPcPlatform: Boolean,
-    gamesCount: Int,
-    emulatorsCount: Int,
-    appsCount: Int,
-    actions: HomeActions,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SectionTitle("Systems, PC & Android Folders")
-        if (hasPcPlatform) {
-            FilledTonalButton(onClick = actions.onWakePc) {
-                Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Wake PC (WoL)")
-            }
-        }
-    }
-    Spacer(Modifier.height(10.dp))
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(platforms, key = { it.id }) { platform ->
-            PlatformCard(
-                platform = platform,
-                onClick = { actions.onOpenPlatform(platform) },
-                onFocused = {
-                    actions.onFocusGame(null)
-                    actions.onFocusHero(null)
-                },
-            )
-        }
-        item(key = "folder_android_games") {
-            AppFolderCard(
-                title = "Android Games",
-                subtitle = "$gamesCount installed",
-                icon = Icons.Rounded.SportsEsports,
-                accent = MaterialTheme.colorScheme.primary,
-                onClick = { actions.onOpenAppsCategory(AppCategory.GAME) },
-            )
-        }
-        item(key = "folder_emulators") {
-            AppFolderCard(
-                title = "Emulators",
-                subtitle = "$emulatorsCount installed",
-                icon = Icons.Rounded.Memory,
-                accent = MaterialTheme.colorScheme.secondary,
-                onClick = { actions.onOpenAppsCategory(AppCategory.EMULATOR) },
-            )
-        }
-        item(key = "folder_android_apps") {
-            AppFolderCard(
-                title = "Android Apps",
-                subtitle = "$appsCount installed",
-                icon = Icons.Rounded.Apps,
-                accent = MaterialTheme.colorScheme.tertiary,
-                onClick = { actions.onOpenAppsCategory(AppCategory.APP) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SectionHeaderRow(
-    title: String,
-    trailingActionLabel: String,
-    onTrailingClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SectionTitle(title)
-        FilledTonalButton(onClick = onTrailingClick) {
-            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(trailingActionLabel)
-        }
-    }
-}
-
-@Composable
 private fun SectionTitle(title: String) {
     Text(
         text = title,
@@ -431,58 +486,6 @@ private fun SectionTitle(title: String) {
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,
     )
-}
-
-@Composable
-private fun AppFolderCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: Color,
-    onClick: () -> Unit,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (focused) 1.045f else 1f,
-        animationSpec = OdinDeckMotion.focusScaleSpring,
-        label = "folder_scale",
-    )
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-        modifier =
-            Modifier
-                .width(184.dp)
-                .height(148.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }.consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = 20.dp,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).onFocusChanged { focused = it.isFocused }
-                .focusable()
-                .clickable(onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(32.dp),
-            )
-            Column {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
 }
 
 @Composable
@@ -494,6 +497,7 @@ private fun PinnedAppChip(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         modifier =
             Modifier
                 .consoleFocusRing(

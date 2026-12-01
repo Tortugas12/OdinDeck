@@ -56,24 +56,11 @@ import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
 import dev.odindeck.launcher.ui.settings.SettingsScreen
+import dev.odindeck.launcher.ui.streaming.StreamingScreen
+import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
-
-private object Routes {
-    const val HOME = "home"
-    const val LIBRARY = "library"
-    const val DETAIL = "detail/{gameId}"
-    const val DOWNLOADS = "downloads"
-    const val APPS = "apps?category={category}"
-    const val BIOS = "bios"
-    const val SETTINGS = "settings"
-    const val ONBOARDING = "onboarding"
-
-    fun appsRoute(category: AppCategory? = null): String = if (category == null) "apps?category=ALL" else "apps?category=${category.name}"
-
-    val HUD_VISIBLE_ROUTES = setOf(HOME, LIBRARY, APPS, BIOS, DOWNLOADS)
-}
 
 private data class NavGraphDeps(
     val navController: NavHostController,
@@ -84,6 +71,7 @@ private data class NavGraphDeps(
     val onPickRomFolder: () -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onPickThemesFolder: () -> Unit,
+    val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
     val launcherViewModel: LauncherViewModel,
     val settingsViewModel: SettingsViewModel,
 )
@@ -110,37 +98,37 @@ fun OdinDeckAppHost(
     onPickRomFolder: () -> Unit,
     onPickBiosFolder: () -> Unit,
     onPickThemesFolder: () -> Unit,
+    onPickSystemIcon: (platformId: String, slug: String) -> Unit = { _, _ -> },
     launcherViewModel: LauncherViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
     val themePack by settingsViewModel.activeThemePack.collectAsStateWithLifecycle()
-    val heroUrl by launcherViewModel.heroUrl.collectAsStateWithLifecycle()
     val focusedGame by launcherViewModel.focusedGame.collectAsStateWithLifecycle()
-    val platforms by launcherViewModel.platforms.collectAsStateWithLifecycle()
-    val selectedPlatformId by launcherViewModel.selectedPlatformId.collectAsStateWithLifecycle()
-    val isSyncing by launcherViewModel.isSyncing.collectAsStateWithLifecycle()
-    val liveDownloads by launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
-    val launcherBanner by launcherViewModel.statusBanner.collectAsStateWithLifecycle()
-    val settingsBanner by settingsViewModel.statusBanner.collectAsStateWithLifecycle()
-    val activeConflict by launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
-
     val feedback = remember { ConsoleFeedbackManager() }
     val rootView = LocalView.current
     val navController = rememberNavController()
     val currentBackStack by navController.currentBackStackEntryAsState()
-    val currentRoute = currentBackStack?.destination?.route ?: Routes.HOME
+    val currentRoute = currentBackStack?.destination?.route ?: ConsoleRoutes.HOME
     var showFilterBar by remember { mutableStateOf(false) }
     var quickActionsGame by remember { mutableStateOf<GameItem?>(null) }
 
-    val pcPlatformId = remember(platforms) { platforms.firstOrNull { it.sourceType == SourceType.PLAYNITE_PC }?.id }
-    val activeTab = resolveActiveTab(currentRoute, selectedPlatformId, pcPlatformId)
-    val activeBanner = selectLatestBanner(launcherBanner, settingsBanner)
     val navigateTab: (ConsoleTab) -> Unit = { tab ->
+        showFilterBar = false
         feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled)
-        navigateToConsoleTab(tab, pcPlatformId, launcherViewModel, navController)
+        navigateToConsoleTab(tab, navController)
     }
-
+    val performBack: () -> Unit = {
+        executeBackAction(
+            hasQuickActionsOpen = quickActionsGame != null,
+            showFilterBar = showFilterBar,
+            currentRoute = currentRoute,
+            onDismissQuickActions = { quickActionsGame = null },
+            onCloseFilterBar = { showFilterBar = false },
+            onPopBackStack = { navController.popBackStack() },
+            onBackFeedback = { feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+        )
+    }
     val deps =
         NavGraphDeps(
             navController,
@@ -151,24 +139,20 @@ fun OdinDeckAppHost(
             onPickRomFolder,
             onPickBiosFolder,
             onPickThemesFolder,
+            onPickSystemIcon,
             launcherViewModel,
             settingsViewModel,
         )
     val shellState =
-        ShellUiState(
-            heroUrl = heroUrl,
-            startDestination = if (prefs.onboardingCompleted) Routes.HOME else Routes.ONBOARDING,
+        collectShellUiState(
+            prefs = prefs,
             currentRoute = currentRoute,
-            activeTab = activeTab,
-            isSyncing = isSyncing,
-            activeDownloadCount = liveDownloads.size,
-            swapNintendoButtons = prefs.swapNintendoButtons,
-            activeBanner = activeBanner,
-            activeConflict = activeConflict,
             quickActionsGame = quickActionsGame,
+            launcherViewModel = launcherViewModel,
+            settingsViewModel = settingsViewModel,
         )
 
-    BackHandler(enabled = currentRoute == Routes.HOME && quickActionsGame == null) { /* Home root */ }
+    BackHandler(enabled = currentRoute != ConsoleRoutes.ONBOARDING) { performBack() }
     OdinDeckSideEffects(
         deps = deps,
         shellState = shellState,
@@ -179,6 +163,7 @@ fun OdinDeckAppHost(
         feedback = feedback,
         onSelectTab = navigateTab,
         onOpenQuickActions = { quickActionsGame = it },
+        onBack = performBack,
     )
 
     OdinDeckTheme(themePack = themePack) {
@@ -186,7 +171,7 @@ fun OdinDeckAppHost(
             deps = deps,
             state = shellState,
             onSelectTab = navigateTab,
-            onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            onOpenSettings = { navController.navigate(ConsoleRoutes.settingsRoute()) },
             onDismissBanner = {
                 launcherViewModel.clearStatusMessage()
                 settingsViewModel.clearMessage()
@@ -203,6 +188,60 @@ fun OdinDeckAppHost(
                     onLaunchIntent,
                 ) { quickActionsGame = null },
         )
+    }
+}
+
+@Composable
+private fun collectShellUiState(
+    prefs: dev.odindeck.launcher.data.theme.LauncherPreferences,
+    currentRoute: String,
+    quickActionsGame: GameItem?,
+    launcherViewModel: LauncherViewModel,
+    settingsViewModel: SettingsViewModel,
+): ShellUiState {
+    val heroUrl by launcherViewModel.heroUrl.collectAsStateWithLifecycle()
+    val isSyncing by launcherViewModel.isSyncing.collectAsStateWithLifecycle()
+    val liveDownloads by launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
+    val launcherBanner by launcherViewModel.statusBanner.collectAsStateWithLifecycle()
+    val settingsBanner by settingsViewModel.statusBanner.collectAsStateWithLifecycle()
+    val activeConflict by launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
+    return ShellUiState(
+        heroUrl = heroUrl,
+        startDestination = ConsoleNavigation.resolveStartDestination(prefs.onboardingCompleted, prefs.defaultStartupTab),
+        currentRoute = currentRoute,
+        activeTab = ConsoleNavigation.resolveActiveTab(currentRoute),
+        isSyncing = isSyncing,
+        activeDownloadCount = liveDownloads.size,
+        swapNintendoButtons = prefs.swapNintendoButtons,
+        activeBanner = selectLatestBanner(launcherBanner, settingsBanner),
+        activeConflict = activeConflict,
+        quickActionsGame = quickActionsGame,
+    )
+}
+
+private fun executeBackAction(
+    hasQuickActionsOpen: Boolean,
+    showFilterBar: Boolean,
+    currentRoute: String,
+    onDismissQuickActions: () -> Unit,
+    onCloseFilterBar: () -> Unit,
+    onPopBackStack: () -> Unit,
+    onBackFeedback: () -> Unit,
+) {
+    when (ConsoleNavigation.resolveBackAction(hasQuickActionsOpen, showFilterBar, currentRoute)) {
+        BackResolution.DISMISS_QUICK_ACTIONS -> {
+            onBackFeedback()
+            onDismissQuickActions()
+        }
+        BackResolution.CLOSE_FILTER_BAR -> {
+            onBackFeedback()
+            onCloseFilterBar()
+        }
+        BackResolution.POP_BACK_STACK -> {
+            onBackFeedback()
+            onPopBackStack()
+        }
+        BackResolution.CONSUME_ON_TAB_ROOT -> Unit
     }
 }
 
@@ -235,6 +274,7 @@ private fun OdinDeckSideEffects(
     feedback: ConsoleFeedbackManager,
     onSelectTab: (ConsoleTab) -> Unit,
     onOpenQuickActions: (GameItem) -> Unit,
+    onBack: () -> Unit,
 ) {
     val rootView = LocalView.current
     LaunchedEffect(shellState.activeBanner?.id) {
@@ -254,7 +294,14 @@ private fun OdinDeckSideEffects(
             )
         }
     }
-    LaunchedEffect(gamepadActions, shellState.currentRoute, shellState.activeTab, focusedGame) {
+    LaunchedEffect(
+        gamepadActions,
+        shellState.currentRoute,
+        shellState.activeTab,
+        focusedGame,
+        deps.showFilterBar,
+        shellState.quickActionsGame,
+    ) {
         gamepadActions.collect { action ->
             handleGlobalGamepadAction(
                 action = action,
@@ -265,7 +312,7 @@ private fun OdinDeckSideEffects(
                 onSelectTab = onSelectTab,
                 onOpenQuickActions = onOpenQuickActions,
                 onToggleFilter = deps.onToggleFilterBar,
-                onBackFeedback = { feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+                onBack = onBack,
                 onConfirmFeedback = { feedback.onConfirm(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
             )
         }
@@ -290,7 +337,7 @@ private fun OdinDeckShell(
         Box(modifier = Modifier.fillMaxSize()) {
             HeroBackdrop(heroUrl = state.heroUrl)
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                if (state.currentRoute in Routes.HUD_VISIBLE_ROUTES) {
+                if (state.currentRoute in ConsoleRoutes.HUD_VISIBLE_ROUTES) {
                     ConsoleHudBar(
                         activeTab = state.activeTab,
                         isSyncing = state.isSyncing,
@@ -309,6 +356,8 @@ private fun OdinDeckShell(
                     modifier = Modifier.weight(1f),
                 ) {
                     addPrimaryRoutes(deps)
+                    addDetailRoute(deps)
+                    addStreamingAndSystemsRoutes(deps)
                     addUtilityRoutes(deps)
                     addSettingsAndBiosRoutes(deps)
                 }
@@ -380,48 +429,13 @@ fun selectLatestBanner(
         else -> first
     }
 
-private fun resolveActiveTab(
-    currentRoute: String,
-    selectedPlatformId: String?,
-    pcPlatformId: String?,
-): ConsoleTab =
-    when (currentRoute) {
-        Routes.HOME -> ConsoleTab.HOME
-        Routes.LIBRARY ->
-            if (!pcPlatformId.isNullOrBlank() && selectedPlatformId == pcPlatformId) {
-                ConsoleTab.PC
-            } else {
-                ConsoleTab.SYSTEMS
-            }
-        Routes.APPS -> ConsoleTab.APPS
-        Routes.BIOS -> ConsoleTab.BIOS
-        Routes.DOWNLOADS -> ConsoleTab.DOWNLOADS
-        else -> ConsoleTab.HOME
-    }
-
 private fun navigateToConsoleTab(
     tab: ConsoleTab,
-    pcPlatformId: String?,
-    launcherViewModel: LauncherViewModel,
     navController: NavHostController,
 ) {
-    val dest =
-        when (tab) {
-            ConsoleTab.HOME -> Routes.HOME
-            ConsoleTab.SYSTEMS -> {
-                launcherViewModel.selectPlatform(null)
-                Routes.LIBRARY
-            }
-            ConsoleTab.PC -> {
-                launcherViewModel.selectPlatform(pcPlatformId)
-                Routes.LIBRARY
-            }
-            ConsoleTab.APPS -> Routes.appsRoute(null)
-            ConsoleTab.BIOS -> Routes.BIOS
-            ConsoleTab.DOWNLOADS -> Routes.DOWNLOADS
-        }
+    val dest = ConsoleRoutes.navigationRouteForTab(tab)
     navController.navigate(dest) {
-        popUpTo(Routes.HOME) { saveState = true }
+        popUpTo(navController.graph.startDestinationId) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
@@ -436,7 +450,7 @@ private fun handleGlobalGamepadAction(
     onSelectTab: (ConsoleTab) -> Unit,
     onOpenQuickActions: (GameItem) -> Unit,
     onToggleFilter: () -> Unit,
-    onBackFeedback: () -> Unit,
+    onBack: () -> Unit,
     onConfirmFeedback: () -> Unit,
 ) {
     when (action) {
@@ -446,75 +460,68 @@ private fun handleGlobalGamepadAction(
         }
         GamepadAction.QUICK_SETTINGS -> {
             onConfirmFeedback()
-            if (currentRoute != Routes.SETTINGS) navController.navigate(Routes.SETTINGS)
+            if (currentRoute != ConsoleRoutes.SETTINGS) navController.navigate(ConsoleRoutes.settingsRoute())
         }
         GamepadAction.QUICK_MENU -> {
             onConfirmFeedback()
-            if (currentRoute != Routes.APPS) navController.navigate(Routes.appsRoute(null))
+            if (currentRoute != ConsoleRoutes.APPS) navController.navigate(ConsoleRoutes.appsRoute(null))
         }
         GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB -> {
-            if (currentRoute in Routes.HUD_VISIBLE_ROUTES) {
-                val tabs = ConsoleTab.entries
-                val delta = if (action == GamepadAction.NEXT_TAB) 1 else -1
-                val next = tabs[(activeTab.ordinal + delta + tabs.size) % tabs.size]
+            if (currentRoute in ConsoleRoutes.HUD_VISIBLE_ROUTES) {
+                val next = ConsoleNavigation.cycleTab(activeTab, forward = action == GamepadAction.NEXT_TAB)
                 onSelectTab(next)
             }
         }
         GamepadAction.QUICK_ACTIONS -> {
-            if (focusedGame != null && currentRoute != Routes.DETAIL) {
+            if (focusedGame != null && currentRoute != ConsoleRoutes.DETAIL) {
                 onConfirmFeedback()
                 onOpenQuickActions(focusedGame)
             }
         }
-        GamepadAction.BACK -> {
-            if (currentRoute != Routes.HOME) {
-                onBackFeedback()
-                navController.popBackStack()
-            }
-        }
+        GamepadAction.BACK -> onBack()
         GamepadAction.CONFIRM -> Unit
     }
 }
 
 private fun NavGraphBuilder.addPrimaryRoutes(deps: NavGraphDeps) {
-    composable(Routes.HOME) {
+    composable(ConsoleRoutes.HOME) {
         val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
-        val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
         val recentGames by deps.launcherViewModel.recentGames.collectAsStateWithLifecycle()
+        val favoriteGames by deps.launcherViewModel.favoriteGames.collectAsStateWithLifecycle()
+        val homeStats by deps.launcherViewModel.homeStats.collectAsStateWithLifecycle()
         val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
         val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
         HomeScreen(
-            platforms = platforms,
             recentGames = recentGames,
+            favoriteGames = favoriteGames,
             installedApps = apps,
+            homeStats = homeStats,
             isSyncing = isSyncing,
             actions =
                 HomeActions(
                     onOpenPlatform = { p ->
                         deps.launcherViewModel.selectPlatform(p.id)
-                        deps.navController.navigate(Routes.LIBRARY)
+                        deps.navController.navigate(ConsoleRoutes.systemCatalogRoute(p.id))
                     },
                     onOpenGame = { g -> deps.navController.navigate("detail/${g.id}") },
                     onQuickResumeGame = { g -> deps.launcherViewModel.launchOrDownloadGame(g, deps.onLaunchIntent) },
                     onFocusGame = deps.launcherViewModel::updateFocusedGame,
                     onFocusHero = deps.launcherViewModel::updateFocusedHero,
                     onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
-                    onOpenAppsCategory = { cat -> deps.navController.navigate(Routes.appsRoute(cat)) },
-                    onOpenDownloads = { deps.navController.navigate(Routes.DOWNLOADS) },
-                    onOpenSettings = { deps.navController.navigate(Routes.SETTINGS) },
+                    onOpenAppsCategory = { cat -> deps.navController.navigate(ConsoleRoutes.appsRoute(cat)) },
+                    onOpenDownloads = { deps.navController.navigate(ConsoleRoutes.DOWNLOADS) },
+                    onOpenSettings = { deps.navController.navigate(ConsoleRoutes.settingsRoute()) },
                     onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
                     onWakePc = deps.launcherViewModel::wakePcHost,
                 ),
         )
     }
-    composable(Routes.LIBRARY) {
+    composable(ConsoleRoutes.ALL_GAMES) {
         val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
-        val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
-        val selectedPlatformId by deps.launcherViewModel.selectedPlatformId.collectAsStateWithLifecycle()
-        val games by deps.launcherViewModel.filteredPlatformGames.collectAsStateWithLifecycle()
+        val games by deps.launcherViewModel.allFilteredGames.collectAsStateWithLifecycle()
         val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
         SystemLibraryScreen(
-            platform = platforms.firstOrNull { it.id == selectedPlatformId },
+            platform = null,
             games = games,
             filter = filter,
             showFilterBar = deps.showFilterBar,
@@ -524,10 +531,14 @@ private fun NavGraphBuilder.addPrimaryRoutes(deps: NavGraphDeps) {
             onFocusGame = deps.launcherViewModel::updateFocusedGame,
             onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
             onBack = { deps.navController.popBackStack() },
+            showBackButton = false,
         )
     }
+}
+
+private fun NavGraphBuilder.addDetailRoute(deps: NavGraphDeps) {
     composable(
-        route = Routes.DETAIL,
+        route = ConsoleRoutes.DETAIL,
         enterTransition = { OdinDeckMotion.detailEnter() },
         exitTransition = { OdinDeckMotion.detailExit() },
         popEnterTransition = { OdinDeckMotion.detailEnter() },
@@ -540,10 +551,15 @@ private fun NavGraphBuilder.addPrimaryRoutes(deps: NavGraphDeps) {
             .collectAsStateWithLifecycle(initialValue = emptyList())
         val artworkCandidates by deps.launcherViewModel.artworkCandidates.collectAsStateWithLifecycle()
         game?.let { current ->
+            val emulatorState by
+                remember(current.platformSlug, current.id) {
+                    deps.settingsViewModel.observeGameEmulatorState(current.platformSlug, current.id)
+                }.collectAsStateWithLifecycle(initialValue = GameEmulatorUiState())
             GameDetailScreen(
                 game = current,
                 achievements = achievements,
                 artworkCandidates = artworkCandidates,
+                emulatorState = emulatorState,
                 actions =
                     GameDetailActions(
                         onPrimaryAction = { deps.launcherViewModel.launchOrDownloadGame(current, deps.onLaunchIntent) },
@@ -553,6 +569,8 @@ private fun NavGraphBuilder.addPrimaryRoutes(deps: NavGraphDeps) {
                         onSearchArtwork = { kind -> deps.launcherViewModel.searchArtwork(current, kind) },
                         onSelectArtwork = { cand -> deps.launcherViewModel.applyArtwork(current.id, cand) },
                         onRefreshRa = { deps.launcherViewModel.refreshRaForGame(current) },
+                        onSelectEmulator = { emu -> deps.settingsViewModel.updateGameEmulatorOverride(current, emu) },
+                        onResetEmulatorToDefault = { deps.settingsViewModel.updateGameEmulatorOverride(current, null) },
                         onBack = { deps.navController.popBackStack() },
                     ),
             )
@@ -560,8 +578,76 @@ private fun NavGraphBuilder.addPrimaryRoutes(deps: NavGraphDeps) {
     }
 }
 
+private fun NavGraphBuilder.addStreamingAndSystemsRoutes(deps: NavGraphDeps) {
+    composable(ConsoleRoutes.SYSTEMS) {
+        val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+        val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+        SystemsScreen(
+            platforms = platforms.filter { it.sourceType != SourceType.PLAYNITE_PC },
+            onOpenPlatform = { p ->
+                deps.launcherViewModel.selectPlatform(p.id)
+                deps.navController.navigate(ConsoleRoutes.systemCatalogRoute(p.id))
+            },
+            onPickSystemIcon = { p ->
+                deps.onPickSystemIcon(p.id, p.fsSlug.ifBlank { p.slug })
+            },
+            onResetSystemIcon = deps.launcherViewModel::resetCustomSystemIcon,
+            onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        )
+    }
+    composable(ConsoleRoutes.SYSTEM_CATALOG) { entry ->
+        val platformId = entry.arguments?.getString("platformId").orEmpty()
+        LaunchedEffect(platformId) {
+            deps.launcherViewModel.selectPlatform(platformId)
+        }
+        val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+        val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+        val games by deps.launcherViewModel.filteredPlatformGames.collectAsStateWithLifecycle()
+        val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
+        SystemLibraryScreen(
+            platform = platforms.firstOrNull { it.id == platformId },
+            games = games,
+            filter = filter,
+            showFilterBar = deps.showFilterBar,
+            onToggleFilterBar = deps.onToggleFilterBar,
+            onFilterChange = deps.launcherViewModel::updateFilter,
+            onOpenGame = { g -> deps.navController.navigate("detail/${g.id}") },
+            onFocusGame = deps.launcherViewModel::updateFocusedGame,
+            onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+            onBack = { deps.navController.popBackStack() },
+        )
+    }
+    composable(ConsoleRoutes.STREAMING) {
+        val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+        val isConfigured by deps.settingsViewModel.pcStreamingConfigured.collectAsStateWithLifecycle()
+        val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+        val streamingGames by deps.launcherViewModel.streamingGames.collectAsStateWithLifecycle()
+        val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
+        val pcPlatform = remember(platforms) { platforms.firstOrNull { it.sourceType == SourceType.PLAYNITE_PC } }
+        StreamingScreen(
+            isConfigured = isConfigured,
+            pcPlatform = pcPlatform,
+            games = streamingGames,
+            filter = filter,
+            showFilterBar = deps.showFilterBar,
+            actions =
+                StreamingActions(
+                    onToggleFilterBar = deps.onToggleFilterBar,
+                    onFilterChange = deps.launcherViewModel::updateFilter,
+                    onOpenGame = { g -> deps.navController.navigate("detail/${g.id}") },
+                    onFocusGame = deps.launcherViewModel::updateFocusedGame,
+                    onWakePc = deps.launcherViewModel::wakePcHost,
+                    onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+                    onOpenStreamingSettings = {
+                        deps.navController.navigate(ConsoleRoutes.settingsRoute(ConsoleRoutes.SECTION_PC_STREAMING))
+                    },
+                ),
+        )
+    }
+}
+
 private fun NavGraphBuilder.addUtilityRoutes(deps: NavGraphDeps) {
-    composable(Routes.ONBOARDING) {
+    composable(ConsoleRoutes.ONBOARDING) {
         val emulators by deps.settingsViewModel.detectedEmulators.collectAsStateWithLifecycle()
         val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
         OnboardingWizard(
@@ -569,14 +655,15 @@ private fun NavGraphBuilder.addUtilityRoutes(deps: NavGraphDeps) {
             selectedRomFolder = prefs.baseRomDisplayName,
             onRequestHomeRole = deps.onRequestHomeRole,
             onPickRomFolder = deps.onPickRomFolder,
-            onOpenSettings = { deps.navController.navigate(Routes.SETTINGS) },
+            onOpenSettings = { deps.navController.navigate(ConsoleRoutes.settingsRoute()) },
             onFinish = {
                 deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
-                deps.navController.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+                val dest = ConsoleNavigation.resolveStartDestination(true, prefs.defaultStartupTab)
+                deps.navController.navigate(dest) { popUpTo(ConsoleRoutes.ONBOARDING) { inclusive = true } }
             },
         )
     }
-    composable(Routes.DOWNLOADS) {
+    composable(ConsoleRoutes.DOWNLOADS) {
         val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
         val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
         DownloadQueueScreen(
@@ -590,7 +677,7 @@ private fun NavGraphBuilder.addUtilityRoutes(deps: NavGraphDeps) {
         )
     }
     composable(
-        route = Routes.APPS,
+        route = ConsoleRoutes.APPS,
         arguments =
             listOf(
                 navArgument("category") {
@@ -618,7 +705,7 @@ private fun NavGraphBuilder.addUtilityRoutes(deps: NavGraphDeps) {
 }
 
 private fun NavGraphBuilder.addSettingsAndBiosRoutes(deps: NavGraphDeps) {
-    composable(Routes.BIOS) {
+    composable(ConsoleRoutes.BIOS) {
         val biosVm: BiosViewModel = hiltViewModel()
         val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
         val items by biosVm.items.collectAsStateWithLifecycle()
@@ -644,7 +731,17 @@ private fun NavGraphBuilder.addSettingsAndBiosRoutes(deps: NavGraphDeps) {
                 ),
         )
     }
-    composable(Routes.SETTINGS) {
+    composable(
+        route = ConsoleRoutes.SETTINGS,
+        arguments =
+            listOf(
+                navArgument("section") {
+                    type = NavType.StringType
+                    defaultValue = ConsoleRoutes.SECTION_ROMM_BIOS
+                },
+            ),
+    ) { entry ->
+        val initialSection = entry.arguments?.getString("section")
         val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
         val themes by deps.settingsViewModel.availableThemes.collectAsStateWithLifecycle()
         val emulators by deps.settingsViewModel.detectedEmulators.collectAsStateWithLifecycle()
@@ -655,6 +752,7 @@ private fun NavGraphBuilder.addSettingsAndBiosRoutes(deps: NavGraphDeps) {
             emulators = emulators,
             diagnostics = deps.settingsViewModel.storageDiagnostics(),
             rommState = rommState,
+            initialSection = initialSection,
             actions =
                 SettingsActions(
                     onSaveRomm = { url, token, trust ->
@@ -679,7 +777,7 @@ private fun NavGraphBuilder.addSettingsAndBiosRoutes(deps: NavGraphDeps) {
                     onPickBiosFolder = deps.onPickBiosFolder,
                     onPickThemesFolder = deps.onPickThemesFolder,
                     onScanLocalRoms = deps.launcherViewModel::scanLocalRoms,
-                    onOpenBiosManager = { deps.navController.navigate(Routes.BIOS) },
+                    onOpenBiosManager = { deps.navController.navigate(ConsoleRoutes.BIOS) },
                     onBack = { deps.navController.popBackStack() },
                 ),
         )

@@ -41,6 +41,32 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class HomeLibraryStats(
+    val totalPlaytimeSeconds: Long = 0L,
+    val installedCount: Int = 0,
+    val totalGamesCount: Int = 0,
+    val favoriteGamesCount: Int = 0,
+    val pinnedAppsCount: Int = 0,
+    val raEarnedCount: Int = 0,
+) {
+    val totalFavoritesCount: Int get() = favoriteGamesCount + pinnedAppsCount
+
+    companion object {
+        fun aggregate(
+            games: List<GameItem>,
+            pinnedAppsCount: Int = 0,
+        ): HomeLibraryStats =
+            HomeLibraryStats(
+                totalPlaytimeSeconds = games.sumOf { it.playtimeSeconds.coerceAtLeast(0L) },
+                installedCount = games.count { it.isInstalled },
+                totalGamesCount = games.size,
+                favoriteGamesCount = games.count { it.isFavorite },
+                pinnedAppsCount = pinnedAppsCount.coerceAtLeast(0),
+                raEarnedCount = games.sumOf { it.raEarnedCount.coerceAtLeast(0) },
+            )
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LauncherViewModel
@@ -73,6 +99,23 @@ class LauncherViewModel
                 .map { list -> list.map { it.toDomain() } }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+        val allGames: StateFlow<List<GameItem>> =
+            gameDao
+                .observeAllVisible()
+                .map { list -> list.map { it.toDomain() } }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val favoriteGames: StateFlow<List<GameItem>> =
+            gameDao
+                .observeFavorites()
+                .map { list -> list.map { it.toDomain() } }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val homeStats: StateFlow<HomeLibraryStats> =
+            allGames
+                .map { games -> HomeLibraryStats.aggregate(games) }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLibraryStats())
+
         val downloads: StateFlow<List<DownloadTaskEntity>> =
             downloadTaskDao
                 .observeAll()
@@ -92,6 +135,22 @@ class LauncherViewModel
                 _selectedPlatformId.flatMapLatest { id ->
                     if (id.isNullOrBlank()) gameDao.observeAllVisible() else gameDao.observeByPlatform(id)
                 },
+                _filterState,
+            ) { entities, filter ->
+                ParsingUtils.applyFilterAndSort(entities.map { it.toDomain() }, filter)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val allFilteredGames: StateFlow<List<GameItem>> =
+            combine(
+                gameDao.observeAllVisible(),
+                _filterState,
+            ) { entities, filter ->
+                ParsingUtils.applyFilterAndSort(entities.map { it.toDomain() }, filter)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val streamingGames: StateFlow<List<GameItem>> =
+            combine(
+                gameDao.observeByPlatform(dev.odindeck.launcher.data.pc.PlayniteBridgeClient.PC_PLATFORM_ID),
                 _filterState,
             ) { entities, filter ->
                 ParsingUtils.applyFilterAndSort(entities.map { it.toDomain() }, filter)
@@ -227,6 +286,15 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 val ok = rommSyncRepository.deleteLocalRom(gameId, preserveSaves = true)
                 emitBanner(if (ok) "Local ROM removed (kept in RomM)." else "No local ROM found.", isError = !ok)
+            }
+        }
+
+        fun resetCustomSystemIcon(platform: PlatformItem) {
+            viewModelScope.launch(Dispatchers.IO) {
+                dev.odindeck.launcher.ui.systems.SystemIconCatalog
+                    .deleteCustomIconFile(platform.customIconPath)
+                platformDao.updateCustomIcon(platform.id, null)
+                emitBanner("Restored default icon for ${platform.name}.")
             }
         }
 

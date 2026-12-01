@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Search
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -70,6 +72,7 @@ import dev.odindeck.launcher.core.model.SortMode
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 data class TileVisualState(
@@ -360,6 +363,7 @@ fun PlatformCard(
     onClick: () -> Unit,
     onFocused: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditIcon: (() -> Unit)? = null,
 ) {
     val pack = LocalThemePack.current
     var isFocused by remember { mutableStateOf(false) }
@@ -370,6 +374,7 @@ fun PlatformCard(
     )
     val cornerRadius = pack.platformCardRadiusDp.dp
     val shape = RoundedCornerShape(cornerRadius)
+    val iconSlug = platform.fsSlug.ifBlank { platform.slug }
 
     Surface(
         shape = shape,
@@ -384,7 +389,7 @@ fun PlatformCard(
         modifier =
             modifier
                 .width(236.dp)
-                .height(148.dp)
+                .height(152.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -403,27 +408,11 @@ fun PlatformCard(
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                ) {
-                    Text(
-                        text = platform.abbreviation.take(6),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-                if (platform.sourceType == SourceType.PLAYNITE_PC) {
-                    PcOnlineBadge(isOnline = platform.isPcHostOnline)
-                }
-            }
+            PlatformCardHeaderRow(
+                platform = platform,
+                iconSlug = iconSlug,
+                onEditIcon = onEditIcon,
+            )
             Column {
                 Text(
                     text = platform.name,
@@ -438,6 +427,56 @@ fun PlatformCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlatformCardHeaderRow(
+    platform: PlatformItem,
+    iconSlug: String,
+    onEditIcon: (() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SystemIconBadge(
+            slug = iconSlug,
+            customIconPath = platform.customIconPath,
+            size = 44.dp,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (platform.sourceType == SourceType.PLAYNITE_PC) {
+                PcOnlineBadge(isOnline = platform.isPcHostOnline)
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = if (platform.sourceType == SourceType.LOCAL) "Local" else "RomM",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            if (onEditIcon != null) {
+                IconButton(onClick = onEditIcon, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Change System Icon",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }

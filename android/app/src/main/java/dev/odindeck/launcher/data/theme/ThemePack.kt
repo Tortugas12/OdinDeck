@@ -61,10 +61,12 @@ data class LauncherPreferences(
     val baseBiosDisplayName: String = "",
     val biosFlatLayout: Boolean = false,
     val themesTreeUri: String? = null,
+    val defaultStartupTab: String = DEFAULT_STARTUP_TAB,
 ) {
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
         const val BUILTIN_LIGHT_ID = "odindeck_light"
+        const val DEFAULT_STARTUP_TAB = "HOME"
     }
 }
 
@@ -93,6 +95,7 @@ class ThemePackRepository
         private val keyBaseBiosDisplayName = stringPreferencesKey("base_bios_display_name")
         private val keyBiosFlatLayout = booleanPreferencesKey("bios_flat_layout")
         private val keyThemesTreeUri = stringPreferencesKey("themes_tree_uri")
+        private val keyDefaultStartupTab = stringPreferencesKey("default_startup_tab")
 
         val builtinDark =
             ThemePack(
@@ -208,6 +211,7 @@ class ThemePackRepository
                 p[keyBaseBiosDisplayName] = updated.baseBiosDisplayName
                 p[keyBiosFlatLayout] = updated.biosFlatLayout
                 if (updated.themesTreeUri != null) p[keyThemesTreeUri] = updated.themesTreeUri else p.remove(keyThemesTreeUri)
+                p[keyDefaultStartupTab] = updated.defaultStartupTab
             }
         }
 
@@ -231,5 +235,6 @@ class ThemePackRepository
                 baseBiosDisplayName = p[keyBaseBiosDisplayName] ?: "",
                 biosFlatLayout = p[keyBiosFlatLayout] ?: false,
                 themesTreeUri = p[keyThemesTreeUri],
+                defaultStartupTab = p[keyDefaultStartupTab] ?: LauncherPreferences.DEFAULT_STARTUP_TAB,
             )
     }

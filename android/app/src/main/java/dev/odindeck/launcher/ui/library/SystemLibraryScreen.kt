@@ -32,6 +32,7 @@ import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
+import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 @Composable
@@ -47,8 +48,16 @@ fun SystemLibraryScreen(
     onSyncNow: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = platform != null,
 ) {
     val pack = LocalThemePack.current
+    val subtitle =
+        if (platform == null) {
+            "${games.count { it.isInstalled }} installed • ${games.size} shown • RomM, Local & Streaming"
+        } else {
+            "${games.count { it.isInstalled }} installed • ${games.size} shown"
+        }
+
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -56,8 +65,17 @@ fun SystemLibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalIconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                if (showBackButton) {
+                    FilledTonalIconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                }
+                if (platform != null) {
+                    SystemIconBadge(
+                        slug = platform.fsSlug.ifBlank { platform.slug },
+                        customIconPath = platform.customIconPath,
+                        size = 40.dp,
+                    )
                 }
                 Column {
                     Text(
@@ -66,7 +84,7 @@ fun SystemLibraryScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${games.count { it.isInstalled }} installed • ${games.size} shown",
+                        text = subtitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

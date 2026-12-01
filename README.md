@@ -2,30 +2,30 @@
 
 **OdinDeck** is a flagship, visuals-first, gamepad-native **Android 15 Home Launcher** engineered for the **AYN Odin 3 Pro** (16:9 landscape, 120Hz, Android 15) and modern Android handhelds.
 
-## Highlights (`v0.2.0` / `rev_01`)
+## Highlights (`v0.3.0` / `rev_02`)
 
-- **Flagship Console Identity & 120Hz Motion:**
-  - High-contrast Deep-Space Obsidian default dark theme with glowing cyan-to-ice focus rings, 120Hz spring physics (`OdinDeckMotion`), smooth L1/R1 directional tab transitions, and subtle gamepad haptics + zero-asset procedural UI sound effects.
-  - **Live Console HUD Bar:** Persistent top strip with interactive **L1/R1** tabs (`Home` | `Systems` | `PC` | `Apps` | `BIOS` | `Downloads`), live **Battery % + Charging**, **Wi-Fi** status, **Clock**, and active sync/download indicator.
-  - **Two-Pane Console Settings:** Focusable left category rail + spacious right detail pane built for effortless D-pad/stick navigation.
-- **Real Playtime Tracking & Spotlight Quick-Resume:**
-  - Persistent `PlaySessionTracker` tracks real gameplay duration across emulator/Artemis exits (ignoring accidental `< 5s` bounces, capping overnight sleep at `12h`), updates Room playtime & session counts, and automatically triggers post-exit RomM cloud save sync.
-  - **Home Spotlight Stage:** Prominent Quick-Resume hero banner showing playtime, last played time, RetroAchievements progress, **`A` Quick Resume** instant relaunch, and **`X` Quick Actions** overlay.
-- **Least-Privilege SAF Storage (Zero `MANAGE_EXTERNAL_STORAGE`) & Standalone Local ROMs:**
-  - Uses Android Storage Access Framework (`OpenDocumentTree`) grants exclusively for your **Base ROM Folder**, **Base BIOS Folder**, and optional **Themes Folder** — zero "All Files Access" permission required.
-  - Works completely standalone with local ROMs organized in platform subfolders (`snes/`, `ps2/`, `gc/`, `switch/`, etc.) and automatically reconciles local ROMs with RomM when paired.
-- **Native RomM Client (v5.4+ / v4.8+) & Manual BIOS Browser:**
-  - Verified pairing state in Settings (`Connected` badge + server URL + username + Test/Sync/Disconnect controls) with automatic catalog sync after 8-digit pairing.
-  - Downloaded games render in **full vibrant color**; not-downloaded games render **desaturated & semi-transparent** (`saturation = 0f, alpha = 0.48f`) with a cloud badge.
-  - **Android 15 UIDT Resumable Downloader:** Multi-GB ROM downloads run via `JobScheduler` User-Initiated Data Transfer (`RomDownloadJobService`) with URL-encoded filenames, HTTP `Range` + `If-Range` resume, app-private staging streamed cleanly into SAF `<BaseRomFolder>/<platformSlug>/`, streaming `.zip`/`.7z` extraction, and `.m3u` generation.
-  - **Strictly Manual RomM BIOS Manager:** Browse `/api/firmware` grouped by platform with verified badges, `missing_from_fs` / HTTP `500` guards, and on-demand download/delete into your SAF Base BIOS Folder (nested or flat layout).
-  - **Bidirectional Save Sync:** RomM `/api/sync/negotiate` protocol with explicit `slot = "autosave"`, rolling **3-snapshot local backups**, 3-way conflict modal, offline queue, and a 3-tier Android 15 storage adapter (`Direct POSIX` → opt-in `Root libsu` → opt-in `Shizuku`).
-- **Android Games, Emulators & Apps Folders + Clean App Drawer:**
-  - Auto-categorizes installed Android apps into **Android Games**, **Emulators**, and **Android Apps** folder cards on Home (with user overrides + hidden apps).
-  - Clean 5-column app drawer rendering crisp `48dp` app icons + app names only (zero raw package names), category filter chips, and gamepad `X` instant recategorize/pin/hide menu.
-- **PC Streaming (Artemis + Apollo + Playnite Bridge):**
-  - Dedicated **PC** HUD tab & platform card showing *all* owned PC games (Steam, Epic, GOG, Xbox, standalone) from the included Playnite 10 companion plugin (`playnite-bridge/`), with Wake-on-LAN support and automatic Steam Big Picture / Playnite install triggers.
-- **17 Pre-Configured Android Emulators:** Dolphin, melonDS, RetroArch, Azahar, DuckStation, PPSSPP, ARMSX2, NetherSX2, ARMSX3, XenDroid, XenDroid+, Eden, Sudachi, Flycast, M64Plus FZ, Vita3K, and Cemu.
+- **7-Tab Console Navigation, Fixed L1/R1 Cycling & Smart Back Priority:**
+  - Persistent top HUD bar with dedicated routes for all 7 tabs: **`Home` | `All Games` | `Systems` | `Streaming` | `Apps` | `BIOS` | `Downloads`**, plus live **Battery % + Charging**, **Wi-Fi**, **Clock**, and sync/download indicators.
+  - Smooth `L1`/`R1` wrap-around across all 7 tabs even when PC Streaming is not yet configured.
+  - Strict **Back-button priority**: dismisses `QuickActionsModal` first → closes the Filter Bar (`Y`) if open while staying on the current screen → pops sub-screens (`Detail`, `System Catalog`, `Settings`) back to the active tab root → stays on top-level tab roots without jumping to `Home`.
+  - **Default Startup Tab:** Choose any of the 7 tabs as your cold-start destination in **Settings → System & Home**.
+- **Redesigned `Home` Hub (Stats + Unified Favorites):**
+  - **Spotlight Quick-Resume Banner** with instant `A` relaunch, playtime, last played, and RetroAchievements progress.
+  - **4-Tile Console Stats Bar:** Live **Total Playtime**, **Installed Games**, **Total Library** (RomM + Local + PC + Streaming), and **Favorites** (favorite games + pinned apps).
+  - **Unified Favorites:** Favorite games and pinned Android apps (real icons + names, zero package names) together on Home, followed by a compact **Continue Playing** strip.
+- **Dedicated `Systems` Screen with Themed Default Vector Icons + Custom Icon Override:**
+  - Crisp, theme-aware custom Compose Canvas vector icons for every platform family (Nintendo, Sony, Microsoft, Sega, PC, Arcade, and fallback) that automatically match the active `ThemePack`.
+  - Override any system's icon with a custom image (copied safely into internal storage via SAF `image/*` picker) or reset back to the themed default at any time.
+- **Unified `All Games` & Dedicated `Streaming` Tab:**
+  - **`All Games`** combines RomM, Local ROMs, PC Shortcuts, and PC Streaming titles with full search, install, controller, and sort filters.
+  - **`Streaming`** displays your Playnite/Apollo PC Streaming catalog with Wake-on-LAN controls when connected, or a clean **"Connect PC Streaming"** setup card with a direct **"Open Streaming Settings"** deep-link when disconnected.
+- **21 Pre-Configured Emulators, PC Shortcuts & Per-Game Emulator Selector:**
+  - Added **XenDroid+ Fork** (`xendroid.compose.fork` / `xendroid.compose.fork.opt`), **hakuX** (Original Xbox), **Xenia** (Xbox 360), **GameNative** (PC shortcuts), and **DroidDeck** (PC shortcuts) alongside Dolphin, melonDS, RetroArch, Azahar, DuckStation, PPSSPP, ARMSX2, NetherSX2, ARMSX3, XenDroid, Eden, Sudachi, Flycast, M64Plus FZ, Vita3K, and Cemu.
+  - Place `.steam`, `.gamenative`, `.droiddeck`, or `.pcgame` shortcut files in `<BaseRomFolder>/pc/` (or `steam/`, `windows/`) to browse and launch PC titles under **Systems → PC** and **All Games**.
+  - **Per-Game Emulator Selector:** Switch any game's emulator directly from **Game Detail** (`Use System Default`, `Compatible Emulators`, or `Other Installed Emulators`) with instant persistence.
+- **Least-Privilege SAF Storage, Native RomM Client, Manual BIOS Browser & Bidirectional Save Sync:**
+  - Zero `MANAGE_EXTERNAL_STORAGE` — uses Android SAF (`OpenDocumentTree`) for Base ROM, Base BIOS, and Themes folders.
+  - Native RomM 8-digit pairing + API token auth, Android 15 UIDT resumable ROM downloads, strictly manual RomM BIOS browser, and bidirectional save sync with 3-snapshot rolling backups and opt-in Root (`libsu`) / Shizuku support.
 
 ---
 
@@ -46,7 +46,7 @@ GITHUB_OWNER=Tortugas12
 
 ### 1. Install Signed APK or Build Locally
 
-A signed release APK is included at `releases/OdinDeck-v0.2.0-signed.apk`. To build from source:
+A signed release APK is included at `releases/OdinDeck-v0.3.0-signed.apk`. To build from source:
 
 ```bash
 ./gradlew assembleDebug
@@ -75,7 +75,7 @@ On first launch, follow the **Onboarding Wizard** to:
    ```powershell
    New-NetFirewallRule -DisplayName "OdinDeck Playnite Bridge" -Direction Inbound -Protocol TCP -LocalPort 47995 -Action Allow -Profile Private
    ```
-4. In OdinDeck **Settings → PC Streaming**, enter your PC LAN IP, Apollo Web Admin credentials (port `47990`), Playnite Bridge Bearer Token, optional Wake-on-LAN MAC address, and your Apollo Steam Big Picture `AppUUID`.
+4. In OdinDeck **Settings → PC Streaming** (or tap **Open Streaming Settings** from the **Streaming** tab), enter your PC LAN IP, Apollo Web Admin credentials (port `47990`), Playnite Bridge Bearer Token, optional Wake-on-LAN MAC address, and your Apollo Steam Big Picture `AppUUID`.
 5. Install **Artemis** (`com.limelight.noir` or `com.limelight.root.noir`) on your Odin 3 Pro.
 
 ### 4. Custom Theme Packs
@@ -84,14 +84,13 @@ Grant an optional **Themes Folder** in **Settings → Storage & Folders** contai
 
 ---
 
-## Odin 3 Pro Device Smoke Test Checklist (`v0.2.0`)
+## Odin 3 Pro Device Smoke Test Checklist (`v0.3.0`)
 
-- **Console HUD & Dark Theme:** Cold-boot on Default Dark Theme; confirm crisp high-contrast typography, live Battery/Wi-Fi/Clock HUD, smooth `L1`/`R1` tab switching, and subtle haptics/SFX.
-- **Spotlight Quick Resume & Playtime:** Launch a game, play 1+ minute, exit back to OdinDeck; confirm playtime counter increments, post-exit save sync triggers, and pressing `A` on the Home Spotlight card immediately relaunches the game.
-- **RomM 8-Digit Pairing:** Pair via 8-digit code; confirm Settings immediately shows green **Connected** badge + URL + username, library auto-syncs, and no stale `"RomM server is not configured"` snackbar appears.
-- **Least-Privilege SAF, Local ROMs & Manual BIOS:** Confirm zero "All Files Access" prompt; pick Base ROM & Base BIOS folders; confirm local ROMs load standalone, RomM downloads with spaces save into `<BaseRomFolder>/<platformSlug>/`, and BIOS Manager downloads individual BIOS files on demand.
-- **Android App Folders & Clean Drawer:** Confirm **Android Games**, **Emulators**, and **Android Apps** folder cards on Home, crisp icons + app names with zero package names, and instant recategorization via `X`.
-- **Artemis + Playnite + Apollo:** Verify installed PC games render full color and launch directly into Artemis; verify Wake-on-LAN works when PC is asleep.
+- **7-Tab Navigation & Back Fix:** Press `L1`/`R1` continuously across all 7 tabs (`Home | All Games | Systems | Streaming | Apps | BIOS | Downloads`) with Streaming disconnected — confirm smooth wrap-around and clean **"Open Streaming Settings"** card on Streaming. Open Filter Bar (`Y`), press `Back` — confirm only the filter bar closes. Press `Back` on any tab root — confirm it stays on that tab instead of jumping to Home.
+- **Home & Default Startup Tab:** Confirm Home displays live Stats + Pinned Favorites (games + apps); change **Default Startup Tab** in **Settings → System & Home**, cold-restart app, and confirm it launches directly to the chosen tab.
+- **Systems, Custom Icons & Per-Game Emulator:** Open **Systems**, confirm themed default icons for every platform, override one system icon with a custom image, open a game detail screen, and switch its per-game emulator.
+- **XenDroid+ Fork, hakuX, Xenia & PC Shortcuts:** Verify `xendroid.compose.fork` is detected in **Settings → Emulators**; verify **GameNative** & **DroidDeck** appear under **Apps → Emulators** and launch `.steam` shortcuts under **Systems → PC**.
+- **RomM, Local ROMs, BIOS & Save Sync:** Verify RomM pairing, SAF ROM/BIOS folder scanning, manual BIOS downloads, and post-exit playtime/save sync.
 
 ---
 

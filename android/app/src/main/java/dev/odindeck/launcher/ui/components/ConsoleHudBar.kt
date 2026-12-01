@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -95,10 +97,15 @@ fun ConsoleHudBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 BrandWordmark()
-                TabStrip(activeTab = activeTab, onSelectTab = onSelectTab)
+                TabStrip(
+                    activeTab = activeTab,
+                    onSelectTab = onSelectTab,
+                    modifier = Modifier.weight(1f),
+                )
             }
             SystemStatusCluster(
                 isSyncing = isSyncing,
@@ -140,10 +147,12 @@ private fun BrandWordmark() {
 private fun TabStrip(
     activeTab: ConsoleTab,
     onSelectTab: (ConsoleTab) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier.horizontalScroll(rememberScrollState()),
     ) {
         HudShoulderChip("L1")
         ConsoleTab.entries.forEach { tab ->
@@ -178,13 +187,14 @@ private fun TabStrip(
                         ).onFocusChanged { focused = it.isFocused }
                         .focusable()
                         .clickable { onSelectTab(tab) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
                 Text(
                     text = tab.label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = textColor,
+                    maxLines = 1,
                 )
                 if (selected) {
                     Spacer(Modifier.height(2.dp))
