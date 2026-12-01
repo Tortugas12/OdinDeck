@@ -1,0 +1,222 @@
+package dev.odindeck.launcher.data.download
+
+import android.app.Notification
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
+import android.os.PersistableBundle
+import androidx.core.app.NotificationCompat
+import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.R
+import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.data.db.DownloadStatus
+import dev.odindeck.launcher.data.db.DownloadTaskDao
+import dev.odindeck.launcher.data.db.DownloadTaskEntity
+import dev.odindeck.launcher.data.db.GameEntity
+import dev.odindeck.launcher.data.db.ServerConfigDao
+import dev.odindeck.launcher.data.romm.RommAuthManager
+import dev.odindeck.launcher.data.romm.RommSyncRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Android 15 User-Initiated Data Transfer (UIDT) JobService for multi-GB ROM downloads.
+ * Immune to Android 15's 6-hour rolling timeout on FOREGROUND_SERVICE_TYPE_DATA_SYNC.
+ */
+@AndroidEntryPoint
+class RomDownloadJobService : JobService() {
+    @Inject
+    lateinit var downloadEngine: RomDownloadEngine
+
+    @Inject
+    lateinit var downloadTaskDao: DownloadTaskDao
+
+    @Inject
+    lateinit var authManager: RommAuthManager
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var activeJob: Job? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val taskId = params.extras.getString(EXTRA_TASK_ID) ?: return false
+        activeJob =
+            serviceScope.launch {
+                val task = downloadTaskDao.getById(taskId)
+                if (task == null) {
+                    jobFinished(params, false)
+                    return@launch
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    setNotification(
+                        params,
+                        NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
+                        buildProgressNotification(task.gameTitle, 0, true),
+                        JOB_END_NOTIFICATION_POLICY_DETACH,
+                    )
+                }
+                val token = authManager.getStoredToken()
+                val authHeader = token?.let { authManager.buildBearerHeader(it) }
+                val result =
+                    downloadEngine.executeTask(task, authHeader) { progress ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            val pct = (progress.fraction * 100).toInt()
+                            setNotification(
+                                params,
+                                NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
+                                buildProgressNotification(task.gameTitle, pct, false),
+                                JOB_END_NOTIFICATION_POLICY_DETACH,
+                            )
+                        }
+                    }
+                val shouldReschedule =
+                    result.isFailure &&
+                        downloadTaskDao.getById(taskId)?.status == DownloadStatus.PAUSED.name
+                jobFinished(params, shouldReschedule)
+            }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        activeJob?.cancel()
+        return true
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun buildProgressNotification(
+        title: String,
+        percent: Int,
+        indeterminate: Boolean,
+    ): Notification =
+        NotificationCompat
+            .Builder(this, BrandConfig.downloadNotificationChannelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("${BrandConfig.appName} — Downloading")
+            .setContentText(title)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, percent, indeterminate)
+            .build()
+
+    companion object {
+        const val EXTRA_TASK_ID = "extra_task_id"
+        private const val NOTIFICATION_ID_BASE = 4100
+    }
+}
+
+@Singleton
+class DownloadQueueManager
+    @Inject
+    constructor(
+        @param:ApplicationContext private val context: Context,
+        private val downloadTaskDao: DownloadTaskDao,
+        private val serverConfigDao: ServerConfigDao,
+        private val rommSyncRepository: RommSyncRepository,
+        private val downloadEngine: RomDownloadEngine,
+    ) {
+        suspend fun enqueueRomDownload(
+            game: GameEntity,
+            extractArchive: Boolean = true,
+        ): Result<DownloadTaskEntity> {
+            val config =
+                serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
+                    ?: return Result.failure(IllegalStateException("RomM server is not configured."))
+            val romId =
+                game.remoteId.toLongOrNull()
+                    ?: return Result.failure(IllegalArgumentException("Invalid RomM ID for ${game.title}"))
+            val fileName = game.fileName.ifBlank { "${game.title}.rom" }
+            val baseUrl = config.baseUrl.trimEnd('/')
+            val url = "$baseUrl/api/roms/$romId/content/$fileName"
+
+            val platformDir = File(rommSyncRepository.romsRootDir(), game.platformSlug)
+            val targetFile = File(platformDir, fileName)
+            val partFile = File(platformDir, "$fileName.part")
+            val now = System.currentTimeMillis()
+            val task =
+                DownloadTaskEntity(
+                    taskId = UUID.randomUUID().toString(),
+                    gameId = game.id,
+                    romId = romId,
+                    gameTitle = game.title,
+                    platformSlug = game.platformSlug,
+                    fileName = fileName,
+                    downloadUrl = url,
+                    targetPath = targetFile.absolutePath,
+                    partFilePath = partFile.absolutePath,
+                    bytesDownloaded = if (partFile.exists()) partFile.length() else 0L,
+                    totalBytes = game.fileSizeBytes,
+                    status = DownloadStatus.QUEUED.name,
+                    extractArchive = extractArchive,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            downloadTaskDao.upsert(task)
+            scheduleUidtJob(task)
+            return Result.success(task)
+        }
+
+        suspend fun pauseTask(taskId: String) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            scheduler?.cancel(jobIdFor(taskId))
+            downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+        }
+
+        suspend fun resumeTask(taskId: String) {
+            val task = downloadTaskDao.getById(taskId) ?: return
+            downloadTaskDao.updateStatus(taskId, DownloadStatus.QUEUED.name, null, System.currentTimeMillis())
+            scheduleUidtJob(task)
+        }
+
+        suspend fun cancelTask(taskId: String) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            scheduler?.cancel(jobIdFor(taskId))
+            downloadEngine.cancelAndCleanup(taskId)
+        }
+
+        private fun scheduleUidtJob(task: DownloadTaskEntity) {
+            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
+            val component = ComponentName(context, RomDownloadJobService::class.java)
+            val extras =
+                PersistableBundle().apply {
+                    putString(RomDownloadJobService.EXTRA_TASK_ID, task.taskId)
+                }
+            val networkRequest =
+                NetworkRequest
+                    .Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+            val builder =
+                JobInfo
+                    .Builder(jobIdFor(task.taskId), component)
+                    .setRequiredNetwork(networkRequest)
+                    .setExtras(extras)
+                    .setEstimatedNetworkBytes(
+                        task.totalBytes.coerceAtLeast(1024L * 1024L),
+                        JobInfo.NETWORK_BYTES_UNKNOWN.toLong(),
+                    )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                builder.setUserInitiated(true)
+            }
+            scheduler.schedule(builder.build())
+        }
+
+        private fun jobIdFor(taskId: String): Int = 10_000 + (taskId.hashCode() and 0x7FFF)
+    }

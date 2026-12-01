@@ -1,0 +1,221 @@
+package dev.odindeck.launcher.data.pc
+
+import android.content.Context
+import dev.odindeck.launcher.core.model.ControllerSupport
+import dev.odindeck.launcher.core.storage.SecretStore
+import dev.odindeck.launcher.data.db.ServerConfigDao
+import dev.odindeck.launcher.data.db.ServerConfigEntity
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+
+class PcStreamingTest {
+    private lateinit var server: MockWebServer
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            coerceInputValues = true
+        }
+
+    private class MemorySecretStore : SecretStore {
+        private val store = mutableMapOf<String, String>()
+
+        override fun get(key: String): String? = store[key]
+
+        override fun put(
+            key: String,
+            value: String?,
+        ) {
+            if (value == null) store.remove(key) else store[key] = value
+        }
+
+        override fun remove(key: String) {
+            store.remove(key)
+        }
+
+        override fun clearAll() {
+            store.clear()
+        }
+    }
+
+    @BeforeEach
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun `authenticates with Apollo via cookie login and parses GET api apps`() =
+        runTest {
+            val secrets = MemorySecretStore()
+            secrets.put(SecretStore.KEY_APOLLO_PASSWORD, "secretpass")
+            val baseUrl = server.url("/").toString().trimEnd('/')
+
+            val configDao = mockk<ServerConfigDao>(relaxed = true)
+            coEvery { configDao.getByKey(ApolloAdminClient.CONFIG_KEY_APOLLO) } returns
+                ServerConfigEntity(
+                    key = ApolloAdminClient.CONFIG_KEY_APOLLO,
+                    baseUrl = baseUrl,
+                    username = "admin",
+                    isEnabled = true,
+                )
+
+            // First /api/apps returns 401 -> triggers /api/login -> retries /api/apps with cookie
+            server.enqueue(MockResponse().setResponseCode(401))
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .addHeader("Set-Cookie", "auth=apollo_session_xyz; Path=/; HttpOnly")
+                    .setBody("""{"status":"ok"}"""),
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(
+                        """
+                        {
+                          "host_uuid": "HOST-UUID-001",
+                          "host_name": "LivingRoom-PC",
+                          "current_app": null,
+                          "apps": [
+                            {"uuid": "11111111-2222-3333-4444-555555555555", "name": "Hades II", "id": "42"}
+                          ]
+                        }
+                        """.trimIndent(),
+                    ),
+            )
+
+            val client = ApolloAdminClient(OkHttpClient(), json, secrets, configDao)
+            val result = client.fetchApps()
+            assertTrue(result.isSuccess)
+            val appsResp = result.getOrThrow()
+            assertEquals("HOST-UUID-001", appsResp.hostUuid)
+            assertEquals(1, appsResp.apps.size)
+            assertEquals("Hades II", appsResp.apps.first().name)
+
+            // Verify no HTTP Basic Auth was sent and cookie was attached on retry
+            server.takeRequest() // initial 401
+            val loginReq = server.takeRequest()
+            assertEquals("/api/login", loginReq.path)
+            assertNull(loginReq.getHeader("Authorization"))
+            val retryReq = server.takeRequest()
+            assertTrue(retryReq.getHeader("Cookie").orEmpty().contains("auth=apollo_session_xyz"))
+        }
+
+    @Test
+    fun `maps Playnite games deterministically to Apollo apps and normalizes controller support`() {
+        val client =
+            PlayniteBridgeClient(
+                lanClient = OkHttpClient(),
+                json = json,
+                secretStore = MemorySecretStore(),
+                serverConfigDao = mockk(relaxed = true),
+                platformDao = mockk(relaxed = true),
+                gameDao = mockk(relaxed = true),
+                apolloClient = mockk(relaxed = true),
+            )
+
+        val dto =
+            PlayniteGameDto(
+                id = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+                name = "Hades II",
+                isInstalled = true,
+                source = "Steam",
+                steamAppId = "1145350",
+                controllerSupport = "UNKNOWN",
+                rawFeatures = listOf("Single Player", "Full Controller Support"),
+                hasCover = true,
+                lastActivity = "2026-11-28T20:14:00Z",
+            )
+        val apolloApp =
+            ApolloAppDto(
+                uuid = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+                name = "Hades II",
+                id = "77",
+            )
+
+        val entity =
+            client.mapPlayniteGame(
+                dto = dto,
+                baseUrl = "http://192.168.1.20:47995",
+                apolloByUuid = mapOf(apolloApp.uuid to apolloApp),
+                apolloByName = emptyMap(),
+                existing = null,
+                now = 1000L,
+            )
+        assertEquals("pc_AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", entity.id)
+        assertEquals(ControllerSupport.FULL.name, entity.controllerSupport)
+        assertEquals("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", entity.apolloAppUuid)
+        assertEquals("77", entity.apolloAppId)
+        assertEquals("1145350", entity.steamAppId)
+    }
+
+    @Test
+    fun `builds Artemis ShortcutTrampoline intent with AppId strictly as String`() {
+        val context = mockk<Context>(relaxed = true)
+        val launcher =
+            ArtemisLauncher(
+                context = context,
+                apolloClient = mockk(relaxed = true),
+                playniteClient = mockk(relaxed = true),
+            )
+
+        val target =
+            ArtemisLauncher.LaunchTarget(
+                hostUuid = "HOST-UUID-123",
+                hostName = "Gaming-PC",
+                appUuid = "APP-UUID-456",
+                appId = "1042",
+                appName = "Hades II",
+                hdr = true,
+            )
+        // Verify constants and package priority order
+        assertEquals("com.limelight.ShortcutTrampoline", ArtemisLauncher.TRAMPOLINE_CLASS)
+        assertEquals("com.limelight.root.noir", ArtemisLauncher.ARTEMIS_PACKAGES.first())
+        assertEquals("1042", target.appId)
+        assertTrue(target.appId is String)
+        // Ensure buildTrampolineIntent does not throw under JVM unit test defaults
+        launcher.buildTrampolineIntent("com.limelight.noir", target)
+    }
+
+    @Test
+    fun `builds valid 102-byte Wake-on-LAN magic packet`() {
+        val sender = WakeOnLanSender()
+        val packet = sender.buildMagicPacket("AA:BB:CC:DD:EE:FF")
+        assertEquals(102, packet.size)
+        for (i in 0 until 6) {
+            assertEquals(0xFF.toByte(), packet[i])
+        }
+        val expectedMac =
+            byteArrayOf(
+                0xAA.toByte(),
+                0xBB.toByte(),
+                0xCC.toByte(),
+                0xDD.toByte(),
+                0xEE.toByte(),
+                0xFF.toByte(),
+            )
+        for (rep in 0 until 16) {
+            val base = 6 + rep * 6
+            for (b in 0 until 6) {
+                assertEquals(expectedMac[b], packet[base + b])
+            }
+        }
+    }
+}

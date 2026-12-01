@@ -1,0 +1,19 @@
+{
+  "id": "odindeck_light",
+  "name": "OdinDeck Light",
+  "isDark": false,
+  "accentHex": "#246BFD",
+  "secondaryAccentHex": "#00A3C4",
+  "backgroundHex": "#EEF3FA",
+  "surfaceHex": "#FFFFFF",
+  "surfaceVariantHex": "#E2EAF6",
+  "onSurfaceHex": "#101828",
+  "mutedTextHex": "#52607A",
+  "surfaceOpacity": 0.92,
+  "cardCornerRadiusDp": 14,
+  "platformCardRadiusDp": 20,
+  "gridColumns": 5,
+  "heroBlurRadiusDp": 18,
+  "heroScrimAlpha": 0.50,
+  "fontScale": 1.0
+}

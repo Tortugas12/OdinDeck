@@ -1,0 +1,76 @@
+package dev.odindeck.launcher.core.network
+
+import android.annotation.SuppressLint
+import okhttp3.OkHttpClient
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+
+/**
+ * Configures OkHttp TLS for self-hosted LAN servers (RomM, Apollo) that use self-signed certificates.
+ * Strict system CA verification remains the default unless the user explicitly enables LAN self-signed trust.
+ */
+object TlsHelper {
+    @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
+    private class LanPermissiveTrustManager : X509TrustManager {
+        override fun checkClientTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+        ) = Unit
+
+        override fun checkServerTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+        ) = Unit
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+    }
+
+    fun applyLanSelfSignedTrust(builder: OkHttpClient.Builder): OkHttpClient.Builder {
+        val trustManager = LanPermissiveTrustManager()
+        val sslContext =
+            SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<TrustManager>(trustManager), SecureRandom())
+            }
+        return builder
+            .sslSocketFactory(sslContext.socketFactory, trustManager)
+            .hostnameVerifier(HostnameVerifier { _, _ -> true })
+    }
+
+    /**
+     * Determines probe URL order: http:// first for LAN IPs/localhost, https:// first for hostnames.
+     */
+    fun buildProbeUrls(rawInput: String): List<String> {
+        val trimmed = rawInput.trim().trimEnd('/')
+        if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            return listOf(trimmed)
+        }
+        val hostPart = trimmed.substringBefore('/').substringBefore(':')
+        val isLanOrLocal =
+            hostPart.equals("localhost", ignoreCase = true) ||
+                hostPart.endsWith(".local", ignoreCase = true) ||
+                isPrivateIpv4(hostPart)
+        return if (isLanOrLocal) {
+            listOf("http://$trimmed", "https://$trimmed")
+        } else {
+            listOf("https://$trimmed", "http://$trimmed")
+        }
+    }
+
+    private fun isPrivateIpv4(host: String): Boolean {
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        val nums = parts.map { it.toIntOrNull() ?: return false }
+        if (nums.any { it !in 0..255 }) return false
+        return nums[0] == 10 ||
+            nums[0] == 127 ||
+            (nums[0] == 192 && nums[1] == 168) ||
+            (nums[0] == 172 && nums[1] in 16..31)
+    }
+}

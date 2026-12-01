@@ -1,0 +1,36 @@
+# Gradle & Build outputs
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local & IDE configs
+local.properties
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Android artifacts & signing secrets
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# Playnite C# build artifacts
+playnite-bridge/bin/
+playnite-bridge/obj/
+playnite-bridge/.vs/
+*.user
+*.suo
+*.pext
+
+# Temporary / planning / audit files
+*-antigravity-plan.md
+*_Antigravity_Plan.md
+*.log
+*.tmp

@@ -1,0 +1,544 @@
+package dev.odindeck.launcher.ui.components
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.model.ControllerFilter
+import dev.odindeck.launcher.core.model.ControllerSupport
+import dev.odindeck.launcher.core.model.FilterState
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.InstallFilter
+import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.core.model.SortMode
+import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.ui.theme.LocalThemePack
+
+data class TileVisualState(
+    val saturation: Float,
+    val alpha: Float,
+    val showCloudBadge: Boolean,
+)
+
+data class GamepadHint(
+    val button: String,
+    val label: String,
+)
+
+/**
+ * Pure visual-state mapper for installed vs. not-installed tiles:
+ * Installed -> full vibrant color (saturation = 1f, alpha = 1f)
+ * Not installed -> desaturated & semi-transparent (saturation = 0f, alpha = 0.48f) + cloud badge.
+ */
+fun resolveTileVisualState(isInstalled: Boolean): TileVisualState =
+    if (isInstalled) {
+        TileVisualState(saturation = 1f, alpha = 1f, showCloudBadge = false)
+    } else {
+        TileVisualState(saturation = 0f, alpha = 0.48f, showCloudBadge = true)
+    }
+
+@Composable
+fun HeroBackdrop(
+    heroUrl: String?,
+    modifier: Modifier = Modifier,
+) {
+    val pack = LocalThemePack.current
+    val bg = MaterialTheme.colorScheme.background
+    Box(modifier = modifier.fillMaxSize().background(bg)) {
+        Crossfade(
+            targetState = heroUrl,
+            animationSpec = tween(durationMillis = 250),
+            label = "hero_crossfade",
+        ) { url ->
+            if (!url.isNullOrBlank()) {
+                AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .blur(pack.heroBlurRadiusDp.dp),
+                )
+            }
+        }
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors =
+                                listOf(
+                                    bg.copy(alpha = pack.heroScrimAlpha * 0.72f),
+                                    bg.copy(alpha = pack.heroScrimAlpha),
+                                    bg.copy(alpha = 0.96f),
+                                ),
+                        ),
+                    ),
+        )
+    }
+}
+
+@Composable
+fun SquareGameTile(
+    game: GameItem,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pack = LocalThemePack.current
+    val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
+    var isFocused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (isFocused) 1.05f else 1.0f, label = "tile_scale")
+    val elevation by animateDpAsState(if (isFocused) 14.dp else 3.dp, label = "tile_elev")
+    val shape = RoundedCornerShape(pack.cardCornerRadiusDp.dp)
+    val colorFilter =
+        remember(visual.saturation) {
+            if (visual.saturation < 1f) {
+                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(visual.saturation) })
+            } else {
+                null
+            }
+        }
+
+    Column(
+        modifier =
+            modifier
+                .scale(scale)
+                .onFocusChanged { state ->
+                    isFocused = state.isFocused
+                    if (state.isFocused) onFocused()
+                }.focusable()
+                .clickable(onClick = onClick),
+    ) {
+        Surface(
+            shape = shape,
+            tonalElevation = elevation,
+            shadowElevation = elevation,
+            border = if (isFocused) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                val cover = game.effectiveCover
+                if (!cover.isNullOrBlank()) {
+                    AsyncImage(
+                        model = cover,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        colorFilter = colorFilter,
+                        modifier = Modifier.fillMaxSize().alpha(visual.alpha),
+                    )
+                } else {
+                    PlaceholderCoverArt(game = game, alpha = visual.alpha)
+                }
+
+                TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = game.title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (game.isInstalled) 1f else 0.72f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PlaceholderCoverArt(
+    game: GameItem,
+    alpha: Float,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.surface,
+                        ),
+                    ),
+                ).alpha(alpha)
+                .padding(12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector =
+                    if (game.sourceType == SourceType.PLAYNITE_PC) {
+                        Icons.Rounded.Computer
+                    } else {
+                        Icons.Rounded.SportsEsports
+                    },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                modifier = Modifier.size(36.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = game.title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TileOverlayBadges(
+    game: GameItem,
+    showCloudBadge: Boolean,
+) {
+    Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        if (showCloudBadge) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.72f),
+                modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudDownload,
+                        contentDescription = "Not Installed",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        if (game.isFavorite) {
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = "Favorite",
+                tint = Color(0xFFFF5C8A),
+                modifier = Modifier.align(Alignment.TopStart).size(18.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.align(Alignment.BottomEnd),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (game.controllerSupport == ControllerSupport.FULL) {
+                Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Gamepad,
+                        contentDescription = "Full Controller Support",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(4.dp).size(13.dp),
+                    )
+                }
+            }
+            if (game.raTotalCount > 0) {
+                Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.7f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = "RetroAchievements",
+                            tint = Color(0xFFFFD54F),
+                            modifier = Modifier.size(11.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            text = "${game.raEarnedCount}/${game.raTotalCount}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlatformCard(
+    platform: PlatformItem,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pack = LocalThemePack.current
+    var isFocused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (isFocused) 1.04f else 1f, label = "plat_scale")
+    val shape = RoundedCornerShape(pack.platformCardRadiusDp.dp)
+
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = pack.surfaceOpacity),
+        border =
+            BorderStroke(
+                width = if (isFocused) 3.dp else 1.dp,
+                color =
+                    if (isFocused) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                    },
+            ),
+        shadowElevation = if (isFocused) 14.dp else 4.dp,
+        modifier =
+            modifier
+                .width(236.dp)
+                .height(148.dp)
+                .scale(scale)
+                .onFocusChanged { state ->
+                    isFocused = state.isFocused
+                    if (state.isFocused) onFocused()
+                }.focusable()
+                .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                ) {
+                    Text(
+                        text = platform.abbreviation.take(6),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                if (platform.sourceType == SourceType.PLAYNITE_PC) {
+                    PcOnlineBadge(isOnline = platform.isPcHostOnline)
+                }
+            }
+            Column {
+                Text(
+                    text = platform.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${platform.installedCount} installed • ${platform.romCount} total",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PcOnlineBadge(isOnline: Boolean) {
+    val dotColor = if (isOnline) Color(0xFF34D399) else Color(0xFFF59E0B)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = if (isOnline) "Online" else "Asleep (WoL)",
+            style = MaterialTheme.typography.labelSmall,
+            color = dotColor,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun UnifiedFilterBar(
+    filter: FilterState,
+    onFilterChange: (FilterState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = filter.query,
+                onValueChange = { onFilterChange(filter.copy(query = it)) },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                placeholder = { Text("Search games by name...") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                InstallFilter.entries.forEach { mode ->
+                    FilterChip(
+                        selected = filter.installFilter == mode,
+                        onClick = { onFilterChange(filter.copy(installFilter = mode)) },
+                        label = {
+                            Text(
+                                when (mode) {
+                                    InstallFilter.ALL -> "All"
+                                    InstallFilter.INSTALLED -> "Installed"
+                                    InstallFilter.NOT_INSTALLED -> "Not Installed"
+                                },
+                            )
+                        },
+                    )
+                }
+                SortMode.entries.forEach { sort ->
+                    FilterChip(
+                        selected = filter.sortMode == sort,
+                        onClick = { onFilterChange(filter.copy(sortMode = sort)) },
+                        label = {
+                            Text(
+                                when (sort) {
+                                    SortMode.RECENT -> "Recent"
+                                    SortMode.NAME_ASC -> "A–Z"
+                                    SortMode.NAME_DESC -> "Z–A"
+                                    SortMode.RECENTLY_ADDED -> "Added"
+                                    SortMode.MOST_PLAYED -> "Most Played"
+                                },
+                            )
+                        },
+                    )
+                }
+                ControllerFilter.entries.forEach { ctrl ->
+                    FilterChip(
+                        selected = filter.controllerFilter == ctrl,
+                        onClick = { onFilterChange(filter.copy(controllerFilter = ctrl)) },
+                        label = {
+                            Text(
+                                when (ctrl) {
+                                    ControllerFilter.ANY -> "Any Controller"
+                                    ControllerFilter.FULL_ONLY -> "Full Controller"
+                                    ControllerFilter.PARTIAL_OR_FULL -> "Partial+"
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GamepadHintBar(
+    swapNintendoButtons: Boolean,
+    hints: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    val confirmLabel = if (swapNintendoButtons) "B" else "A"
+    val backLabel = if (swapNintendoButtons) "A" else "B"
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val resolved =
+                hints.map { (btn, desc) ->
+                    val mapped =
+                        when (btn) {
+                            "CONFIRM" -> confirmLabel
+                            "BACK" -> backLabel
+                            else -> btn
+                        }
+                    mapped to desc
+                }
+            resolved.forEach { (btn, desc) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                    ) {
+                        Text(
+                            text = btn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}

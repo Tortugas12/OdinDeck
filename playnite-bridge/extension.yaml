@@ -1,0 +1,9 @@
+Id: OdinDeckPlayniteBridge_Tortugas12
+Name: OdinDeck Playnite Bridge
+Author: Tortugas12
+Version: 0.1.0
+Module: OdinDeckPlayniteBridge.dll
+Type: GenericPlugin
+Links:
+  - Name: GitHub
+    Url: https://github.com/Tortugas12/OdinDeck

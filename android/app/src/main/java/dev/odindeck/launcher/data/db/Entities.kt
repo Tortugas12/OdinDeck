@@ -1,0 +1,238 @@
+package dev.odindeck.launcher.data.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import dev.odindeck.launcher.core.model.ControllerSupport
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.core.model.SourceType
+
+@Entity(
+    tableName = "platforms",
+    indices = [Index(value = ["slug"], unique = true)],
+)
+data class PlatformEntity(
+    @PrimaryKey val id: String,
+    val slug: String,
+    val fsSlug: String,
+    val name: String,
+    val abbreviation: String,
+    val sourceType: String,
+    val romCount: Int,
+    val installedCount: Int,
+    val totalSizeBytes: Long,
+    val raPlatformId: Int? = null,
+    val customIconPath: String? = null,
+    val isPcHostOnline: Boolean = false,
+    val updatedAt: Long = 0L,
+) {
+    fun toDomain(): PlatformItem =
+        PlatformItem(
+            id = id,
+            slug = slug,
+            fsSlug = fsSlug,
+            name = name,
+            abbreviation = abbreviation,
+            sourceType = runCatching { SourceType.valueOf(sourceType) }.getOrDefault(SourceType.ROMM),
+            romCount = romCount,
+            installedCount = installedCount,
+            totalSizeBytes = totalSizeBytes,
+            raPlatformId = raPlatformId,
+            customIconPath = customIconPath,
+            isPcHostOnline = isPcHostOnline,
+        )
+}
+
+@Entity(
+    tableName = "games",
+    indices = [
+        Index(value = ["platformId"]),
+        Index(value = ["sourceType"]),
+        Index(value = ["isInstalled"]),
+        Index(value = ["lastPlayedAt"]),
+        Index(value = ["discGroupKey"]),
+    ],
+)
+data class GameEntity(
+    @PrimaryKey val id: String,
+    val remoteId: String,
+    val platformId: String,
+    val platformSlug: String,
+    val sourceType: String,
+    val title: String,
+    val sortTitle: String,
+    val fileName: String = "",
+    val isInstalled: Boolean = false,
+    val isInstalling: Boolean = false,
+    val localPath: String? = null,
+    val coverUrl: String? = null,
+    val heroUrl: String? = null,
+    val customCoverPath: String? = null,
+    val customHeroPath: String? = null,
+    val fileSizeBytes: Long = 0L,
+    val lastPlayedAt: Long? = null,
+    val addedAt: Long = 0L,
+    val playCount: Int = 0,
+    val playtimeSeconds: Long = 0L,
+    val controllerSupport: String = ControllerSupport.UNKNOWN.name,
+    val raGameId: Int? = null,
+    val raHash: String? = null,
+    val raHashMatched: Boolean = false,
+    val raEarnedCount: Int = 0,
+    val raTotalCount: Int = 0,
+    val steamAppId: String? = null,
+    val apolloAppUuid: String? = null,
+    val apolloAppId: String? = null,
+    val pcSourceStore: String? = null,
+    val summary: String? = null,
+    val isFavorite: Boolean = false,
+    val isHidden: Boolean = false,
+    val discGroupKey: String? = null,
+    val discCount: Int = 1,
+    val updatedAt: Long = 0L,
+) {
+    fun toDomain(): GameItem =
+        GameItem(
+            id = id,
+            remoteId = remoteId,
+            platformId = platformId,
+            platformSlug = platformSlug,
+            sourceType = runCatching { SourceType.valueOf(sourceType) }.getOrDefault(SourceType.ROMM),
+            title = title,
+            sortTitle = sortTitle,
+            isInstalled = isInstalled,
+            isInstalling = isInstalling,
+            localPath = localPath,
+            coverUrl = coverUrl,
+            heroUrl = heroUrl,
+            customCoverPath = customCoverPath,
+            customHeroPath = customHeroPath,
+            fileSizeBytes = fileSizeBytes,
+            lastPlayedAt = lastPlayedAt,
+            addedAt = addedAt,
+            playCount = playCount,
+            playtimeSeconds = playtimeSeconds,
+            controllerSupport =
+                runCatching { ControllerSupport.valueOf(controllerSupport) }
+                    .getOrDefault(ControllerSupport.UNKNOWN),
+            raGameId = raGameId,
+            raHash = raHash,
+            raHashMatched = raHashMatched,
+            raEarnedCount = raEarnedCount,
+            raTotalCount = raTotalCount,
+            steamAppId = steamAppId,
+            apolloAppUuid = apolloAppUuid,
+            apolloAppId = apolloAppId,
+            pcSourceStore = pcSourceStore,
+            summary = summary,
+            isFavorite = isFavorite,
+            isHidden = isHidden,
+            discGroupKey = discGroupKey,
+            discCount = discCount,
+        )
+}
+
+@Entity(
+    tableName = "download_tasks",
+    indices = [Index(value = ["gameId"]), Index(value = ["status"])],
+)
+data class DownloadTaskEntity(
+    @PrimaryKey val taskId: String,
+    val gameId: String,
+    val romId: Long,
+    val gameTitle: String,
+    val platformSlug: String,
+    val fileName: String,
+    val downloadUrl: String,
+    val targetPath: String,
+    val partFilePath: String,
+    val bytesDownloaded: Long = 0L,
+    val totalBytes: Long = 0L,
+    val etag: String? = null,
+    val status: String = DownloadStatus.QUEUED.name,
+    val errorMessage: String? = null,
+    val extractArchive: Boolean = true,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+)
+
+enum class DownloadStatus {
+    QUEUED,
+    DOWNLOADING,
+    EXTRACTING,
+    PAUSED,
+    COMPLETED,
+    FAILED,
+    CANCELLED,
+}
+
+@Entity(
+    tableName = "save_sync_states",
+    indices = [Index(value = ["gameId"]), Index(value = ["pendingUpload"])],
+)
+data class SaveSyncStateEntity(
+    @PrimaryKey val id: String,
+    val gameId: String,
+    val romId: Long,
+    val slot: String = "autosave",
+    val emulatorId: String,
+    val localFilePath: String,
+    val localMd5: String? = null,
+    val remoteSaveId: Long? = null,
+    val remoteMd5: String? = null,
+    val lastSyncedAt: Long = 0L,
+    val pendingUpload: Boolean = false,
+    val conflictServerSaveId: Long? = null,
+    val conflictServerUpdatedAt: String? = null,
+    val lastStatus: String = "IDLE",
+    val lastError: String? = null,
+)
+
+@Entity(tableName = "emulator_overrides")
+data class EmulatorOverrideEntity(
+    @PrimaryKey val key: String, // platformSlug or "game:<gameId>"
+    val emulatorId: String,
+    val customPackageName: String? = null,
+    val customActivityName: String? = null,
+    val customAction: String? = null,
+    val customRomArgType: String? = null,
+    val customExtraKey: String? = null,
+    val retroArchCore: String? = null,
+    val customSaveDir: String? = null,
+    val updatedAt: Long = 0L,
+)
+
+@Entity(tableName = "server_configs")
+data class ServerConfigEntity(
+    @PrimaryKey val key: String, // "romm", "apollo", "playnite", "ra", "scraper"
+    val baseUrl: String = "",
+    val hostIp: String = "",
+    val port: Int = 0,
+    val username: String = "",
+    val macAddress: String = "",
+    val trustSelfSignedCerts: Boolean = true,
+    val deviceId: String = "",
+    val extraJson: String = "{}",
+    val isEnabled: Boolean = false,
+    val lastSyncAt: Long = 0L,
+    val updatedAt: Long = 0L,
+)
+
+@Entity(
+    tableName = "retro_achievements",
+    indices = [Index(value = ["raGameId"])],
+)
+data class RetroAchievementEntity(
+    @PrimaryKey val key: String, // "<raGameId>:<achievementId>"
+    val raGameId: Int,
+    val achievementId: Int,
+    val title: String,
+    val description: String,
+    val points: Int,
+    val badgeName: String,
+    val isEarned: Boolean,
+    val isEarnedHardcore: Boolean,
+    val earnedAt: String? = null,
+    val displayOrder: Int = 0,
+)

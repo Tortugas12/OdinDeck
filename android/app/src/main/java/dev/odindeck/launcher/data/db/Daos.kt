@@ -1,0 +1,248 @@
+package dev.odindeck.launcher.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PlatformDao {
+    @Query("SELECT * FROM platforms ORDER BY CASE WHEN sourceType = 'PLAYNITE_PC' THEN 0 ELSE 1 END, name ASC")
+    fun observeAll(): Flow<List<PlatformEntity>>
+
+    @Query("SELECT * FROM platforms ORDER BY name ASC")
+    suspend fun getAll(): List<PlatformEntity>
+
+    @Query("SELECT * FROM platforms WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): PlatformEntity?
+
+    @Query("SELECT * FROM platforms WHERE slug = :slug LIMIT 1")
+    suspend fun getBySlug(slug: String): PlatformEntity?
+
+    @Upsert
+    suspend fun upsertAll(platforms: List<PlatformEntity>)
+
+    @Upsert
+    suspend fun upsert(platform: PlatformEntity)
+
+    @Query("UPDATE platforms SET isPcHostOnline = :online WHERE sourceType = 'PLAYNITE_PC'")
+    suspend fun updatePcOnlineState(online: Boolean)
+
+    @Query(
+        "UPDATE platforms SET installedCount = " +
+            "(SELECT COUNT(*) FROM games WHERE games.platformId = platforms.id AND games.isInstalled = 1)",
+    )
+    suspend fun refreshInstalledCounts()
+
+    @Query("DELETE FROM platforms WHERE sourceType = :sourceType")
+    suspend fun deleteBySourceType(sourceType: String)
+}
+
+@Dao
+interface GameDao {
+    @Query("SELECT * FROM games WHERE platformId = :platformId ORDER BY sortTitle ASC")
+    fun observeByPlatform(platformId: String): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE isHidden = 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 12): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE isHidden = 0 ORDER BY sortTitle ASC")
+    fun observeAllVisible(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<GameEntity?>
+
+    @Query("SELECT * FROM games WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): GameEntity?
+
+    @Query("SELECT * FROM games WHERE platformId = :platformId")
+    suspend fun getByPlatform(platformId: String): List<GameEntity>
+
+    @Query("SELECT * FROM games WHERE sourceType = :sourceType")
+    suspend fun getBySourceType(sourceType: String): List<GameEntity>
+
+    @Upsert
+    suspend fun upsertAll(games: List<GameEntity>)
+
+    @Upsert
+    suspend fun upsert(game: GameEntity)
+
+    @Query(
+        "UPDATE games SET isInstalled = :isInstalled, localPath = :localPath, " +
+            "updatedAt = :updatedAt WHERE id = :gameId",
+    )
+    suspend fun updateInstallState(
+        gameId: String,
+        isInstalled: Boolean,
+        localPath: String?,
+        updatedAt: Long,
+    )
+
+    @Query(
+        "UPDATE games SET lastPlayedAt = :timestamp, playCount = playCount + 1, " +
+            "playtimeSeconds = playtimeSeconds + :addedSeconds WHERE id = :gameId",
+    )
+    suspend fun recordPlaySession(
+        gameId: String,
+        timestamp: Long,
+        addedSeconds: Long,
+    )
+
+    @Query("UPDATE games SET isFavorite = :favorite WHERE id = :gameId")
+    suspend fun setFavorite(
+        gameId: String,
+        favorite: Boolean,
+    )
+
+    @Query("UPDATE games SET isHidden = :hidden WHERE id = :gameId")
+    suspend fun setHidden(
+        gameId: String,
+        hidden: Boolean,
+    )
+
+    @Query("UPDATE games SET customCoverPath = :coverPath WHERE id = :gameId")
+    suspend fun updateCustomCover(
+        gameId: String,
+        coverPath: String?,
+    )
+
+    @Query("UPDATE games SET customHeroPath = :heroPath WHERE id = :gameId")
+    suspend fun updateCustomHero(
+        gameId: String,
+        heroPath: String?,
+    )
+
+    @Query(
+        "UPDATE games SET raEarnedCount = :earned, raTotalCount = :total WHERE raGameId = :raGameId",
+    )
+    suspend fun updateRaProgress(
+        raGameId: Int,
+        earned: Int,
+        total: Int,
+    )
+
+    @Query("DELETE FROM games WHERE sourceType = :sourceType AND id NOT IN (:keepIds)")
+    suspend fun pruneMissingBySource(
+        sourceType: String,
+        keepIds: List<String>,
+    )
+}
+
+@Dao
+interface DownloadTaskDao {
+    @Query("SELECT * FROM download_tasks ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<DownloadTaskEntity>>
+
+    @Query(
+        "SELECT * FROM download_tasks WHERE status IN " +
+            "('QUEUED', 'DOWNLOADING', 'EXTRACTING', 'PAUSED') ORDER BY createdAt ASC",
+    )
+    fun observeActive(): Flow<List<DownloadTaskEntity>>
+
+    @Query("SELECT * FROM download_tasks WHERE taskId = :taskId LIMIT 1")
+    suspend fun getById(taskId: String): DownloadTaskEntity?
+
+    @Query(
+        "SELECT * FROM download_tasks WHERE gameId = :gameId AND status IN " +
+            "('QUEUED', 'DOWNLOADING', 'EXTRACTING', 'PAUSED') LIMIT 1",
+    )
+    suspend fun getActiveForGame(gameId: String): DownloadTaskEntity?
+
+    @Query("SELECT * FROM download_tasks WHERE status = 'QUEUED' ORDER BY createdAt ASC LIMIT 1")
+    suspend fun getNextQueued(): DownloadTaskEntity?
+
+    @Upsert
+    suspend fun upsert(task: DownloadTaskEntity)
+
+    @Query(
+        "UPDATE download_tasks SET bytesDownloaded = :bytesDownloaded, totalBytes = :totalBytes, " +
+            "etag = :etag, status = :status, updatedAt = :updatedAt WHERE taskId = :taskId",
+    )
+    suspend fun updateProgress(
+        taskId: String,
+        bytesDownloaded: Long,
+        totalBytes: Long,
+        etag: String?,
+        status: String,
+        updatedAt: Long,
+    )
+
+    @Query(
+        "UPDATE download_tasks SET status = :status, errorMessage = :errorMessage, " +
+            "updatedAt = :updatedAt WHERE taskId = :taskId",
+    )
+    suspend fun updateStatus(
+        taskId: String,
+        status: String,
+        errorMessage: String?,
+        updatedAt: Long,
+    )
+
+    @Query("DELETE FROM download_tasks WHERE taskId = :taskId")
+    suspend fun deleteById(taskId: String)
+}
+
+@Dao
+interface SaveSyncDao {
+    @Query("SELECT * FROM save_sync_states WHERE gameId = :gameId")
+    fun observeForGame(gameId: String): Flow<List<SaveSyncStateEntity>>
+
+    @Query("SELECT * FROM save_sync_states WHERE gameId = :gameId AND slot = :slot LIMIT 1")
+    suspend fun getForGameSlot(
+        gameId: String,
+        slot: String = "autosave",
+    ): SaveSyncStateEntity?
+
+    @Query("SELECT * FROM save_sync_states WHERE pendingUpload = 1")
+    suspend fun getPendingUploads(): List<SaveSyncStateEntity>
+
+    @Query("SELECT * FROM save_sync_states WHERE conflictServerSaveId IS NOT NULL")
+    fun observeConflicts(): Flow<List<SaveSyncStateEntity>>
+
+    @Upsert
+    suspend fun upsert(state: SaveSyncStateEntity)
+}
+
+@Dao
+interface EmulatorOverrideDao {
+    @Query("SELECT * FROM emulator_overrides")
+    fun observeAll(): Flow<List<EmulatorOverrideEntity>>
+
+    @Query("SELECT * FROM emulator_overrides WHERE `key` = :key LIMIT 1")
+    suspend fun getByKey(key: String): EmulatorOverrideEntity?
+
+    @Upsert
+    suspend fun upsert(override: EmulatorOverrideEntity)
+
+    @Query("DELETE FROM emulator_overrides WHERE `key` = :key")
+    suspend fun deleteByKey(key: String)
+}
+
+@Dao
+interface ServerConfigDao {
+    @Query("SELECT * FROM server_configs")
+    fun observeAll(): Flow<List<ServerConfigEntity>>
+
+    @Query("SELECT * FROM server_configs WHERE `key` = :key LIMIT 1")
+    fun observeByKey(key: String): Flow<ServerConfigEntity?>
+
+    @Query("SELECT * FROM server_configs WHERE `key` = :key LIMIT 1")
+    suspend fun getByKey(key: String): ServerConfigEntity?
+
+    @Upsert
+    suspend fun upsert(config: ServerConfigEntity)
+}
+
+@Dao
+interface RetroAchievementDao {
+    @Query("SELECT * FROM retro_achievements WHERE raGameId = :raGameId ORDER BY displayOrder ASC")
+    fun observeForGame(raGameId: Int): Flow<List<RetroAchievementEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replaceForGame(items: List<RetroAchievementEntity>)
+
+    @Query("DELETE FROM retro_achievements WHERE raGameId = :raGameId")
+    suspend fun deleteForGame(raGameId: Int)
+}

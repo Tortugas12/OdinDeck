@@ -1,0 +1,19 @@
+{
+  "id": "odindeck_dark",
+  "name": "OdinDeck Dark",
+  "isDark": true,
+  "accentHex": "#4F9EFF",
+  "secondaryAccentHex": "#7CE8FF",
+  "backgroundHex": "#0B101A",
+  "surfaceHex": "#141D2E",
+  "surfaceVariantHex": "#1F2B42",
+  "onSurfaceHex": "#F3F7FD",
+  "mutedTextHex": "#95A5C2",
+  "surfaceOpacity": 0.86,
+  "cardCornerRadiusDp": 14,
+  "platformCardRadiusDp": 20,
+  "gridColumns": 5,
+  "heroBlurRadiusDp": 18,
+  "heroScrimAlpha": 0.68,
+  "fontScale": 1.0
+}

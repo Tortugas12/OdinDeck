@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_channel_name">ROM Downloads</string>
+    <string name="download_channel_desc">Active multi-GB ROM download progress</string>
+    <string name="sync_channel_name">Library &amp; Save Sync</string>
+    <string name="sync_channel_desc">Background RomM catalog and save synchronization</string>
+</resources>

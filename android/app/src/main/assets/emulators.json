@@ -1,0 +1,342 @@
+[
+  {
+    "id": "dolphin",
+    "displayName": "Dolphin",
+    "platformSlugs": ["ngc", "gc", "gamecube", "wii"],
+    "packageNames": [
+      "org.dolphinemu.dolphinemu",
+      "org.dolphinemu.mmjr",
+      "org.dolphinemu.handheld"
+    ],
+    "activity": ".ui.main.MainActivity",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "EXTRA_URI",
+    "extraKey": "AutoStartFile",
+    "supportedExtensions": ["rvz", "iso", "gcm", "gcz", "ciso", "wbfs", "wad", "dol", "elf", "m3u"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/GC",
+      "/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Wii/title"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "melonds",
+    "displayName": "melonDS",
+    "platformSlugs": ["nds", "ds"],
+    "packageNames": [
+      "me.magnum.melonds",
+      "me.magnum.melonds.nightly",
+      "me.magnum.melonds.dev"
+    ],
+    "activity": "me.magnum.melonds.ui.emulator.EmulatorActivity",
+    "action": "me.magnum.melonds.LAUNCH_ROM",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["nds", "dsi", "zip", "7z"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "retroarch",
+    "displayName": "RetroArch",
+    "platformSlugs": [
+      "nes", "snes", "gb", "gbc", "gba", "n64", "psx", "ps1", "genesis", "md",
+      "megadrive", "sms", "gg", "segacd", "32x", "saturn", "pce", "tg16",
+      "arcade", "fbneo", "mame", "neogeo", "ngp", "ngpc", "wonderswan", "wsc",
+      "atari2600", "atari7800", "lynx", "nds", "dreamcast", "psp"
+    ],
+    "packageNames": [
+      "com.retroarch.aarch64",
+      "com.retroarch",
+      "com.retroarch.ra32"
+    ],
+    "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "RETROARCH",
+    "extraKey": "ROM",
+    "supportedExtensions": [
+      "nes", "sfc", "smc", "gb", "gbc", "gba", "z64", "n64", "v64",
+      "chd", "cue", "bin", "iso", "pbp", "m3u", "md", "gen", "sms",
+      "gg", "pce", "zip", "7z", "nds"
+    ],
+    "defaultSavePaths": [
+      "/storage/emulated/0/RetroArch/saves"
+    ],
+    "isAndroidDataLocked": false,
+    "defaultCores": {
+      "nes": "nestopia",
+      "snes": "snes9x",
+      "gb": "gambatte",
+      "gbc": "gambatte",
+      "gba": "mgba",
+      "n64": "mupen64plus_next_gles3",
+      "psx": "swanstation",
+      "ps1": "swanstation",
+      "genesis": "genesis_plus_gx",
+      "md": "genesis_plus_gx",
+      "megadrive": "genesis_plus_gx",
+      "sms": "genesis_plus_gx",
+      "gg": "genesis_plus_gx",
+      "segacd": "genesis_plus_gx",
+      "32x": "picodrive",
+      "saturn": "yabasanshiro",
+      "pce": "mednafen_pce_fast",
+      "arcade": "fbneo",
+      "fbneo": "fbneo",
+      "mame": "mame2003_plus",
+      "neogeo": "fbneo",
+      "nds": "melondsds",
+      "dreamcast": "flycast"
+    }
+  },
+  {
+    "id": "azahar",
+    "displayName": "Azahar (3DS)",
+    "platformSlugs": ["3ds", "n3ds"],
+    "packageNames": [
+      "org.azahar_emu.azahar",
+      "io.github.lime3ds.android"
+    ],
+    "activity": "org.citra.citra_emu.activities.EmulationActivity",
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["cci", "cia", "3dsx", "cxi", "app"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Azahar/sdmc/Nintendo 3DS"
+    ],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "duckstation",
+    "displayName": "DuckStation",
+    "platformSlugs": ["psx", "ps1", "ps"],
+    "packageNames": [
+      "com.github.stenzek.duckstation"
+    ],
+    "activity": ".EmulationActivity",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "EXTRA_URI",
+    "extraKey": "bootPath",
+    "supportedExtensions": ["chd", "cue", "bin", "iso", "pbp", "m3u", "ecm", "mds"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/com.github.stenzek.duckstation/files/memcards"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "ppsspp",
+    "displayName": "PPSSPP",
+    "platformSlugs": ["psp"],
+    "packageNames": [
+      "org.ppsspp.ppssppgold",
+      "org.ppsspp.ppsspp",
+      "org.ppsspp.ppsspplegacy"
+    ],
+    "activity": "org.ppsspp.ppsspp.PpssppActivity",
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "mimeType": "application/octet-stream",
+    "supportedExtensions": ["iso", "cso", "chd", "pbp", "elf"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/PSP/SAVEDATA"
+    ],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "armsx2",
+    "displayName": "ARMSX2 (PS2)",
+    "platformSlugs": ["ps2"],
+    "packageNames": [
+      "com.armsx2",
+      "come.nanodata.armsx2"
+    ],
+    "activity": ".Main",
+    "fallbackActivities": [
+      ".MainActivity",
+      "kr.co.iefriends.pcsx2.MainActivity"
+    ],
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["chd", "iso", "cso", "gz", "bin"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/com.armsx2/files/memcards"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "nethersx2",
+    "displayName": "NetherSX2 (PS2)",
+    "platformSlugs": ["ps2"],
+    "packageNames": [
+      "xyz.aethersx2.android",
+      "xyz.aethersx2.tturnip"
+    ],
+    "activity": "xyz.aethersx2.android.EmulationActivity",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "EXTRA_URI",
+    "extraKey": "bootPath",
+    "supportedExtensions": ["chd", "iso", "cso", "gz", "bin"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/xyz.aethersx2.android/files/memcards"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "armsx3",
+    "displayName": "ARMSX3 (PS3)",
+    "platformSlugs": ["ps3"],
+    "packageNames": [
+      "com.armsx3",
+      "com.armsx3.play"
+    ],
+    "activity": "com.armsx2.Main",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "TITLE_ID",
+    "extraKey": "title_id",
+    "supportedExtensions": ["iso", "pkg", "ps3"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/ARMSX3/rpcs3/dev_hdd0/home/00000001/savedata"
+    ],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "xendroid",
+    "displayName": "XenDroid (Xbox 360)",
+    "platformSlugs": ["xbox360", "x360"],
+    "packageNames": [
+      "compose.compose"
+    ],
+    "activity": null,
+    "action": "android.intent.action.MAIN",
+    "romArgType": "APP_ONLY",
+    "extraKey": null,
+    "supportedExtensions": ["iso", "xex", "zar"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "xendroid_plus",
+    "displayName": "XenDroid+ (Xbox 360)",
+    "platformSlugs": ["xbox360", "x360"],
+    "packageNames": [
+      "xendroid.compose",
+      "xendroid.compose.debug"
+    ],
+    "activity": null,
+    "action": "android.intent.action.MAIN",
+    "romArgType": "APP_ONLY",
+    "extraKey": null,
+    "supportedExtensions": ["iso", "xex", "zar"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "eden",
+    "displayName": "Eden (Switch)",
+    "platformSlugs": ["switch", "nsw"],
+    "packageNames": [
+      "dev.eden.eden_emulator"
+    ],
+    "activity": "org.yuzu.yuzu_emu.activities.EmulationActivity",
+    "action": "android.nfc.action.TECH_DISCOVERED",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["nsp", "xci", "nca", "nro"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/dev.eden.eden_emulator/files/nand/user/save"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "sudachi",
+    "displayName": "Sudachi (Switch)",
+    "platformSlugs": ["switch", "nsw"],
+    "packageNames": [
+      "org.sudachi.sudachi_emu.ea",
+      "org.sudachi.sudachi_emu"
+    ],
+    "activity": "org.sudachi.sudachi_emu.activities.EmulationActivity",
+    "action": "android.nfc.action.TECH_DISCOVERED",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["nsp", "xci", "nca", "nro"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/org.sudachi.sudachi_emu.ea/files/nand/user/save"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "flycast",
+    "displayName": "Flycast (Dreamcast)",
+    "platformSlugs": ["dc", "dreamcast", "naomi", "atomiswave"],
+    "packageNames": [
+      "com.flycast.emulator"
+    ],
+    "activity": "com.flycast.emulator.MainActivity",
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["chd", "gdi", "cdi", "cue", "zip"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/com.flycast.emulator/files/data"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "m64plus_fz",
+    "displayName": "M64Plus FZ (N64)",
+    "platformSlugs": ["n64"],
+    "packageNames": [
+      "org.mupen64plusae.v3.fzurita.pro",
+      "org.mupen64plusae.v3.fzurita",
+      "org.mupen64plusae.v3.fzurita.alpha"
+    ],
+    "activity": "paulscode.android.mupen64plusae.SplashActivity",
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["z64", "n64", "v64", "zip", "7z"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/org.mupen64plusae.v3.fzurita.pro/files/GameData"
+    ],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "vita3k",
+    "displayName": "Vita3K (PS Vita)",
+    "platformSlugs": ["psvita", "vita"],
+    "packageNames": [
+      "org.vita3k.emulator",
+      "org.vita3k.emulator.ikhoeyZX"
+    ],
+    "activity": "org.vita3k.emulator.Emulator",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "VITA_START_PARAMS",
+    "extraKey": "AppStartParameters",
+    "supportedExtensions": ["vpk", "zip", "psvita"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Vita3K/ux0/user/00/savedata"
+    ],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "cemu",
+    "displayName": "Cemu Android (Wii U)",
+    "platformSlugs": ["wiiu"],
+    "packageNames": [
+      "info.cemu.cemu"
+    ],
+    "activity": ".emulation.EmulationActivity",
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["wua", "wux", "wud", "rpx"],
+    "defaultSavePaths": [
+      "/storage/emulated/0/Android/data/info.cemu.cemu/files/mlc01/usr/save"
+    ],
+    "isAndroidDataLocked": true
+  }
+]
