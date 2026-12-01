@@ -11,6 +11,18 @@ using Playnite.SDK.Data;
 
 namespace OdinDeckPlayniteBridge
 {
+    public sealed class BridgeActionResult
+    {
+        public BridgeActionResult(bool ok, string message)
+        {
+            Ok = ok;
+            Message = message;
+        }
+
+        public bool Ok { get; }
+        public string Message { get; }
+    }
+
     /// <summary>
     /// Lightweight pure TcpListener HTTP/1.1 LAN server.
     /// Avoids Windows HTTP.sys / admin netsh urlacl requirements; only requires a standard Windows Firewall rule.
@@ -23,8 +35,8 @@ namespace OdinDeckPlayniteBridge
         private readonly Func<string> cachedGamesJsonProvider;
         private readonly Func<int> gameCountProvider;
         private readonly Func<Guid, byte[]> coverBytesProvider;
-        private readonly Func<Guid, (bool ok, string message)> installHandler;
-        private readonly Func<Guid, (bool ok, string message)> launchHandler;
+        private readonly Func<Guid, BridgeActionResult> installHandler;
+        private readonly Func<Guid, BridgeActionResult> launchHandler;
         private readonly string playniteVersion;
 
         private TcpListener listener;
@@ -35,8 +47,8 @@ namespace OdinDeckPlayniteBridge
             Func<string> cachedGamesJsonProvider,
             Func<int> gameCountProvider,
             Func<Guid, byte[]> coverBytesProvider,
-            Func<Guid, (bool ok, string message)> installHandler,
-            Func<Guid, (bool ok, string message)> launchHandler,
+            Func<Guid, BridgeActionResult> installHandler,
+            Func<Guid, BridgeActionResult> launchHandler,
             string playniteVersion)
         {
             this.settingsProvider = settingsProvider;
@@ -201,8 +213,8 @@ namespace OdinDeckPlayniteBridge
                             await WriteJsonAsync(stream, 403, "{\"ok\":false,\"message\":\"Remote install disabled\"}").ConfigureAwait(false);
                             return;
                         }
-                        var (ok, message) = installHandler(gameId);
-                        await WriteJsonAsync(stream, ok ? 200 : 404, Serialization.ToJson(new { ok, message })).ConfigureAwait(false);
+                        var result = installHandler(gameId);
+                        await WriteJsonAsync(stream, result.Ok ? 200 : 404, Serialization.ToJson(new { ok = result.Ok, message = result.Message })).ConfigureAwait(false);
                         return;
                     }
                     if (action == "launch")
@@ -212,8 +224,8 @@ namespace OdinDeckPlayniteBridge
                             await WriteJsonAsync(stream, 403, "{\"ok\":false,\"message\":\"Remote launch disabled\"}").ConfigureAwait(false);
                             return;
                         }
-                        var (ok, message) = launchHandler(gameId);
-                        await WriteJsonAsync(stream, ok ? 200 : 404, Serialization.ToJson(new { ok, message })).ConfigureAwait(false);
+                        var result = launchHandler(gameId);
+                        await WriteJsonAsync(stream, result.Ok ? 200 : 404, Serialization.ToJson(new { ok = result.Ok, message = result.Message })).ConfigureAwait(false);
                         return;
                     }
                 }

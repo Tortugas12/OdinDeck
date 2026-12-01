@@ -111,12 +111,12 @@ namespace OdinDeckPlayniteBridge
                 : null;
         }
 
-        private (bool ok, string message) TriggerInstallOnUiThread(Guid gameId)
+        private BridgeActionResult TriggerInstallOnUiThread(Guid gameId)
         {
             var game = PlayniteApi.Database.Games.Get(gameId);
             if (game == null)
             {
-                return (false, "Game not found");
+                return new BridgeActionResult(false, "Game not found");
             }
 
             PlayniteApi.MainView.UIDispatcher.Invoke(() =>
@@ -134,19 +134,19 @@ namespace OdinDeckPlayniteBridge
                 }
             });
 
-            return (true, $"Triggered install for {game.Name}");
+            return new BridgeActionResult(true, $"Triggered install for {game.Name}");
         }
 
-        private (bool ok, string message) TriggerLaunchOnUiThread(Guid gameId)
+        private BridgeActionResult TriggerLaunchOnUiThread(Guid gameId)
         {
             var game = PlayniteApi.Database.Games.Get(gameId);
             if (game == null)
             {
-                return (false, "Game not found");
+                return new BridgeActionResult(false, "Game not found");
             }
 
             PlayniteApi.MainView.UIDispatcher.Invoke(() => PlayniteApi.StartGame(gameId));
-            return (true, $"Launched {game.Name}");
+            return new BridgeActionResult(true, $"Launched {game.Name}");
         }
     }
 }
