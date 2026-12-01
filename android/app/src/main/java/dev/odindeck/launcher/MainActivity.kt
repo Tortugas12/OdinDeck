@@ -2,8 +2,6 @@ package dev.odindeck.launcher
 
 import android.app.role.RoleManager
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
@@ -13,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.OdinDeckAppHost
 import dev.odindeck.launcher.ui.input.GamepadAction
@@ -26,20 +25,62 @@ import javax.inject.Inject
  * Guardrails:
  * - Edge-to-edge WindowInsets respected via Compose statusBarsPadding / navigationBarsPadding.
  * - Never mutates Android lock-screen wallpaper before launching emulators (avoids AYN Quickstep crashes).
- * - Handles ROLE_HOME default launcher prompt and MANAGE_EXTERNAL_STORAGE permission cleanly.
+ * - Uses least-privilege SAF OpenDocumentTree grants for Base ROM, Base BIOS, and Themes folders (zero MANAGE_EXTERNAL_STORAGE).
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject
     lateinit var themePackRepository: ThemePackRepository
 
+    @Inject
+    lateinit var safHelper: SafDirectoryHelper
+
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
+    private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
 
     private val roleLauncher =
         registerForActivityResult(
             ActivityResultContracts.StartActivityForResult(),
         ) { /* Result handled automatically by OS role state */ }
+
+    private val pickRomFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                safHelper.persistTreePermission(uri)
+                val displayName = safHelper.resolveTreeDisplayName(uri)
+                lifecycleScope.launch {
+                    themePackRepository.updatePreferences {
+                        it.copy(baseRomTreeUri = uri.toString(), baseRomDisplayName = displayName)
+                    }
+                }
+            }
+        }
+
+    private val pickBiosFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                safHelper.persistTreePermission(uri)
+                val displayName = safHelper.resolveTreeDisplayName(uri)
+                lifecycleScope.launch {
+                    themePackRepository.updatePreferences {
+                        it.copy(baseBiosTreeUri = uri.toString(), baseBiosDisplayName = displayName)
+                    }
+                }
+            }
+        }
+
+    private val pickThemesFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                safHelper.persistTreePermission(uri)
+                lifecycleScope.launch {
+                    themePackRepository.updatePreferences {
+                        it.copy(themesTreeUri = uri.toString())
+                    }
+                }
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,11 +95,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             OdinDeckAppHost(
                 gamepadActions = gamepadActions,
+                resumeEvents = resumeEvents,
                 onLaunchIntent = ::launchExternalIntentSafely,
                 onRequestHomeRole = ::requestDefaultHomeRole,
-                onRequestStoragePermission = ::requestAllFilesAccess,
+                onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeEvents.tryEmit(System.currentTimeMillis())
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -86,18 +135,6 @@ class MainActivity : ComponentActivity() {
             roleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
         } else {
             runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
-        }
-    }
-
-    private fun requestAllFilesAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val intent =
-                Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:$packageName"),
-                )
-            runCatching { startActivity(intent) }
-                .onFailure { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
         }
     }
 }

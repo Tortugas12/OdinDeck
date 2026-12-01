@@ -1,5 +1,6 @@
 # Gradle & Build outputs
 .gradle/
+.kotlin/
 build/
 **/build/
 !gradle/wrapper/gradle-wrapper.jar
@@ -33,5 +34,7 @@ playnite-bridge/.vs/
 # Temporary / planning / audit files
 *-antigravity-plan.md
 *_Antigravity_Plan.md
+*_modifications_rev_*.md
+*_Modifications_Rev_*.md
 *.log
 *.tmp

@@ -2,6 +2,7 @@ package dev.odindeck.launcher.data.download
 
 import android.content.Context
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskDao
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
@@ -12,10 +13,13 @@ import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.romm.MultiDiscManager
 import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.romm.RommSyncRepository
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.data.theme.ThemePackRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -71,6 +75,8 @@ class RomDownloadAndArchiveTest {
             val spaceGuard = mockk<DiskSpaceGuard>()
             every { spaceGuard.checkSpace(any(), any(), any()) } returns
                 DiskSpaceGuard.StorageCheck(10_000_000L, 1_000L, true)
+            val themeRepo = mockk<ThemePackRepository>()
+            every { themeRepo.observePreferences() } returns flowOf(LauncherPreferences(baseRomTreeUri = null))
 
             val engine =
                 RomDownloadEngine(
@@ -81,6 +87,8 @@ class RomDownloadAndArchiveTest {
                     archiveExtractor = ArchiveExtractor(),
                     multiDiscManager = MultiDiscManager(),
                     diskSpaceGuard = spaceGuard,
+                    safHelper = mockk<SafDirectoryHelper>(relaxed = true),
+                    themeRepository = themeRepo,
                 )
 
             val task =
@@ -159,6 +167,7 @@ class RomDownloadAndArchiveTest {
                     context = context,
                     authManager = authManager,
                     multiDiscManager = MultiDiscManager(),
+                    safHelper = mockk<SafDirectoryHelper>(relaxed = true),
                     platformDao = platformDao,
                     gameDao = gameDao,
                     serverConfigDao = serverConfigDao,

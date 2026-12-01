@@ -22,7 +22,6 @@ import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.db.GameEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.romm.RommAuthManager
-import dev.odindeck.launcher.data.romm.RommSyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -129,7 +128,7 @@ class DownloadQueueManager
         @param:ApplicationContext private val context: Context,
         private val downloadTaskDao: DownloadTaskDao,
         private val serverConfigDao: ServerConfigDao,
-        private val rommSyncRepository: RommSyncRepository,
+        private val safHelper: dev.odindeck.launcher.core.storage.SafDirectoryHelper,
         private val downloadEngine: RomDownloadEngine,
     ) {
         suspend fun enqueueRomDownload(
@@ -143,16 +142,16 @@ class DownloadQueueManager
                 game.remoteId.toLongOrNull()
                     ?: return Result.failure(IllegalArgumentException("Invalid RomM ID for ${game.title}"))
             val fileName = game.fileName.ifBlank { "${game.title}.rom" }
-            val baseUrl = config.baseUrl.trimEnd('/')
-            val url = "$baseUrl/api/roms/$romId/content/$fileName"
+            val url = buildRomDownloadUrl(config.baseUrl, romId, fileName)
 
-            val platformDir = File(rommSyncRepository.romsRootDir(), game.platformSlug)
-            val targetFile = File(platformDir, fileName)
-            val partFile = File(platformDir, "$fileName.part")
+            val taskId = UUID.randomUUID().toString()
+            val stagingDir = safHelper.stagingDirForTask(taskId)
+            val targetFile = File(stagingDir, fileName)
+            val partFile = File(stagingDir, "$fileName.part")
             val now = System.currentTimeMillis()
             val task =
                 DownloadTaskEntity(
-                    taskId = UUID.randomUUID().toString(),
+                    taskId = taskId,
                     gameId = game.id,
                     romId = romId,
                     gameTitle = game.title,
@@ -171,6 +170,20 @@ class DownloadQueueManager
             downloadTaskDao.upsert(task)
             scheduleUidtJob(task)
             return Result.success(task)
+        }
+
+        companion object {
+            fun buildRomDownloadUrl(
+                baseUrl: String,
+                romId: Long,
+                fileName: String,
+            ): String {
+                val cleanBase = baseUrl.trimEnd('/')
+                val encodedFile =
+                    dev.odindeck.launcher.core.storage.SafDirectoryHelper
+                        .encodeUrlPathSegment(fileName)
+                return "$cleanBase/api/roms/$romId/content/$encodedFile"
+            }
         }
 
         suspend fun pauseTask(taskId: String) {

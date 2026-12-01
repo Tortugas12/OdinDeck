@@ -8,21 +8,14 @@ import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformItem
-import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
 import dev.odindeck.launcher.data.download.DownloadProgress
-import dev.odindeck.launcher.data.download.DownloadQueueManager
 import dev.odindeck.launcher.data.download.RomDownloadEngine
-import dev.odindeck.launcher.data.emulator.EmulatorIntentBuilder
-import dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
-import dev.odindeck.launcher.data.pc.ApolloAdminClient
-import dev.odindeck.launcher.data.pc.ArtemisLauncher
-import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
-import dev.odindeck.launcher.data.pc.WakeOnLanSender
 import dev.odindeck.launcher.data.ra.RetroAchievementsRepository
+import dev.odindeck.launcher.data.romm.LocalRomScanner
 import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.saves.ConflictResolution
 import dev.odindeck.launcher.data.saves.SaveConflict
@@ -30,6 +23,9 @@ import dev.odindeck.launcher.data.saves.SaveSyncEngine
 import dev.odindeck.launcher.data.scraper.ArtworkCandidate
 import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.data.scraper.ArtworkScraperRepository
+import dev.odindeck.launcher.data.session.GameLaunchCoordinator
+import dev.odindeck.launcher.data.session.LaunchActionResult
+import dev.odindeck.launcher.data.session.PlaySessionTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +39,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,22 +48,18 @@ class LauncherViewModel
     constructor(
         db: OdinDeckDatabase,
         private val rommSyncRepository: RommSyncRepository,
-        private val downloadQueueManager: DownloadQueueManager,
+        private val localRomScanner: LocalRomScanner,
+        private val launchCoordinator: GameLaunchCoordinator,
+        private val playSessionTracker: PlaySessionTracker,
         downloadEngine: RomDownloadEngine,
         private val saveSyncEngine: SaveSyncEngine,
         private val diskSpaceGuard: DiskSpaceGuard,
         private val raRepository: RetroAchievementsRepository,
-        private val playniteClient: PlayniteBridgeClient,
-        private val artemisLauncher: ArtemisLauncher,
-        private val wolSender: WakeOnLanSender,
-        private val emulatorRegistry: EmulatorRegistryRepository,
-        private val emulatorIntentBuilder: EmulatorIntentBuilder,
         private val scraperRepository: ArtworkScraperRepository,
     ) : ViewModel() {
         private val platformDao = db.platformDao()
         private val gameDao = db.gameDao()
         private val downloadTaskDao = db.downloadTaskDao()
-        private val serverConfigDao = db.serverConfigDao()
 
         val platforms: StateFlow<List<PlatformItem>> =
             platformDao
@@ -109,8 +100,11 @@ class LauncherViewModel
         private val _heroUrl = MutableStateFlow<String?>(null)
         val heroUrl: StateFlow<String?> = _heroUrl.asStateFlow()
 
-        private val _statusMessage = MutableStateFlow<String?>(null)
-        val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+        private val _focusedGame = MutableStateFlow<GameItem?>(null)
+        val focusedGame: StateFlow<GameItem?> = _focusedGame.asStateFlow()
+
+        private val _statusBanner = MutableStateFlow<StatusBanner?>(null)
+        val statusBanner: StateFlow<StatusBanner?> = _statusBanner.asStateFlow()
 
         private val _isSyncing = MutableStateFlow(false)
         val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -135,8 +129,54 @@ class LauncherViewModel
             _heroUrl.value = url
         }
 
+        fun updateFocusedGame(game: GameItem?) {
+            _focusedGame.value = game
+            if (game != null) {
+                _heroUrl.value = game.effectiveHero ?: game.effectiveCover
+            }
+        }
+
         fun clearStatusMessage() {
-            _statusMessage.value = null
+            _statusBanner.value = null
+        }
+
+        fun onAppResumedFromGame(
+            nowMs: Long,
+            allowRoot: Boolean,
+            allowShizuku: Boolean,
+            isRaHardcoreActive: Boolean,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val completed =
+                    playSessionTracker.finishSessionOnResume(
+                        nowMs = nowMs,
+                        allowRoot = allowRoot,
+                        allowShizuku = allowShizuku,
+                        isRaHardcoreActive = isRaHardcoreActive,
+                    )
+                if (completed != null) {
+                    val duration = ParsingUtils.formatPlaytime(completed.elapsedSeconds)
+                    val syncSuffix = if (completed.triggeredSaveSync) " • Saves synced" else ""
+                    emitBanner("Played ${completed.title} ($duration)$syncSuffix")
+                }
+            }
+        }
+
+        fun scanLocalRoms() {
+            viewModelScope.launch(Dispatchers.IO) {
+                _isSyncing.value = true
+                localRomScanner
+                    .scanBaseRomFolder()
+                    .onSuccess { summary ->
+                        emitBanner(
+                            "Scanned ${summary.scannedFiles} local ROMs " +
+                                "(${summary.standaloneLocalGames} standalone, ${summary.matchedRommGames} matched to RomM)",
+                        )
+                    }.onFailure { err ->
+                        emitBanner(err.message ?: "Local ROM scan failed.", isError = true)
+                    }
+                _isSyncing.value = false
+            }
         }
 
         fun syncAllLibraries(
@@ -146,15 +186,22 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 _isSyncing.value = true
                 val messages = mutableListOf<String>()
+                var hadError = false
                 rommSyncRepository
                     .syncFullCatalog()
-                    .onSuccess { messages.add("RomM: ${it.romCount} ROMs across ${it.platformCount} systems") }
-                    .onFailure { messages.add("RomM: ${it.message}") }
-                playniteClient
+                    .onSuccess { messages.add("RomM: ${it.romCount} ROMs") }
+                    .onFailure {
+                        hadError = true
+                        messages.add("RomM: ${it.message}")
+                    }
+                localRomScanner
+                    .scanBaseRomFolder()
+                    .onSuccess { if (it.scannedFiles > 0) messages.add("Local: ${it.scannedFiles} ROMs") }
+                launchCoordinator
                     .syncPcLibrary()
-                    .onSuccess { messages.add("PC/Playnite: $it games") }
+                    .onSuccess { messages.add("PC: $it games") }
                 saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
-                _statusMessage.value = messages.joinToString(" • ").ifBlank { "Sync complete" }
+                emitBanner(messages.joinToString(" • ").ifBlank { "Sync complete" }, isError = hadError && messages.size == 1)
                 _isSyncing.value = false
             }
         }
@@ -164,10 +211,14 @@ class LauncherViewModel
             onLaunchIntent: (Intent) -> Unit,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (game.sourceType == SourceType.PLAYNITE_PC) {
-                    handlePcGameAction(game, onLaunchIntent)
-                } else {
-                    handleRomGameAction(game, onLaunchIntent)
+                when (val result = launchCoordinator.launchOrDownload(game)) {
+                    is LaunchActionResult.LaunchIntent -> {
+                        playSessionTracker.startSession(game)
+                        result.bannerMessage?.let { emitBanner(it) }
+                        onLaunchIntent(result.intent)
+                    }
+                    is LaunchActionResult.Info -> emitBanner(result.message)
+                    is LaunchActionResult.Error -> emitBanner(result.message, isError = true)
                 }
             }
         }
@@ -175,7 +226,7 @@ class LauncherViewModel
         fun deleteLocalRom(gameId: String) {
             viewModelScope.launch(Dispatchers.IO) {
                 val ok = rommSyncRepository.deleteLocalRom(gameId, preserveSaves = true)
-                _statusMessage.value = if (ok) "Local ROM removed (kept in RomM)." else "No local ROM found."
+                emitBanner(if (ok) "Local ROM removed (kept in RomM)." else "No local ROM found.", isError = !ok)
             }
         }
 
@@ -187,16 +238,17 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) { gameDao.setHidden(game.id, !game.isHidden) }
         }
 
-        fun pauseDownload(taskId: String) {
-            viewModelScope.launch(Dispatchers.IO) { downloadQueueManager.pauseTask(taskId) }
-        }
-
-        fun resumeDownload(taskId: String) {
-            viewModelScope.launch(Dispatchers.IO) { downloadQueueManager.resumeTask(taskId) }
-        }
-
-        fun cancelDownload(taskId: String) {
-            viewModelScope.launch(Dispatchers.IO) { downloadQueueManager.cancelTask(taskId) }
+        fun manageDownload(
+            taskId: String,
+            action: String,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                when (action) {
+                    "pause" -> launchCoordinator.pauseDownload(taskId)
+                    "resume" -> launchCoordinator.resumeDownload(taskId)
+                    "cancel" -> launchCoordinator.cancelDownload(taskId)
+                }
+            }
         }
 
         fun resolveSaveConflict(
@@ -207,20 +259,28 @@ class LauncherViewModel
         ) {
             viewModelScope.launch(Dispatchers.IO) {
                 saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
-                _statusMessage.value = "Save conflict resolved ($resolution)."
+                emitBanner("Save conflict resolved ($resolution).")
+            }
+        }
+
+        fun flushSavesNow(
+            allowRoot: Boolean,
+            allowShizuku: Boolean,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
+                emitBanner("Synced pending cloud saves.")
             }
         }
 
         fun wakePcHost() {
             viewModelScope.launch(Dispatchers.IO) {
-                val mac = serverConfigDao.getByKey(ApolloAdminClient.CONFIG_KEY_APOLLO)?.macAddress.orEmpty()
-                if (mac.isBlank()) {
-                    _statusMessage.value = "Configure your PC MAC address in Settings to use Wake-on-LAN."
-                    return@launch
+                emitBanner("Sending Wake-on-LAN magic packet...")
+                when (val res = launchCoordinator.wakePcHost()) {
+                    is LaunchActionResult.Info -> emitBanner(res.message)
+                    is LaunchActionResult.Error -> emitBanner(res.message, isError = true)
+                    is LaunchActionResult.LaunchIntent -> Unit
                 }
-                _statusMessage.value = "Sending Wake-on-LAN magic packet..."
-                val online = wolSender.wakeAndPollUntilOnline(mac) { playniteClient.checkHealth().isSuccess }
-                _statusMessage.value = if (online) "PC is awake and online!" else "WoL sent; waiting for PC..."
             }
         }
 
@@ -240,8 +300,8 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 scraperRepository
                     .applyArtworkSelection(gameId, candidate)
-                    .onSuccess { _statusMessage.value = "Artwork updated." }
-                    .onFailure { _statusMessage.value = it.message ?: "Artwork download failed." }
+                    .onSuccess { emitBanner("Artwork updated.") }
+                    .onFailure { emitBanner(it.message ?: "Artwork download failed.", isError = true) }
             }
         }
 
@@ -252,48 +312,10 @@ class LauncherViewModel
 
         fun freeStorageBytes(): Long = diskSpaceGuard.availableBytes(rommSyncRepository.romsRootDir())
 
-        private suspend fun handlePcGameAction(
-            game: GameItem,
-            onLaunchIntent: (Intent) -> Unit,
+        private fun emitBanner(
+            message: String,
+            isError: Boolean = false,
         ) {
-            when (val result = artemisLauncher.preparePcGameLaunch(game)) {
-                is ArtemisLauncher.PcLaunchResult.LaunchedIntent -> {
-                    gameDao.recordPlaySession(game.id, System.currentTimeMillis(), 0L)
-                    _statusMessage.value =
-                        if (result.triggeredInstall) {
-                            "Triggered install on PC & opening Artemis..."
-                        } else {
-                            "Launching ${game.title} via Artemis..."
-                        }
-                    onLaunchIntent(result.intent)
-                }
-                is ArtemisLauncher.PcLaunchResult.Error -> _statusMessage.value = result.message
-            }
-        }
-
-        private suspend fun handleRomGameAction(
-            game: GameItem,
-            onLaunchIntent: (Intent) -> Unit,
-        ) {
-            if (!game.isInstalled || game.localPath.isNullOrBlank()) {
-                val entity = gameDao.getById(game.id) ?: return
-                downloadQueueManager
-                    .enqueueRomDownload(entity)
-                    .onSuccess { _statusMessage.value = "Queued download: ${game.title}" }
-                    .onFailure { _statusMessage.value = it.message ?: "Download failed to queue." }
-                return
-            }
-            val resolved = emulatorRegistry.resolveForGame(game.platformSlug, game.id)
-            if (resolved == null || !resolved.isInstalled) {
-                _statusMessage.value = "No installed emulator found for ${game.platformSlug}. Configure in Settings."
-                return
-            }
-            val intent = emulatorIntentBuilder.buildLaunchIntent(resolved, File(game.localPath), game.platformSlug)
-            if (intent != null) {
-                gameDao.recordPlaySession(game.id, System.currentTimeMillis(), 0L)
-                onLaunchIntent(intent)
-            } else {
-                _statusMessage.value = "Could not build launch intent for ${resolved.spec.displayName}."
-            }
+            _statusBanner.value = StatusBanner(id = System.nanoTime(), message = message, isError = isError)
         }
     }

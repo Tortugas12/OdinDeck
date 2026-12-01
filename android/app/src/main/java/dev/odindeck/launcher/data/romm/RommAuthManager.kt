@@ -129,17 +129,61 @@ class RommAuthManager
             baseUrl: String,
             rawToken: String,
             trustSelfSigned: Boolean,
+            username: String? = null,
         ) {
             secretStore.put(SecretStore.KEY_ROMM_TOKEN, rawToken.trim())
             val existing = serverConfigDao.getByKey(CONFIG_KEY_ROMM)
             serverConfigDao.upsert(
                 (existing ?: ServerConfigEntity(key = CONFIG_KEY_ROMM)).copy(
                     baseUrl = baseUrl.trim().trimEnd('/'),
+                    username = username?.takeIf { it.isNotBlank() } ?: existing?.username.orEmpty(),
                     trustSelfSignedCerts = trustSelfSigned,
                     isEnabled = true,
                     updatedAt = System.currentTimeMillis(),
                 ),
             )
+        }
+
+        suspend fun verifyCurrentConnection(): AuthCheckResult {
+            val config =
+                serverConfigDao.getByKey(CONFIG_KEY_ROMM)
+                    ?: return AuthCheckResult.RequiresReAuth
+            val token =
+                getStoredToken()?.takeIf { it.isNotBlank() }
+                    ?: return AuthCheckResult.RequiresReAuth
+            if (config.baseUrl.isBlank()) return AuthCheckResult.RequiresReAuth
+
+            val result =
+                verifyMeEndpoint(
+                    baseUrl = config.baseUrl,
+                    token = token,
+                    trustSelfSigned = config.trustSelfSignedCerts,
+                    originatedFromForbidden = false,
+                )
+            if (result is AuthCheckResult.Authenticated) {
+                serverConfigDao.upsert(
+                    config.copy(
+                        username = result.user.username,
+                        isEnabled = true,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+            return result
+        }
+
+        suspend fun disconnect() {
+            secretStore.remove(SecretStore.KEY_ROMM_TOKEN)
+            val existing = serverConfigDao.getByKey(CONFIG_KEY_ROMM)
+            if (existing != null) {
+                serverConfigDao.upsert(
+                    existing.copy(
+                        isEnabled = false,
+                        username = "",
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
         }
 
         /**

@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.core.storage.SaveStorageRouter
+import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.EmulatorOverrideEntity
+import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.pc.ApolloAdminClient
@@ -24,15 +26,33 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class RommConnectionUiState(
+    val isConnected: Boolean = false,
+    val baseUrl: String = "",
+    val username: String = "",
+    val trustSelfSigned: Boolean = true,
+    val lastSyncAt: Long = 0L,
+    val isChecking: Boolean = false,
+    val statusError: String? = null,
+)
+
+data class StatusBanner(
+    val id: Long = System.currentTimeMillis(),
+    val message: String,
+    val isError: Boolean = false,
+)
+
 @HiltViewModel
 class SettingsViewModel
     @Inject
     constructor(
+        private val serverConfigDao: ServerConfigDao,
         private val rommAuthManager: RommAuthManager,
         private val rommSyncRepository: RommSyncRepository,
         private val storageRouter: SaveStorageRouter,
@@ -54,6 +74,28 @@ class SettingsViewModel
                 .map { themeRepository.resolveThemePack(it) }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), themeRepository.builtinDark)
 
+        private val rommCheckingFlow = MutableStateFlow(false)
+        private val rommErrorFlow = MutableStateFlow<String?>(null)
+
+        val rommConnectionState: StateFlow<RommConnectionUiState> =
+            combine(
+                serverConfigDao.observeByKey(RommAuthManager.CONFIG_KEY_ROMM),
+                rommCheckingFlow,
+                rommErrorFlow,
+            ) { config, isChecking, error ->
+                val hasToken = !rommAuthManager.getStoredToken().isNullOrBlank()
+                val connected = config != null && config.isEnabled && config.baseUrl.isNotBlank() && hasToken
+                RommConnectionUiState(
+                    isConnected = connected,
+                    baseUrl = config?.baseUrl.orEmpty(),
+                    username = config?.username.orEmpty(),
+                    trustSelfSigned = config?.trustSelfSignedCerts ?: true,
+                    lastSyncAt = config?.lastSyncAt ?: 0L,
+                    isChecking = isChecking,
+                    statusError = error,
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RommConnectionUiState())
+
         private val _installedApps = MutableStateFlow<List<InstalledAppItem>>(emptyList())
         val installedApps: StateFlow<List<InstalledAppItem>> = _installedApps.asStateFlow()
 
@@ -63,8 +105,8 @@ class SettingsViewModel
         private val _availableThemes = MutableStateFlow<List<ThemePack>>(emptyList())
         val availableThemes: StateFlow<List<ThemePack>> = _availableThemes.asStateFlow()
 
-        private val _settingsMessage = MutableStateFlow<String?>(null)
-        val settingsMessage: StateFlow<String?> = _settingsMessage.asStateFlow()
+        private val _statusBanner = MutableStateFlow<StatusBanner?>(null)
+        val statusBanner: StateFlow<StatusBanner?> = _statusBanner.asStateFlow()
 
         init {
             refreshInstalledApps()
@@ -73,7 +115,7 @@ class SettingsViewModel
         }
 
         fun clearMessage() {
-            _settingsMessage.value = null
+            _statusBanner.value = null
         }
 
         fun saveRommConfig(
@@ -82,10 +124,16 @@ class SettingsViewModel
             trustSelfSigned: Boolean,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                val resolvedUrl = rommAuthManager.probeReachableBaseUrl(rawUrl, trustSelfSigned) ?: rawUrl
+                if (rawUrl.isBlank() || token.isBlank()) {
+                    emitBanner("Enter both a RomM URL and Client API Token.", isError = true)
+                    return@launch
+                }
+                rommCheckingFlow.value = true
+                rommErrorFlow.value = null
+                val resolvedUrl = rommAuthManager.probeReachableBaseUrl(rawUrl, trustSelfSigned) ?: rawUrl.trim()
                 rommAuthManager.saveCredentials(resolvedUrl, token, trustSelfSigned)
-                rommSyncRepository.schedulePeriodicSync()
-                _settingsMessage.value = "Saved RomM server ($resolvedUrl)."
+                completeRommConnectionFlow(resolvedUrl)
+                rommCheckingFlow.value = false
             }
         }
 
@@ -95,11 +143,52 @@ class SettingsViewModel
             trustSelfSigned: Boolean,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                val resolvedUrl = rommAuthManager.probeReachableBaseUrl(rawUrl, trustSelfSigned) ?: rawUrl
+                if (rawUrl.isBlank() || code.isBlank()) {
+                    emitBanner("Enter your RomM server URL and 8-digit pairing code.", isError = true)
+                    return@launch
+                }
+                rommCheckingFlow.value = true
+                rommErrorFlow.value = null
+                val resolvedUrl = rommAuthManager.probeReachableBaseUrl(rawUrl, trustSelfSigned) ?: rawUrl.trim()
                 rommAuthManager
                     .exchangePairingCode(resolvedUrl, code, trustSelfSigned)
-                    .onSuccess { _settingsMessage.value = "Paired with RomM successfully!" }
-                    .onFailure { _settingsMessage.value = it.message ?: "Pairing failed." }
+                    .onSuccess { completeRommConnectionFlow(resolvedUrl) }
+                    .onFailure { err ->
+                        val msg = err.message ?: "RomM pairing failed."
+                        rommErrorFlow.value = msg
+                        emitBanner(msg, isError = true)
+                    }
+                rommCheckingFlow.value = false
+            }
+        }
+
+        fun testRommConnection() {
+            viewModelScope.launch(Dispatchers.IO) {
+                rommCheckingFlow.value = true
+                rommErrorFlow.value = null
+                when (val result = rommAuthManager.verifyCurrentConnection()) {
+                    is RommAuthManager.AuthCheckResult.Authenticated ->
+                        emitBanner("Connected to RomM as ${result.user.username}")
+                    is RommAuthManager.AuthCheckResult.ScopeForbiddenCredentialsKept ->
+                        emitBanner(result.message)
+                    is RommAuthManager.AuthCheckResult.RequiresReAuth -> {
+                        rommErrorFlow.value = "Token expired or revoked. Please re-pair."
+                        emitBanner("RomM token invalid (401). Please re-pair.", isError = true)
+                    }
+                    is RommAuthManager.AuthCheckResult.NetworkError -> {
+                        rommErrorFlow.value = result.error.message
+                        emitBanner(result.error.message, isError = true)
+                    }
+                }
+                rommCheckingFlow.value = false
+            }
+        }
+
+        fun disconnectRomm() {
+            viewModelScope.launch(Dispatchers.IO) {
+                rommAuthManager.disconnect()
+                rommErrorFlow.value = null
+                emitBanner("Disconnected from RomM server.")
             }
         }
 
@@ -120,7 +209,7 @@ class SettingsViewModel
                     steamBigPictureUuid = steamBigPictureUuid,
                 )
                 playniteClient.saveConfig(hostIp = hostIp, lanToken = playniteToken)
-                _settingsMessage.value = "Saved Apollo & Playnite Bridge config."
+                emitBanner("Saved Apollo & Playnite Bridge config.")
             }
         }
 
@@ -132,7 +221,7 @@ class SettingsViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 if (sgdbKey.isNotBlank()) scraperRepository.saveSteamGridDbKey(sgdbKey)
                 if (raUser.isNotBlank() || raKey.isNotBlank()) raRepository.saveCredentials(raUser, raKey)
-                _settingsMessage.value = "Saved SteamGridDB & RetroAchievements keys."
+                emitBanner("Saved SteamGridDB & RetroAchievements keys.")
             }
         }
 
@@ -140,7 +229,7 @@ class SettingsViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 emulatorRegistry.saveOverride(override)
                 refreshEmulators()
-                _settingsMessage.value = "Saved emulator override for ${override.key}."
+                emitBanner("Saved emulator override for ${override.key}.")
             }
         }
 
@@ -153,9 +242,20 @@ class SettingsViewModel
         }
 
         fun togglePinnedApp(packageName: String) {
+            viewModelScope.launch(Dispatchers.IO) { appsRepository.togglePinned(packageName) }
+        }
+
+        fun toggleHiddenApp(packageName: String) {
+            viewModelScope.launch(Dispatchers.IO) { appsRepository.toggleHidden(packageName) }
+        }
+
+        fun setAppCategory(
+            packageName: String,
+            category: AppCategory,
+        ) {
             viewModelScope.launch(Dispatchers.IO) {
-                appsRepository.togglePinned(packageName)
-                refreshInstalledApps()
+                appsRepository.setCategoryOverride(packageName, category)
+                emitBanner("Moved app to ${category.displayName}.")
             }
         }
 
@@ -166,10 +266,44 @@ class SettingsViewModel
             return storageRouter.diagnostics(prefs.allowRootSaves, prefs.allowShizukuSaves)
         }
 
+        private suspend fun completeRommConnectionFlow(resolvedUrl: String) {
+            val check = rommAuthManager.verifyCurrentConnection()
+            rommSyncRepository.schedulePeriodicSync()
+            val syncResult = rommSyncRepository.syncFullCatalog()
+            val userSuffix =
+                if (check is RommAuthManager.AuthCheckResult.Authenticated) {
+                    " as ${check.user.username}"
+                } else {
+                    ""
+                }
+            syncResult
+                .onSuccess { summary ->
+                    rommErrorFlow.value = null
+                    emitBanner("Connected to RomM$userSuffix • Synced ${summary.romCount} ROMs")
+                }.onFailure { err ->
+                    val msg = "Connected to $resolvedUrl$userSuffix (sync pending: ${err.message})"
+                    rommErrorFlow.value = err.message
+                    emitBanner(msg)
+                }
+        }
+
+        private fun emitBanner(
+            message: String,
+            isError: Boolean = false,
+        ) {
+            _statusBanner.value = StatusBanner(id = System.nanoTime(), message = message, isError = isError)
+        }
+
         private fun refreshInstalledApps() {
             viewModelScope.launch(Dispatchers.IO) {
-                appsRepository.observePinnedPackages().collect { pinned ->
-                    _installedApps.value = appsRepository.loadLaunchableApps(pinned)
+                combine(
+                    appsRepository.observePinnedPackages(),
+                    appsRepository.observeHiddenPackages(),
+                    appsRepository.observeCategoryOverrides(),
+                ) { pinned, hidden, overrides ->
+                    Triple(pinned, hidden, overrides)
+                }.collect { (pinned, hidden, overrides) ->
+                    _installedApps.value = appsRepository.loadLaunchableApps(pinned, hidden, overrides)
                 }
             }
         }

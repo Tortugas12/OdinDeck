@@ -112,6 +112,7 @@ fun SystemLibraryScreen(
                         game = game,
                         onClick = { onOpenGame(game) },
                         onFocused = { onFocusGame(game) },
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }

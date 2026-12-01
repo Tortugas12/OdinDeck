@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class SourceType {
     ROMM,
+    LOCAL,
     PLAYNITE_PC,
     ANDROID_APP,
     LOCAL_ROM,

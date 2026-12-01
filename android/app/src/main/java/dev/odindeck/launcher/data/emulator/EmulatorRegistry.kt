@@ -181,25 +181,31 @@ class EmulatorIntentBuilder
     ) {
         fun buildLaunchIntent(
             resolved: ResolvedEmulator,
-            romFile: File?,
+            romPathOrUri: String?,
             platformSlug: String,
             titleId: String? = null,
         ): Intent? {
             val pkg = resolved.effectivePackage ?: return null
             val argType = resolved.effectiveRomArgType
 
-            if (argType == RomArgType.APP_ONLY || romFile == null) {
+            if (argType == RomArgType.APP_ONLY || romPathOrUri.isNullOrBlank()) {
                 return context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
 
+            val isContentUri = romPathOrUri.startsWith("content://", ignoreCase = true)
+            val romFile = if (isContentUri) null else File(romPathOrUri)
             val contentUri: Uri =
-                FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    romFile,
-                )
+                if (isContentUri) {
+                    Uri.parse(romPathOrUri)
+                } else {
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        romFile!!,
+                    )
+                }
 
             val intent =
                 Intent(resolved.effectiveAction).apply {
@@ -212,13 +218,20 @@ class EmulatorIntentBuilder
                 intent = intent,
                 pkg = pkg,
                 resolved = resolved,
-                romFile = romFile,
+                romPath = romFile?.absolutePath ?: romPathOrUri,
                 contentUri = contentUri,
                 platformSlug = platformSlug,
                 titleId = titleId,
             )
             return intent
         }
+
+        fun buildLaunchIntent(
+            resolved: ResolvedEmulator,
+            romFile: File?,
+            platformSlug: String,
+            titleId: String? = null,
+        ): Intent? = buildLaunchIntent(resolved, romFile?.absolutePath, platformSlug, titleId)
 
         private fun applyTargetComponent(
             intent: Intent,
@@ -237,7 +250,7 @@ class EmulatorIntentBuilder
             intent: Intent,
             pkg: String,
             resolved: ResolvedEmulator,
-            romFile: File,
+            romPath: String,
             contentUri: Uri,
             platformSlug: String,
             titleId: String?,
@@ -249,6 +262,7 @@ class EmulatorIntentBuilder
                     } else {
                         intent.data = contentUri
                     }
+                    context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 RomArgType.EXTRA_URI -> {
                     val key = resolved.effectiveExtraKey ?: "AutoStartFile"
@@ -256,19 +270,20 @@ class EmulatorIntentBuilder
                     context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 RomArgType.EXTRA_PATH -> {
-                    intent.putExtra(resolved.effectiveExtraKey ?: "ROM", romFile.absolutePath)
+                    intent.putExtra(resolved.effectiveExtraKey ?: "ROM", romPath)
                 }
                 RomArgType.RETROARCH -> {
                     val core =
                         resolved.override?.retroArchCore
                             ?: resolved.spec.defaultCores[platformSlug.lowercase()]
                             ?: "snes9x"
-                    intent.putExtra("ROM", romFile.absolutePath)
+                    intent.putExtra("ROM", romPath)
                     intent.putExtra("LIBRETRO", "/data/data/$pkg/cores/${core}_libretro_android.so")
                     intent.putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg")
                     intent.putExtra("QUITFOCUS", "")
+                    context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                RomArgType.TITLE_ID -> applyTitleIdExtra(intent, resolved, romFile, contentUri, titleId)
+                RomArgType.TITLE_ID -> applyTitleIdExtra(intent, resolved, romPath, contentUri, titleId)
                 RomArgType.VITA_START_PARAMS -> {
                     if (!titleId.isNullOrBlank()) {
                         intent.putExtra(resolved.effectiveExtraKey ?: "AppStartParameters", arrayOf("-r", titleId))
@@ -281,7 +296,7 @@ class EmulatorIntentBuilder
         private fun applyTitleIdExtra(
             intent: Intent,
             resolved: ResolvedEmulator,
-            romFile: File,
+            romPath: String,
             contentUri: Uri,
             titleId: String?,
         ) {
@@ -289,7 +304,7 @@ class EmulatorIntentBuilder
                 intent.putExtra(resolved.effectiveExtraKey ?: "title_id", titleId)
             } else {
                 intent.putExtra("uri", contentUri.toString())
-                intent.putExtra("path", romFile.absolutePath)
+                intent.putExtra("path", romPath)
             }
         }
     }

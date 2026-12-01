@@ -1,7 +1,6 @@
 package dev.odindeck.launcher.data.romm
 
 import android.content.Context
-import android.os.Environment
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -13,10 +12,10 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.GameEntity
 import dev.odindeck.launcher.data.db.PlatformDao
@@ -34,6 +33,7 @@ class RommSyncRepository
         @param:ApplicationContext private val context: Context,
         private val authManager: RommAuthManager,
         private val multiDiscManager: MultiDiscManager,
+        private val safHelper: SafDirectoryHelper,
         private val platformDao: PlatformDao,
         private val gameDao: GameDao,
         private val serverConfigDao: ServerConfigDao,
@@ -44,11 +44,10 @@ class RommSyncRepository
             val installedCount: Int,
         )
 
-        fun romsRootDir(): File =
-            File(
-                Environment.getExternalStorageDirectory(),
-                BrandConfig.ROMS_RELATIVE_PATH,
-            )
+        /**
+         * App-private fallback ROM directory used only when the user has not selected a SAF Base ROM Folder.
+         */
+        fun romsRootDir(): File = File(context.filesDir, "roms").apply { mkdirs() }
 
         suspend fun syncFullCatalog(): Result<SyncSummary> {
             val config =
@@ -128,9 +127,6 @@ class RommSyncRepository
             }
         }
 
-        /**
-         * Lazy full ROM detail fetch (files[], ra_metadata, summary) when opening Game Detail or downloading.
-         */
         suspend fun fetchRomDetail(romId: Long): Result<RommRomDto> {
             val config =
                 serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
@@ -151,8 +147,8 @@ class RommSyncRepository
         }
 
         /**
-         * One-tap "Delete Local ROM (Keep in RomM)": deletes the local ROM file or extracted folder,
-         * flips isInstalled = false so the tile turns desaturated/transparent, and refreshes platform counts.
+         * Deletes a downloaded local ROM (SAF content:// document or app-private File) while keeping
+         * the RomM catalog entry and optionally preserving local save files.
          */
         suspend fun deleteLocalRom(
             gameId: String,
@@ -160,16 +156,16 @@ class RommSyncRepository
         ): Boolean {
             val game = gameDao.getById(gameId) ?: return false
             val localPath = game.localPath ?: return false
-            val target = File(localPath)
             val deleted =
-                if (target.exists()) {
-                    if (target.isDirectory) {
-                        deleteDirectoryContent(target, preserveSaves)
-                    } else {
-                        target.delete()
-                    }
+                if (localPath.startsWith("content://", ignoreCase = true)) {
+                    safHelper.deleteDocument(localPath)
                 } else {
-                    true
+                    val target = File(localPath)
+                    if (target.exists()) {
+                        if (target.isDirectory) deleteDirectoryContent(target, preserveSaves) else target.delete()
+                    } else {
+                        true
+                    }
                 }
             gameDao.updateInstallState(
                 gameId = gameId,
@@ -304,7 +300,11 @@ class RommSyncRepository
             fileName: String,
             existingPath: String?,
         ): String? {
-            if (!existingPath.isNullOrBlank() && File(existingPath).exists()) return existingPath
+            if (!existingPath.isNullOrBlank()) {
+                if (existingPath.startsWith("content://", ignoreCase = true) || File(existingPath).exists()) {
+                    return existingPath
+                }
+            }
             if (fileName.isBlank()) return null
 
             val platformDir = File(romsRootDir(), fsSlug)

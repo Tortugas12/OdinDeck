@@ -1,0 +1,351 @@
+package dev.odindeck.launcher.ui.components
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.text.format.DateFormat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.ui.ConsoleTab
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import kotlinx.coroutines.delay
+import java.util.Date
+
+@Composable
+fun ConsoleHudBar(
+    activeTab: ConsoleTab,
+    isSyncing: Boolean,
+    activeDownloadCount: Int,
+    onSelectTab: (ConsoleTab) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val batteryState = rememberBatteryStatus(context)
+    var clockText by remember { mutableStateOf(formatCurrentTime(context)) }
+    var wifiConnected by remember { mutableStateOf(isWifiConnected(context)) }
+
+    LaunchedEffect(context) {
+        while (true) {
+            clockText = formatCurrentTime(context)
+            wifiConnected = isWifiConnected(context)
+            delay(15_000L)
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BrandWordmark()
+                TabStrip(activeTab = activeTab, onSelectTab = onSelectTab)
+            }
+            SystemStatusCluster(
+                isSyncing = isSyncing,
+                activeDownloadCount = activeDownloadCount,
+                wifiConnected = wifiConnected,
+                batteryPercent = batteryState.first,
+                isCharging = batteryState.second,
+                clockText = clockText,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrandWordmark() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            modifier =
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+                        ),
+                    ),
+        )
+        Text(
+            text = BrandConfig.appName,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun TabStrip(
+    activeTab: ConsoleTab,
+    onSelectTab: (ConsoleTab) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        HudShoulderChip("L1")
+        ConsoleTab.entries.forEach { tab ->
+            val selected = tab == activeTab
+            var focused by remember { mutableStateOf(false) }
+            val textColor by animateColorAsState(
+                targetValue =
+                    if (selected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                animationSpec = tween(180),
+                label = "tab_text",
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                Color.Transparent
+                            },
+                        ).consoleFocusRing(
+                            isFocused = focused,
+                            cornerRadius = 10.dp,
+                            primaryColor = MaterialTheme.colorScheme.primary,
+                            secondaryColor = MaterialTheme.colorScheme.secondary,
+                        ).onFocusChanged { focused = it.isFocused }
+                        .focusable()
+                        .clickable { onSelectTab(tab) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = tab.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = textColor,
+                )
+                if (selected) {
+                    Spacer(Modifier.height(2.dp))
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(22.dp)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+                                    ),
+                                ),
+                    )
+                }
+            }
+        }
+        HudShoulderChip("R1")
+    }
+}
+
+@Composable
+private fun HudShoulderChip(label: String) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun SystemStatusCluster(
+    isSyncing: Boolean,
+    activeDownloadCount: Int,
+    wifiConnected: Boolean,
+    batteryPercent: Int,
+    isCharging: Boolean,
+    clockText: String,
+    onOpenSettings: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (isSyncing || activeDownloadCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = if (activeDownloadCount > 0) Icons.Rounded.Download else Icons.Rounded.Sync,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = if (activeDownloadCount > 0) "$activeDownloadCount DL" else "Syncing",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+        Icon(
+            imageVector = if (wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+            contentDescription = if (wifiConnected) "Wi-Fi Connected" else "Offline",
+            tint =
+                if (wifiConnected) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            modifier = Modifier.size(16.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Icon(
+                imageVector = if (isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                contentDescription = "Battery",
+                tint =
+                    when {
+                        isCharging -> Color(0xFF34D399)
+                        batteryPercent in 1..20 -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (batteryPercent >= 0) "$batteryPercent%" else "--%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Text(
+            text = clockText,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        IconButton(onClick = onOpenSettings, modifier = Modifier.size(30.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = "Settings",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberBatteryStatus(context: Context): Pair<Int, Boolean> {
+    var percent by remember { mutableIntStateOf(-1) }
+    var charging by remember { mutableStateOf(false) }
+
+    DisposableEffect(context) {
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    ctx: Context?,
+                    intent: Intent?,
+                ) {
+                    if (intent == null) return
+                    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                    if (level >= 0) {
+                        percent = ((level * 100f) / scale).toInt().coerceIn(0, 100)
+                    }
+                    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                    charging =
+                        status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == BatteryManager.BATTERY_STATUS_FULL
+                }
+            }
+        val sticky = runCatching { context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+        if (sticky != null) receiver.onReceive(context, sticky)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return percent to charging
+}
+
+private fun formatCurrentTime(context: Context): String =
+    runCatching { DateFormat.getTimeFormat(context).format(Date()) }.getOrDefault("--:--")
+
+private fun isWifiConnected(context: Context): Boolean =
+    runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }.getOrDefault(false)

@@ -1,0 +1,162 @@
+package dev.odindeck.launcher.data.romm
+
+import android.net.Uri
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.db.PlatformDao
+import dev.odindeck.launcher.data.db.ServerConfigDao
+import dev.odindeck.launcher.data.theme.ThemePackRepository
+import kotlinx.coroutines.flow.first
+import java.io.File
+import java.io.FileOutputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class BiosFileItem(
+    val id: Long,
+    val fileName: String,
+    val fileSizeBytes: Long,
+    val platformId: Long?,
+    val platformSlug: String,
+    val platformName: String,
+    val isVerified: Boolean,
+    val md5Hash: String?,
+    val missingOnServer: Boolean,
+    val localDocumentUri: String? = null,
+) {
+    val isDownloadedLocally: Boolean get() = !localDocumentUri.isNullOrBlank()
+}
+
+/**
+ * Strictly manual RomM BIOS / Firmware manager.
+ * Never auto-downloads BIOS files; guards against RomM's `missing_from_fs == true` (HTTP 500)
+ * and persists manually downloaded BIOS files into the user's SAF Base BIOS Folder.
+ */
+@Singleton
+class BiosRepository
+    @Inject
+    constructor(
+        private val authManager: RommAuthManager,
+        private val serverConfigDao: ServerConfigDao,
+        private val platformDao: PlatformDao,
+        private val safHelper: SafDirectoryHelper,
+        private val themeRepository: ThemePackRepository,
+    ) {
+        suspend fun fetchBiosFiles(platformId: Long? = null): Result<List<BiosFileItem>> {
+            val config =
+                serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
+                    ?: return Result.failure(IllegalStateException("Connect a RomM server in Settings to browse BIOS files."))
+            val token =
+                authManager.getStoredToken()
+                    ?: return Result.failure(IllegalStateException("RomM API token is missing."))
+            if (config.baseUrl.isBlank()) {
+                return Result.failure(IllegalStateException("RomM server URL is blank."))
+            }
+
+            return runCatching {
+                val service = authManager.createService(config.baseUrl, config.trustSelfSignedCerts)
+                val resp = service.getFirmware(authManager.buildBearerHeader(token), platformId)
+                if (!resp.isSuccessful || resp.body() == null) {
+                    authManager.verifyAuthAfterHttpError(config.baseUrl, resp.code(), config.trustSelfSignedCerts)
+                    error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+                }
+
+                val prefs = themeRepository.observePreferences().first()
+                val platformsById = platformDao.getAll().associateBy { it.id.removePrefix("romm_").toLongOrNull() }
+                val localIndex = indexLocalBiosFiles(prefs.baseBiosTreeUri, prefs.biosFlatLayout)
+
+                resp
+                    .body()!!
+                    .map { dto ->
+                        val plat = dto.platformId?.let { platformsById[it] }
+                        val slug = dto.platformSlug.ifBlank { plat?.fsSlug ?: plat?.slug ?: "bios" }
+                        val platName = plat?.name ?: slug.uppercase()
+                        val localKey =
+                            if (prefs.biosFlatLayout) {
+                                dto.fileName.lowercase()
+                            } else {
+                                "${slug.lowercase()}/${dto.fileName.lowercase()}"
+                            }
+                        BiosFileItem(
+                            id = dto.id,
+                            fileName = dto.fileName,
+                            fileSizeBytes = dto.fileSizeBytes,
+                            platformId = dto.platformId,
+                            platformSlug = slug,
+                            platformName = platName,
+                            isVerified = dto.isVerified,
+                            md5Hash = dto.md5Hash,
+                            missingOnServer = dto.missingFromFs,
+                            localDocumentUri = localIndex[localKey] ?: localIndex[dto.fileName.lowercase()],
+                        )
+                    }.sortedWith(compareBy<BiosFileItem> { it.platformName.lowercase() }.thenBy { it.fileName.lowercase() })
+            }
+        }
+
+        suspend fun downloadBiosFile(item: BiosFileItem): Result<String> {
+            val stagingDir = safHelper.stagingDirForTask("bios_${item.id}")
+            return try {
+                runCatching {
+                    check(!item.missingOnServer) { "${item.fileName} is marked missing on the RomM server." }
+                    val prefs = themeRepository.observePreferences().first()
+                    val biosTreeStr = checkNotNull(prefs.baseBiosTreeUri) { "Select a Base BIOS Folder first." }
+                    val config =
+                        checkNotNull(serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)) {
+                            "RomM server is not configured."
+                        }
+                    val token = checkNotNull(authManager.getStoredToken()) { "RomM API token is missing." }
+
+                    val service = authManager.createService(config.baseUrl, config.trustSelfSignedCerts)
+                    val encodedName = SafDirectoryHelper.encodeUrlPathSegment(item.fileName)
+                    val resp = service.downloadFirmwareContent(authManager.buildBearerHeader(token), item.id, encodedName)
+                    check(resp.code() != 500) {
+                        "Server reported file missing on disk (HTTP 500) for ${item.fileName}."
+                    }
+                    val body =
+                        checkNotNull(resp.body()?.takeIf { resp.isSuccessful }) {
+                            ErrorUnwrapper.mapHttpCode(resp.code()).message
+                        }
+                    val stagedFile = File(stagingDir, item.fileName)
+                    body.byteStream().use { input ->
+                        FileOutputStream(stagedFile).use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
+                    }
+                    val subfolder = if (prefs.biosFlatLayout) null else item.platformSlug
+                    safHelper
+                        .copyFileToSaf(
+                            treeUri = Uri.parse(biosTreeStr),
+                            subfolderName = subfolder,
+                            sourceFile = stagedFile,
+                            targetFileName = item.fileName,
+                        ).getOrThrow()
+                }
+            } finally {
+                stagingDir.deleteRecursively()
+            }
+        }
+
+        fun deleteLocalBiosFile(item: BiosFileItem): Boolean {
+            val uri = item.localDocumentUri ?: return false
+            return safHelper.deleteDocument(uri)
+        }
+
+        private fun indexLocalBiosFiles(
+            baseBiosTreeUri: String?,
+            flatLayout: Boolean,
+        ): Map<String, String> {
+            if (baseBiosTreeUri.isNullOrBlank()) return emptyMap()
+            val treeUri = Uri.parse(baseBiosTreeUri)
+            val index = mutableMapOf<String, String>()
+            val topChildren = safHelper.listChildren(treeUri)
+            for (entry in topChildren) {
+                if (!entry.isDirectory) {
+                    index[entry.name.lowercase()] = entry.uri
+                } else if (!flatLayout) {
+                    val subFiles = safHelper.listChildren(treeUri, entry.documentId).filter { !it.isDirectory }
+                    for (file in subFiles) {
+                        index["${entry.name.lowercase()}/${file.name.lowercase()}"] = file.uri
+                    }
+                }
+            }
+            return index
+        }
+    }

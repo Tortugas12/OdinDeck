@@ -11,16 +11,7 @@
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Fast POSIX ROM access on /storage/emulated/0/ROMs/ and microSD -->
-    <uses-permission
-        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
-        tools:ignore="ScopedStorage" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29" />
+    <!-- Storage access uses least-privilege Android Storage Access Framework (SAF) folder grants only -->
 
     <!-- Required for Android Home Launcher App Drawer & Emulator Auto-Detection -->
     <uses-permission

@@ -104,4 +104,18 @@ interface RommApiService {
         @Path("sessionId") sessionId: String,
         @Body request: CompleteSyncSessionRequest,
     ): Response<Unit>
+
+    @GET("api/firmware")
+    suspend fun getFirmware(
+        @Header("Authorization") authHeader: String,
+        @Query("platform_id") platformId: Long? = null,
+    ): Response<List<RommFirmwareDto>>
+
+    @Streaming
+    @GET("api/firmware/{id}/content/{fileName}")
+    suspend fun downloadFirmwareContent(
+        @Header("Authorization") authHeader: String,
+        @Path("id") firmwareId: Long,
+        @Path(value = "fileName", encoded = true) encodedFileName: String,
+    ): Response<ResponseBody>
 }

@@ -1,0 +1,161 @@
+package dev.odindeck.launcher.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.ui.QuickActionsCallbacks
+
+@Composable
+fun QuickActionsModal(
+    game: GameItem,
+    callbacks: QuickActionsCallbacks,
+) {
+    AlertDialog(
+        onDismissRequest = callbacks.onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        title = { QuickActionsHeader(game) },
+        text = { QuickActionsBody(game = game, callbacks = callbacks) },
+        confirmButton = { TextButton(onClick = callbacks.onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun QuickActionsHeader(game: GameItem) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(shape = RoundedCornerShape(10.dp), modifier = Modifier.size(48.dp)) {
+            AsyncImage(
+                model = game.effectiveCover,
+                contentDescription = game.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(game.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val meta =
+                buildList {
+                    if (game.playtimeSeconds > 0L) add(ParsingUtils.formatPlaytime(game.playtimeSeconds))
+                    game.lastPlayedAt?.takeIf { it > 0L }?.let { add(ParsingUtils.formatRelativeTime(it)) }
+                    add(if (game.isInstalled) "Installed" else "Not Installed")
+                }.joinToString(" • ")
+            Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsBody(
+    game: GameItem,
+    callbacks: QuickActionsCallbacks,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onLaunchOrDownload(game)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (game.isInstalled) "Quick Resume / Launch" else "Download / Install")
+        }
+        FilledTonalButton(
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onOpenDetails(game)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Rounded.Info, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Game Details & Artwork")
+        }
+        if (game.isInstalled && game.sourceType == SourceType.ROMM) {
+            FilledTonalButton(
+                onClick = {
+                    callbacks.onDismiss()
+                    callbacks.onSyncSavesNow(game)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.Sync, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Sync Saves Now")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    callbacks.onToggleFavorite(game)
+                    callbacks.onDismiss()
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Rounded.Favorite, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (game.isFavorite) "Unfavorite" else "Favorite")
+            }
+            OutlinedButton(
+                onClick = {
+                    callbacks.onToggleHidden(game)
+                    callbacks.onDismiss()
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (game.isHidden) "Unhide" else "Hide")
+            }
+        }
+        if (game.isInstalled && game.sourceType == SourceType.ROMM) {
+            OutlinedButton(
+                onClick = {
+                    callbacks.onDeleteLocalRom(game)
+                    callbacks.onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.width(8.dp))
+                Text("Delete Local ROM", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}

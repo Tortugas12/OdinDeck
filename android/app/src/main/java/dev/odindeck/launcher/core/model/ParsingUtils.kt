@@ -123,4 +123,31 @@ object ParsingUtils {
                         .thenBy { it.sortTitle.lowercase() },
                 )
         }
+
+    fun formatPlaytime(seconds: Long): String =
+        when {
+            seconds <= 0L -> "Unplayed"
+            seconds < 60L -> "< 1m"
+            seconds < 3600L -> "${seconds / 60L}m"
+            else -> {
+                val hours = seconds / 3600L
+                val mins = (seconds % 3600L) / 60L
+                if (mins == 0L) "${hours}h" else "${hours}h ${mins}m"
+            }
+        }
+
+    fun formatRelativeTime(
+        epochMs: Long?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): String {
+        if (epochMs == null || epochMs <= 0L) return "Never"
+        val diffSec = ((nowMs - epochMs) / 1000L).coerceAtLeast(0L)
+        return when {
+            diffSec < 60L -> "Just now"
+            diffSec < 3600L -> "${diffSec / 60L}m ago"
+            diffSec < 86_400L -> "${diffSec / 3600L}h ago"
+            diffSec < 2_592_000L -> "${diffSec / 86_400L}d ago"
+            else -> "${diffSec / 2_592_000L}mo ago"
+        }
+    }
 }

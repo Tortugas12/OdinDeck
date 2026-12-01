@@ -24,19 +24,19 @@ data class ThemePack(
     val id: String,
     val name: String,
     val isDark: Boolean = true,
-    val accentHex: String = "#4F9EFF",
+    val accentHex: String = "#5CA8FF",
     val secondaryAccentHex: String = "#7CE8FF",
     val backgroundHex: String = "#0B101A",
-    val surfaceHex: String = "#151D2E",
-    val surfaceVariantHex: String = "#1E2940",
-    val onSurfaceHex: String = "#F4F7FC",
-    val mutedTextHex: String = "#9AA8C2",
-    val surfaceOpacity: Float = 0.86f,
+    val surfaceHex: String = "#131C2E",
+    val surfaceVariantHex: String = "#1B2840",
+    val onSurfaceHex: String = "#F8FAFC",
+    val mutedTextHex: String = "#C5D2E8",
+    val surfaceOpacity: Float = 0.90f,
     val cardCornerRadiusDp: Int = 14,
     val platformCardRadiusDp: Int = 20,
     val gridColumns: Int = 5,
     val heroBlurRadiusDp: Int = 18,
-    val heroScrimAlpha: Float = 0.68f,
+    val heroScrimAlpha: Float = 0.72f,
     val fontScale: Float = 1.0f,
     val bgmPath: String? = null,
     val packDirPath: String? = null,
@@ -46,7 +46,7 @@ data class LauncherPreferences(
     val activeThemeId: String = BUILTIN_DARK_ID,
     val customThemeJson: String? = null,
     val heroBlurDp: Float = 18f,
-    val heroDimAlpha: Float = 0.68f,
+    val heroDimAlpha: Float = 0.72f,
     val swapNintendoButtons: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val sfxEnabled: Boolean = true,
@@ -55,6 +55,12 @@ data class LauncherPreferences(
     val allowShizukuSaves: Boolean = false,
     val raHardcoreGuard: Boolean = false,
     val onboardingCompleted: Boolean = false,
+    val baseRomTreeUri: String? = null,
+    val baseRomDisplayName: String = "",
+    val baseBiosTreeUri: String? = null,
+    val baseBiosDisplayName: String = "",
+    val biosFlatLayout: Boolean = false,
+    val themesTreeUri: String? = null,
 ) {
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
@@ -81,19 +87,27 @@ class ThemePackRepository
         private val keyAllowShizuku = booleanPreferencesKey("allow_shizuku_saves")
         private val keyRaHardcore = booleanPreferencesKey("ra_hardcore_guard")
         private val keyOnboardingDone = booleanPreferencesKey("onboarding_completed")
+        private val keyBaseRomTreeUri = stringPreferencesKey("base_rom_tree_uri")
+        private val keyBaseRomDisplayName = stringPreferencesKey("base_rom_display_name")
+        private val keyBaseBiosTreeUri = stringPreferencesKey("base_bios_tree_uri")
+        private val keyBaseBiosDisplayName = stringPreferencesKey("base_bios_display_name")
+        private val keyBiosFlatLayout = booleanPreferencesKey("bios_flat_layout")
+        private val keyThemesTreeUri = stringPreferencesKey("themes_tree_uri")
 
         val builtinDark =
             ThemePack(
                 id = LauncherPreferences.BUILTIN_DARK_ID,
                 name = "${BrandConfig.appName} Dark",
                 isDark = true,
-                accentHex = "#4F9EFF",
+                accentHex = "#5CA8FF",
                 secondaryAccentHex = "#7CE8FF",
                 backgroundHex = "#0B101A",
-                surfaceHex = "#141D2E",
-                surfaceVariantHex = "#1F2B42",
-                onSurfaceHex = "#F3F7FD",
-                mutedTextHex = "#95A5C2",
+                surfaceHex = "#131C2E",
+                surfaceVariantHex = "#1B2840",
+                onSurfaceHex = "#F8FAFC",
+                mutedTextHex = "#C5D2E8",
+                surfaceOpacity = 0.90f,
+                heroScrimAlpha = 0.72f,
             )
 
         val builtinLight =
@@ -107,27 +121,14 @@ class ThemePackRepository
                 surfaceHex = "#FFFFFF",
                 surfaceVariantHex = "#E2EAF6",
                 onSurfaceHex = "#101828",
-                mutedTextHex = "#52607A",
+                mutedTextHex = "#475467",
                 surfaceOpacity = 0.92f,
                 heroScrimAlpha = 0.50f,
             )
 
         fun observePreferences(): Flow<LauncherPreferences> =
             context.themeDataStore.data.map { p ->
-                LauncherPreferences(
-                    activeThemeId = p[keyThemeId] ?: LauncherPreferences.BUILTIN_DARK_ID,
-                    customThemeJson = p[keyCustomThemeJson],
-                    heroBlurDp = p[keyHeroBlur] ?: 18f,
-                    heroDimAlpha = p[keyHeroDim] ?: 0.68f,
-                    swapNintendoButtons = p[keySwapNintendo] ?: false,
-                    hapticsEnabled = p[keyHaptics] ?: true,
-                    sfxEnabled = p[keySfx] ?: true,
-                    bgmEnabled = p[keyBgm] ?: false,
-                    allowRootSaves = p[keyAllowRoot] ?: false,
-                    allowShizukuSaves = p[keyAllowShizuku] ?: false,
-                    raHardcoreGuard = p[keyRaHardcore] ?: false,
-                    onboardingCompleted = p[keyOnboardingDone] ?: false,
-                )
+                readFromPreferences(p)
             }
 
         fun resolveThemePack(prefs: LauncherPreferences): ThemePack {
@@ -189,22 +190,7 @@ class ThemePackRepository
 
         suspend fun updatePreferences(transform: (LauncherPreferences) -> LauncherPreferences) {
             context.themeDataStore.edit { p ->
-                val current =
-                    LauncherPreferences(
-                        activeThemeId = p[keyThemeId] ?: LauncherPreferences.BUILTIN_DARK_ID,
-                        customThemeJson = p[keyCustomThemeJson],
-                        heroBlurDp = p[keyHeroBlur] ?: 18f,
-                        heroDimAlpha = p[keyHeroDim] ?: 0.68f,
-                        swapNintendoButtons = p[keySwapNintendo] ?: false,
-                        hapticsEnabled = p[keyHaptics] ?: true,
-                        sfxEnabled = p[keySfx] ?: true,
-                        bgmEnabled = p[keyBgm] ?: false,
-                        allowRootSaves = p[keyAllowRoot] ?: false,
-                        allowShizukuSaves = p[keyAllowShizuku] ?: false,
-                        raHardcoreGuard = p[keyRaHardcore] ?: false,
-                        onboardingCompleted = p[keyOnboardingDone] ?: false,
-                    )
-                val updated = transform(current)
+                val updated = transform(readFromPreferences(p))
                 p[keyThemeId] = updated.activeThemeId
                 p[keyHeroBlur] = updated.heroBlurDp
                 p[keyHeroDim] = updated.heroDimAlpha
@@ -216,6 +202,34 @@ class ThemePackRepository
                 p[keyAllowShizuku] = updated.allowShizukuSaves
                 p[keyRaHardcore] = updated.raHardcoreGuard
                 p[keyOnboardingDone] = updated.onboardingCompleted
+                if (updated.baseRomTreeUri != null) p[keyBaseRomTreeUri] = updated.baseRomTreeUri else p.remove(keyBaseRomTreeUri)
+                p[keyBaseRomDisplayName] = updated.baseRomDisplayName
+                if (updated.baseBiosTreeUri != null) p[keyBaseBiosTreeUri] = updated.baseBiosTreeUri else p.remove(keyBaseBiosTreeUri)
+                p[keyBaseBiosDisplayName] = updated.baseBiosDisplayName
+                p[keyBiosFlatLayout] = updated.biosFlatLayout
+                if (updated.themesTreeUri != null) p[keyThemesTreeUri] = updated.themesTreeUri else p.remove(keyThemesTreeUri)
             }
         }
+
+        private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
+            LauncherPreferences(
+                activeThemeId = p[keyThemeId] ?: LauncherPreferences.BUILTIN_DARK_ID,
+                customThemeJson = p[keyCustomThemeJson],
+                heroBlurDp = p[keyHeroBlur] ?: 18f,
+                heroDimAlpha = p[keyHeroDim] ?: 0.72f,
+                swapNintendoButtons = p[keySwapNintendo] ?: false,
+                hapticsEnabled = p[keyHaptics] ?: true,
+                sfxEnabled = p[keySfx] ?: true,
+                bgmEnabled = p[keyBgm] ?: false,
+                allowRootSaves = p[keyAllowRoot] ?: false,
+                allowShizukuSaves = p[keyAllowShizuku] ?: false,
+                raHardcoreGuard = p[keyRaHardcore] ?: false,
+                onboardingCompleted = p[keyOnboardingDone] ?: false,
+                baseRomTreeUri = p[keyBaseRomTreeUri],
+                baseRomDisplayName = p[keyBaseRomDisplayName] ?: "",
+                baseBiosTreeUri = p[keyBaseBiosTreeUri],
+                baseBiosDisplayName = p[keyBaseBiosDisplayName] ?: "",
+                biosFlatLayout = p[keyBiosFlatLayout] ?: false,
+                themesTreeUri = p[keyThemesTreeUri],
+            )
     }

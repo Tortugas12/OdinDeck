@@ -48,12 +48,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +64,12 @@ import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.InstallFilter
+import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SortMode
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.ui.motion.OdinDeckMotion
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 data class TileVisualState(
@@ -145,9 +148,18 @@ fun SquareGameTile(
     val pack = LocalThemePack.current
     val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (isFocused) 1.05f else 1.0f, label = "tile_scale")
-    val elevation by animateDpAsState(if (isFocused) 14.dp else 3.dp, label = "tile_elev")
-    val shape = RoundedCornerShape(pack.cardCornerRadiusDp.dp)
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.055f else 1.0f,
+        animationSpec = OdinDeckMotion.focusScaleSpring,
+        label = "tile_scale",
+    )
+    val elevation by animateDpAsState(
+        targetValue = if (isFocused) 16.dp else 3.dp,
+        animationSpec = OdinDeckMotion.focusElevationSpring,
+        label = "tile_elev",
+    )
+    val cornerRadius = pack.cardCornerRadiusDp.dp
+    val shape = RoundedCornerShape(cornerRadius)
     val colorFilter =
         remember(visual.saturation) {
             if (visual.saturation < 1f) {
@@ -160,8 +172,10 @@ fun SquareGameTile(
     Column(
         modifier =
             modifier
-                .scale(scale)
-                .onFocusChanged { state ->
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }.onFocusChanged { state ->
                     isFocused = state.isFocused
                     if (state.isFocused) onFocused()
                 }.focusable()
@@ -171,9 +185,17 @@ fun SquareGameTile(
             shape = shape,
             tonalElevation = elevation,
             shadowElevation = elevation,
-            border = if (isFocused) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .consoleFocusRing(
+                        isFocused = isFocused,
+                        cornerRadius = cornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val cover = game.effectiveCover
@@ -278,6 +300,21 @@ private fun TileOverlayBadges(
                 modifier = Modifier.align(Alignment.TopStart).size(18.dp),
             )
         }
+        if (game.playtimeSeconds > 0L) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.74f),
+                modifier = Modifier.align(Alignment.BottomStart),
+            ) {
+                Text(
+                    text = ParsingUtils.formatPlaytime(game.playtimeSeconds),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
         Row(
             modifier = Modifier.align(Alignment.BottomEnd),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -326,29 +363,37 @@ fun PlatformCard(
 ) {
     val pack = LocalThemePack.current
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (isFocused) 1.04f else 1f, label = "plat_scale")
-    val shape = RoundedCornerShape(pack.platformCardRadiusDp.dp)
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.045f else 1f,
+        animationSpec = OdinDeckMotion.focusScaleSpring,
+        label = "plat_scale",
+    )
+    val cornerRadius = pack.platformCardRadiusDp.dp
+    val shape = RoundedCornerShape(cornerRadius)
 
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = pack.surfaceOpacity),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
         border =
-            BorderStroke(
-                width = if (isFocused) 3.dp else 1.dp,
-                color =
-                    if (isFocused) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                    },
-            ),
-        shadowElevation = if (isFocused) 14.dp else 4.dp,
+            if (!isFocused) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            } else {
+                null
+            },
+        shadowElevation = if (isFocused) 16.dp else 4.dp,
         modifier =
             modifier
                 .width(236.dp)
                 .height(148.dp)
-                .scale(scale)
-                .onFocusChanged { state ->
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }.consoleFocusRing(
+                    isFocused = isFocused,
+                    cornerRadius = cornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).onFocusChanged { state ->
                     isFocused = state.isFocused
                     if (state.isFocused) onFocused()
                 }.focusable()

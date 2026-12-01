@@ -24,8 +24,9 @@ import dev.odindeck.launcher.core.config.BrandConfig
 @Composable
 fun OnboardingWizard(
     detectedEmulatorCount: Int,
+    selectedRomFolder: String = "",
     onRequestHomeRole: () -> Unit,
-    onRequestStoragePermission: () -> Unit,
+    onPickRomFolder: () -> Unit,
     onOpenSettings: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
@@ -38,7 +39,8 @@ fun OnboardingWizard(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            modifier = Modifier.fillMaxWidth(0.84f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth(0.86f),
         ) {
             Column(modifier = Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
@@ -47,7 +49,7 @@ fun OnboardingWizard(
                     fontWeight = FontWeight.ExtraBold,
                 )
                 Text(
-                    text = "Set up your AYN Odin 3 Pro as a dedicated handheld console in three quick steps.",
+                    text = "Set up your AYN Odin 3 Pro with least-privilege SAF folder access — no All Files permission required.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -56,10 +58,17 @@ fun OnboardingWizard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                if (selectedRomFolder.isNotBlank()) {
+                    Text(
+                        text = "• Base ROM Folder: $selectedRomFolder",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FilledTonalButton(onClick = onRequestHomeRole) { Text("1. Set Default Home") }
-                    FilledTonalButton(onClick = onRequestStoragePermission) { Text("2. Grant ROM Storage") }
+                    FilledTonalButton(onClick = onPickRomFolder) { Text("2. Pick Base ROM Folder") }
                     FilledTonalButton(onClick = onOpenSettings) { Text("3. Pair RomM / PC") }
                 }
                 Spacer(Modifier.height(8.dp))

@@ -173,3 +173,21 @@ data class CompleteSyncSessionRequest(
     @SerialName("device_id") val deviceId: String,
     @SerialName("play_sessions") val playSessions: List<PlaySessionReport> = emptyList(),
 )
+
+@Serializable
+data class RommFirmwareDto(
+    val id: Long,
+    @SerialName("file_name") val fileName: String,
+    @SerialName("file_name_no_ext") val fileNameNoExt: String = "",
+    @SerialName("file_extension") val fileExtension: String = "",
+    @SerialName("file_path") val filePath: String = "",
+    @SerialName("file_size_bytes") val fileSizeBytes: Long = 0L,
+    @SerialName("full_path") val fullPath: String? = null,
+    @SerialName("is_verified") val isVerified: Boolean = false,
+    @SerialName("crc_hash") val crcHash: String? = null,
+    @SerialName("md5_hash") val md5Hash: String? = null,
+    @SerialName("sha1_hash") val sha1Hash: String? = null,
+    @SerialName("missing_from_fs") val missingFromFs: Boolean = false,
+    @SerialName("platform_id") val platformId: Long? = null,
+    @SerialName("platform_slug") val platformSlug: String = "",
+)

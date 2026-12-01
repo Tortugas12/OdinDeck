@@ -1,19 +1,23 @@
 package dev.odindeck.launcher.data.download
 
+import android.net.Uri
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskDao
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.romm.MultiDiscManager
+import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,6 +50,8 @@ class RomDownloadEngine
         private val archiveExtractor: ArchiveExtractor,
         private val multiDiscManager: MultiDiscManager,
         private val diskSpaceGuard: DiskSpaceGuard,
+        private val safHelper: SafDirectoryHelper,
+        private val themeRepository: ThemePackRepository,
     ) {
         private val _liveProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
         val liveProgress: StateFlow<Map<String, DownloadProgress>> = _liveProgress.asStateFlow()
@@ -68,15 +74,19 @@ class RomDownloadEngine
 
             return try {
                 val downloadedFile = downloadWithResume(task, partFile, targetFile, authHeader, onProgressNotification)
-                val finalPlayableFile = finalizeDownloadedFile(task, downloadedFile)
-                markCompleted(task, finalPlayableFile, onProgressNotification)
-                Result.success(finalPlayableFile)
+                val stagedPlayableFile = finalizeDownloadedFile(task, downloadedFile)
+                val finalSize = stagedPlayableFile.length().coerceAtLeast(task.totalBytes)
+                val persistedPathOrUri = commitToSafIfConfigured(task, stagedPlayableFile)
+                markCompleted(task, persistedPathOrUri, finalSize, onProgressNotification)
+                Result.success(stagedPlayableFile)
             } catch (ce: CancellationException) {
                 downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
                 throw ce
             } catch (err: Exception) {
                 val friendly = ErrorUnwrapper.unwrap(err)
-                if (!friendly.isRetryable) partFile.delete()
+                if (!friendly.isRetryable) {
+                    cleanupStaging(partFile)
+                }
                 downloadTaskDao.updateStatus(
                     taskId = task.taskId,
                     status = DownloadStatus.FAILED.name,
@@ -89,9 +99,43 @@ class RomDownloadEngine
 
         suspend fun cancelAndCleanup(taskId: String) {
             val task = downloadTaskDao.getById(taskId) ?: return
-            File(task.partFilePath).delete()
+            cleanupStaging(File(task.partFilePath))
             downloadTaskDao.updateStatus(taskId, DownloadStatus.CANCELLED.name, null, System.currentTimeMillis())
             _liveProgress.update { it - taskId }
+        }
+
+        private suspend fun commitToSafIfConfigured(
+            task: DownloadTaskEntity,
+            stagedFile: File,
+        ): String {
+            val baseRomTreeUriStr =
+                runCatching {
+                    themeRepository.observePreferences().first().baseRomTreeUri
+                }.getOrNull()
+            if (baseRomTreeUriStr.isNullOrBlank()) {
+                return stagedFile.absolutePath
+            }
+            val treeUri = Uri.parse(baseRomTreeUriStr)
+            val copiedUri =
+                safHelper
+                    .copyFileToSaf(
+                        treeUri = treeUri,
+                        subfolderName = task.platformSlug,
+                        sourceFile = stagedFile,
+                        targetFileName = stagedFile.name,
+                    ).getOrThrow()
+
+            // Delete staging directory immediately once safely streamed into SAF
+            cleanupStaging(File(task.partFilePath))
+            return copiedUri
+        }
+
+        private fun cleanupStaging(partFile: File) {
+            partFile.delete()
+            val parent = partFile.parentFile
+            if (parent != null && parent.parentFile?.name == "download_staging") {
+                parent.deleteRecursively()
+            }
         }
 
         private fun hasEnoughStorage(
@@ -113,10 +157,10 @@ class RomDownloadEngine
 
         private suspend fun markCompleted(
             task: DownloadTaskEntity,
-            finalPlayableFile: File,
+            persistedPathOrUri: String,
+            finalSize: Long,
             onProgressNotification: (DownloadProgress) -> Unit,
         ) {
-            val finalSize = finalPlayableFile.length().coerceAtLeast(task.totalBytes)
             val now = System.currentTimeMillis()
             downloadTaskDao.updateProgress(
                 taskId = task.taskId,
@@ -129,7 +173,7 @@ class RomDownloadEngine
             gameDao.updateInstallState(
                 gameId = task.gameId,
                 isInstalled = true,
-                localPath = finalPlayableFile.absolutePath,
+                localPath = persistedPathOrUri,
                 updatedAt = now,
             )
             platformDao.refreshInstalledCounts()
