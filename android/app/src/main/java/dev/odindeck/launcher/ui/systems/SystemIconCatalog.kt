@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.ui.theme.ConsoleColorPalettes
 import java.io.File
 import java.io.InputStream
 
@@ -76,6 +78,38 @@ data class SystemIconSpec(
     val family: SystemFamily,
     val glyph: SystemIconGlyph,
 )
+
+data class SystemMiniBadgeStyle(
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    val containerColor: Color,
+    val alpha: Float,
+)
+
+private val MutedBadgeColor = Color(0xFF94A3B8)
+
+fun resolveSystemMiniBadgeStyle(
+    slug: String,
+    isInstalled: Boolean,
+): SystemMiniBadgeStyle {
+    val spec = SystemIconCatalog.resolveSpec(slug)
+    return if (isInstalled) {
+        val mainColor = ConsoleColorPalettes.resolve(spec.canonicalSlug).primary
+        SystemMiniBadgeStyle(
+            primaryColor = mainColor,
+            secondaryColor = mainColor.copy(alpha = 0.72f),
+            containerColor = Color.Black.copy(alpha = 0.74f),
+            alpha = 1f,
+        )
+    } else {
+        SystemMiniBadgeStyle(
+            primaryColor = MutedBadgeColor,
+            secondaryColor = MutedBadgeColor.copy(alpha = 0.72f),
+            containerColor = Color.Black.copy(alpha = 0.54f),
+            alpha = 0.48f,
+        )
+    }
+}
 
 object SystemIconCatalog {
     private val specsByCanonicalSlug: Map<String, SystemIconSpec> =
@@ -185,6 +219,34 @@ fun SystemIconBadge(
             Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
                 drawSystemGlyph(spec, primary, secondary, onSurface)
             }
+        }
+    }
+}
+
+@Composable
+fun SystemMiniBadge(
+    slug: String,
+    isInstalled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val spec = SystemIconCatalog.resolveSpec(slug)
+    val style = resolveSystemMiniBadgeStyle(slug, isInstalled)
+    Box(
+        modifier =
+            modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(style.containerColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .alpha(style.alpha),
+        ) {
+            drawSystemGlyph(spec, style.primaryColor, style.secondaryColor, style.primaryColor)
         }
     }
 }

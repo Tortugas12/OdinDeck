@@ -286,63 +286,70 @@ private fun CleanAppTile(
     )
     val cornerRadius = ConsoleScreenChrome.CardCornerRadius
 
-    Surface(
-        shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+    Box(
         modifier =
             modifier
                 .fillMaxWidth()
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = cornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                }.consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onLaunch,
                     onLongClick = onOpenOptions,
                     focusRequester = focusRequester,
                 ),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            if (app.isPinned) {
-                Icon(
-                    imageVector = Icons.Rounded.PushPin,
-                    contentDescription = "Pinned",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.align(Alignment.TopStart).size(15.dp),
-                )
-            }
-            IconButton(
-                onClick = onOpenOptions,
-                modifier = Modifier.align(Alignment.TopEnd).size(26.dp).focusProperties { canFocus = false },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "App Options",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AppIconBadge(icon = app.icon, label = app.label, size = 48.dp)
-                Text(
-                    text = app.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Surface(
+            shape = RoundedCornerShape(cornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = cornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                if (app.isPinned) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = "Pinned",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.TopStart).size(15.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onOpenOptions,
+                    modifier = Modifier.align(Alignment.TopEnd).size(26.dp).focusProperties { canFocus = false },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "App Options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppIconBadge(icon = app.icon, label = app.label, size = 48.dp)
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

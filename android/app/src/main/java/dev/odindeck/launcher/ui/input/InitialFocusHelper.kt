@@ -62,6 +62,7 @@ class FocusMemoryStore {
 
 val LocalFocusMemoryStore = staticCompositionLocalOf { FocusMemoryStore() }
 val LocalSwapNintendoButtons = compositionLocalOf { false }
+val LocalShowSystemBadgeOnTiles = compositionLocalOf { true }
 
 @Composable
 fun RequestInitialFocus(

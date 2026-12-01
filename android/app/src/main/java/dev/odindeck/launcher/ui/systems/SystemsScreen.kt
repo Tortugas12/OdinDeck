@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
@@ -38,6 +39,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.SystemIconTile
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
@@ -56,6 +58,7 @@ fun SystemsScreen(
     onResetSystemIcon: (PlatformItem) -> Unit,
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier,
+    onScrapeSystemArtwork: (PlatformItem) -> Unit = {},
     onFocusPlatform: (PlatformItem?) -> Unit = {},
     externalEditingPlatform: PlatformItem? = null,
     onRequestEditPlatform: ((PlatformItem) -> Unit)? = null,
@@ -80,7 +83,7 @@ fun SystemsScreen(
     ) {
         ConsoleTabHeader(
             title = "Systems",
-            subtitle = "${platforms.size} platforms • Press X or long-press any system to customize its icon",
+            subtitle = "${platforms.size} platforms • Press X or long-press a system for icon & artwork options",
             trailingContent = {
                 ConsoleHeaderIconButton(
                     icon = Icons.Rounded.Sync,
@@ -115,6 +118,10 @@ fun SystemsScreen(
             onPickCustom = {
                 closeEdit()
                 onPickSystemIcon(target)
+            },
+            onScrapeArtwork = {
+                closeEdit()
+                onScrapeSystemArtwork(target)
             },
             onResetDefault = {
                 closeEdit()
@@ -181,6 +188,7 @@ private fun SystemsGrid(
 private fun SystemIconActionDialog(
     platform: PlatformItem,
     onPickCustom: () -> Unit,
+    onScrapeArtwork: () -> Unit,
     onResetDefault: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -189,17 +197,24 @@ private fun SystemIconActionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("${platform.name} Icon", fontWeight = FontWeight.Bold) },
+        title = { Text("${platform.name} Options", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Choose a custom PNG/JPG icon image from storage, or restore the themed default system icon.",
+                    text = "Scrape missing cover and hero artwork for ${platform.name} games, or customize the system icon.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ConsoleButton(
-                    onClick = onPickCustom,
+                    onClick = onScrapeArtwork,
                     focusRequester = primaryFocus,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.ImageSearch, contentDescription = null)
+                    Text("  Scrape System Artwork")
+                }
+                ConsoleTonalButton(
+                    onClick = onPickCustom,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null)

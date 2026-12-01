@@ -14,15 +14,24 @@ object ConsoleRoutes {
     const val DETAIL = "detail/{gameId}"
     const val SETTINGS = "settings?section={section}"
     const val ONBOARDING = "onboarding"
-    const val SECTION_ROMM_BIOS = "ROMM_BIOS"
+    const val SECTION_ROMM = "ROMM"
+    const val SECTION_STORAGE = "STORAGE"
     const val SECTION_PC_STREAMING = "PC_STREAMING"
+    const val SECTION_STREAMING_SERVICES = "STREAMING_SERVICES"
+    const val SECTION_TAILSCALE = "TAILSCALE"
+    const val SECTION_EMULATORS = "EMULATORS"
+    const val SECTION_SCRAPERS = "SCRAPERS"
+    const val SECTION_RETROACHIEVEMENTS = "RETROACHIEVEMENTS"
+    const val SECTION_APPEARANCE = "APPEARANCE"
+    const val SECTION_SYSTEM = "SYSTEM"
+    const val SECTION_ROMM_BIOS = SECTION_ROMM
 
     fun systemCatalogRoute(platformId: String): String = "system/$platformId"
 
     fun appsRoute(category: AppCategory? = null): String = if (category == null) "apps?category=ALL" else "apps?category=${category.name}"
 
     fun settingsRoute(section: String? = null): String =
-        if (section.isNullOrBlank()) "settings?section=ROMM_BIOS" else "settings?section=$section"
+        if (section.isNullOrBlank()) "settings?section=$SECTION_ROMM" else "settings?section=$section"
 
     fun routePatternForTab(tab: ConsoleTab): String =
         when (tab) {

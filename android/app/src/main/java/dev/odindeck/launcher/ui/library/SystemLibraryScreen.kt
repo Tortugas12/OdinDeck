@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ fun SystemLibraryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     showBackButton: Boolean = platform != null,
+    onScrapeSystemArtwork: (() -> Unit)? = null,
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
     activeFilterEditingFieldKey: String? = null,
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
@@ -85,6 +87,13 @@ fun SystemLibraryScreen(
                     null
                 },
             trailingContent = {
+                if (platform != null && onScrapeSystemArtwork != null) {
+                    ConsoleHeaderIconButton(
+                        icon = Icons.Rounded.ImageSearch,
+                        contentDescription = "Scrape System Artwork",
+                        onClick = onScrapeSystemArtwork,
+                    )
+                }
                 ConsoleHeaderIconButton(
                     icon = Icons.Rounded.FilterList,
                     contentDescription = "Filter & Sort",

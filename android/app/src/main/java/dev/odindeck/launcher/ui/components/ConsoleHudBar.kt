@@ -91,13 +91,13 @@ fun ConsoleHudBar(
         modifier = modifier.fillMaxWidth().focusProperties { canFocus = false },
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 BrandWordmark()
@@ -107,6 +107,7 @@ fun ConsoleHudBar(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(Modifier.width(8.dp))
             SystemStatusCluster(
                 isSyncing = isSyncing,
                 activeDownloadCount = activeDownloadCount,
@@ -152,58 +153,64 @@ private fun TabStrip(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier,
     ) {
         HudShoulderChip("L1")
-        ConsoleTab.entries.forEach { tab ->
-            val selected = tab == activeTab
-            val textColor by animateColorAsState(
-                targetValue =
-                    if (selected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                animationSpec = tween(180),
-                label = "tab_text",
-            )
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier =
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (selected) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            } else {
-                                Color.Transparent
-                            },
-                        ).focusProperties { canFocus = false }
-                        .clickable { onSelectTab(tab) }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = tab.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = textColor,
-                    maxLines = 1,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+        ) {
+            ConsoleTab.entries.forEach { tab ->
+                val selected = tab == activeTab
+                val textColor by animateColorAsState(
+                    targetValue =
+                        if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    animationSpec = tween(180),
+                    label = "tab_text",
                 )
-                if (selected) {
-                    Spacer(Modifier.height(2.dp))
-                    Box(
-                        modifier =
-                            Modifier
-                                .width(22.dp)
-                                .height(2.5.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
-                                    ),
-                                ),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                } else {
+                                    Color.Transparent
+                                },
+                            ).focusProperties { canFocus = false }
+                            .clickable { onSelectTab(tab) }
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
                     )
+                    if (selected) {
+                        Spacer(Modifier.height(2.dp))
+                        Box(
+                            modifier =
+                                Modifier
+                                    .width(22.dp)
+                                    .height(2.5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+                                        ),
+                                    ),
+                        )
+                    }
                 }
             }
         }
@@ -240,7 +247,7 @@ private fun SystemStatusCluster(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (isSyncing || activeDownloadCount > 0) {
             Surface(

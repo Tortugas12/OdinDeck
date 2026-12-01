@@ -34,6 +34,8 @@ interface SecretStore {
         const val KEY_SS_PASSWORD = "screenscraper_password"
         const val KEY_SS_DEV_ID = "screenscraper_dev_id"
         const val KEY_SS_DEV_PASSWORD = "screenscraper_dev_password"
+        const val KEY_IGDB_CLIENT_ID = "igdb_client_id"
+        const val KEY_IGDB_CLIENT_SECRET = "igdb_client_secret"
     }
 }
 

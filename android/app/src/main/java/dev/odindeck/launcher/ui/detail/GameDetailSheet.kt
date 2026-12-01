@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -194,7 +195,24 @@ private fun GameDetailHeroSection(
                 ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.SQUARE_COVER) }) {
                     Icon(Icons.Rounded.Image, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Change Cover")
+                    Text("Scrape Cover")
+                }
+                ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.HERO_BANNER) }) {
+                    Icon(Icons.Rounded.Image, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Scrape Hero")
+                }
+                ConsoleTonalButton(onClick = actions.onAutoScrape) {
+                    Text("Auto-Scrape")
+                }
+                if (game.platformSlug.isNotBlank()) {
+                    val platformLabel =
+                        dev.odindeck.launcher.core.model.PlatformCanonicalizer
+                            .displayNameAndAbbreviation(game.platformSlug)
+                            .second
+                    ConsoleOutlinedButton(onClick = actions.onScrapeSystem) {
+                        Text("Scrape $platformLabel System")
+                    }
                 }
                 ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
                     Text(if (game.isHidden) "Unhide" else "Hide")
@@ -209,37 +227,65 @@ private fun ArtworkPickerRow(
     candidates: List<ArtworkCandidate>,
     onSelectArtwork: (ArtworkCandidate) -> Unit,
 ) {
-    Column {
-        Text("Select Square Cover Art", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
+    val isHero = candidates.firstOrNull()?.kind == ArtworkKind.HERO_BANNER
+    val headerTitle = if (isHero) "Select Hero Banner" else "Select Square Cover Art"
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(headerTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         LazyRow(
             contentPadding = ConsoleScreenChrome.RowContentPadding,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(candidates, key = { it.url }) { candidate ->
+            items(candidates, key = { "${it.source}:${it.url}" }) { candidate ->
                 val interactionSource = remember { MutableInteractionSource() }
                 val focused by interactionSource.collectIsFocusedAsState()
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
+                val tileWidth = if (candidate.kind == ArtworkKind.HERO_BANNER) 196.dp else 112.dp
+                val tileHeight = if (candidate.kind == ArtworkKind.HERO_BANNER) 110.dp else 112.dp
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier =
                         Modifier
-                            .size(112.dp)
-                            .consoleFocusRing(
-                                isFocused = focused,
-                                cornerRadius = 12.dp,
-                                primaryColor = MaterialTheme.colorScheme.primary,
-                                secondaryColor = MaterialTheme.colorScheme.secondary,
-                            ).consoleClickable(
+                            .width(tileWidth)
+                            .consoleClickable(
                                 interactionSource = interactionSource,
                                 onClick = { onSelectArtwork(candidate) },
                             ),
                 ) {
-                    AsyncImage(
-                        model = candidate.previewUrl,
-                        contentDescription = candidate.source,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        modifier =
+                            Modifier
+                                .width(tileWidth)
+                                .height(tileHeight)
+                                .consoleFocusRing(
+                                    isFocused = focused,
+                                    cornerRadius = 12.dp,
+                                    primaryColor = MaterialTheme.colorScheme.primary,
+                                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                                ),
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AsyncImage(
+                                model = candidate.previewUrl,
+                                contentDescription = candidate.source,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.76f),
+                                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                            ) {
+                                Text(
+                                    text = if (candidate.source == "SteamGridDB") "SGDB" else candidate.source,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -366,55 +412,62 @@ private fun EmulatorSelectorCard(
         }
     val isInstalled = state.activeEmulator?.isInstalled == true
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+    Box(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = 16.dp,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                .consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
                 ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = 16.dp,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Memory,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Column {
-                    Text("Emulator", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Memory,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
                     )
+                    Column {
+                        Text("Emulator", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isInstalled) "Installed" else "Not Installed",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FilledTonalButton(
-                    onClick = onClick,
-                    modifier = Modifier.focusProperties { canFocus = false },
-                ) { Text("Change") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isInstalled) "Installed" else "Not Installed",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        onClick = onClick,
+                        modifier = Modifier.focusProperties { canFocus = false },
+                    ) { Text("Change") }
+                }
             }
         }
     }
@@ -508,51 +561,58 @@ private fun EmulatorOptionRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color =
-            if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
+    Box(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = 12.dp,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                .consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
                     focusRequester = focusRequester,
                 ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = if (isInstalled) "Installed" else "Not Installed",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color =
                 if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = 12.dp,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (isInstalled) "Installed" else "Not Installed",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }

@@ -28,6 +28,7 @@ import dev.odindeck.launcher.data.scraper.ArtworkScraperRepository
 import dev.odindeck.launcher.data.session.GameLaunchCoordinator
 import dev.odindeck.launcher.data.session.LaunchActionResult
 import dev.odindeck.launcher.data.session.PlaySessionTracker
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,32 +41,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class HomeLibraryStats(
-    val totalPlaytimeSeconds: Long = 0L,
-    val installedCount: Int = 0,
-    val totalGamesCount: Int = 0,
-    val favoriteGamesCount: Int = 0,
-    val pinnedAppsCount: Int = 0,
-    val raEarnedCount: Int = 0,
-) {
-    val totalFavoritesCount: Int get() = favoriteGamesCount + pinnedAppsCount
-
-    companion object {
-        fun aggregate(
-            games: List<GameItem>,
-            pinnedAppsCount: Int = 0,
-        ): HomeLibraryStats =
-            HomeLibraryStats(
-                totalPlaytimeSeconds = games.sumOf { it.playtimeSeconds.coerceAtLeast(0L) },
-                installedCount = games.count { it.isInstalled },
-                totalGamesCount = games.size,
-                favoriteGamesCount = games.count { it.isFavorite },
-                pinnedAppsCount = pinnedAppsCount.coerceAtLeast(0),
-                raEarnedCount = games.sumOf { it.raEarnedCount.coerceAtLeast(0) },
-            )
-    }
-}
 
 @HiltViewModel
 class LauncherViewModel
@@ -214,10 +189,6 @@ class LauncherViewModel
             }
         }
 
-        fun clearStatusMessage() {
-            _statusBanner.value = null
-        }
-
         fun onAppResumedFromGame(
             nowMs: Long,
             allowRoot: Boolean,
@@ -235,7 +206,7 @@ class LauncherViewModel
                 if (completed != null) {
                     val duration = ParsingUtils.formatPlaytime(completed.elapsedSeconds)
                     val syncSuffix = if (completed.triggeredSaveSync) " • Saves synced" else ""
-                    emitBanner("Played ${completed.title} ($duration)$syncSuffix")
+                    postBanner("Played ${completed.title} ($duration)$syncSuffix")
                 }
             }
         }
@@ -246,12 +217,12 @@ class LauncherViewModel
                 localRomScanner
                     .scanBaseRomFolder()
                     .onSuccess { summary ->
-                        emitBanner(
+                        postBanner(
                             "Scanned ${summary.scannedFiles} local ROMs " +
                                 "(${summary.standaloneLocalGames} standalone, ${summary.matchedRommGames} matched to RomM)",
                         )
                     }.onFailure { err ->
-                        emitBanner(err.message ?: "Local ROM scan failed.", isError = true)
+                        postBanner(err.message ?: "Local ROM scan failed.", isError = true)
                     }
                 _isSyncing.value = false
             }
@@ -279,7 +250,7 @@ class LauncherViewModel
                     .syncPcLibrary()
                     .onSuccess { messages.add("PC: $it games") }
                 saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
-                emitBanner(messages.joinToString(" • ").ifBlank { "Sync complete" }, isError = hadError && messages.size == 1)
+                postBanner(messages.joinToString(" • ").ifBlank { "Sync complete" }, isError = hadError && messages.size == 1)
                 _isSyncing.value = false
             }
         }
@@ -292,11 +263,11 @@ class LauncherViewModel
                 when (val result = launchCoordinator.launchOrDownload(game)) {
                     is LaunchActionResult.LaunchIntent -> {
                         playSessionTracker.startSession(game)
-                        result.bannerMessage?.let { emitBanner(it) }
+                        result.bannerMessage?.let { postBanner(it) }
                         onLaunchIntent(result.intent)
                     }
-                    is LaunchActionResult.Info -> emitBanner(result.message)
-                    is LaunchActionResult.Error -> emitBanner(result.message, isError = true)
+                    is LaunchActionResult.Info -> postBanner(result.message)
+                    is LaunchActionResult.Error -> postBanner(result.message, isError = true)
                 }
             }
         }
@@ -304,7 +275,7 @@ class LauncherViewModel
         fun deleteLocalRom(gameId: String) {
             viewModelScope.launch(Dispatchers.IO) {
                 val ok = rommSyncRepository.deleteLocalRom(gameId, preserveSaves = true)
-                emitBanner(if (ok) "Local ROM removed (kept in RomM)." else "No local ROM found.", isError = !ok)
+                postBanner(if (ok) "Local ROM removed (kept in RomM)." else "No local ROM found.", isError = !ok)
             }
         }
 
@@ -323,16 +294,19 @@ class LauncherViewModel
                 } else {
                     platformDao.updateCustomIcon(platform.id, null)
                 }
-                emitBanner("Restored default icon for ${platform.name}.")
+                postBanner("Restored default icon for ${platform.name}.")
             }
         }
 
-        fun toggleFavorite(game: GameItem) {
-            viewModelScope.launch(Dispatchers.IO) { gameDao.setFavorite(game.id, !game.isFavorite) }
-        }
-
-        fun toggleHidden(game: GameItem) {
-            viewModelScope.launch(Dispatchers.IO) { gameDao.setHidden(game.id, !game.isHidden) }
+        fun updateGameFlag(
+            game: GameItem,
+            toggleFavorite: Boolean = false,
+            toggleHidden: Boolean = false,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                if (toggleFavorite) gameDao.setFavorite(game.id, !game.isFavorite)
+                if (toggleHidden) gameDao.setHidden(game.id, !game.isHidden)
+            }
         }
 
         fun manageDownload(
@@ -356,7 +330,7 @@ class LauncherViewModel
         ) {
             viewModelScope.launch(Dispatchers.IO) {
                 saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
-                emitBanner("Save conflict resolved ($resolution).")
+                postBanner("Save conflict resolved ($resolution).")
             }
         }
 
@@ -366,16 +340,16 @@ class LauncherViewModel
         ) {
             viewModelScope.launch(Dispatchers.IO) {
                 saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
-                emitBanner("Synced pending cloud saves.")
+                postBanner("Synced pending cloud saves.")
             }
         }
 
         fun wakePcHost() {
             viewModelScope.launch(Dispatchers.IO) {
-                emitBanner("Sending Wake-on-LAN magic packet...")
+                postBanner("Sending Wake-on-LAN magic packet...")
                 when (val res = launchCoordinator.wakePcHost()) {
-                    is LaunchActionResult.Info -> emitBanner(res.message)
-                    is LaunchActionResult.Error -> emitBanner(res.message, isError = true)
+                    is LaunchActionResult.Info -> postBanner(res.message)
+                    is LaunchActionResult.Error -> postBanner(res.message, isError = true)
                     is LaunchActionResult.LaunchIntent -> Unit
                 }
             }
@@ -384,9 +358,19 @@ class LauncherViewModel
         fun searchArtwork(
             game: GameItem,
             kind: ArtworkKind,
+            enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                _artworkCandidates.value = scraperRepository.searchArtworkCandidates(game, kind)
+                _artworkCandidates.value = emptyList()
+                val label = if (kind == ArtworkKind.SQUARE_COVER) "cover" else "hero banner"
+                postBanner("Searching $label artwork for ${game.title}...")
+                val results = scraperRepository.searchArtworkCandidates(game, kind, enabledScraperIds)
+                _artworkCandidates.value = results
+                if (results.isEmpty()) {
+                    postBanner("No $label artwork found for ${game.title}.", isError = true)
+                } else {
+                    postBanner("Found ${results.size} $label options for ${game.title}.")
+                }
             }
         }
 
@@ -397,8 +381,58 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 scraperRepository
                     .applyArtworkSelection(gameId, candidate)
-                    .onSuccess { emitBanner("Artwork updated.") }
-                    .onFailure { emitBanner(it.message ?: "Artwork download failed.", isError = true) }
+                    .onSuccess {
+                        val kindLabel = if (candidate.kind == ArtworkKind.SQUARE_COVER) "Cover" else "Hero banner"
+                        postBanner("$kindLabel updated from ${candidate.source}.")
+                    }.onFailure { postBanner(it.message ?: "Artwork download failed.", isError = true) }
+            }
+        }
+
+        fun autoScrapeGame(
+            game: GameItem,
+            enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                _isSyncing.value = true
+                postBanner("Auto-scraping artwork for ${game.title}...")
+                val (coverOk, heroOk) = scraperRepository.autoScrapeGame(game, enabledScraperIds)
+                val msg =
+                    when {
+                        coverOk && heroOk -> "Updated cover & hero for ${game.title}."
+                        coverOk -> "Updated cover for ${game.title}."
+                        heroOk -> "Updated hero banner for ${game.title}."
+                        else -> "No matching artwork found for ${game.title}."
+                    }
+                postBanner(msg, isError = !coverOk && !heroOk)
+                _isSyncing.value = false
+            }
+        }
+
+        fun scrapePlatformArtwork(
+            platformSlug: String,
+            platformName: String,
+            enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                _isSyncing.value = true
+                postBanner("Scanning $platformName games for missing artwork...")
+                val summary =
+                    scraperRepository.scrapeMissingForPlatform(
+                        platformSlug = platformSlug,
+                        games = allGames.value,
+                        enabledScraperIds = enabledScraperIds,
+                        onProgress = { idx, total, title ->
+                            postBanner("Scraping $platformName ($idx/$total): $title")
+                        },
+                    )
+                val msg =
+                    if (summary.totalChecked == 0) {
+                        "All $platformName games already have artwork."
+                    } else {
+                        "Scraped $platformName: ${summary.updatedCount} updated, ${summary.failedCount} skipped."
+                    }
+                postBanner(msg)
+                _isSyncing.value = false
             }
         }
 
@@ -409,10 +443,10 @@ class LauncherViewModel
 
         fun freeStorageBytes(): Long = diskSpaceGuard.availableBytes(rommSyncRepository.romsRootDir())
 
-        private fun emitBanner(
-            message: String,
+        fun postBanner(
+            message: String? = null,
             isError: Boolean = false,
         ) {
-            _statusBanner.value = StatusBanner(id = System.nanoTime(), message = message, isError = isError)
+            _statusBanner.value = message?.let { StatusBanner(id = System.nanoTime(), message = it, isError = isError) }
         }
     }

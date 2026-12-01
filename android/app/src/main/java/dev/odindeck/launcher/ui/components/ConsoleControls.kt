@@ -272,35 +272,42 @@ fun ConsoleToggleRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    Surface(
-        shape = RoundedCornerShape(RowCornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+    Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = RowCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                .consoleClickable(
                     interactionSource = interactionSource,
                     onClick = { onCheckedChange(!checked) },
                     focusRequester = focusRequester,
                 ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            shape = RoundedCornerShape(RowCornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = RowCornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
         ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                modifier = Modifier.focusProperties { canFocus = false },
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    modifier = Modifier.focusProperties { canFocus = false },
+                )
+            }
         }
     }
 }

@@ -109,15 +109,18 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `L1 and R1 cycle settings categories cleanly with wrap-around`() {
+    fun `L1 and R1 cycle all 10 settings categories cleanly with wrap-around and legacy alias support`() {
+        assertEquals(10, ConsoleNavState.SETTINGS_SECTIONS.size)
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         state = ConsoleNavReducer.openSettings(state, "ROMM_BIOS")
+        assertEquals("ROMM", state.settingsSection)
 
-        state = ConsoleNavReducer.cycleSettingsSection(state, forward = true)
-        assertEquals("STORAGE", state.settingsSection)
-
-        state = ConsoleNavReducer.cycleSettingsSection(state, forward = false)
-        assertEquals("ROMM_BIOS", state.settingsSection)
+        val visited = mutableListOf(state.settingsSection)
+        repeat(ConsoleNavState.SETTINGS_SECTIONS.size) {
+            state = ConsoleNavReducer.cycleSettingsSection(state, forward = true)
+            visited.add(state.settingsSection)
+        }
+        assertEquals(ConsoleNavState.SETTINGS_SECTIONS + "ROMM", visited)
 
         // Wrap backwards from first category to last
         state = ConsoleNavReducer.cycleSettingsSection(state, forward = false)
@@ -125,7 +128,11 @@ class ConsoleNavReducerTest {
 
         // Wrap forwards from last category to first
         state = ConsoleNavReducer.cycleSettingsSection(state, forward = true)
-        assertEquals("ROMM_BIOS", state.settingsSection)
+        assertEquals("ROMM", state.settingsSection)
+
+        // Legacy SCRAPERS_RA alias resolves to SCRAPERS
+        val legacyScrapers = ConsoleNavReducer.openSettings(state, "SCRAPERS_RA")
+        assertEquals("SCRAPERS", legacyScrapers.settingsSection)
     }
 
     @Test

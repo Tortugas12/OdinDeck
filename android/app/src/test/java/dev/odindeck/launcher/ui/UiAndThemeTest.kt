@@ -85,7 +85,7 @@ class UiAndThemeTest {
             val server = MockWebServer()
             server.start()
             try {
-                val secretStore = mockk<SecretStore>()
+                val secretStore = mockk<SecretStore>(relaxed = true)
                 every { secretStore.get(SecretStore.KEY_SGDB_API_KEY) } returns "sgdb_key_test"
                 val repo =
                     ArtworkScraperRepository(

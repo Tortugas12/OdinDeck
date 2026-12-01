@@ -12,7 +12,7 @@ data class SettingsFocusState(
     val focusFirstDetailControl: Boolean = false,
 ) {
     companion object {
-        const val DEFAULT_CATEGORY = "ROMM_BIOS"
+        const val DEFAULT_CATEGORY = "ROMM"
     }
 }
 
@@ -34,10 +34,17 @@ data class SettingsBackResult(
  * 3. Inside CATEGORY_RAIL -> exits Settings back to the prior tab & cursor position
  */
 object SettingsFocusReducer {
+    fun normalizeCategory(raw: String?): String =
+        when (val normalized = raw?.trim()?.uppercase()) {
+            null, "", "ROMM_BIOS", "ROMM" -> SettingsFocusState.DEFAULT_CATEGORY
+            "SCRAPERS_RA", "SCRAPERS" -> "SCRAPERS"
+            else -> normalized
+        }
+
     fun initial(initialSection: String? = null): SettingsFocusState =
         SettingsFocusState(
             zone = SettingsFocusZone.CATEGORY_RAIL,
-            selectedCategoryName = initialSection?.takeIf(String::isNotBlank) ?: SettingsFocusState.DEFAULT_CATEGORY,
+            selectedCategoryName = normalizeCategory(initialSection),
             editingFieldKey = null,
             focusFirstDetailControl = false,
         )
@@ -48,7 +55,7 @@ object SettingsFocusReducer {
     ): SettingsFocusState =
         state.copy(
             zone = SettingsFocusZone.DETAIL_PANE,
-            selectedCategoryName = categoryName,
+            selectedCategoryName = normalizeCategory(categoryName),
             editingFieldKey = null,
             focusFirstDetailControl = true,
         )
@@ -59,7 +66,7 @@ object SettingsFocusReducer {
     ): SettingsFocusState =
         state.copy(
             zone = SettingsFocusZone.DETAIL_PANE,
-            selectedCategoryName = categoryName,
+            selectedCategoryName = normalizeCategory(categoryName),
             focusFirstDetailControl = false,
         )
 
@@ -71,7 +78,7 @@ object SettingsFocusReducer {
     ): SettingsFocusState =
         state.copy(
             zone = SettingsFocusZone.CATEGORY_RAIL,
-            selectedCategoryName = categoryName,
+            selectedCategoryName = normalizeCategory(categoryName),
             editingFieldKey = null,
             focusFirstDetailControl = false,
         )
@@ -81,7 +88,7 @@ object SettingsFocusReducer {
         categoryName: String,
     ): SettingsFocusState =
         state.copy(
-            selectedCategoryName = categoryName,
+            selectedCategoryName = normalizeCategory(categoryName),
             editingFieldKey = null,
             focusFirstDetailControl = false,
         )

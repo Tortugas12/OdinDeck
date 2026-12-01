@@ -10,6 +10,32 @@ import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 
+data class HomeLibraryStats(
+    val totalPlaytimeSeconds: Long = 0L,
+    val installedCount: Int = 0,
+    val totalGamesCount: Int = 0,
+    val favoriteGamesCount: Int = 0,
+    val pinnedAppsCount: Int = 0,
+    val raEarnedCount: Int = 0,
+) {
+    val totalFavoritesCount: Int get() = favoriteGamesCount + pinnedAppsCount
+
+    companion object {
+        fun aggregate(
+            games: List<GameItem>,
+            pinnedAppsCount: Int = 0,
+        ): HomeLibraryStats =
+            HomeLibraryStats(
+                totalPlaytimeSeconds = games.sumOf { it.playtimeSeconds.coerceAtLeast(0L) },
+                installedCount = games.count { it.isInstalled },
+                totalGamesCount = games.size,
+                favoriteGamesCount = games.count { it.isFavorite },
+                pinnedAppsCount = pinnedAppsCount.coerceAtLeast(0),
+                raEarnedCount = games.sumOf { it.raEarnedCount.coerceAtLeast(0) },
+            )
+    }
+}
+
 data class GameEmulatorUiState(
     val activeEmulator: ResolvedEmulator? = null,
     val defaultEmulator: ResolvedEmulator? = null,
@@ -48,6 +74,8 @@ data class GameDetailActions(
     val onToggleHidden: () -> Unit,
     val onSearchArtwork: (ArtworkKind) -> Unit,
     val onSelectArtwork: (ArtworkCandidate) -> Unit,
+    val onAutoScrape: () -> Unit = {},
+    val onScrapeSystem: () -> Unit = {},
     val onRefreshRa: () -> Unit,
     val onSelectEmulator: (ResolvedEmulator) -> Unit = {},
     val onResetEmulatorToDefault: () -> Unit = {},
@@ -69,13 +97,24 @@ data class SettingsActions(
         playniteToken: String,
         steamBpUuid: String,
     ) -> Unit,
+    val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
     val onConnectTailscale: () -> Unit = {},
     val onDisconnectTailscale: () -> Unit = {},
     val onOpenTailscaleApp: () -> Unit = {},
-    val onSaveScraperRa: (sgdbKey: String, raUser: String, raKey: String) -> Unit,
+    val onSaveScrapers: (
+        sgdbKey: String,
+        ssUser: String,
+        ssPass: String,
+        ssDevId: String,
+        ssDevPass: String,
+        igdbClientId: String,
+        igdbClientSecret: String,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    val onSaveRa: (raUser: String, raKey: String) -> Unit = { _, _ -> },
     val onSelectTheme: (ThemePack) -> Unit,
     val onUpdatePrefs: ((LauncherPreferences) -> LauncherPreferences) -> Unit,
     val onRequestHomeRole: () -> Unit,
+    val onOpenDeviceSettings: () -> Unit = {},
     val onPickRomFolder: () -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onPickThemesFolder: () -> Unit = {},

@@ -283,72 +283,87 @@ private fun BiosFileRow(
         }
     }
 
-    Surface(
-        shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+    Box(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = cornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                .consoleClickable(
                     interactionSource = interactionSource,
                     onClick = rowAction,
                     focusRequester = focusRequester,
                 ),
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            shape = RoundedCornerShape(cornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = cornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(item.fileName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                    if (item.isVerified) {
-                        Icon(
-                            imageVector = Icons.Rounded.Verified,
-                            contentDescription = "Verified",
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    if (item.isDownloadedLocally) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "Downloaded",
-                            tint = Color(0xFF34D399),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-                val sizeLabel = formatBiosSize(item.fileSizeBytes)
-                val statusLabel =
-                    when {
-                        item.missingOnServer -> "Missing on Server"
-                        item.isDownloadedLocally -> "Downloaded Locally"
-                        else -> "Not Downloaded"
-                    }
-                Text(
-                    text = "${item.platformName} • $sizeLabel • $statusLabel",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (item.missingOnServer) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BiosFileRowInfo(item = item, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                BiosRowActionBadge(
+                    item = item,
+                    isDownloading = isDownloading,
+                    hasBiosFolder = hasBiosFolder,
+                    onDownload = onDownload,
+                    onDeleteLocal = onDeleteLocal,
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            BiosRowActionBadge(
-                item = item,
-                isDownloading = isDownloading,
-                hasBiosFolder = hasBiosFolder,
-                onDownload = onDownload,
-                onDeleteLocal = onDeleteLocal,
-            )
         }
+    }
+}
+
+@Composable
+private fun BiosFileRowInfo(
+    item: BiosFileItem,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(item.fileName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            if (item.isVerified) {
+                Icon(
+                    imageVector = Icons.Rounded.Verified,
+                    contentDescription = "Verified",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            if (item.isDownloadedLocally) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Downloaded",
+                    tint = Color(0xFF34D399),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        val sizeLabel = formatBiosSize(item.fileSizeBytes)
+        val statusLabel =
+            when {
+                item.missingOnServer -> "Missing on Server"
+                item.isDownloadedLocally -> "Downloaded Locally"
+                else -> "Not Downloaded"
+            }
+        Text(
+            text = "${item.platformName} • $sizeLabel • $statusLabel",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (item.missingOnServer) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

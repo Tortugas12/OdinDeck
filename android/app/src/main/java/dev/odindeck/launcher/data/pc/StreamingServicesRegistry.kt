@@ -164,6 +164,22 @@ class StreamingServicesRegistry
                 }
 
             /**
+             * Filters streaming services for the Streaming tab: only enabled services that are
+             * either installed locally or support a web fallback (Xbox Cloud) are shown.
+             */
+            fun filterVisibleForStreamingTab(
+                services: List<ResolvedStreamingService>,
+                enabledIds: Set<String>,
+            ): List<ResolvedStreamingService> =
+                services.filter { svc ->
+                    svc.spec.id in enabledIds &&
+                        (
+                            svc.launchMode == StreamingLaunchMode.INSTALLED_APP ||
+                                svc.launchMode == StreamingLaunchMode.WEB_FALLBACK
+                        )
+                }
+
+            /**
              * Returns the launch target identifier: installed package name, web fallback URL, or null.
              */
             fun resolveLaunchTarget(service: ResolvedStreamingService): String? = service.installedPackage ?: service.spec.webFallbackUrl

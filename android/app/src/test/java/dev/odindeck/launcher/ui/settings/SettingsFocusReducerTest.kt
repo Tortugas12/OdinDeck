@@ -8,12 +8,15 @@ import org.junit.jupiter.api.Test
 
 class SettingsFocusReducerTest {
     @Test
-    fun `starts on category rail with requested or default section`() {
+    fun `starts on category rail with requested, normalized legacy, or default ROMM section`() {
         val defaultState = SettingsFocusReducer.initial()
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, defaultState.zone)
-        assertEquals("ROMM_BIOS", defaultState.selectedCategoryName)
+        assertEquals("ROMM", defaultState.selectedCategoryName)
         assertNull(defaultState.editingFieldKey)
         assertFalse(defaultState.focusFirstDetailControl)
+
+        assertEquals("ROMM", SettingsFocusReducer.initial("ROMM_BIOS").selectedCategoryName)
+        assertEquals("SCRAPERS", SettingsFocusReducer.initial("SCRAPERS_RA").selectedCategoryName)
 
         val customState = SettingsFocusReducer.initial("PC_STREAMING")
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, customState.zone)
@@ -23,7 +26,7 @@ class SettingsFocusReducerTest {
 
     @Test
     fun `preview focus updates category without leaving category rail`() {
-        val initial = SettingsFocusReducer.initial("ROMM_BIOS")
+        val initial = SettingsFocusReducer.initial("ROMM")
         val previewed = SettingsFocusReducer.onCategoryPreviewFocused(initial, "APPEARANCE")
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, previewed.zone)
         assertEquals("APPEARANCE", previewed.selectedCategoryName)
@@ -33,8 +36,8 @@ class SettingsFocusReducerTest {
 
     @Test
     fun `enforces exact 3-level back hierarchy from text edit to detail pane to category rail to exit`() {
-        val rail = SettingsFocusReducer.initial("ROMM_BIOS")
-        val detail = SettingsFocusReducer.onCategoryActivated(rail, "ROMM_BIOS")
+        val rail = SettingsFocusReducer.initial("ROMM")
+        val detail = SettingsFocusReducer.onCategoryActivated(rail, "ROMM")
         assertEquals(SettingsFocusZone.DETAIL_PANE, detail.zone)
         assertTrue(detail.focusFirstDetailControl)
 
@@ -54,7 +57,7 @@ class SettingsFocusReducerTest {
         val back2 = SettingsFocusReducer.onBack(back1.state)
         assertEquals(SettingsBackOutcome.RETURNED_TO_CATEGORY_RAIL, back2.outcome)
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, back2.state.zone)
-        assertEquals("ROMM_BIOS", back2.state.selectedCategoryName)
+        assertEquals("ROMM", back2.state.selectedCategoryName)
         assertFalse(back2.state.focusFirstDetailControl)
 
         // Level 3 Back: exits Settings
@@ -67,11 +70,11 @@ class SettingsFocusReducerTest {
     fun `cycling category via L1 R1 clears active text edit and preserves focus zone`() {
         val editing =
             SettingsFocusReducer.onEnterTextEdit(
-                SettingsFocusReducer.onCategoryActivated(SettingsFocusReducer.initial("ROMM_BIOS"), "ROMM_BIOS"),
+                SettingsFocusReducer.onCategoryActivated(SettingsFocusReducer.initial("ROMM"), "ROMM"),
                 "romm_token",
             )
-        val cycled = SettingsFocusReducer.onCategoryCycled(editing, "STORAGE")
-        assertEquals("STORAGE", cycled.selectedCategoryName)
+        val cycled = SettingsFocusReducer.onCategoryCycled(editing, "TAILSCALE")
+        assertEquals("TAILSCALE", cycled.selectedCategoryName)
         assertEquals(SettingsFocusZone.DETAIL_PANE, cycled.zone)
         assertNull(cycled.editingFieldKey)
         assertFalse(cycled.focusFirstDetailControl)

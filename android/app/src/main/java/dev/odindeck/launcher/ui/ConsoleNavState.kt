@@ -76,12 +76,15 @@ data class ConsoleNavState(
     companion object {
         val SETTINGS_SECTIONS: List<String> =
             listOf(
-                "ROMM_BIOS",
+                "ROMM",
                 "STORAGE",
-                "APPEARANCE",
                 "PC_STREAMING",
+                "STREAMING_SERVICES",
+                "TAILSCALE",
                 "EMULATORS",
-                "SCRAPERS_RA",
+                "SCRAPERS",
+                "RETROACHIEVEMENTS",
+                "APPEARANCE",
                 "SYSTEM",
             )
 
@@ -195,10 +198,12 @@ object ConsoleNavReducer {
 
     fun openSettings(
         state: ConsoleNavState,
-        section: String = ConsoleRoutes.SECTION_ROMM_BIOS,
+        section: String = ConsoleRoutes.SECTION_ROMM,
     ): ConsoleNavState =
         state.copy(
-            settingsSection = section,
+            settingsSection =
+                dev.odindeck.launcher.ui.settings.SettingsFocusReducer
+                    .normalizeCategory(section),
             showFilterBar = false,
             lastTransitionForward = true,
         )
@@ -206,13 +211,21 @@ object ConsoleNavReducer {
     fun selectSettingsSection(
         state: ConsoleNavState,
         section: String,
-    ): ConsoleNavState = state.copy(settingsSection = section)
+    ): ConsoleNavState =
+        state.copy(
+            settingsSection =
+                dev.odindeck.launcher.ui.settings.SettingsFocusReducer
+                    .normalizeCategory(section),
+        )
 
     fun cycleSettingsSection(
         state: ConsoleNavState,
         forward: Boolean,
     ): ConsoleNavState {
-        val current = state.settingsSection ?: return state
+        val rawCurrent = state.settingsSection ?: return state
+        val current =
+            dev.odindeck.launcher.ui.settings.SettingsFocusReducer
+                .normalizeCategory(rawCurrent)
         val sections = ConsoleNavState.SETTINGS_SECTIONS
         val idx = sections.indexOfFirst { it.equals(current, ignoreCase = true) }.coerceAtLeast(0)
         val delta = if (forward) 1 else -1

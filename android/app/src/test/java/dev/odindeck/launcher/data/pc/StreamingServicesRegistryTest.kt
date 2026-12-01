@@ -72,4 +72,40 @@ class StreamingServicesRegistryTest {
         assertEquals("com.grill.pxplay", resolved.getValue(StreamingServicesRegistry.SERVICE_PXPLAY).installedPackage)
         assertEquals("com.gamepass.beta", resolved.getValue(StreamingServicesRegistry.SERVICE_XBOX_CLOUD).installedPackage)
     }
+
+    @Test
+    fun `filterVisibleForStreamingTab shows only enabled installed apps plus Xbox Cloud web fallback when enabled`() {
+        val noneInstalled = StreamingServicesRegistry.resolveSpecs(installedPackages = emptySet())
+        val allEnabled =
+            setOf(
+                StreamingServicesRegistry.SERVICE_PXPLAY,
+                StreamingServicesRegistry.SERVICE_XBXPLAY,
+                StreamingServicesRegistry.SERVICE_XBOX_CLOUD,
+                StreamingServicesRegistry.SERVICE_STEAM_LINK,
+            )
+
+        // None installed + all enabled -> only Xbox Cloud web fallback is shown; uninstalled apps hidden
+        val onlyXboxWeb = StreamingServicesRegistry.filterVisibleForStreamingTab(noneInstalled, allEnabled)
+        assertEquals(listOf(StreamingServicesRegistry.SERVICE_XBOX_CLOUD), onlyXboxWeb.map { it.spec.id })
+
+        // None installed + Xbox Cloud disabled -> nothing shown
+        val disabledXbox = allEnabled - StreamingServicesRegistry.SERVICE_XBOX_CLOUD
+        val emptyVisible = StreamingServicesRegistry.filterVisibleForStreamingTab(noneInstalled, disabledXbox)
+        assertTrue(emptyVisible.isEmpty())
+
+        // PXPlay + Steam Link installed, Steam Link disabled -> only PXPlay + Xbox Cloud shown
+        val someInstalled =
+            StreamingServicesRegistry.resolveSpecs(
+                installedPackages = setOf("com.grill.pxplay", "com.valvesoftware.steamlink"),
+            )
+        val filtered =
+            StreamingServicesRegistry.filterVisibleForStreamingTab(
+                services = someInstalled,
+                enabledIds = setOf(StreamingServicesRegistry.SERVICE_PXPLAY, StreamingServicesRegistry.SERVICE_XBOX_CLOUD),
+            )
+        assertEquals(
+            listOf(StreamingServicesRegistry.SERVICE_PXPLAY, StreamingServicesRegistry.SERVICE_XBOX_CLOUD),
+            filtered.map { it.spec.id },
+        )
+    }
 }

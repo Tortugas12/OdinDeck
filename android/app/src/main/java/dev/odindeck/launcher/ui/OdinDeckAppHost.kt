@@ -10,11 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -33,20 +30,14 @@ import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
-import dev.odindeck.launcher.data.saves.ConflictResolution
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.apps.AndroidAppsScreen
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
-import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
-import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
-import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
 import dev.odindeck.launcher.ui.components.QuickActionsModal
-import dev.odindeck.launcher.ui.components.consoleDialogKeys
-import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.home.HomeScreen
@@ -54,6 +45,7 @@ import dev.odindeck.launcher.ui.input.ConsoleFeedbackManager
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
@@ -61,7 +53,6 @@ import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
 import dev.odindeck.launcher.ui.settings.SettingsBackOutcome
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
-import dev.odindeck.launcher.ui.settings.SettingsFocusZone
 import dev.odindeck.launcher.ui.settings.SettingsScreen
 import dev.odindeck.launcher.ui.streaming.StreamingScreen
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
@@ -73,12 +64,14 @@ import kotlinx.coroutines.flow.SharedFlow
 private data class HostDeps(
     val onLaunchIntent: (Intent) -> Unit,
     val onRequestHomeRole: () -> Unit,
+    val onOpenDeviceSettings: () -> Unit,
     val onPickRomFolder: () -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onPickThemesFolder: () -> Unit,
     val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
     val launcherViewModel: LauncherViewModel,
     val settingsViewModel: SettingsViewModel,
+    val streamingServicesViewModel: StreamingServicesViewModel,
 )
 
 private data class HostModalState(
@@ -186,9 +179,11 @@ fun OdinDeckAppHost(
     onPickRomFolder: () -> Unit,
     onPickBiosFolder: () -> Unit,
     onPickThemesFolder: () -> Unit,
+    onOpenDeviceSettings: () -> Unit = {},
     onPickSystemIcon: (platformId: String, slug: String) -> Unit = { _, _ -> },
     launcherViewModel: LauncherViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
+    streamingServicesViewModel: StreamingServicesViewModel = hiltViewModel(),
 ) {
     val preferencesLoaded by settingsViewModel.preferencesLoaded.collectAsStateWithLifecycle()
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -199,15 +194,44 @@ fun OdinDeckAppHost(
         }
         return
     }
-    val focusedGame by launcherViewModel.focusedGame.collectAsStateWithLifecycle()
+    val deps =
+        HostDeps(
+            onLaunchIntent = onLaunchIntent,
+            onRequestHomeRole = onRequestHomeRole,
+            onOpenDeviceSettings = onOpenDeviceSettings,
+            onPickRomFolder = onPickRomFolder,
+            onPickBiosFolder = onPickBiosFolder,
+            onPickThemesFolder = onPickThemesFolder,
+            onPickSystemIcon = onPickSystemIcon,
+            launcherViewModel = launcherViewModel,
+            settingsViewModel = settingsViewModel,
+            streamingServicesViewModel = streamingServicesViewModel,
+        )
+    OdinDeckLoadedHost(
+        deps = deps,
+        prefs = prefs,
+        themePack = themePack,
+        gamepadActions = gamepadActions,
+        resumeEvents = resumeEvents,
+    )
+}
+
+@Composable
+private fun OdinDeckLoadedHost(
+    deps: HostDeps,
+    prefs: LauncherPreferences,
+    themePack: dev.odindeck.launcher.data.theme.ThemePack,
+    gamepadActions: SharedFlow<GamepadAction>,
+    resumeEvents: SharedFlow<Long>,
+) {
+    val focusedGame by deps.launcherViewModel.focusedGame.collectAsStateWithLifecycle()
     val feedback = remember { ConsoleFeedbackManager() }
     val focusMemoryStore = remember { FocusMemoryStore() }
     val rootView = LocalView.current
 
-    var navState by remember(preferencesLoaded) {
+    var navState by remember {
         mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab))
     }
-
     var modalState by remember { mutableStateOf(HostModalState()) }
     var focusedPlatform by remember { mutableStateOf<PlatformItem?>(null) }
     var focusedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
@@ -216,7 +240,7 @@ fun OdinDeckAppHost(
 
     val applyNav: (ConsoleNavState) -> Unit = { updated ->
         if (updated.activeTab != navState.activeTab) {
-            launcherViewModel.updateFocusedGame(null)
+            deps.launcherViewModel.updateFocusedGame(null)
             focusedPlatform = null
             focusedApp = null
         }
@@ -224,17 +248,6 @@ fun OdinDeckAppHost(
         settingsFocusState = HostNavCoordinator.syncSettingsFocus(navState, updated, settingsFocusState)
         navState = updated
     }
-    val deps =
-        HostDeps(
-            onLaunchIntent,
-            onRequestHomeRole,
-            onPickRomFolder,
-            onPickBiosFolder,
-            onPickThemesFolder,
-            onPickSystemIcon,
-            launcherViewModel,
-            settingsViewModel,
-        )
     val focusState = HostFocusState(focusedGame, focusedPlatform, focusedApp)
     val shellState =
         collectShellUiState(navState, prefs, modalState, settingsFocusState, filterEditingFieldKey, focusState, deps)
@@ -251,34 +264,35 @@ fun OdinDeckAppHost(
 
     BackHandler(enabled = !navState.showOnboarding) { performBack() }
     OdinDeckSideEffects(
-        deps,
-        shellState,
-        focusState,
-        resumeEvents,
-        gamepadActions,
-        prefs,
-        feedback,
-        applyNav,
-        { modalState = it },
-        performBack,
+        deps = deps,
+        shellState = shellState,
+        focusState = focusState,
+        resumeEvents = resumeEvents,
+        gamepadActions = gamepadActions,
+        prefs = prefs,
+        feedback = feedback,
+        onUpdateNav = applyNav,
+        onUpdateModal = { modalState = it },
+        onBack = performBack,
     )
 
     OdinDeckTheme(themePack = themePack, activeConsoleSlug = shellState.activeConsoleSlug) {
         CompositionLocalProvider(
             LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
             LocalFocusMemoryStore provides focusMemoryStore,
+            LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
         ) {
             OdinDeckShell(
-                deps,
-                shellState,
-                applyNav,
-                { modalState = it },
-                { settingsFocusState = it },
-                { filterEditingFieldKey = it },
-                { focusedPlatform = it },
-                { focusedApp = it },
-                performBack,
-                { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+                deps = deps,
+                state = shellState,
+                onUpdateNav = applyNav,
+                onUpdateModal = { modalState = it },
+                onUpdateSettingsFocus = { settingsFocusState = it },
+                onUpdateFilterEditing = { filterEditingFieldKey = it },
+                onFocusPlatform = { focusedPlatform = it },
+                onFocusApp = { focusedApp = it },
+                onBack = performBack,
+                onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
             )
         }
     }
@@ -348,11 +362,12 @@ private fun OdinDeckSideEffects(
         val banner = shellState.activeBanner ?: return@LaunchedEffect
         if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
         delay(4_000L)
-        deps.launcherViewModel.clearStatusMessage()
+        deps.launcherViewModel.postBanner(null)
         deps.settingsViewModel.clearMessage()
     }
     LaunchedEffect(resumeEvents) {
         resumeEvents.collect { nowMs ->
+            deps.streamingServicesViewModel.refresh()
             deps.launcherViewModel.onAppResumedFromGame(
                 nowMs = nowMs,
                 allowRoot = latestPrefs.allowRootSaves,
@@ -726,6 +741,13 @@ private fun SystemsStage(
         onPickSystemIcon = { p -> deps.onPickSystemIcon(p.id, p.fsSlug.ifBlank { p.slug }) },
         onResetSystemIcon = deps.launcherViewModel::resetCustomSystemIcon,
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        onScrapeSystemArtwork = { p ->
+            deps.launcherViewModel.scrapePlatformArtwork(
+                platformSlug = p.fsSlug.ifBlank { p.slug },
+                platformName = p.name,
+                enabledScraperIds = prefs.enabledScraperIds,
+            )
+        },
         onFocusPlatform = onFocusPlatform,
         externalEditingPlatform = modalState.editingPlatform,
         onRequestEditPlatform = { p -> onUpdateModal(HostModalState(editingPlatform = p)) },
@@ -751,8 +773,9 @@ private fun SystemCatalogStage(
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val games by deps.launcherViewModel.filteredPlatformGames.collectAsStateWithLifecycle()
     val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
+    val activePlatform = platforms.firstOrNull { it.id == platformId }
     SystemLibraryScreen(
-        platform = platforms.firstOrNull { it.id == platformId },
+        platform = activePlatform,
         games = games,
         filter = filter,
         showFilterBar = navState.showFilterBar,
@@ -763,6 +786,16 @@ private fun SystemCatalogStage(
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
         showBackButton = true,
+        onScrapeSystemArtwork =
+            activePlatform?.let { p ->
+                {
+                    deps.launcherViewModel.scrapePlatformArtwork(
+                        platformSlug = p.fsSlug.ifBlank { p.slug },
+                        platformName = p.name,
+                        enabledScraperIds = prefs.enabledScraperIds,
+                    )
+                }
+            },
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
@@ -778,11 +811,17 @@ private fun StreamingStage(
     onUpdateModal: (HostModalState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
 ) {
-    val servicesVm: StreamingServicesViewModel = hiltViewModel()
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val isConfigured by deps.settingsViewModel.pcStreamingConfigured.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
-    val streamingServices by servicesVm.services.collectAsStateWithLifecycle()
+    val allStreamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val visibleServices =
+        remember(allStreamingServices, prefs.enabledStreamingServiceIds) {
+            dev.odindeck.launcher.data.pc.StreamingServicesRegistry.filterVisibleForStreamingTab(
+                services = allStreamingServices,
+                enabledIds = prefs.enabledStreamingServiceIds,
+            )
+        }
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val streamingGames by deps.launcherViewModel.streamingGames.collectAsStateWithLifecycle()
     val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
@@ -793,7 +832,7 @@ private fun StreamingStage(
         games = streamingGames,
         filter = filter,
         showFilterBar = navState.showFilterBar,
-        streamingServices = streamingServices,
+        streamingServices = visibleServices,
         tailscaleConnected = tailscaleStatus.isConnected,
         actions =
             StreamingActions(
@@ -807,7 +846,7 @@ private fun StreamingStage(
                     onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleRoutes.SECTION_PC_STREAMING))
                 },
                 onLaunchStreamingService = { service ->
-                    servicesVm.launchService(
+                    deps.streamingServicesViewModel.launchService(
                         service = service,
                         onLaunchIntent = deps.onLaunchIntent,
                         onBanner = deps.settingsViewModel::emitBanner,
@@ -903,6 +942,7 @@ private fun GameDetailStage(
     deps: HostDeps,
     onBack: () -> Unit,
 ) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val game by deps.launcherViewModel.observeGame(gameId).collectAsStateWithLifecycle(initialValue = null)
     val achievements by deps.launcherViewModel
         .observeAchievements(game?.raGameId)
@@ -922,10 +962,21 @@ private fun GameDetailStage(
                 GameDetailActions(
                     onPrimaryAction = { deps.launcherViewModel.launchOrDownloadGame(current, deps.onLaunchIntent) },
                     onDeleteLocalRom = { deps.launcherViewModel.deleteLocalRom(current.id) },
-                    onToggleFavorite = { deps.launcherViewModel.toggleFavorite(current) },
-                    onToggleHidden = { deps.launcherViewModel.toggleHidden(current) },
-                    onSearchArtwork = { kind -> deps.launcherViewModel.searchArtwork(current, kind) },
+                    onToggleFavorite = { deps.launcherViewModel.updateGameFlag(current, toggleFavorite = true) },
+                    onToggleHidden = { deps.launcherViewModel.updateGameFlag(current, toggleHidden = true) },
+                    onSearchArtwork = { kind ->
+                        deps.launcherViewModel.searchArtwork(current, kind, prefs.enabledScraperIds)
+                    },
                     onSelectArtwork = { cand -> deps.launcherViewModel.applyArtwork(current.id, cand) },
+                    onAutoScrape = { deps.launcherViewModel.autoScrapeGame(current, prefs.enabledScraperIds) },
+                    onScrapeSystem = {
+                        val (displayName, _) = PlatformCanonicalizer.displayNameAndAbbreviation(current.platformSlug)
+                        deps.launcherViewModel.scrapePlatformArtwork(
+                            platformSlug = current.platformSlug,
+                            platformName = displayName,
+                            enabledScraperIds = prefs.enabledScraperIds,
+                        )
+                    },
                     onRefreshRa = { deps.launcherViewModel.refreshRaForGame(current) },
                     onSelectEmulator = { emu -> deps.settingsViewModel.updateGameEmulatorOverride(current, emu) },
                     onResetEmulatorToDefault = { deps.settingsViewModel.updateGameEmulatorOverride(current, null) },
@@ -947,18 +998,22 @@ private fun SettingsStage(
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val themes by deps.settingsViewModel.availableThemes.collectAsStateWithLifecycle()
     val emulators by deps.settingsViewModel.detectedEmulators.collectAsStateWithLifecycle()
+    val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
     val rommState by deps.settingsViewModel.rommConnectionState.collectAsStateWithLifecycle()
     val pcStreamingState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
-    val scraperRaState by deps.settingsViewModel.scraperRaState.collectAsStateWithLifecycle()
+    val scraperState by deps.settingsViewModel.scraperState.collectAsStateWithLifecycle()
+    val raState by deps.settingsViewModel.raState.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     SettingsScreen(
         prefs = prefs,
         availableThemes = themes,
         emulators = emulators,
         diagnostics = deps.settingsViewModel.storageDiagnostics(),
+        streamingServices = streamingServices,
         rommState = rommState,
         pcStreamingState = pcStreamingState,
-        scraperRaState = scraperRaState,
+        scraperState = scraperState,
+        raState = raState,
         tailscaleStatus = tailscaleStatus,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
@@ -967,11 +1022,11 @@ private fun SettingsStage(
         actions =
             SettingsActions(
                 onSaveRomm = { url, token, trust, tsUrl ->
-                    deps.launcherViewModel.clearStatusMessage()
+                    deps.launcherViewModel.postBanner(null)
                     deps.settingsViewModel.saveRommConfig(url, token, trust, tsUrl)
                 },
                 onPairRommCode = { url, code, trust, tsUrl ->
-                    deps.launcherViewModel.clearStatusMessage()
+                    deps.launcherViewModel.postBanner(null)
                     deps.settingsViewModel.pairRommWithCode(url, code, trust, tsUrl)
                 },
                 onTestRomm = deps.settingsViewModel::testRommConnection,
@@ -980,13 +1035,22 @@ private fun SettingsStage(
                 },
                 onDisconnectRomm = deps.settingsViewModel::disconnectRomm,
                 onSavePcStreaming = deps.settingsViewModel::savePcStreamingConfig,
+                onLaunchStreamingService = { service ->
+                    deps.streamingServicesViewModel.launchService(
+                        service = service,
+                        onLaunchIntent = deps.onLaunchIntent,
+                        onBanner = deps.settingsViewModel::emitBanner,
+                    )
+                },
                 onConnectTailscale = { deps.settingsViewModel.connectTailscale(deps.onLaunchIntent) },
                 onDisconnectTailscale = deps.settingsViewModel::disconnectTailscale,
                 onOpenTailscaleApp = { deps.settingsViewModel.openTailscaleApp(deps.onLaunchIntent) },
-                onSaveScraperRa = deps.settingsViewModel::saveScraperAndRaKeys,
+                onSaveScrapers = deps.settingsViewModel::saveScraperConfig,
+                onSaveRa = deps.settingsViewModel::saveRaConfig,
                 onSelectTheme = deps.settingsViewModel::selectTheme,
                 onUpdatePrefs = deps.settingsViewModel::updatePreferences,
                 onRequestHomeRole = deps.onRequestHomeRole,
+                onOpenDeviceSettings = deps.onOpenDeviceSettings,
                 onPickRomFolder = deps.onPickRomFolder,
                 onPickBiosFolder = deps.onPickBiosFolder,
                 onPickThemesFolder = deps.onPickThemesFolder,
@@ -1034,7 +1098,7 @@ private fun ShellOverlays(
             ConsoleSnackbarOverlay(
                 banner = banner,
                 onDismiss = {
-                    deps.launcherViewModel.clearStatusMessage()
+                    deps.launcherViewModel.postBanner(null)
                     deps.settingsViewModel.clearMessage()
                 },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
@@ -1060,141 +1124,12 @@ private fun ShellOverlays(
                         onSyncSavesNow = {
                             deps.launcherViewModel.flushSavesNow(prefs.allowRootSaves, prefs.allowShizukuSaves)
                         },
-                        onToggleFavorite = deps.launcherViewModel::toggleFavorite,
+                        onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
                         onDeleteLocalRom = { g -> deps.launcherViewModel.deleteLocalRom(g.id) },
-                        onToggleHidden = deps.launcherViewModel::toggleHidden,
+                        onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
                         onDismiss = onDismissModal,
                     ),
             )
         }
     }
-}
-
-private fun resolveHintsForState(
-    navState: ConsoleNavState,
-    settingsFocusState: SettingsFocusState,
-    filterEditingFieldKey: String?,
-): List<Pair<String, String>> =
-    when {
-        navState.isSettingsOpen && settingsFocusState.editingFieldKey != null ->
-            listOf("BACK" to "Done")
-        navState.isSettingsOpen && settingsFocusState.zone == SettingsFocusZone.DETAIL_PANE ->
-            listOf(
-                "CONFIRM" to "Select / Edit",
-                "BACK" to "Categories",
-                "L1/R1" to "Categories",
-            )
-        navState.isSettingsOpen ->
-            listOf(
-                "CONFIRM" to "Open",
-                "BACK" to "Close Settings",
-                "L1/R1" to "Categories",
-            )
-        navState.showFilterBar && filterEditingFieldKey != null ->
-            listOf("BACK" to "Done")
-        navState.currentDestination is TabDestination.GameDetail ->
-            listOf(
-                "CONFIRM" to "Select",
-                "BACK" to "Back",
-                "Start" to "Settings",
-            )
-        navState.currentDestination == TabDestination.Root(ConsoleTab.SYSTEMS) ->
-            listOf(
-                "CONFIRM" to "Open System",
-                "L1/R1" to "Tabs",
-                "X" to "Change Icon",
-                "Start" to "Settings",
-            )
-        navState.currentDestination == TabDestination.Root(ConsoleTab.APPS) ->
-            listOf(
-                "CONFIRM" to "Launch",
-                "L1/R1" to "Tabs",
-                "X" to "App Options",
-                "Start" to "Settings",
-            )
-        navState.supportsFilterBar ->
-            listOf(
-                "CONFIRM" to "Details",
-                "BACK" to if (navState.showFilterBar) "Close Filter" else "Back",
-                "L1/R1" to "Tabs",
-                "X" to "Quick Actions",
-                "Y" to "Filter",
-                "Start" to "Settings",
-            )
-        else ->
-            listOf(
-                "CONFIRM" to "Select",
-                "L1/R1" to "Tabs",
-                "X" to "Quick Actions",
-                "Start" to "Settings",
-            )
-    }
-
-@Composable
-private fun ConsoleSnackbarOverlay(
-    banner: StatusBanner,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Snackbar(
-        containerColor =
-            if (banner.isError) {
-                MaterialTheme.colorScheme.errorContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-        contentColor =
-            if (banner.isError) {
-                MaterialTheme.colorScheme.onErrorContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-        modifier = modifier,
-        action = { ConsoleTextButton(onClick = onDismiss) { Text("Dismiss") } },
-    ) { Text(banner.message) }
-}
-
-fun selectLatestBanner(
-    first: StatusBanner?,
-    second: StatusBanner?,
-): StatusBanner? =
-    when {
-        first == null -> second
-        second == null -> first
-        second.id >= first.id -> second
-        else -> first
-    }
-
-@Composable
-private fun SaveConflictDialog(
-    conflict: SaveConflict,
-    onResolve: (ConflictResolution) -> Unit,
-) {
-    val swapNintendo = LocalSwapNintendoButtons.current
-    val primaryFocus = rememberDialogInitialFocusRequester(conflict.slot)
-    AlertDialog(
-        onDismissRequest = {},
-        modifier = Modifier.consoleDialogKeys(swapNintendo) {},
-        title = { Text("Save Sync Conflict Detected") },
-        text = {
-            Text(
-                "Local and server saves diverged for slot '${conflict.slot}'. " +
-                    "Rolling local backups are preserved automatically. Choose which version to keep:",
-            )
-        },
-        confirmButton = {
-            ConsoleButton(
-                onClick = { onResolve(ConflictResolution.BACKUP_BOTH_KEEP_LOCAL) },
-                focusRequester = primaryFocus,
-            ) {
-                Text("Backup Both & Keep Local")
-            }
-        },
-        dismissButton = {
-            Column {
-                ConsoleOutlinedButton(onClick = { onResolve(ConflictResolution.USE_SERVER) }) { Text("Use Server") }
-                ConsoleTextButton(onClick = { onResolve(ConflictResolution.KEEP_LOCAL) }) { Text("Keep Local") }
-            }
-        },
-    )
 }

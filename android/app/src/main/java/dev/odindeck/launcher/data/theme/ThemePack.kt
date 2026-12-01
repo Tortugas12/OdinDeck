@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
@@ -65,6 +66,9 @@ data class LauncherPreferences(
     val themesTreeUri: String? = null,
     val defaultStartupTab: String = DEFAULT_STARTUP_TAB,
     val tailscaleRoutingMode: String = DEFAULT_TAILSCALE_ROUTING_MODE,
+    val showSystemBadgeOnTiles: Boolean = true,
+    val enabledStreamingServiceIds: Set<String> = DEFAULT_ENABLED_STREAMING_SERVICES,
+    val enabledScraperIds: Set<String> = DEFAULT_ENABLED_SCRAPERS,
 ) {
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
@@ -72,6 +76,10 @@ data class LauncherPreferences(
         const val BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"
         const val DEFAULT_STARTUP_TAB = "HOME"
         const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
+        val DEFAULT_ENABLED_STREAMING_SERVICES: Set<String> =
+            setOf("pxplay", "xbxplay", "xbox_cloud", "steam_link")
+        val DEFAULT_ENABLED_SCRAPERS: Set<String> =
+            setOf("steamgriddb", "screenscraper", "igdb", "libretro")
     }
 }
 
@@ -102,6 +110,9 @@ class ThemePackRepository
         private val keyThemesTreeUri = stringPreferencesKey("themes_tree_uri")
         private val keyDefaultStartupTab = stringPreferencesKey("default_startup_tab")
         private val keyTailscaleRoutingMode = stringPreferencesKey("tailscale_routing_mode")
+        private val keyShowSystemBadgeOnTiles = booleanPreferencesKey("show_system_badge_on_tiles")
+        private val keyEnabledStreamingServices = stringSetPreferencesKey("enabled_streaming_services")
+        private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
 
         val builtinDark =
             ThemePack(
@@ -238,6 +249,9 @@ class ThemePackRepository
                 if (updated.themesTreeUri != null) p[keyThemesTreeUri] = updated.themesTreeUri else p.remove(keyThemesTreeUri)
                 p[keyDefaultStartupTab] = updated.defaultStartupTab
                 p[keyTailscaleRoutingMode] = updated.tailscaleRoutingMode
+                p[keyShowSystemBadgeOnTiles] = updated.showSystemBadgeOnTiles
+                p[keyEnabledStreamingServices] = updated.enabledStreamingServiceIds
+                p[keyEnabledScrapers] = updated.enabledScraperIds
             }
         }
 
@@ -246,27 +260,36 @@ class ThemePackRepository
                 TailscaleRoutingMode.fromName(observePreferences().first().tailscaleRoutingMode)
             }.getOrDefault(TailscaleRoutingMode.AUTO)
 
+        private fun <T> androidx.datastore.preferences.core.Preferences.orDefault(
+            key: androidx.datastore.preferences.core.Preferences.Key<T>,
+            default: T,
+        ): T = this[key] ?: default
+
         private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
             LauncherPreferences(
-                activeThemeId = p[keyThemeId] ?: LauncherPreferences.BUILTIN_DARK_ID,
+                activeThemeId = p.orDefault(keyThemeId, LauncherPreferences.BUILTIN_DARK_ID),
                 customThemeJson = p[keyCustomThemeJson],
-                heroBlurDp = p[keyHeroBlur] ?: 18f,
-                heroDimAlpha = p[keyHeroDim] ?: 0.72f,
-                swapNintendoButtons = p[keySwapNintendo] ?: false,
-                hapticsEnabled = p[keyHaptics] ?: true,
-                sfxEnabled = p[keySfx] ?: true,
-                bgmEnabled = p[keyBgm] ?: false,
-                allowRootSaves = p[keyAllowRoot] ?: false,
-                allowShizukuSaves = p[keyAllowShizuku] ?: false,
-                raHardcoreGuard = p[keyRaHardcore] ?: false,
-                onboardingCompleted = p[keyOnboardingDone] ?: false,
+                heroBlurDp = p.orDefault(keyHeroBlur, 18f),
+                heroDimAlpha = p.orDefault(keyHeroDim, 0.72f),
+                swapNintendoButtons = p.orDefault(keySwapNintendo, false),
+                hapticsEnabled = p.orDefault(keyHaptics, true),
+                sfxEnabled = p.orDefault(keySfx, true),
+                bgmEnabled = p.orDefault(keyBgm, false),
+                allowRootSaves = p.orDefault(keyAllowRoot, false),
+                allowShizukuSaves = p.orDefault(keyAllowShizuku, false),
+                raHardcoreGuard = p.orDefault(keyRaHardcore, false),
+                onboardingCompleted = p.orDefault(keyOnboardingDone, false),
                 baseRomTreeUri = p[keyBaseRomTreeUri],
-                baseRomDisplayName = p[keyBaseRomDisplayName] ?: "",
+                baseRomDisplayName = p.orDefault(keyBaseRomDisplayName, ""),
                 baseBiosTreeUri = p[keyBaseBiosTreeUri],
-                baseBiosDisplayName = p[keyBaseBiosDisplayName] ?: "",
-                biosFlatLayout = p[keyBiosFlatLayout] ?: false,
+                baseBiosDisplayName = p.orDefault(keyBaseBiosDisplayName, ""),
+                biosFlatLayout = p.orDefault(keyBiosFlatLayout, false),
                 themesTreeUri = p[keyThemesTreeUri],
-                defaultStartupTab = p[keyDefaultStartupTab] ?: LauncherPreferences.DEFAULT_STARTUP_TAB,
-                tailscaleRoutingMode = p[keyTailscaleRoutingMode] ?: LauncherPreferences.DEFAULT_TAILSCALE_ROUTING_MODE,
+                defaultStartupTab = p.orDefault(keyDefaultStartupTab, LauncherPreferences.DEFAULT_STARTUP_TAB),
+                tailscaleRoutingMode = p.orDefault(keyTailscaleRoutingMode, LauncherPreferences.DEFAULT_TAILSCALE_ROUTING_MODE),
+                showSystemBadgeOnTiles = p.orDefault(keyShowSystemBadgeOnTiles, true),
+                enabledStreamingServiceIds =
+                    p.orDefault(keyEnabledStreamingServices, LauncherPreferences.DEFAULT_ENABLED_STREAMING_SERVICES),
+                enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
             )
     }

@@ -58,11 +58,28 @@ data class PcStreamingUiState(
     val hasPlayniteToken: Boolean = false,
 )
 
-data class ScraperRaUiState(
-    val raUsername: String = "",
+data class ScraperUiState(
     val hasSgdbKey: Boolean = false,
+    val ssUsername: String = "",
+    val hasSsPassword: Boolean = false,
+    val hasSsDevId: Boolean = false,
+    val hasSsDevPassword: Boolean = false,
+    val igdbClientId: String = "",
+    val hasIgdbClientSecret: Boolean = false,
+) {
+    val hasScreenScraperCredentials: Boolean
+        get() = ssUsername.isNotBlank() && hasSsPassword && hasSsDevId && hasSsDevPassword
+
+    val hasIgdbCredentials: Boolean
+        get() = igdbClientId.isNotBlank() && hasIgdbClientSecret
+}
+
+data class RaUiState(
+    val raUsername: String = "",
     val hasRaKey: Boolean = false,
-)
+) {
+    val isConfigured: Boolean get() = raUsername.isNotBlank() && hasRaKey
+}
 
 data class StatusBanner(
     val id: Long = System.currentTimeMillis(),
@@ -162,16 +179,32 @@ class SettingsViewModel
                 .map { it.hostIp.isNotBlank() || it.tailscaleHost.isNotBlank() }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-        val scraperRaState: StateFlow<ScraperRaUiState> =
-            serverConfigDao
-                .observeByKey(RetroAchievementsRepository.CONFIG_KEY_RA)
-                .map { raConfig ->
-                    ScraperRaUiState(
-                        raUsername = raConfig?.username.orEmpty(),
+        private val secretRevisionFlow = MutableStateFlow(0)
+
+        val scraperState: StateFlow<ScraperUiState> =
+            secretRevisionFlow
+                .map {
+                    ScraperUiState(
                         hasSgdbKey = !secretStore.get(SecretStore.KEY_SGDB_API_KEY).isNullOrBlank(),
-                        hasRaKey = !secretStore.get(SecretStore.KEY_RA_API_KEY).isNullOrBlank(),
+                        ssUsername = secretStore.get(SecretStore.KEY_SS_USER).orEmpty(),
+                        hasSsPassword = !secretStore.get(SecretStore.KEY_SS_PASSWORD).isNullOrBlank(),
+                        hasSsDevId = !secretStore.get(SecretStore.KEY_SS_DEV_ID).isNullOrBlank(),
+                        hasSsDevPassword = !secretStore.get(SecretStore.KEY_SS_DEV_PASSWORD).isNullOrBlank(),
+                        igdbClientId = secretStore.get(SecretStore.KEY_IGDB_CLIENT_ID).orEmpty(),
+                        hasIgdbClientSecret = !secretStore.get(SecretStore.KEY_IGDB_CLIENT_SECRET).isNullOrBlank(),
                     )
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScraperRaUiState())
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScraperUiState())
+
+        val raState: StateFlow<RaUiState> =
+            combine(
+                serverConfigDao.observeByKey(RetroAchievementsRepository.CONFIG_KEY_RA),
+                secretRevisionFlow,
+            ) { raConfig, _ ->
+                RaUiState(
+                    raUsername = raConfig?.username.orEmpty(),
+                    hasRaKey = !secretStore.get(SecretStore.KEY_RA_API_KEY).isNullOrBlank(),
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RaUiState())
 
         private val _installedApps = MutableStateFlow<List<InstalledAppItem>>(emptyList())
         val installedApps: StateFlow<List<InstalledAppItem>> = _installedApps.asStateFlow()
@@ -356,15 +389,36 @@ class SettingsViewModel
             }
         }
 
-        fun saveScraperAndRaKeys(
+        fun saveScraperConfig(
             sgdbKey: String,
+            ssUser: String,
+            ssPass: String,
+            ssDevId: String,
+            ssDevPass: String,
+            igdbClientId: String,
+            igdbClientSecret: String,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                if (sgdbKey.isNotBlank()) scraperRepository.saveSteamGridDbKey(sgdbKey)
+                scraperRepository.saveScreenScraperCredentials(ssUser, ssPass, ssDevId, ssDevPass)
+                scraperRepository.saveIgdbCredentials(igdbClientId, igdbClientSecret)
+                secretRevisionFlow.value += 1
+                emitBanner("Saved artwork scraper credentials.")
+            }
+        }
+
+        fun saveRaConfig(
             raUser: String,
             raKey: String,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (sgdbKey.isNotBlank()) scraperRepository.saveSteamGridDbKey(sgdbKey)
-                if (raUser.isNotBlank() || raKey.isNotBlank()) raRepository.saveCredentials(raUser, raKey)
-                emitBanner("Saved SteamGridDB & RetroAchievements keys.")
+                if (raUser.isNotBlank() || raKey.isNotBlank()) {
+                    raRepository.saveCredentials(raUser, raKey)
+                    secretRevisionFlow.value += 1
+                    emitBanner("Saved RetroAchievements credentials.")
+                } else {
+                    emitBanner("Enter a RetroAchievements username or API key.", isError = true)
+                }
             }
         }
 

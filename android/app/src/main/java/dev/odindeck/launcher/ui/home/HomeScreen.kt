@@ -634,30 +634,34 @@ private fun PinnedAppChip(
     LaunchedEffect(focused) {
         if (focused) onFocused()
     }
-    Surface(
-        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+    Box(
         modifier =
-            Modifier
-                .consoleFocusRing(
+            Modifier.consoleClickable(
+                interactionSource = interactionSource,
+                onClick = onClick,
+                focusRequester = focusRequester,
+            ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier.consoleFocusRing(
                     isFocused = focused,
                     cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
-                    interactionSource = interactionSource,
-                    onClick = onClick,
-                    focusRequester = focusRequester,
                 ),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppIconBadge(icon = app.icon, label = app.label, size = 24.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIconBadge(icon = app.icon, label = app.label, size = 24.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

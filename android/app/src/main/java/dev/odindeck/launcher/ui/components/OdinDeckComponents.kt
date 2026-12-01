@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
@@ -61,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.ControllerFilter
-import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.InstallFilter
@@ -69,10 +67,12 @@ import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SortMode
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
+import dev.odindeck.launcher.ui.systems.SystemMiniBadge
 import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 data class TileVisualState(
@@ -328,16 +328,13 @@ private fun TileOverlayBadges(
         Row(
             modifier = Modifier.align(Alignment.BottomEnd),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (game.controllerSupport == ControllerSupport.FULL) {
-                Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.65f)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Gamepad,
-                        contentDescription = "Full Controller Support",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(4.dp).size(13.dp),
-                    )
-                }
+            if (LocalShowSystemBadgeOnTiles.current && game.platformSlug.isNotBlank()) {
+                SystemMiniBadge(
+                    slug = game.platformSlug,
+                    isInstalled = game.isInstalled,
+                )
             }
             if (game.raTotalCount > 0) {
                 Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.7f)) {
@@ -511,16 +508,7 @@ fun PlatformCard(
     val shape = RoundedCornerShape(cornerRadius)
     val iconSlug = platform.fsSlug.ifBlank { platform.slug }
 
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
-        border =
-            if (!isFocused) {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            } else {
-                null
-            },
-        shadowElevation = if (isFocused) 16.dp else 4.dp,
+    Box(
         modifier =
             modifier
                 .width(236.dp)
@@ -528,41 +516,57 @@ fun PlatformCard(
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.consoleFocusRing(
-                    isFocused = isFocused,
-                    cornerRadius = cornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                }.consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
                     onLongClick = onEditIcon,
                     focusRequester = focusRequester,
                 ),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
+            border =
+                if (!isFocused) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                } else {
+                    null
+                },
+            shadowElevation = if (isFocused) 16.dp else 4.dp,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .consoleFocusRing(
+                        isFocused = isFocused,
+                        cornerRadius = cornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
         ) {
-            PlatformCardHeaderRow(
-                platform = platform,
-                iconSlug = iconSlug,
-                onEditIcon = onEditIcon,
-            )
-            Column {
-                Text(
-                    text = platform.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                PlatformCardHeaderRow(
+                    platform = platform,
+                    iconSlug = iconSlug,
+                    onEditIcon = onEditIcon,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${platform.installedCount} installed • ${platform.romCount} total",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column {
+                    Text(
+                        text = platform.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${platform.installedCount} installed • ${platform.romCount} total",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 resumeEvents = resumeEvents,
                 onLaunchIntent = ::launchExternalIntentSafely,
                 onRequestHomeRole = ::requestDefaultHomeRole,
+                onOpenDeviceSettings = ::openAndroidDeviceSettings,
                 onPickRomFolder = { pickRomFolderLauncher.launch(null) },
                 onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
                 onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
@@ -176,6 +177,10 @@ class MainActivity : ComponentActivity() {
     private fun launchExternalIntentSafely(intent: Intent) {
         // Never mutate lockscreen/system wallpaper before launching an emulator or Artemis.
         runCatching { startActivity(intent) }
+    }
+
+    private fun openAndroidDeviceSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
     }
 
     private fun requestDefaultHomeRole() {

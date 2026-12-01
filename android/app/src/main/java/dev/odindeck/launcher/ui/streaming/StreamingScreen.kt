@@ -10,17 +10,20 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
@@ -52,7 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import dev.odindeck.launcher.core.model.FilterState
@@ -175,7 +178,7 @@ fun StreamingScreen(
 
         if (streamingServices.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            StreamingServicesRow(
+            StreamingServicesShelf(
                 services = streamingServices,
                 initialFocusKey = initialFocusKey,
                 initialFocusRequester = initialFocus,
@@ -198,32 +201,31 @@ fun StreamingScreen(
 }
 
 @Composable
-private fun StreamingServicesRow(
+private fun StreamingServicesShelf(
     services: List<ResolvedStreamingService>,
     initialFocusKey: String?,
     initialFocusRequester: FocusRequester,
     onFocused: (ResolvedStreamingService) -> Unit,
     onLaunchService: (ResolvedStreamingService) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "Streaming Services",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        LazyRow(
+            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            services.forEach { service ->
+            items(services, key = { it.spec.id }) { service ->
                 val focusKey = "$SERVICE_FOCUS_PREFIX${service.spec.id}"
-                StreamingServiceCard(
+                StreamingServiceTile(
                     service = service,
                     onClick = { onLaunchService(service) },
                     onFocused = { onFocused(service) },
                     focusRequester = if (initialFocusKey == focusKey) initialFocusRequester else null,
-                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -231,7 +233,7 @@ private fun StreamingServicesRow(
 }
 
 @Composable
-private fun StreamingServiceCard(
+private fun StreamingServiceTile(
     service: ResolvedStreamingService,
     onClick: () -> Unit,
     onFocused: () -> Unit,
@@ -242,7 +244,7 @@ private fun StreamingServiceCard(
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.045f else 1f,
+        targetValue = if (focused) 1.055f else 1f,
         animationSpec = OdinDeckMotion.focusScaleSpring,
         label = "streaming_service_scale",
     )
@@ -257,94 +259,100 @@ private fun StreamingServiceCard(
             StreamingLaunchMode.WEB_FALLBACK -> MaterialTheme.colorScheme.secondary
             StreamingLaunchMode.NOT_INSTALLED -> MaterialTheme.colorScheme.onSurfaceVariant
         }
-    val cornerRadius = 14.dp
+    val cornerRadius = ConsoleScreenChrome.TileCornerRadius
 
-    Surface(
-        shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             modifier
+                .width(128.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = cornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                }.consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
                     focusRequester = focusRequester,
                 ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Surface(
+            shape = RoundedCornerShape(cornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            shadowElevation = if (focused) 16.dp else 4.dp,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = cornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
         ) {
-            StreamingServiceIconBadge(service = service, accent = accent)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = service.spec.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Box(modifier = Modifier.fillMaxSize()) {
+                StreamingServiceTileIcon(
+                    service = service,
+                    accent = accent,
+                    modifier = Modifier.align(Alignment.Center),
                 )
-                Text(
-                    text = service.spec.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = badgeColor.copy(alpha = 0.16f),
-            ) {
-                Text(
-                    text = service.statusLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = badgeColor,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = badgeColor.copy(alpha = 0.22f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                ) {
+                    Text(
+                        text = service.statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = service.spec.displayName,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
-private fun StreamingServiceIconBadge(
+private fun StreamingServiceTileIcon(
     service: ResolvedStreamingService,
     accent: Color,
+    modifier: Modifier = Modifier,
 ) {
-    val iconShape = RoundedCornerShape(10.dp)
+    val iconShape = RoundedCornerShape(16.dp)
     val bitmap =
         remember(service.installedPackage, service.icon) {
-            service.icon?.let { runCatching { it.toBitmap(width = 96, height = 96).asImageBitmap() }.getOrNull() }
+            service.icon?.let { runCatching { it.toBitmap(width = 160, height = 160).asImageBitmap() }.getOrNull() }
         }
     if (bitmap != null) {
         Image(
             bitmap = bitmap,
             contentDescription = service.spec.displayName,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(36.dp).clip(iconShape),
+            modifier = modifier.size(68.dp).clip(iconShape),
         )
     } else {
         Box(
-            modifier = Modifier.size(36.dp).clip(iconShape).background(accent.copy(alpha = 0.22f)),
+            modifier = modifier.size(68.dp).clip(iconShape).background(accent.copy(alpha = 0.22f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = fallbackServiceVector(service.spec.id),
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(38.dp),
             )
         }
     }
