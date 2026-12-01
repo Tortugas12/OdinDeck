@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.network.TailscaleRoutingMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -62,12 +64,14 @@ data class LauncherPreferences(
     val biosFlatLayout: Boolean = false,
     val themesTreeUri: String? = null,
     val defaultStartupTab: String = DEFAULT_STARTUP_TAB,
+    val tailscaleRoutingMode: String = DEFAULT_TAILSCALE_ROUTING_MODE,
 ) {
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
         const val BUILTIN_LIGHT_ID = "odindeck_light"
         const val BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"
         const val DEFAULT_STARTUP_TAB = "HOME"
+        const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
     }
 }
 
@@ -97,6 +101,7 @@ class ThemePackRepository
         private val keyBiosFlatLayout = booleanPreferencesKey("bios_flat_layout")
         private val keyThemesTreeUri = stringPreferencesKey("themes_tree_uri")
         private val keyDefaultStartupTab = stringPreferencesKey("default_startup_tab")
+        private val keyTailscaleRoutingMode = stringPreferencesKey("tailscale_routing_mode")
 
         val builtinDark =
             ThemePack(
@@ -232,8 +237,14 @@ class ThemePackRepository
                 p[keyBiosFlatLayout] = updated.biosFlatLayout
                 if (updated.themesTreeUri != null) p[keyThemesTreeUri] = updated.themesTreeUri else p.remove(keyThemesTreeUri)
                 p[keyDefaultStartupTab] = updated.defaultStartupTab
+                p[keyTailscaleRoutingMode] = updated.tailscaleRoutingMode
             }
         }
+
+        suspend fun currentTailscaleRoutingMode(): TailscaleRoutingMode =
+            runCatching {
+                TailscaleRoutingMode.fromName(observePreferences().first().tailscaleRoutingMode)
+            }.getOrDefault(TailscaleRoutingMode.AUTO)
 
         private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
             LauncherPreferences(
@@ -256,5 +267,6 @@ class ThemePackRepository
                 biosFlatLayout = p[keyBiosFlatLayout] ?: false,
                 themesTreeUri = p[keyThemesTreeUri],
                 defaultStartupTab = p[keyDefaultStartupTab] ?: LauncherPreferences.DEFAULT_STARTUP_TAB,
+                tailscaleRoutingMode = p[keyTailscaleRoutingMode] ?: LauncherPreferences.DEFAULT_TAILSCALE_ROUTING_MODE,
             )
     }

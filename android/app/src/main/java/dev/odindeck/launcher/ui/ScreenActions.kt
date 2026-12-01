@@ -55,19 +55,23 @@ data class GameDetailActions(
 )
 
 data class SettingsActions(
-    val onSaveRomm: (url: String, token: String, trustSelfSigned: Boolean) -> Unit,
-    val onPairRommCode: (url: String, code: String, trustSelfSigned: Boolean) -> Unit,
+    val onSaveRomm: (url: String, token: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit,
+    val onPairRommCode: (url: String, code: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit,
     val onTestRomm: () -> Unit = {},
     val onSyncRommNow: () -> Unit = {},
     val onDisconnectRomm: () -> Unit = {},
     val onSavePcStreaming: (
         hostIp: String,
+        tailscaleHost: String,
         apolloUser: String,
         apolloPass: String,
         mac: String,
         playniteToken: String,
         steamBpUuid: String,
     ) -> Unit,
+    val onConnectTailscale: () -> Unit = {},
+    val onDisconnectTailscale: () -> Unit = {},
+    val onOpenTailscaleApp: () -> Unit = {},
     val onSaveScraperRa: (sgdbKey: String, raUser: String, raKey: String) -> Unit,
     val onSelectTheme: (ThemePack) -> Unit,
     val onUpdatePrefs: ((LauncherPreferences) -> LauncherPreferences) -> Unit,
@@ -119,4 +123,5 @@ data class StreamingActions(
     val onWakePc: () -> Unit,
     val onSyncNow: () -> Unit,
     val onOpenStreamingSettings: () -> Unit,
+    val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
 )

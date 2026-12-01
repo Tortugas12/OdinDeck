@@ -96,7 +96,7 @@ fun GameDetailScreen(
                 .fillMaxSize()
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-        contentPadding = ConsoleScreenChrome.ListBottomPadding,
+        contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
@@ -212,7 +212,10 @@ private fun ArtworkPickerRow(
     Column {
         Text("Select Square Cover Art", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(
+            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             items(candidates, key = { it.url }) { candidate ->
                 val interactionSource = remember { MutableInteractionSource() }
                 val focused by interactionSource.collectIsFocusedAsState()

@@ -56,20 +56,15 @@ class RommSyncRepository
             val token =
                 authManager.getStoredToken()
                     ?: return Result.failure(IllegalStateException("RomM API token is missing."))
-            val baseUrl = config.baseUrl.trimEnd('/')
-            if (baseUrl.isBlank()) {
+            val candidates = authManager.resolveCandidateBaseUrls(config)
+            if (candidates.isEmpty()) {
                 return Result.failure(IllegalStateException("RomM server URL is blank."))
             }
 
             return runCatching {
-                val service = authManager.createService(baseUrl, config.trustSelfSignedCerts)
                 val authHeader = authManager.buildBearerHeader(token)
-                val platformsResp = service.getPlatforms(authHeader)
-                if (!platformsResp.isSuccessful) {
-                    authManager.verifyAuthAfterHttpError(baseUrl, platformsResp.code(), config.trustSelfSignedCerts)
-                    error(ErrorUnwrapper.mapHttpCode(platformsResp.code()).message)
-                }
-                val remotePlatforms = platformsResp.body().orEmpty()
+                val (baseUrl, service, remotePlatforms) =
+                    fetchPlatformsWithFallback(candidates, authHeader, config.trustSelfSignedCerts)
                 val now = System.currentTimeMillis()
                 val existingGames = gameDao.getBySourceType(SourceType.ROMM.name).associateBy { it.id }
                 val existingPlatforms = platformDao.getAll().associateBy { it.id }
@@ -135,6 +130,29 @@ class RommSyncRepository
             }
         }
 
+        private suspend fun fetchPlatformsWithFallback(
+            candidates: List<String>,
+            authHeader: String,
+            trustSelfSigned: Boolean,
+        ): Triple<String, RommApiService, List<RommPlatformDto>> {
+            var lastError: Throwable? = null
+            for (candidate in candidates) {
+                val attempt =
+                    runCatching {
+                        val service = authManager.createService(candidate, trustSelfSigned)
+                        val resp = service.getPlatforms(authHeader)
+                        if (!resp.isSuccessful) {
+                            authManager.verifyAuthAfterHttpError(candidate, resp.code(), trustSelfSigned)
+                            error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+                        }
+                        Triple(candidate, service, resp.body().orEmpty())
+                    }
+                if (attempt.isSuccess) return attempt.getOrThrow()
+                lastError = attempt.exceptionOrNull()
+            }
+            if (lastError != null) throw lastError else error("Could not reach RomM server.")
+        }
+
         suspend fun fetchRomDetail(romId: Long): Result<RommRomDto> {
             val config =
                 serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
@@ -142,15 +160,28 @@ class RommSyncRepository
             val token =
                 authManager.getStoredToken()
                     ?: return Result.failure(IllegalStateException("RomM token missing"))
+            val candidates = authManager.resolveCandidateBaseUrls(config)
+            if (candidates.isEmpty()) {
+                return Result.failure(IllegalStateException("RomM URL blank"))
+            }
             return runCatching {
-                val service = authManager.createService(config.baseUrl, config.trustSelfSignedCerts)
-                val resp = service.getRomDetail(authManager.buildBearerHeader(token), romId)
-                if (resp.isSuccessful && resp.body() != null) {
-                    resp.body()!!
-                } else {
-                    authManager.verifyAuthAfterHttpError(config.baseUrl, resp.code(), config.trustSelfSignedCerts)
-                    error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+                var lastError: Throwable? = null
+                for (candidate in candidates) {
+                    val attempt =
+                        runCatching {
+                            val service = authManager.createService(candidate, config.trustSelfSignedCerts)
+                            val resp = service.getRomDetail(authManager.buildBearerHeader(token), romId)
+                            if (resp.isSuccessful && resp.body() != null) {
+                                resp.body()!!
+                            } else {
+                                authManager.verifyAuthAfterHttpError(candidate, resp.code(), config.trustSelfSignedCerts)
+                                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+                            }
+                        }
+                    if (attempt.isSuccess) return@runCatching attempt.getOrThrow()
+                    lastError = attempt.exceptionOrNull()
                 }
+                if (lastError != null) throw lastError else error("Could not fetch ROM details from RomM.")
             }
         }
 

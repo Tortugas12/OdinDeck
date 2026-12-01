@@ -64,6 +64,7 @@ import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.settings.SettingsFocusZone
 import dev.odindeck.launcher.ui.settings.SettingsScreen
 import dev.odindeck.launcher.ui.streaming.StreamingScreen
+import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.delay
@@ -106,6 +107,7 @@ private data class ShellUiState(
     val settingsFocusState: SettingsFocusState,
     val filterEditingFieldKey: String?,
     val activeConsoleSlug: String?,
+    val tailscaleConnected: Boolean = false,
 )
 
 private object HostNavCoordinator {
@@ -298,6 +300,7 @@ private fun collectShellUiState(
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val allGames by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
+    val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     var lastConsoleSlug by remember { mutableStateOf<String?>(null) }
     val activeConsoleSlug =
         HostNavCoordinator
@@ -315,6 +318,7 @@ private fun collectShellUiState(
         settingsFocusState = settingsFocusState,
         filterEditingFieldKey = filterEditingFieldKey,
         activeConsoleSlug = activeConsoleSlug,
+        tailscaleConnected = tailscaleStatus.isConnected,
     )
 }
 
@@ -332,9 +336,15 @@ private fun OdinDeckSideEffects(
     onBack: () -> Unit,
 ) {
     val rootView = LocalView.current
+    val latestShellState by androidx.compose.runtime.rememberUpdatedState(shellState)
+    val latestFocusState by androidx.compose.runtime.rememberUpdatedState(focusState)
+    val latestPrefs by androidx.compose.runtime.rememberUpdatedState(prefs)
+    val latestOnUpdateNav by androidx.compose.runtime.rememberUpdatedState(onUpdateNav)
+    val latestOnUpdateModal by androidx.compose.runtime.rememberUpdatedState(onUpdateModal)
+    val latestOnBack by androidx.compose.runtime.rememberUpdatedState(onBack)
     LaunchedEffect(shellState.activeBanner?.id) {
         val banner = shellState.activeBanner ?: return@LaunchedEffect
-        if (banner.isError) feedback.onError(rootView, prefs.hapticsEnabled, prefs.sfxEnabled)
+        if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
         delay(4_000L)
         deps.launcherViewModel.clearStatusMessage()
         deps.settingsViewModel.clearMessage()
@@ -343,24 +353,24 @@ private fun OdinDeckSideEffects(
         resumeEvents.collect { nowMs ->
             deps.launcherViewModel.onAppResumedFromGame(
                 nowMs = nowMs,
-                allowRoot = prefs.allowRootSaves,
-                allowShizuku = prefs.allowShizukuSaves,
-                isRaHardcoreActive = prefs.raHardcoreGuard,
+                allowRoot = latestPrefs.allowRootSaves,
+                allowShizuku = latestPrefs.allowShizukuSaves,
+                isRaHardcoreActive = latestPrefs.raHardcoreGuard,
             )
         }
     }
-    LaunchedEffect(gamepadActions, shellState.navState, focusState, shellState.modalState) {
+    LaunchedEffect(gamepadActions) {
         gamepadActions.collect { action ->
             handleGlobalGamepadAction(
                 action = action,
-                navState = shellState.navState,
-                focusState = focusState,
-                hasModalOpen = shellState.modalState.hasAnyOpen,
-                onUpdateNav = onUpdateNav,
-                onUpdateModal = onUpdateModal,
-                onBack = onBack,
-                onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
-                onConfirmFeedback = { feedback.onConfirm(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+                navState = latestShellState.navState,
+                focusState = latestFocusState,
+                hasModalOpen = latestShellState.modalState.hasAnyOpen,
+                onUpdateNav = latestOnUpdateNav,
+                onUpdateModal = latestOnUpdateModal,
+                onBack = latestOnBack,
+                onTabFeedback = { feedback.onTabSwitch(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
+                onConfirmFeedback = { feedback.onConfirm(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
             )
         }
     }
@@ -471,6 +481,7 @@ private fun OdinDeckShell(
                         activeTab = navState.activeTab,
                         isSyncing = state.isSyncing,
                         activeDownloadCount = state.activeDownloadCount,
+                        tailscaleConnected = state.tailscaleConnected,
                         onSelectTab = { tab ->
                             onTabFeedback()
                             onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
@@ -762,8 +773,11 @@ private fun StreamingStage(
     onUpdateModal: (HostModalState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
 ) {
+    val servicesVm: StreamingServicesViewModel = hiltViewModel()
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val isConfigured by deps.settingsViewModel.pcStreamingConfigured.collectAsStateWithLifecycle()
+    val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
+    val streamingServices by servicesVm.services.collectAsStateWithLifecycle()
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val streamingGames by deps.launcherViewModel.streamingGames.collectAsStateWithLifecycle()
     val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
@@ -774,6 +788,8 @@ private fun StreamingStage(
         games = streamingGames,
         filter = filter,
         showFilterBar = navState.showFilterBar,
+        streamingServices = streamingServices,
+        tailscaleConnected = tailscaleStatus.isConnected,
         actions =
             StreamingActions(
                 onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
@@ -784,6 +800,13 @@ private fun StreamingStage(
                 onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
                 onOpenStreamingSettings = {
                     onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleRoutes.SECTION_PC_STREAMING))
+                },
+                onLaunchStreamingService = { service ->
+                    servicesVm.launchService(
+                        service = service,
+                        onLaunchIntent = deps.onLaunchIntent,
+                        onBanner = deps.settingsViewModel::emitBanner,
+                    )
                 },
             ),
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
@@ -920,25 +943,31 @@ private fun SettingsStage(
     val themes by deps.settingsViewModel.availableThemes.collectAsStateWithLifecycle()
     val emulators by deps.settingsViewModel.detectedEmulators.collectAsStateWithLifecycle()
     val rommState by deps.settingsViewModel.rommConnectionState.collectAsStateWithLifecycle()
+    val pcStreamingState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
+    val scraperRaState by deps.settingsViewModel.scraperRaState.collectAsStateWithLifecycle()
+    val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     SettingsScreen(
         prefs = prefs,
         availableThemes = themes,
         emulators = emulators,
         diagnostics = deps.settingsViewModel.storageDiagnostics(),
         rommState = rommState,
+        pcStreamingState = pcStreamingState,
+        scraperRaState = scraperRaState,
+        tailscaleStatus = tailscaleStatus,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,
         onUpdateFocusState = onUpdateFocusState,
         actions =
             SettingsActions(
-                onSaveRomm = { url, token, trust ->
+                onSaveRomm = { url, token, trust, tsUrl ->
                     deps.launcherViewModel.clearStatusMessage()
-                    deps.settingsViewModel.saveRommConfig(url, token, trust)
+                    deps.settingsViewModel.saveRommConfig(url, token, trust, tsUrl)
                 },
-                onPairRommCode = { url, code, trust ->
+                onPairRommCode = { url, code, trust, tsUrl ->
                     deps.launcherViewModel.clearStatusMessage()
-                    deps.settingsViewModel.pairRommWithCode(url, code, trust)
+                    deps.settingsViewModel.pairRommWithCode(url, code, trust, tsUrl)
                 },
                 onTestRomm = deps.settingsViewModel::testRommConnection,
                 onSyncRommNow = {
@@ -946,6 +975,9 @@ private fun SettingsStage(
                 },
                 onDisconnectRomm = deps.settingsViewModel::disconnectRomm,
                 onSavePcStreaming = deps.settingsViewModel::savePcStreamingConfig,
+                onConnectTailscale = { deps.settingsViewModel.connectTailscale(deps.onLaunchIntent) },
+                onDisconnectTailscale = deps.settingsViewModel::disconnectTailscale,
+                onOpenTailscaleApp = { deps.settingsViewModel.openTailscaleApp(deps.onLaunchIntent) },
                 onSaveScraperRa = deps.settingsViewModel::saveScraperAndRaKeys,
                 onSelectTheme = deps.settingsViewModel::selectTheme,
                 onUpdatePrefs = deps.settingsViewModel::updatePreferences,

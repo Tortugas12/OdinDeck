@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,7 @@ import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import kotlinx.coroutines.launch
 
 private const val HOME_SCREEN_KEY = "tab:HOME"
 private const val FOCUS_SPOTLIGHT_PRIMARY = "spotlight_primary"
@@ -112,6 +114,7 @@ fun HomeScreen(
 
     val focusMemory = LocalFocusMemoryStore.current
     val listState = rememberRestoredHomeListState(focusMemory)
+    val coroutineScope = rememberCoroutineScope()
     var spotlightGame by remember(recentGames) { mutableStateOf(recentGames.firstOrNull()) }
     val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
     val savedFocusId = remember { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
@@ -125,6 +128,13 @@ fun HomeScreen(
         key = "$restoredTargetId:${activeSpotlight?.id ?: "empty"}",
         enabled = restoredTargetId != null,
     )
+
+    val handleGameFocused: (String, GameItem) -> Unit = { focusKey, game ->
+        focusMemory.recordFocus(HOME_SCREEN_KEY, focusKey)
+        spotlightGame = game
+        actions.onFocusGame(game)
+        actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
+    }
 
     LazyColumn(
         state = listState,
@@ -145,7 +155,10 @@ fun HomeScreen(
                 restoredTargetId = restoredTargetId,
                 initialFocus = initialFocus,
                 actions = actions,
-                onRecordFocus = { id -> focusMemory.recordFocus(HOME_SCREEN_KEY, id) },
+                onRecordFocus = { id ->
+                    focusMemory.recordFocus(HOME_SCREEN_KEY, id)
+                    coroutineScope.launch { listState.animateScrollToItem(0, 0) }
+                },
             )
         }
         item(key = "console_stats_bar") {
@@ -165,12 +178,7 @@ fun HomeScreen(
                 initialFocusRequester = initialFocus,
                 onOpenGame = actions.onOpenGame,
                 onOpenQuickActions = actions.onOpenQuickActions,
-                onFocusGame = { g ->
-                    focusMemory.recordFocus(HOME_SCREEN_KEY, "fav:${g.id}")
-                    spotlightGame = g
-                    actions.onFocusGame(g)
-                    actions.onFocusHero(g.effectiveHero ?: g.effectiveCover)
-                },
+                onFocusGame = { g -> handleGameFocused("fav:${g.id}", g) },
                 onFocusApp = { app -> focusMemory.recordFocus(HOME_SCREEN_KEY, "app:${app.packageName}") },
                 onLaunchApp = actions.onLaunchApp,
             )
@@ -183,12 +191,7 @@ fun HomeScreen(
                     initialFocus = initialFocus,
                     onOpenGame = actions.onOpenGame,
                     onOpenQuickActions = actions.onOpenQuickActions,
-                    onFocusGame = { game ->
-                        focusMemory.recordFocus(HOME_SCREEN_KEY, "recent:${game.id}")
-                        spotlightGame = game
-                        actions.onFocusGame(game)
-                        actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
-                    },
+                    onFocusGame = { game -> handleGameFocused("recent:${game.id}", game) },
                 )
             }
         }
@@ -249,7 +252,10 @@ private fun ContinuePlayingSection(
     Column {
         SectionTitle("Continue Playing")
         Spacer(Modifier.height(10.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(
+            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             items(recentGames, key = { it.id }) { game ->
                 SquareGameTile(
                     game = game,
@@ -429,7 +435,10 @@ private fun FavoritesHubSection(
             }
         } else {
             if (favoriteGames.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LazyRow(
+                    contentPadding = ConsoleScreenChrome.RowContentPadding,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     items(favoriteGames, key = { it.id }) { game ->
                         SquareGameTile(
                             game = game,
@@ -443,7 +452,10 @@ private fun FavoritesHubSection(
                 }
             }
             if (pinnedApps.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+                    contentPadding = ConsoleScreenChrome.RowContentPadding,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     items(pinnedApps, key = { it.packageName }) { app ->
                         PinnedAppChip(
                             app = app,

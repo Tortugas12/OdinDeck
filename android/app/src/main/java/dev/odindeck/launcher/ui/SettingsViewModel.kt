@@ -1,10 +1,14 @@
 package dev.odindeck.launcher.ui
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.odindeck.launcher.core.network.TailscaleManager
+import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.core.storage.SaveStorageRouter
+import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
@@ -35,11 +39,29 @@ import javax.inject.Inject
 data class RommConnectionUiState(
     val isConnected: Boolean = false,
     val baseUrl: String = "",
+    val tailscaleUrl: String = "",
     val username: String = "",
     val trustSelfSigned: Boolean = true,
     val lastSyncAt: Long = 0L,
     val isChecking: Boolean = false,
     val statusError: String? = null,
+)
+
+data class PcStreamingUiState(
+    val hostIp: String = "",
+    val tailscaleHost: String = "",
+    val apolloUser: String = "",
+    val macAddress: String = "",
+    val steamBigPictureUuid: String = "",
+    val playniteFullscreenUuid: String = "",
+    val hasApolloPassword: Boolean = false,
+    val hasPlayniteToken: Boolean = false,
+)
+
+data class ScraperRaUiState(
+    val raUsername: String = "",
+    val hasSgdbKey: Boolean = false,
+    val hasRaKey: Boolean = false,
 )
 
 data class StatusBanner(
@@ -53,6 +75,7 @@ class SettingsViewModel
     @Inject
     constructor(
         private val serverConfigDao: ServerConfigDao,
+        private val secretStore: SecretStore,
         private val rommAuthManager: RommAuthManager,
         private val rommSyncRepository: RommSyncRepository,
         private val storageRouter: SaveStorageRouter,
@@ -63,6 +86,7 @@ class SettingsViewModel
         private val scraperRepository: ArtworkScraperRepository,
         private val appsRepository: InstalledAppsRepository,
         private val themeRepository: ThemePackRepository,
+        private val tailscaleManager: TailscaleManager,
     ) : ViewModel() {
         val preferences: StateFlow<LauncherPreferences> =
             themeRepository
@@ -74,6 +98,11 @@ class SettingsViewModel
                 .map { themeRepository.resolveThemePack(it) }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), themeRepository.builtinDark)
 
+        val tailscaleStatus: StateFlow<TailscaleStatus> =
+            tailscaleManager
+                .observeStatus()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), tailscaleManager.currentStatus())
+
         private val rommCheckingFlow = MutableStateFlow(false)
         private val rommErrorFlow = MutableStateFlow<String?>(null)
 
@@ -84,10 +113,13 @@ class SettingsViewModel
                 rommErrorFlow,
             ) { config, isChecking, error ->
                 val hasToken = !rommAuthManager.getStoredToken().isNullOrBlank()
-                val connected = config != null && config.isEnabled && config.baseUrl.isNotBlank() && hasToken
+                val tailscaleUrl = rommAuthManager.getTailscaleUrl(config)
+                val hasEndpoint = config != null && (config.baseUrl.isNotBlank() || tailscaleUrl.isNotBlank())
+                val connected = config != null && config.isEnabled && hasEndpoint && hasToken
                 RommConnectionUiState(
                     isConnected = connected,
                     baseUrl = config?.baseUrl.orEmpty(),
+                    tailscaleUrl = tailscaleUrl,
                     username = config?.username.orEmpty(),
                     trustSelfSigned = config?.trustSelfSignedCerts ?: true,
                     lastSyncAt = config?.lastSyncAt ?: 0L,
@@ -96,14 +128,40 @@ class SettingsViewModel
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RommConnectionUiState())
 
-        val pcStreamingConfigured: StateFlow<Boolean> =
+        val pcStreamingState: StateFlow<PcStreamingUiState> =
             combine(
                 serverConfigDao.observeByKey(PlayniteBridgeClient.CONFIG_KEY_PLAYNITE),
                 serverConfigDao.observeByKey(ApolloAdminClient.CONFIG_KEY_APOLLO),
             ) { playnite, apollo ->
-                (playnite?.isEnabled == true && playnite.hostIp.isNotBlank()) ||
-                    (apollo?.isEnabled == true && apollo.hostIp.isNotBlank())
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+                val apolloExtra = apolloClient.decodeExtra(apollo?.extraJson)
+                val tsHost = apolloExtra.tailscaleHost.ifBlank { playniteClient.getTailscaleHost(playnite) }
+                PcStreamingUiState(
+                    hostIp = apollo?.hostIp.orEmpty().ifBlank { playnite?.hostIp.orEmpty() },
+                    tailscaleHost = tsHost,
+                    apolloUser = apollo?.username.orEmpty(),
+                    macAddress = apollo?.macAddress.orEmpty(),
+                    steamBigPictureUuid = apolloExtra.steamBigPictureAppUuid,
+                    playniteFullscreenUuid = apolloExtra.playniteFullscreenAppUuid,
+                    hasApolloPassword = !secretStore.get(SecretStore.KEY_APOLLO_PASSWORD).isNullOrBlank(),
+                    hasPlayniteToken = !secretStore.get(SecretStore.KEY_PLAYNITE_TOKEN).isNullOrBlank(),
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PcStreamingUiState())
+
+        val pcStreamingConfigured: StateFlow<Boolean> =
+            pcStreamingState
+                .map { it.hostIp.isNotBlank() || it.tailscaleHost.isNotBlank() }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+        val scraperRaState: StateFlow<ScraperRaUiState> =
+            serverConfigDao
+                .observeByKey(RetroAchievementsRepository.CONFIG_KEY_RA)
+                .map { raConfig ->
+                    ScraperRaUiState(
+                        raUsername = raConfig?.username.orEmpty(),
+                        hasSgdbKey = !secretStore.get(SecretStore.KEY_SGDB_API_KEY).isNullOrBlank(),
+                        hasRaKey = !secretStore.get(SecretStore.KEY_RA_API_KEY).isNullOrBlank(),
+                    )
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScraperRaUiState())
 
         private val _installedApps = MutableStateFlow<List<InstalledAppItem>>(emptyList())
         val installedApps: StateFlow<List<InstalledAppItem>> = _installedApps.asStateFlow()
@@ -118,9 +176,7 @@ class SettingsViewModel
         val statusBanner: StateFlow<StatusBanner?> = _statusBanner.asStateFlow()
 
         init {
-            refreshInstalledApps()
-            refreshEmulators()
-            refreshThemes()
+            refreshRegistries()
         }
 
         fun clearMessage() {
@@ -131,17 +187,36 @@ class SettingsViewModel
             rawUrl: String,
             token: String,
             trustSelfSigned: Boolean,
+            tailscaleUrl: String = "",
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (rawUrl.isBlank() || token.isBlank()) {
-                    emitBanner("Enter both a RomM URL and Client API Token.", isError = true)
+                val effectiveToken = token.trim().ifBlank { rommAuthManager.getStoredToken().orEmpty() }
+                val hasEndpoint = rawUrl.isNotBlank() || tailscaleUrl.isNotBlank()
+                if (!hasEndpoint || effectiveToken.isBlank()) {
+                    emitBanner("Enter a RomM URL (or Tailscale URL) and Client API Token.", isError = true)
                     return@launch
                 }
                 rommCheckingFlow.value = true
                 rommErrorFlow.value = null
-                val resolvedUrl = rommAuthManager.probeReachableBaseUrl(rawUrl, trustSelfSigned) ?: rawUrl.trim()
-                rommAuthManager.saveCredentials(resolvedUrl, token, trustSelfSigned)
-                completeRommConnectionFlow(resolvedUrl)
+                val resolvedUrl =
+                    if (rawUrl.isNotBlank()) {
+                        rommAuthManager.probeReachableBaseUrl(rawUrl, trustSelfSigned) ?: rawUrl.trim()
+                    } else {
+                        ""
+                    }
+                val resolvedTs =
+                    if (tailscaleUrl.isNotBlank()) {
+                        rommAuthManager.probeReachableBaseUrl(tailscaleUrl, trustSelfSigned) ?: tailscaleUrl.trim()
+                    } else {
+                        ""
+                    }
+                rommAuthManager.saveCredentials(
+                    baseUrl = resolvedUrl,
+                    rawToken = effectiveToken,
+                    trustSelfSigned = trustSelfSigned,
+                    tailscaleUrl = resolvedTs,
+                )
+                completeRommConnectionFlow(resolvedUrl.ifBlank { resolvedTs })
                 rommCheckingFlow.value = false
             }
         }
@@ -150,17 +225,25 @@ class SettingsViewModel
             rawUrl: String,
             code: String,
             trustSelfSigned: Boolean,
+            tailscaleUrl: String = "",
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (rawUrl.isBlank() || code.isBlank()) {
+                val targetRaw = rawUrl.ifBlank { tailscaleUrl }
+                if (targetRaw.isBlank() || code.isBlank()) {
                     emitBanner("Enter your RomM server URL and 8-digit pairing code.", isError = true)
                     return@launch
                 }
                 rommCheckingFlow.value = true
                 rommErrorFlow.value = null
-                val resolvedUrl = rommAuthManager.probeReachableBaseUrl(rawUrl, trustSelfSigned) ?: rawUrl.trim()
+                val resolvedUrl = rommAuthManager.probeReachableBaseUrl(targetRaw, trustSelfSigned) ?: targetRaw.trim()
+                val resolvedTs =
+                    if (tailscaleUrl.isNotBlank()) {
+                        rommAuthManager.probeReachableBaseUrl(tailscaleUrl, trustSelfSigned) ?: tailscaleUrl.trim()
+                    } else {
+                        ""
+                    }
                 rommAuthManager
-                    .exchangePairingCode(resolvedUrl, code, trustSelfSigned)
+                    .exchangePairingCode(resolvedUrl, code, trustSelfSigned, tailscaleUrl = resolvedTs)
                     .onSuccess { completeRommConnectionFlow(resolvedUrl) }
                     .onFailure { err ->
                         val msg = err.message ?: "RomM pairing failed."
@@ -177,7 +260,7 @@ class SettingsViewModel
                 rommErrorFlow.value = null
                 when (val result = rommAuthManager.verifyCurrentConnection()) {
                     is RommAuthManager.AuthCheckResult.Authenticated ->
-                        emitBanner("Connected to RomM as ${result.user.username}")
+                        emitBanner("Connected to RomM as ${result.user.username} (${result.baseUrl})")
                     is RommAuthManager.AuthCheckResult.ScopeForbiddenCredentialsKept ->
                         emitBanner(result.message)
                     is RommAuthManager.AuthCheckResult.RequiresReAuth -> {
@@ -203,6 +286,7 @@ class SettingsViewModel
 
         fun savePcStreamingConfig(
             hostIp: String,
+            tailscaleHost: String,
             apolloUser: String,
             apolloPass: String,
             macAddress: String,
@@ -216,9 +300,49 @@ class SettingsViewModel
                     password = apolloPass,
                     macAddress = macAddress,
                     steamBigPictureUuid = steamBigPictureUuid,
+                    tailscaleHost = tailscaleHost,
                 )
-                playniteClient.saveConfig(hostIp = hostIp, lanToken = playniteToken)
+                playniteClient.saveConfig(
+                    hostIp = hostIp,
+                    lanToken = playniteToken,
+                    tailscaleHost = tailscaleHost,
+                )
                 emitBanner("Saved Apollo & Playnite Bridge config.")
+            }
+        }
+
+        fun connectTailscale(onLaunchIntent: (Intent) -> Unit) {
+            if (!tailscaleManager.isInstalled()) {
+                emitBanner("Tailscale app (com.tailscale.ipn) is not installed.", isError = true)
+                return
+            }
+            val sent = tailscaleManager.connect()
+            if (sent) {
+                emitBanner("Sent connect request to Tailscale VPN.")
+            } else {
+                tailscaleManager.buildOpenAppIntent()?.let(onLaunchIntent)
+                    ?: emitBanner("Could not launch Tailscale.", isError = true)
+            }
+        }
+
+        fun disconnectTailscale() {
+            if (!tailscaleManager.isInstalled()) {
+                emitBanner("Tailscale app is not installed.", isError = true)
+                return
+            }
+            if (tailscaleManager.disconnect()) {
+                emitBanner("Sent disconnect request to Tailscale VPN.")
+            } else {
+                emitBanner("Could not disconnect Tailscale VPN.", isError = true)
+            }
+        }
+
+        fun openTailscaleApp(onLaunchIntent: (Intent) -> Unit) {
+            val intent = tailscaleManager.buildOpenAppIntent()
+            if (intent != null) {
+                onLaunchIntent(intent)
+            } else {
+                emitBanner("Tailscale app is not installed.", isError = true)
             }
         }
 
@@ -276,7 +400,7 @@ class SettingsViewModel
         fun saveEmulatorOverride(override: EmulatorOverrideEntity) {
             viewModelScope.launch(Dispatchers.IO) {
                 emulatorRegistry.saveOverride(override)
-                refreshEmulators()
+                _detectedEmulators.value = emulatorRegistry.detectInstalledEmulators()
                 emitBanner("Saved emulator override for ${override.key}.")
             }
         }
@@ -335,14 +459,18 @@ class SettingsViewModel
                 }
         }
 
-        private fun emitBanner(
+        fun emitBanner(
             message: String,
             isError: Boolean = false,
         ) {
             _statusBanner.value = StatusBanner(id = System.nanoTime(), message = message, isError = isError)
         }
 
-        private fun refreshInstalledApps() {
+        private fun refreshRegistries() {
+            viewModelScope.launch(Dispatchers.IO) {
+                _detectedEmulators.value = emulatorRegistry.detectInstalledEmulators()
+                _availableThemes.value = themeRepository.scanExternalThemePacks()
+            }
             viewModelScope.launch(Dispatchers.IO) {
                 combine(
                     appsRepository.observePinnedPackages(),
@@ -353,18 +481,6 @@ class SettingsViewModel
                 }.collect { (pinned, hidden, overrides) ->
                     _installedApps.value = appsRepository.loadLaunchableApps(pinned, hidden, overrides)
                 }
-            }
-        }
-
-        private fun refreshEmulators() {
-            viewModelScope.launch(Dispatchers.IO) {
-                _detectedEmulators.value = emulatorRegistry.detectInstalledEmulators()
-            }
-        }
-
-        private fun refreshThemes() {
-            viewModelScope.launch(Dispatchers.IO) {
-                _availableThemes.value = themeRepository.scanExternalThemePacks()
             }
         }
     }

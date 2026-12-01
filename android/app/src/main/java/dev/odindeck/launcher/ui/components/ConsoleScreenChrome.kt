@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.FilledTonalIconButton
@@ -44,6 +46,9 @@ object ConsoleScreenChrome {
     val TileCornerRadius = 18.dp
     val EmptyCardCornerRadius = 22.dp
     val ListBottomPadding = PaddingValues(bottom = 24.dp)
+    val GridContentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 6.dp, end = 6.dp)
+    val ListContentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, start = 4.dp, end = 4.dp)
+    val RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
 }
 
 @Composable
@@ -139,7 +144,7 @@ fun ConsoleEmptyStateCard(
     }
 
     Box(
-        modifier = modifier.fillMaxSize().padding(vertical = 12.dp),
+        modifier = modifier.fillMaxSize().padding(vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -150,19 +155,19 @@ fun ConsoleEmptyStateCard(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(28.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(32.dp),
                 )
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
@@ -173,7 +178,7 @@ fun ConsoleEmptyStateCard(
                     textAlign = TextAlign.Center,
                 )
                 if (primaryActionLabel != null && onPrimaryAction != null) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ConsoleButton(
                             onClick = onPrimaryAction,

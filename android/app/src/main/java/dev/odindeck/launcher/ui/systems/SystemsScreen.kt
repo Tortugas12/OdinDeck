@@ -156,7 +156,7 @@ private fun SystemsGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(pack.gridColumns),
-        contentPadding = ConsoleScreenChrome.ListBottomPadding,
+        contentPadding = ConsoleScreenChrome.GridContentPadding,
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         modifier = Modifier.fillMaxSize(),

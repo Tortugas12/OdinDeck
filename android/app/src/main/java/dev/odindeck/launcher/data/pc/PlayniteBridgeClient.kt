@@ -3,8 +3,11 @@ package dev.odindeck.launcher.data.pc
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.core.network.EndpointResolver
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.network.NetworkModule
+import dev.odindeck.launcher.core.network.TailscaleManager
+import dev.odindeck.launcher.core.network.TailscaleRoutingMode
 import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.GameEntity
@@ -12,6 +15,7 @@ import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
+import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -82,204 +86,316 @@ interface PlayniteBridgeApi {
 }
 
 @Singleton
-class PlayniteBridgeClient
+class PlayniteBridgeClient {
+    private val lanClient: OkHttpClient
+    private val json: Json
+    private val secretStore: SecretStore
+    private val serverConfigDao: ServerConfigDao
+    private val platformDao: PlatformDao
+    private val gameDao: GameDao
+    private val apolloClient: ApolloAdminClient
+    private val tailscaleManager: TailscaleManager?
+    private val themeRepository: ThemePackRepository?
+
     @Inject
     constructor(
-        @param:Named("lan") private val lanClient: OkHttpClient,
-        private val json: Json,
-        private val secretStore: SecretStore,
-        private val serverConfigDao: ServerConfigDao,
-        private val platformDao: PlatformDao,
-        private val gameDao: GameDao,
-        private val apolloClient: ApolloAdminClient,
+        @Named("lan") lanClient: OkHttpClient,
+        json: Json,
+        secretStore: SecretStore,
+        serverConfigDao: ServerConfigDao,
+        platformDao: PlatformDao,
+        gameDao: GameDao,
+        apolloClient: ApolloAdminClient,
+        tailscaleManager: TailscaleManager,
+        themeRepository: ThemePackRepository,
     ) {
-        suspend fun saveConfig(
-            hostIp: String,
-            port: Int = DEFAULT_BRIDGE_PORT,
-            lanToken: String,
-        ) {
-            if (lanToken.isNotBlank()) {
-                secretStore.put(SecretStore.KEY_PLAYNITE_TOKEN, lanToken.trim())
-            }
-            val existing = serverConfigDao.getByKey(CONFIG_KEY_PLAYNITE)
-            serverConfigDao.upsert(
-                (existing ?: ServerConfigEntity(key = CONFIG_KEY_PLAYNITE)).copy(
-                    baseUrl = "http://${hostIp.trim()}:$port",
-                    hostIp = hostIp.trim(),
-                    port = port,
-                    isEnabled = hostIp.isNotBlank(),
-                    updatedAt = System.currentTimeMillis(),
-                ),
+        this.lanClient = lanClient
+        this.json = json
+        this.secretStore = secretStore
+        this.serverConfigDao = serverConfigDao
+        this.platformDao = platformDao
+        this.gameDao = gameDao
+        this.apolloClient = apolloClient
+        this.tailscaleManager = tailscaleManager
+        this.themeRepository = themeRepository
+    }
+
+    constructor(
+        lanClient: OkHttpClient,
+        json: Json,
+        secretStore: SecretStore,
+        serverConfigDao: ServerConfigDao,
+        platformDao: PlatformDao,
+        gameDao: GameDao,
+        apolloClient: ApolloAdminClient,
+    ) {
+        this.lanClient = lanClient
+        this.json = json
+        this.secretStore = secretStore
+        this.serverConfigDao = serverConfigDao
+        this.platformDao = platformDao
+        this.gameDao = gameDao
+        this.apolloClient = apolloClient
+        this.tailscaleManager = null
+        this.themeRepository = null
+    }
+
+    @Serializable
+    data class PlayniteExtraConfig(
+        val tailscaleHost: String = "",
+    )
+
+    suspend fun saveConfig(
+        hostIp: String,
+        port: Int = DEFAULT_BRIDGE_PORT,
+        lanToken: String,
+        tailscaleHost: String = "",
+    ) {
+        if (lanToken.isNotBlank()) {
+            secretStore.put(SecretStore.KEY_PLAYNITE_TOKEN, lanToken.trim())
+        }
+        val trimmedHost = hostIp.trim()
+        val trimmedTsHost = tailscaleHost.trim()
+        val extraJson =
+            json.encodeToString(
+                PlayniteExtraConfig.serializer(),
+                PlayniteExtraConfig(tailscaleHost = trimmedTsHost),
             )
-        }
-
-        suspend fun checkHealth(baseUrlOverride: String? = null): Result<PlayniteHealthDto> {
-            val (baseUrl, token) =
-                resolveConnection(baseUrlOverride)
-                    ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
-            return runCatching {
-                val resp = createApi(baseUrl).getHealth("Bearer $token")
-                if (resp.isSuccessful && resp.body() != null) {
-                    platformDao.updatePcOnlineState(true)
-                    resp.body()!!
-                } else {
-                    platformDao.updatePcOnlineState(false)
-                    error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-                }
-            }.onFailure {
-                platformDao.updatePcOnlineState(false)
+        val existing = serverConfigDao.getByKey(CONFIG_KEY_PLAYNITE)
+        val baseUrl =
+            if (trimmedHost.isNotBlank()) {
+                EndpointResolver.normalizeHostToUrl(trimmedHost, "http", port)
+            } else {
+                ""
             }
-        }
+        serverConfigDao.upsert(
+            (existing ?: ServerConfigEntity(key = CONFIG_KEY_PLAYNITE)).copy(
+                baseUrl = baseUrl,
+                hostIp = trimmedHost,
+                port = port,
+                extraJson = extraJson,
+                isEnabled = trimmedHost.isNotBlank() || trimmedTsHost.isNotBlank(),
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
 
-        suspend fun syncPcLibrary(baseUrlOverride: String? = null): Result<Int> {
-            val (baseUrl, token) =
-                resolveConnection(baseUrlOverride)
-                    ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
-            return runCatching {
-                val api = createApi(baseUrl)
-                val resp = api.getGames("Bearer $token")
-                if (!resp.isSuccessful || resp.body() == null) {
-                    platformDao.updatePcOnlineState(false)
-                    error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-                }
-                val remoteGames = resp.body()!!
-                val apolloApps =
-                    apolloClient
-                        .fetchApps()
-                        .getOrNull()
-                        ?.apps
-                        .orEmpty()
-                val apolloByUuid = apolloApps.associateBy { it.uuid.uppercase() }
-                val apolloByName = apolloApps.associateBy { ParsingUtils.normalizeMatchKey(it.name) }
+    fun getTailscaleHost(config: ServerConfigEntity?): String {
+        val raw = config?.extraJson ?: return ""
+        return runCatching { json.decodeFromString(PlayniteExtraConfig.serializer(), raw).tailscaleHost }
+            .getOrDefault("")
+            .trim()
+    }
 
-                val existing = gameDao.getBySourceType(SourceType.PLAYNITE_PC.name).associateBy { it.id }
-                val now = System.currentTimeMillis()
-                val entities =
-                    remoteGames.map { dto ->
-                        mapPlayniteGame(dto, baseUrl, apolloByUuid, apolloByName, existing["pc_${dto.id}"], now)
-                    }
-
-                platformDao.upsert(
-                    PlatformEntity(
-                        id = PC_PLATFORM_ID,
-                        slug = PC_PLATFORM_SLUG,
-                        fsSlug = PC_PLATFORM_SLUG,
-                        name = "PC / Artemis",
-                        abbreviation = "PC",
-                        sourceType = SourceType.PLAYNITE_PC.name,
-                        romCount = entities.size,
-                        installedCount = entities.count { it.isInstalled },
-                        totalSizeBytes = 0L,
-                        isPcHostOnline = true,
-                        updatedAt = now,
-                    ),
-                )
-                if (entities.isNotEmpty()) {
-                    gameDao.upsertAll(entities)
-                    gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
-                }
-                entities.size
+    suspend fun checkHealth(baseUrlOverride: String? = null): Result<PlayniteHealthDto> {
+        val (candidates, token) =
+            resolveCandidatesAndToken(baseUrlOverride)
+                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
+        return executeAcrossCandidates(candidates) { baseUrl ->
+            val resp = createApi(baseUrl).getHealth("Bearer $token")
+            if (resp.isSuccessful && resp.body() != null) {
+                platformDao.updatePcOnlineState(true)
+                resp.body()!!
+            } else {
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
             }
-        }
-
-        suspend fun triggerRemoteInstall(playniteGameId: String): Result<PlayniteActionResponse> {
-            val (baseUrl, token) =
-                resolveConnection(null)
-                    ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
-            return runCatching {
-                val resp = createApi(baseUrl).triggerInstall("Bearer $token", playniteGameId)
-                if (resp.isSuccessful && resp.body() != null) {
-                    resp.body()!!
-                } else {
-                    error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-                }
-            }
-        }
-
-        suspend fun triggerRemoteLaunch(playniteGameId: String): Result<PlayniteActionResponse> {
-            val (baseUrl, token) =
-                resolveConnection(null)
-                    ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
-            return runCatching {
-                val resp = createApi(baseUrl).triggerLaunch("Bearer $token", playniteGameId)
-                if (resp.isSuccessful && resp.body() != null) {
-                    resp.body()!!
-                } else {
-                    error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-                }
-            }
-        }
-
-        fun mapPlayniteGame(
-            dto: PlayniteGameDto,
-            baseUrl: String,
-            apolloByUuid: Map<String, ApolloAppDto>,
-            apolloByName: Map<String, ApolloAppDto>,
-            existing: GameEntity?,
-            now: Long,
-        ): GameEntity {
-            val matchedApollo =
-                apolloByUuid[dto.id.uppercase()]
-                    ?: apolloByName[ParsingUtils.normalizeMatchKey(dto.name)]
-            val support = resolveControllerSupport(dto)
-            val coverUrl = if (dto.hasCover) "${baseUrl.trimEnd('/')}/api/v1/covers/${dto.id}" else null
-            val lastPlayedMs =
-                dto.lastActivity?.let {
-                    runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
-                } ?: existing?.lastPlayedAt
-
-            return GameEntity(
-                id = "pc_${dto.id}",
-                remoteId = dto.id,
-                platformId = PC_PLATFORM_ID,
-                platformSlug = PC_PLATFORM_SLUG,
-                sourceType = SourceType.PLAYNITE_PC.name,
-                title = dto.name,
-                sortTitle = dto.name,
-                isInstalled = dto.isInstalled,
-                isInstalling = dto.isInstalling,
-                coverUrl = coverUrl,
-                heroUrl = existing?.heroUrl,
-                customCoverPath = existing?.customCoverPath,
-                customHeroPath = existing?.customHeroPath,
-                lastPlayedAt = lastPlayedMs,
-                addedAt = existing?.addedAt ?: now,
-                playCount = dto.playCount,
-                playtimeSeconds = dto.playtimeSeconds,
-                controllerSupport = support.name,
-                steamAppId = dto.steamAppId?.takeIf { it.isNotBlank() },
-                apolloAppUuid = matchedApollo?.uuid,
-                apolloAppId = matchedApollo?.id,
-                pcSourceStore = dto.source,
-                isFavorite = existing?.isFavorite ?: false,
-                isHidden = existing?.isHidden ?: false,
-                updatedAt = now,
-            )
-        }
-
-        private fun resolveControllerSupport(dto: PlayniteGameDto): ControllerSupport {
-            val parsedDirect = runCatching { ControllerSupport.valueOf(dto.controllerSupport.uppercase()) }.getOrNull()
-            if (parsedDirect != null && parsedDirect != ControllerSupport.UNKNOWN) {
-                return parsedDirect
-            }
-            return ParsingUtils.normalizeControllerSupport(dto.rawFeatures)
-        }
-
-        private suspend fun resolveConnection(baseUrlOverride: String?): Pair<String, String>? {
-            val config = serverConfigDao.getByKey(CONFIG_KEY_PLAYNITE)
-            val baseUrl = (baseUrlOverride ?: config?.baseUrl).orEmpty().trimEnd('/')
-            val token = secretStore.get(SecretStore.KEY_PLAYNITE_TOKEN).orEmpty()
-            if (baseUrl.isBlank() || token.isBlank()) return null
-            return baseUrl to token
-        }
-
-        private fun createApi(baseUrl: String): PlayniteBridgeApi =
-            NetworkModule.createRetrofit(baseUrl, lanClient, json).create(PlayniteBridgeApi::class.java)
-
-        companion object {
-            const val CONFIG_KEY_PLAYNITE = "playnite"
-            const val DEFAULT_BRIDGE_PORT = 47995
-            const val PC_PLATFORM_ID = "pc_artemis"
-            const val PC_PLATFORM_SLUG = "pc_artemis"
+        }.onFailure {
+            platformDao.updatePcOnlineState(false)
         }
     }
+
+    suspend fun syncPcLibrary(baseUrlOverride: String? = null): Result<Int> {
+        val (candidates, token) =
+            resolveCandidatesAndToken(baseUrlOverride)
+                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
+        return executeAcrossCandidates(candidates) { baseUrl ->
+            val resp = createApi(baseUrl).getGames("Bearer $token")
+            if (!resp.isSuccessful || resp.body() == null) {
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            }
+            persistSyncedGames(baseUrl, resp.body()!!)
+        }.onFailure {
+            platformDao.updatePcOnlineState(false)
+        }
+    }
+
+    suspend fun triggerRemoteInstall(playniteGameId: String): Result<PlayniteActionResponse> {
+        val (candidates, token) =
+            resolveCandidatesAndToken(null)
+                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
+        return executeAcrossCandidates(candidates) { baseUrl ->
+            val resp = createApi(baseUrl).triggerInstall("Bearer $token", playniteGameId)
+            if (resp.isSuccessful && resp.body() != null) {
+                resp.body()!!
+            } else {
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            }
+        }
+    }
+
+    suspend fun triggerRemoteLaunch(playniteGameId: String): Result<PlayniteActionResponse> {
+        val (candidates, token) =
+            resolveCandidatesAndToken(null)
+                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
+        return executeAcrossCandidates(candidates) { baseUrl ->
+            val resp = createApi(baseUrl).triggerLaunch("Bearer $token", playniteGameId)
+            if (resp.isSuccessful && resp.body() != null) {
+                resp.body()!!
+            } else {
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            }
+        }
+    }
+
+    fun mapPlayniteGame(
+        dto: PlayniteGameDto,
+        baseUrl: String,
+        apolloByUuid: Map<String, ApolloAppDto>,
+        apolloByName: Map<String, ApolloAppDto>,
+        existing: GameEntity?,
+        now: Long,
+    ): GameEntity {
+        val matchedApollo =
+            apolloByUuid[dto.id.uppercase()]
+                ?: apolloByName[ParsingUtils.normalizeMatchKey(dto.name)]
+        val support = resolveControllerSupport(dto)
+        val coverUrl = if (dto.hasCover) "${baseUrl.trimEnd('/')}/api/v1/covers/${dto.id}" else null
+        val lastPlayedMs =
+            dto.lastActivity?.let {
+                runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
+            } ?: existing?.lastPlayedAt
+
+        return GameEntity(
+            id = "pc_${dto.id}",
+            remoteId = dto.id,
+            platformId = PC_PLATFORM_ID,
+            platformSlug = PC_PLATFORM_SLUG,
+            sourceType = SourceType.PLAYNITE_PC.name,
+            title = dto.name,
+            sortTitle = dto.name,
+            isInstalled = dto.isInstalled,
+            isInstalling = dto.isInstalling,
+            coverUrl = coverUrl,
+            heroUrl = existing?.heroUrl,
+            customCoverPath = existing?.customCoverPath,
+            customHeroPath = existing?.customHeroPath,
+            lastPlayedAt = lastPlayedMs,
+            addedAt = existing?.addedAt ?: now,
+            playCount = dto.playCount,
+            playtimeSeconds = dto.playtimeSeconds,
+            controllerSupport = support.name,
+            steamAppId = dto.steamAppId?.takeIf { it.isNotBlank() },
+            apolloAppUuid = matchedApollo?.uuid,
+            apolloAppId = matchedApollo?.id,
+            pcSourceStore = dto.source,
+            isFavorite = existing?.isFavorite ?: false,
+            isHidden = existing?.isHidden ?: false,
+            updatedAt = now,
+        )
+    }
+
+    private suspend fun persistSyncedGames(
+        baseUrl: String,
+        remoteGames: List<PlayniteGameDto>,
+    ): Int {
+        val apolloApps =
+            apolloClient
+                .fetchApps()
+                .getOrNull()
+                ?.apps
+                .orEmpty()
+        val apolloByUuid = apolloApps.associateBy { it.uuid.uppercase() }
+        val apolloByName = apolloApps.associateBy { ParsingUtils.normalizeMatchKey(it.name) }
+        val existing = gameDao.getBySourceType(SourceType.PLAYNITE_PC.name).associateBy { it.id }
+        val now = System.currentTimeMillis()
+        val entities =
+            remoteGames.map { dto ->
+                mapPlayniteGame(dto, baseUrl, apolloByUuid, apolloByName, existing["pc_${dto.id}"], now)
+            }
+        platformDao.upsert(
+            PlatformEntity(
+                id = PC_PLATFORM_ID,
+                slug = PC_PLATFORM_SLUG,
+                fsSlug = PC_PLATFORM_SLUG,
+                name = "PC / Artemis",
+                abbreviation = "PC",
+                sourceType = SourceType.PLAYNITE_PC.name,
+                romCount = entities.size,
+                installedCount = entities.count { it.isInstalled },
+                totalSizeBytes = 0L,
+                isPcHostOnline = true,
+                updatedAt = now,
+            ),
+        )
+        if (entities.isNotEmpty()) {
+            gameDao.upsertAll(entities)
+            gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
+        }
+        return entities.size
+    }
+
+    private fun resolveControllerSupport(dto: PlayniteGameDto): ControllerSupport {
+        val parsedDirect = runCatching { ControllerSupport.valueOf(dto.controllerSupport.uppercase()) }.getOrNull()
+        if (parsedDirect != null && parsedDirect != ControllerSupport.UNKNOWN) {
+            return parsedDirect
+        }
+        return ParsingUtils.normalizeControllerSupport(dto.rawFeatures)
+    }
+
+    private suspend fun resolveCandidatesAndToken(baseUrlOverride: String?): Pair<List<String>, String>? {
+        val token = secretStore.get(SecretStore.KEY_PLAYNITE_TOKEN).orEmpty()
+        if (token.isBlank()) return null
+        if (!baseUrlOverride.isNullOrBlank()) {
+            return listOf(baseUrlOverride.trim().trimEnd('/')) to token
+        }
+        val config = serverConfigDao.getByKey(CONFIG_KEY_PLAYNITE) ?: return null
+        val port = config.port.takeIf { it > 0 } ?: DEFAULT_BRIDGE_PORT
+        val lan =
+            config.baseUrl
+                .trim()
+                .trimEnd('/')
+                .takeIf { it.isNotBlank() }
+        val tsHost = getTailscaleHost(config)
+        val ts =
+            tsHost
+                .takeIf { it.isNotBlank() }
+                ?.let { EndpointResolver.normalizeHostToUrl(it, "http", port) }
+        val tsStatus = tailscaleManager?.currentStatus()
+        val onWifi = tailscaleManager?.isOnWifiOrEthernet() ?: true
+        val mode = themeRepository?.currentTailscaleRoutingMode() ?: TailscaleRoutingMode.AUTO
+        val candidates =
+            EndpointResolver.resolveOrderedEndpoints(
+                lanEndpoint = lan,
+                tailscaleEndpoint = ts,
+                isTailscaleConnected = tsStatus?.isConnected == true,
+                mode = mode,
+                isOnWifi = onWifi,
+            )
+        if (candidates.isEmpty()) return null
+        return candidates to token
+    }
+
+    private suspend fun <T> executeAcrossCandidates(
+        candidates: List<String>,
+        block: suspend (String) -> T,
+    ): Result<T> =
+        runCatching {
+            var lastError: Throwable? = null
+            for (candidate in candidates) {
+                val attempt = runCatching { block(candidate) }
+                if (attempt.isSuccess) return@runCatching attempt.getOrThrow()
+                lastError = attempt.exceptionOrNull()
+            }
+            if (lastError != null) throw lastError else error("Could not reach Playnite Bridge.")
+        }
+
+    private fun createApi(baseUrl: String): PlayniteBridgeApi =
+        NetworkModule.createRetrofit(baseUrl, lanClient, json).create(PlayniteBridgeApi::class.java)
+
+    companion object {
+        const val CONFIG_KEY_PLAYNITE = "playnite"
+        const val DEFAULT_BRIDGE_PORT = 47995
+        const val PC_PLATFORM_ID = "pc_artemis"
+        const val PC_PLATFORM_SLUG = "pc_artemis"
+    }
+}

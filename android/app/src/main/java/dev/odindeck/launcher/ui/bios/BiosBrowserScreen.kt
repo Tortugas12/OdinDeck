@@ -118,7 +118,10 @@ fun BiosBrowserScreen(
         }
 
         if (platforms.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+                contentPadding = ConsoleScreenChrome.RowContentPadding,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 item {
                     ConsoleFilterChip(
                         selected = selectedPlatform == null,
@@ -235,7 +238,7 @@ private fun BiosContentList(
         else -> {
             LazyColumn(
                 state = listState,
-                contentPadding = ConsoleScreenChrome.ListBottomPadding,
+                contentPadding = ConsoleScreenChrome.ListContentPadding,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {

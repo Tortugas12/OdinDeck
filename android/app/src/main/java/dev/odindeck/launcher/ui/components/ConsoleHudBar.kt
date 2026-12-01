@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ fun ConsoleHudBar(
     onSelectTab: (ConsoleTab) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    tailscaleConnected: Boolean = false,
 ) {
     val context = LocalContext.current
     val batteryState = rememberBatteryStatus(context)
@@ -108,6 +110,7 @@ fun ConsoleHudBar(
             SystemStatusCluster(
                 isSyncing = isSyncing,
                 activeDownloadCount = activeDownloadCount,
+                tailscaleConnected = tailscaleConnected,
                 wifiConnected = wifiConnected,
                 batteryPercent = batteryState.first,
                 isCharging = batteryState.second,
@@ -228,6 +231,7 @@ private fun HudShoulderChip(label: String) {
 private fun SystemStatusCluster(
     isSyncing: Boolean,
     activeDownloadCount: Int,
+    tailscaleConnected: Boolean,
     wifiConnected: Boolean,
     batteryPercent: Int,
     isCharging: Boolean,
@@ -262,6 +266,9 @@ private fun SystemStatusCluster(
                     )
                 }
             }
+        }
+        if (tailscaleConnected) {
+            TailscaleHudBadge()
         }
         Icon(
             imageVector = if (wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
@@ -307,6 +314,33 @@ private fun SystemStatusCluster(
                 contentDescription = "Settings",
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TailscaleHudBadge() {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFF34D399).copy(alpha = 0.16f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.VpnKey,
+                contentDescription = "Tailscale Connected",
+                tint = Color(0xFF34D399),
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = "TS",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF34D399),
             )
         }
     }

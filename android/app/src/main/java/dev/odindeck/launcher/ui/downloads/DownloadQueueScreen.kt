@@ -100,7 +100,7 @@ fun DownloadQueueScreen(
         } else {
             LazyColumn(
                 state = listState,
-                contentPadding = ConsoleScreenChrome.ListBottomPadding,
+                contentPadding = ConsoleScreenChrome.ListContentPadding,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {

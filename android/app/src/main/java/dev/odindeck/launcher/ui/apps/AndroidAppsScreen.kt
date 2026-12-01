@@ -211,7 +211,7 @@ private fun AppsGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(pack.gridColumns),
-        contentPadding = ConsoleScreenChrome.ListBottomPadding,
+        contentPadding = ConsoleScreenChrome.GridContentPadding,
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         modifier = Modifier.fillMaxSize(),
@@ -240,7 +240,10 @@ private fun CategoryFilterBar(
     onSelectCategory: (AppCategory?) -> Unit,
 ) {
     val allCount = InstalledAppsRepository.filterApps(apps, null, showHidden).size
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(
+        contentPadding = ConsoleScreenChrome.RowContentPadding,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         item {
             ConsoleFilterChip(
                 selected = selectedCategory == null,

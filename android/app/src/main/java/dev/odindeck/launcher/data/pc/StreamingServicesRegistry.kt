@@ -1,0 +1,171 @@
+package dev.odindeck.launcher.data.pc
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class StreamingServiceSpec(
+    val id: String,
+    val displayName: String,
+    val subtitle: String,
+    val packageNames: List<String>,
+    val webFallbackUrl: String? = null,
+    val accentColorArgb: Long,
+)
+
+enum class StreamingLaunchMode {
+    INSTALLED_APP,
+    WEB_FALLBACK,
+    NOT_INSTALLED,
+}
+
+data class ResolvedStreamingService(
+    val spec: StreamingServiceSpec,
+    val installedPackage: String? = null,
+    val icon: Drawable? = null,
+    val launchMode: StreamingLaunchMode = StreamingLaunchMode.NOT_INSTALLED,
+) {
+    val isInstalled: Boolean get() = installedPackage != null
+
+    val primaryPackage: String get() = installedPackage ?: spec.packageNames.first()
+
+    val statusLabel: String
+        get() =
+            when (launchMode) {
+                StreamingLaunchMode.INSTALLED_APP -> "Installed"
+                StreamingLaunchMode.WEB_FALLBACK -> "Web"
+                StreamingLaunchMode.NOT_INSTALLED -> "Install"
+            }
+}
+
+/**
+ * Resolves built-in handheld game streaming apps (PXPlay, XBXPlay, Xbox Cloud, Steam Link),
+ * loads their installed Android launcher icons, and builds launch or web/Play Store fallback intents.
+ */
+@Singleton
+class StreamingServicesRegistry
+    @Inject
+    constructor(
+        @param:ApplicationContext private val context: Context,
+    ) {
+        fun resolveServices(): List<ResolvedStreamingService> {
+            val pm = context.packageManager
+            val installed = mutableSetOf<String>()
+            for (spec in BUILTIN_SERVICES) {
+                for (pkg in spec.packageNames) {
+                    val present = runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+                    if (present) installed.add(pkg)
+                }
+            }
+            return resolveSpecs(
+                installedPackages = installed,
+                iconLoader = { pkg -> runCatching { pm.getApplicationIcon(pkg) }.getOrNull() },
+            )
+        }
+
+        fun buildLaunchIntent(service: ResolvedStreamingService): Intent? {
+            val pkg = service.installedPackage
+            if (pkg != null) {
+                val appIntent = runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+                if (appIntent != null) {
+                    return appIntent.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                }
+            }
+            val webUrl = service.spec.webFallbackUrl
+            if (!webUrl.isNullOrBlank()) {
+                return Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            return null
+        }
+
+        fun buildStoreIntent(service: ResolvedStreamingService): Intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${service.primaryPackage}")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+        companion object {
+            const val SERVICE_PXPLAY = "pxplay"
+            const val SERVICE_XBXPLAY = "xbxplay"
+            const val SERVICE_XBOX_CLOUD = "xbox_cloud"
+            const val SERVICE_STEAM_LINK = "steam_link"
+            const val XBOX_CLOUD_WEB_URL = "https://www.xbox.com/play"
+
+            val BUILTIN_SERVICES: List<StreamingServiceSpec> =
+                listOf(
+                    StreamingServiceSpec(
+                        id = SERVICE_PXPLAY,
+                        displayName = "PXPlay",
+                        subtitle = "PS4 / PS5 Remote Play",
+                        packageNames = listOf("psplay.grill.com", "com.grill.pxplay"),
+                        webFallbackUrl = null,
+                        accentColorArgb = 0xFF0070D1L,
+                    ),
+                    StreamingServiceSpec(
+                        id = SERVICE_XBXPLAY,
+                        displayName = "XBXPlay",
+                        subtitle = "Xbox Remote Play",
+                        packageNames = listOf("com.grill.xbxplay"),
+                        webFallbackUrl = null,
+                        accentColorArgb = 0xFF107C10L,
+                    ),
+                    StreamingServiceSpec(
+                        id = SERVICE_XBOX_CLOUD,
+                        displayName = "Xbox Cloud",
+                        subtitle = "Xbox Cloud Gaming",
+                        packageNames =
+                            listOf(
+                                "com.redphx.betterxcloud",
+                                "io.github.redphx.betterxcloud",
+                                "com.gamepass",
+                                "com.gamepass.beta",
+                                "com.microsoft.xboxone.smartglass",
+                            ),
+                        webFallbackUrl = XBOX_CLOUD_WEB_URL,
+                        accentColorArgb = 0xFF10B981L,
+                    ),
+                    StreamingServiceSpec(
+                        id = SERVICE_STEAM_LINK,
+                        displayName = "Steam Link",
+                        subtitle = "Valve PC Streaming",
+                        packageNames = listOf("com.valvesoftware.steamlink"),
+                        webFallbackUrl = null,
+                        accentColorArgb = 0xFF1B9CFCL,
+                    ),
+                )
+
+            /**
+             * Pure package resolution helper used both at runtime and in JVM unit tests.
+             */
+            fun resolveSpecs(
+                installedPackages: Set<String>,
+                specs: List<StreamingServiceSpec> = BUILTIN_SERVICES,
+                iconLoader: (String) -> Drawable? = { null },
+            ): List<ResolvedStreamingService> =
+                specs.map { spec ->
+                    val matchedPackage = spec.packageNames.firstOrNull { it in installedPackages }
+                    val mode =
+                        when {
+                            matchedPackage != null -> StreamingLaunchMode.INSTALLED_APP
+                            !spec.webFallbackUrl.isNullOrBlank() -> StreamingLaunchMode.WEB_FALLBACK
+                            else -> StreamingLaunchMode.NOT_INSTALLED
+                        }
+                    ResolvedStreamingService(
+                        spec = spec,
+                        installedPackage = matchedPackage,
+                        icon = matchedPackage?.let(iconLoader),
+                        launchMode = mode,
+                    )
+                }
+
+            /**
+             * Returns the launch target identifier: installed package name, web fallback URL, or null.
+             */
+            fun resolveLaunchTarget(service: ResolvedStreamingService): String? = service.installedPackage ?: service.spec.webFallbackUrl
+        }
+    }

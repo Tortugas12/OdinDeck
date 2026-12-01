@@ -55,7 +55,8 @@ object TlsHelper {
         val isLanOrLocal =
             hostPart.equals("localhost", ignoreCase = true) ||
                 hostPart.endsWith(".local", ignoreCase = true) ||
-                isPrivateIpv4(hostPart)
+                isPrivateIpv4(hostPart) ||
+                EndpointResolver.isTailscaleIpv4(hostPart)
         return if (isLanOrLocal) {
             listOf("http://$trimmed", "https://$trimmed")
         } else {

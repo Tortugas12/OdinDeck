@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +67,58 @@ fun ConsoleButton(
     Button(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
+        modifier =
+            modifier
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = ButtonCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+        content = content,
+    )
+}
+
+/**
+ * Focus-stable selectable button that preserves the exact same Button composable node identity
+ * across selected/unselected state flips, preventing Compose from resetting focus to the root.
+ */
+@Composable
+fun ConsoleSelectableButton(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused?.invoke()
+    }
+    val colors =
+        ButtonDefaults.buttonColors(
+            containerColor =
+                if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+            contentColor =
+                if (selected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+        )
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = colors,
         interactionSource = interactionSource,
         modifier =
             modifier
@@ -279,9 +332,8 @@ fun ConsoleStepperRow(
 
 /**
  * Focus-first console text field that never pops up the IME or traps D-pad focus while browsing.
- * Highlighting shows the standard `consoleFocusRing`. Pressing A or tapping activates edit mode
- * and opens the soft keyboard; pressing B / Back / Done hides the keyboard and returns focus
- * to the field's outer container.
+ * Uses a two-phase focus handoff so the currently focused node is never unmounted mid-frame when
+ * entering or exiting IME edit mode.
  */
 @Composable
 fun ConsoleTextField(
@@ -304,18 +356,24 @@ fun ConsoleTextField(
     val containerFocused by containerInteraction.collectIsFocusedAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
     var wasEditing by remember { mutableStateOf(false) }
+    var overlayMounted by remember { mutableStateOf(!isEditing) }
+    var textFieldCanFocus by remember { mutableStateOf(isEditing) }
 
     LaunchedEffect(isEditing) {
         if (isEditing) {
             wasEditing = true
+            textFieldCanFocus = true
             withFrameNanos { }
             runCatching { textFieldRequester.requestFocus() }
+            overlayMounted = false
             keyboardController?.show()
         } else if (wasEditing) {
             wasEditing = false
+            overlayMounted = true
             keyboardController?.hide()
             withFrameNanos { }
             runCatching { containerRequester.requestFocus() }
+            textFieldCanFocus = false
         }
     }
 
@@ -345,7 +403,7 @@ fun ConsoleTextField(
                 Modifier
                     .fillMaxWidth()
                     .focusRequester(textFieldRequester)
-                    .focusProperties { canFocus = isEditing }
+                    .focusProperties { canFocus = textFieldCanFocus }
                     .onPreviewKeyEvent { keyEvent ->
                         if (isEditing && isExitEditKey(keyEvent.nativeKeyEvent)) {
                             onRequestEdit(null)
@@ -355,14 +413,15 @@ fun ConsoleTextField(
                         }
                     },
         )
-        if (!isEditing) {
+        if (overlayMounted) {
             Box(
                 modifier =
                     Modifier
                         .matchParentSize()
+                        .focusProperties { canFocus = !isEditing || overlayMounted }
                         .consoleClickable(
                             interactionSource = containerInteraction,
-                            onClick = { onRequestEdit(fieldKey) },
+                            onClick = { if (!isEditing) onRequestEdit(fieldKey) },
                             focusRequester = containerRequester,
                         ),
             )

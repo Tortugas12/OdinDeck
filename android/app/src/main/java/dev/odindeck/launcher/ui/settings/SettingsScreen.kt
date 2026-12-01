@@ -44,22 +44,28 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.network.TailscaleRoutingMode
+import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.ui.ConsoleTab
+import dev.odindeck.launcher.ui.PcStreamingUiState
 import dev.odindeck.launcher.ui.RommConnectionUiState
+import dev.odindeck.launcher.ui.ScraperRaUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleStepperRow
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextField
@@ -81,6 +87,17 @@ private enum class SettingsCategory(
     SYSTEM("System & Home", Icons.Rounded.Gamepad),
 }
 
+private data class SettingsScreenData(
+    val prefs: LauncherPreferences,
+    val availableThemes: List<ThemePack>,
+    val emulators: List<ResolvedEmulator>,
+    val diagnostics: SaveStorageDiagnostics,
+    val rommState: RommConnectionUiState,
+    val pcStreamingState: PcStreamingUiState,
+    val scraperRaState: ScraperRaUiState,
+    val tailscaleStatus: TailscaleStatus,
+)
+
 @Composable
 fun SettingsScreen(
     prefs: LauncherPreferences,
@@ -88,6 +105,9 @@ fun SettingsScreen(
     emulators: List<ResolvedEmulator>,
     diagnostics: SaveStorageDiagnostics,
     rommState: RommConnectionUiState = RommConnectionUiState(),
+    pcStreamingState: PcStreamingUiState = PcStreamingUiState(),
+    scraperRaState: ScraperRaUiState = ScraperRaUiState(),
+    tailscaleStatus: TailscaleStatus = TailscaleStatus(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -111,6 +131,17 @@ fun SettingsScreen(
         }
 
     val detailFirstFocus = remember(selectedCategory) { FocusRequester() }
+    val data =
+        SettingsScreenData(
+            prefs = prefs,
+            availableThemes = availableThemes,
+            emulators = emulators,
+            diagnostics = diagnostics,
+            rommState = rommState,
+            pcStreamingState = pcStreamingState,
+            scraperRaState = scraperRaState,
+            tailscaleStatus = tailscaleStatus,
+        )
 
     LaunchedEffect(activeFocusState.zone, selectedCategory) {
         if (activeFocusState.zone == SettingsFocusZone.DETAIL_PANE && activeFocusState.editingFieldKey == null) {
@@ -158,11 +189,7 @@ fun SettingsScreen(
                 activeFocusState = activeFocusState,
                 updateFocusState = updateFocusState,
                 detailFirstFocus = detailFirstFocus,
-                prefs = prefs,
-                availableThemes = availableThemes,
-                emulators = emulators,
-                diagnostics = diagnostics,
-                rommState = rommState,
+                data = data,
                 actions = actions,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -176,11 +203,7 @@ private fun SettingsDetailScrollPane(
     activeFocusState: SettingsFocusState,
     updateFocusState: (SettingsFocusState) -> Unit,
     detailFirstFocus: FocusRequester,
-    prefs: LauncherPreferences,
-    availableThemes: List<ThemePack>,
-    emulators: List<ResolvedEmulator>,
-    diagnostics: SaveStorageDiagnostics,
-    rommState: RommConnectionUiState,
+    data: SettingsScreenData,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
@@ -200,16 +223,12 @@ private fun SettingsDetailScrollPane(
                             SettingsFocusReducer.onCategoryActivated(activeFocusState, selectedCategory.name),
                         )
                     }
-                }.padding(bottom = 24.dp),
+                }.padding(top = 4.dp, bottom = 24.dp, start = 4.dp, end = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SettingsDetailPane(
             category = selectedCategory,
-            prefs = prefs,
-            availableThemes = availableThemes,
-            emulators = emulators,
-            diagnostics = diagnostics,
-            rommState = rommState,
+            data = data,
             activeEditingFieldKey = activeFocusState.editingFieldKey,
             onRequestTextEdit = { key ->
                 val next =
@@ -244,16 +263,16 @@ private fun SettingsCategoryRail(
     }
 
     LazyColumn(
-        modifier = modifier.focusGroup(),
-        contentPadding = ConsoleScreenChrome.ListBottomPadding,
+        modifier = modifier.focusProperties { canFocus = isRailZoneActive }.focusGroup(),
+        contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(SettingsCategory.entries, key = { it.name }) { category ->
             val isSelected = category == selected
             val interactionSource = remember { MutableInteractionSource() }
             val focused by interactionSource.collectIsFocusedAsState()
-            LaunchedEffect(focused) {
-                if (focused) onPreviewFocus(category)
+            LaunchedEffect(focused, isRailZoneActive) {
+                if (focused && isRailZoneActive) onPreviewFocus(category)
             }
             Surface(
                 shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
@@ -273,11 +292,12 @@ private fun SettingsCategoryRail(
                     Modifier
                         .fillMaxWidth()
                         .consoleFocusRing(
-                            isFocused = focused,
+                            isFocused = focused && isRailZoneActive,
                             cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                             primaryColor = MaterialTheme.colorScheme.primary,
                             secondaryColor = MaterialTheme.colorScheme.secondary,
-                        ).consoleClickable(
+                        ).focusProperties { canFocus = isRailZoneActive }
+                        .consoleClickable(
                             interactionSource = interactionSource,
                             onClick = { onActivate(category) },
                             focusRequester = requesters[category],
@@ -319,11 +339,7 @@ private fun SettingsCategoryRail(
 @Composable
 private fun SettingsDetailPane(
     category: SettingsCategory,
-    prefs: LauncherPreferences,
-    availableThemes: List<ThemePack>,
-    emulators: List<ResolvedEmulator>,
-    diagnostics: SaveStorageDiagnostics,
-    rommState: RommConnectionUiState,
+    data: SettingsScreenData,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
@@ -332,7 +348,7 @@ private fun SettingsDetailPane(
     when (category) {
         SettingsCategory.ROMM_BIOS ->
             RommSettingsCard(
-                rommState = rommState,
+                rommState = data.rommState,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = firstControlFocus,
@@ -340,33 +356,37 @@ private fun SettingsDetailPane(
             )
         SettingsCategory.STORAGE ->
             StorageAndSavesCard(
-                prefs = prefs,
-                diagnostics = diagnostics,
+                prefs = data.prefs,
+                diagnostics = data.diagnostics,
                 firstControlFocus = firstControlFocus,
                 actions = actions,
             )
         SettingsCategory.APPEARANCE ->
             AppearanceAndAudioCard(
-                prefs = prefs,
-                themes = availableThemes,
+                prefs = data.prefs,
+                themes = data.availableThemes,
                 firstControlFocus = firstControlFocus,
                 actions = actions,
             )
         SettingsCategory.PC_STREAMING ->
             PcStreamingSettingsCard(
+                prefs = data.prefs,
+                pcState = data.pcStreamingState,
+                tailscaleStatus = data.tailscaleStatus,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = firstControlFocus,
-                onSavePcStreaming = actions.onSavePcStreaming,
+                actions = actions,
             )
         SettingsCategory.EMULATORS ->
             EmulatorSummaryCard(
-                emulators = emulators,
+                emulators = data.emulators,
                 firstControlFocus = firstControlFocus,
             )
         SettingsCategory.SCRAPERS_RA ->
             ScrapersAndRaCard(
-                prefs = prefs,
+                prefs = data.prefs,
+                scraperState = data.scraperRaState,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = firstControlFocus,
@@ -375,7 +395,7 @@ private fun SettingsDetailPane(
             )
         SettingsCategory.SYSTEM ->
             SystemAndHomeCard(
-                prefs = prefs,
+                prefs = data.prefs,
                 firstControlFocus = firstControlFocus,
                 onUpdatePrefs = actions.onUpdatePrefs,
                 onRequestHomeRole = actions.onRequestHomeRole,
@@ -402,6 +422,35 @@ private fun SettingsCard(
     }
 }
 
+@Composable
+private fun RommStatusRow(rommState: RommConnectionUiState) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val statusColor = if (rommState.isConnected) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant
+        val statusText =
+            when {
+                rommState.isChecking -> "Connecting..."
+                rommState.isConnected ->
+                    if (rommState.username.isNotBlank()) "Connected (${rommState.username})" else "Connected"
+                else -> "Not Connected"
+            }
+        Text(text = statusText, color = statusColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+        if (rommState.lastSyncAt > 0L) {
+            Text(
+                text = "Synced ${ParsingUtils.formatRelativeTime(rommState.lastSyncAt)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    rommState.statusError?.takeIf { it.isNotBlank() }?.let { err ->
+        Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RommSettingsCard(
@@ -412,39 +461,13 @@ private fun RommSettingsCard(
     actions: SettingsActions,
 ) {
     var url by remember(rommState.baseUrl) { mutableStateOf(rommState.baseUrl) }
+    var tailscaleUrl by remember(rommState.tailscaleUrl) { mutableStateOf(rommState.tailscaleUrl) }
     var token by remember { mutableStateOf("") }
     var pairingCode by remember { mutableStateOf("") }
     var trustSelfSigned by remember(rommState.trustSelfSigned) { mutableStateOf(rommState.trustSelfSigned) }
 
     SettingsCard("RomM Server & BIOS Manager") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val statusColor = if (rommState.isConnected) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant
-            val statusText =
-                when {
-                    rommState.isChecking -> "Connecting..."
-                    rommState.isConnected ->
-                        buildString {
-                            append("Connected")
-                            if (rommState.username.isNotBlank()) append(" (${rommState.username})")
-                        }
-                    else -> "Not Connected"
-                }
-            Text(text = statusText, color = statusColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-            if (rommState.lastSyncAt > 0L) {
-                Text(
-                    text = "Synced ${ParsingUtils.formatRelativeTime(rommState.lastSyncAt)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        rommState.statusError?.takeIf { it.isNotBlank() }?.let { err ->
-            Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
+        RommStatusRow(rommState)
         ConsoleTextField(
             fieldKey = "romm_url",
             value = url,
@@ -456,10 +479,19 @@ private fun RommSettingsCard(
             modifier = Modifier.fillMaxWidth(),
         )
         ConsoleTextField(
+            fieldKey = "romm_tailscale_url",
+            value = tailscaleUrl,
+            onValueChange = { tailscaleUrl = it },
+            label = "Tailscale URL / IP (Optional)",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ConsoleTextField(
             fieldKey = "romm_token",
             value = token,
             onValueChange = { token = it },
-            label = "Client API Token (rmm_...)",
+            label = if (rommState.isConnected) "Client API Token (saved — leave blank to keep)" else "Client API Token (rmm_...)",
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -478,8 +510,8 @@ private fun RommSettingsCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ConsoleButton(onClick = { actions.onSaveRomm(url, token, trustSelfSigned) }) { Text("Save Token") }
-            ConsoleTonalButton(onClick = { actions.onPairRommCode(url, pairingCode, trustSelfSigned) }) { Text("Pair Code") }
+            ConsoleButton(onClick = { actions.onSaveRomm(url, token, trustSelfSigned, tailscaleUrl) }) { Text("Save Config") }
+            ConsoleTonalButton(onClick = { actions.onPairRommCode(url, pairingCode, trustSelfSigned, tailscaleUrl) }) { Text("Pair Code") }
             ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Open BIOS Manager") }
         }
         if (rommState.isConnected) {
@@ -570,14 +602,12 @@ private fun AppearanceAndAudioCard(
         ) {
             themes.forEachIndexed { index, pack ->
                 val requester = if (index == 0) firstControlFocus else null
-                if (prefs.activeThemeId == pack.id) {
-                    ConsoleButton(onClick = { actions.onSelectTheme(pack) }, focusRequester = requester) {
-                        Text(pack.name)
-                    }
-                } else {
-                    ConsoleTonalButton(onClick = { actions.onSelectTheme(pack) }, focusRequester = requester) {
-                        Text(pack.name)
-                    }
+                ConsoleSelectableButton(
+                    selected = prefs.activeThemeId == pack.id,
+                    onClick = { actions.onSelectTheme(pack) },
+                    focusRequester = requester,
+                ) {
+                    Text(pack.name)
                 }
             }
         }
@@ -605,17 +635,24 @@ private fun AppearanceAndAudioCard(
 
 @Composable
 private fun PcStreamingSettingsCard(
+    prefs: LauncherPreferences,
+    pcState: PcStreamingUiState,
+    tailscaleStatus: TailscaleStatus,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
-    onSavePcStreaming: (String, String, String, String, String, String) -> Unit,
+    actions: SettingsActions,
 ) {
-    var hostIp by remember { mutableStateOf("") }
-    var apolloUser by remember { mutableStateOf("") }
+    var hostIp by remember(pcState.hostIp) { mutableStateOf(pcState.hostIp) }
+    var tailscaleHost by remember(pcState.tailscaleHost) { mutableStateOf(pcState.tailscaleHost) }
+    var apolloUser by remember(pcState.apolloUser) { mutableStateOf(pcState.apolloUser) }
     var apolloPass by remember { mutableStateOf("") }
-    var mac by remember { mutableStateOf("") }
+    var mac by remember(pcState.macAddress) { mutableStateOf(pcState.macAddress) }
     var playniteToken by remember { mutableStateOf("") }
-    var steamBpUuid by remember { mutableStateOf("") }
+    var steamBpUuid by remember(pcState.steamBigPictureUuid) { mutableStateOf(pcState.steamBigPictureUuid) }
+    val apolloPassLabel = if (pcState.hasApolloPassword) "Apollo Password (saved)" else "Apollo Password"
+    val bridgeTokenLabel =
+        if (pcState.hasPlayniteToken) "Playnite Bridge Token (saved)" else "Playnite Bridge Bearer Token (Port 47995)"
 
     SettingsCard("PC Streaming (Apollo + Artemis + Playnite Bridge)") {
         ConsoleTextField(
@@ -626,6 +663,15 @@ private fun PcStreamingSettingsCard(
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             focusRequester = firstControlFocus,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ConsoleTextField(
+            fieldKey = "pc_tailscale_host",
+            value = tailscaleHost,
+            onValueChange = { tailscaleHost = it },
+            label = "PC Tailscale IP / MagicDNS (Optional)",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -642,7 +688,7 @@ private fun PcStreamingSettingsCard(
                 fieldKey = "pc_apollo_pass",
                 value = apolloPass,
                 onValueChange = { apolloPass = it },
-                label = "Apollo Password",
+                label = apolloPassLabel,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.weight(1f),
@@ -652,7 +698,7 @@ private fun PcStreamingSettingsCard(
             fieldKey = "pc_playnite_token",
             value = playniteToken,
             onValueChange = { playniteToken = it },
-            label = "Playnite Bridge Bearer Token (Port 47995)",
+            label = bridgeTokenLabel,
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -677,8 +723,66 @@ private fun PcStreamingSettingsCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        ConsoleButton(onClick = { onSavePcStreaming(hostIp, apolloUser, apolloPass, mac, playniteToken, steamBpUuid) }) {
-            Text("Save PC Streaming Config")
+        val saveConfig = {
+            actions.onSavePcStreaming(hostIp, tailscaleHost, apolloUser, apolloPass, mac, playniteToken, steamBpUuid)
+        }
+        ConsoleButton(onClick = saveConfig) { Text("Save PC Streaming Config") }
+    }
+    TailscaleControlSection(prefs = prefs, status = tailscaleStatus, actions = actions)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TailscaleControlSection(
+    prefs: LauncherPreferences,
+    status: TailscaleStatus,
+    actions: SettingsActions,
+) {
+    val activeMode = TailscaleRoutingMode.fromName(prefs.tailscaleRoutingMode)
+    val statusText =
+        when {
+            status.isConnected -> "Connected (${status.tailscaleIp.orEmpty()})"
+            status.isInstalled -> "Installed • Disconnected"
+            else -> "Tailscale App Not Installed"
+        }
+    val statusColor = if (status.isConnected) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant
+
+    SettingsCard("Tailscale VPN & Remote Routing") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = "VPN Status", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(text = statusText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = statusColor)
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleTonalButton(onClick = actions.onConnectTailscale) { Text("Connect Tailscale") }
+            ConsoleOutlinedButton(onClick = actions.onDisconnectTailscale) { Text("Disconnect") }
+            ConsoleTonalButton(onClick = actions.onOpenTailscaleApp) { Text("Open Tailscale") }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Endpoint Routing Mode",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TailscaleRoutingMode.entries.forEach { mode ->
+                    ConsoleSelectableButton(
+                        selected = mode == activeMode,
+                        onClick = { actions.onUpdatePrefs { it.copy(tailscaleRoutingMode = mode.name) } },
+                    ) {
+                        Text(mode.displayName)
+                    }
+                }
+            }
         }
     }
 }
@@ -686,6 +790,7 @@ private fun PcStreamingSettingsCard(
 @Composable
 private fun ScrapersAndRaCard(
     prefs: LauncherPreferences,
+    scraperState: ScraperRaUiState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
@@ -693,7 +798,7 @@ private fun ScrapersAndRaCard(
     onUpdatePrefs: ((LauncherPreferences) -> LauncherPreferences) -> Unit,
 ) {
     var sgdbKey by remember { mutableStateOf("") }
-    var raUser by remember { mutableStateOf("") }
+    var raUser by remember(scraperState.raUsername) { mutableStateOf(scraperState.raUsername) }
     var raKey by remember { mutableStateOf("") }
 
     SettingsCard("Artwork Scrapers & RetroAchievements") {
@@ -701,7 +806,7 @@ private fun ScrapersAndRaCard(
             fieldKey = "sgdb_key",
             value = sgdbKey,
             onValueChange = { sgdbKey = it },
-            label = "SteamGridDB API v2 Key",
+            label = if (scraperState.hasSgdbKey) "SteamGridDB API v2 Key (saved)" else "SteamGridDB API v2 Key",
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             focusRequester = firstControlFocus,
@@ -721,7 +826,7 @@ private fun ScrapersAndRaCard(
                 fieldKey = "ra_key",
                 value = raKey,
                 onValueChange = { raKey = it },
-                label = "RA Web API Key",
+                label = if (scraperState.hasRaKey) "RA Web API Key (saved)" else "RA Web API Key",
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.weight(1f),
@@ -761,14 +866,11 @@ private fun SystemAndHomeCard(
             ) {
                 ConsoleTab.entries.forEach { tab ->
                     val isSelected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true)
-                    if (isSelected) {
-                        ConsoleButton(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
-                            Text(tab.label)
-                        }
-                    } else {
-                        ConsoleTonalButton(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
-                            Text(tab.label)
-                        }
+                    ConsoleSelectableButton(
+                        selected = isSelected,
+                        onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } },
+                    ) {
+                        Text(tab.label)
                     }
                 }
             }
