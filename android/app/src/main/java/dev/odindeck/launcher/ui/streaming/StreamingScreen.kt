@@ -54,6 +54,8 @@ fun StreamingScreen(
     actions: StreamingActions,
     modifier: Modifier = Modifier,
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
+    activeFilterEditingFieldKey: String? = null,
+    onFilterEditingFieldChange: ((String?) -> Unit)? = null,
 ) {
     val isConnected = isConfigured || pcPlatform != null || games.isNotEmpty()
     if (!isConnected) {
@@ -100,7 +102,12 @@ fun StreamingScreen(
         AnimatedVisibility(visible = showFilterBar) {
             Column {
                 Spacer(Modifier.height(10.dp))
-                UnifiedFilterBar(filter = filter, onFilterChange = actions.onFilterChange)
+                UnifiedFilterBar(
+                    filter = filter,
+                    onFilterChange = actions.onFilterChange,
+                    activeEditingFieldKey = activeFilterEditingFieldKey,
+                    onRequestEditField = onFilterEditingFieldChange,
+                )
             }
         }
 

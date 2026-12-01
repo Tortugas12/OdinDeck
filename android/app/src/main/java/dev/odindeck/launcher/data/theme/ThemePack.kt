@@ -66,6 +66,7 @@ data class LauncherPreferences(
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
         const val BUILTIN_LIGHT_ID = "odindeck_light"
+        const val BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"
         const val DEFAULT_STARTUP_TAB = "HOME"
     }
 }
@@ -129,6 +130,22 @@ class ThemePackRepository
                 heroScrimAlpha = 0.50f,
             )
 
+        val builtinDynamicConsole =
+            ThemePack(
+                id = LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID,
+                name = "${BrandConfig.appName} Dynamic Console",
+                isDark = true,
+                accentHex = "#5CA8FF",
+                secondaryAccentHex = "#7CE8FF",
+                backgroundHex = "#0B101A",
+                surfaceHex = "#131C2E",
+                surfaceVariantHex = "#1B2840",
+                onSurfaceHex = "#F8FAFC",
+                mutedTextHex = "#C5D2E8",
+                surfaceOpacity = 0.90f,
+                heroScrimAlpha = 0.72f,
+            )
+
         fun observePreferences(): Flow<LauncherPreferences> =
             context.themeDataStore.data.map { p ->
                 readFromPreferences(p)
@@ -139,6 +156,7 @@ class ThemePackRepository
                 when (prefs.activeThemeId) {
                     LauncherPreferences.BUILTIN_LIGHT_ID -> builtinLight
                     LauncherPreferences.BUILTIN_DARK_ID -> builtinDark
+                    LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID -> builtinDynamicConsole
                     else -> prefs.customThemeJson?.let { parseThemePackJson(it).getOrNull() } ?: builtinDark
                 }
             return base.copy(
@@ -162,8 +180,9 @@ class ThemePackRepository
             }
 
         fun scanExternalThemePacks(): List<ThemePack> {
+            val builtins = listOf(builtinDark, builtinLight, builtinDynamicConsole)
             val dir = File(Environment.getExternalStorageDirectory(), BrandConfig.themesRelativePath)
-            if (!dir.exists() || !dir.isDirectory) return listOf(builtinDark, builtinLight)
+            if (!dir.exists() || !dir.isDirectory) return builtins
             val external =
                 dir
                     .listFiles()
@@ -177,14 +196,15 @@ class ThemePackRepository
                             null
                         }
                     }
-            return listOf(builtinDark, builtinLight) + external
+            return builtins + external
         }
 
         suspend fun selectTheme(pack: ThemePack) {
             context.themeDataStore.edit { p ->
                 p[keyThemeId] = pack.id
                 if (pack.id != LauncherPreferences.BUILTIN_DARK_ID &&
-                    pack.id != LauncherPreferences.BUILTIN_LIGHT_ID
+                    pack.id != LauncherPreferences.BUILTIN_LIGHT_ID &&
+                    pack.id != LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID
                 ) {
                     p[keyCustomThemeJson] = json.encodeToString(ThemePack.serializer(), pack)
                 }

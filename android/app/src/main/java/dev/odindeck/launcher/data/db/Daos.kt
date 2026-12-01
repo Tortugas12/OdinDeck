@@ -42,6 +42,18 @@ interface PlatformDao {
         iconPath: String?,
     )
 
+    @Query("UPDATE platforms SET customIconPath = :iconPath WHERE id IN (:platformIds)")
+    suspend fun updateCustomIconForIds(
+        platformIds: List<String>,
+        iconPath: String?,
+    )
+
+    @Query("DELETE FROM platforms WHERE sourceType = :sourceType AND id NOT IN (:keepIds)")
+    suspend fun pruneMissingBySource(
+        sourceType: String,
+        keepIds: List<String>,
+    )
+
     @Query("DELETE FROM platforms WHERE sourceType = :sourceType")
     suspend fun deleteBySourceType(sourceType: String)
 }

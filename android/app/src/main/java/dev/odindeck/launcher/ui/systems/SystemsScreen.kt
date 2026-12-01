@@ -17,12 +17,9 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -31,14 +28,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.SystemIconTile
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
@@ -198,12 +197,16 @@ private fun SystemIconActionDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = onPickCustom, modifier = Modifier.fillMaxWidth().focusRequester(primaryFocus)) {
+                ConsoleButton(
+                    onClick = onPickCustom,
+                    focusRequester = primaryFocus,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Icon(Icons.Rounded.Image, contentDescription = null)
                     Text("  Pick Custom Icon Image")
                 }
                 if (!platform.customIconPath.isNullOrBlank()) {
-                    OutlinedButton(onClick = onResetDefault, modifier = Modifier.fillMaxWidth()) {
+                    ConsoleOutlinedButton(onClick = onResetDefault, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null)
                         Text("  Reset to Default Icon")
                     }
@@ -211,7 +214,7 @@ private fun SystemIconActionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
         },
     )
 }

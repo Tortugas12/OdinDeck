@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -178,14 +175,14 @@ fun ConsoleEmptyStateCard(
                 if (primaryActionLabel != null && onPrimaryAction != null) {
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
+                        ConsoleButton(
                             onClick = onPrimaryAction,
-                            modifier = Modifier.focusRequester(primaryFocus),
+                            focusRequester = primaryFocus,
                         ) {
                             Text(primaryActionLabel)
                         }
                         if (secondaryActionLabel != null && onSecondaryAction != null) {
-                            FilledTonalButton(onClick = onSecondaryAction) {
+                            ConsoleTonalButton(onClick = onSecondaryAction) {
                                 Text(secondaryActionLabel)
                             }
                         }

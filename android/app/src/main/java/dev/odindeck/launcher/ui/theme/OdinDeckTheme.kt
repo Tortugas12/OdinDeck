@@ -1,5 +1,7 @@
 package dev.odindeck.launcher.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -7,13 +9,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 
 val LocalThemePack = staticCompositionLocalOf { ThemePack(id = "default", name = "Default") }
 
 val OdinAmberAccent = Color(0xFFF5B041)
+
+private const val DYNAMIC_THEME_ANIM_MS = 260
 
 fun parseHexColor(
     hex: String,
@@ -30,7 +37,53 @@ fun parseHexColor(
     }.getOrDefault(fallback)
 }
 
-fun buildOdinDeckColorScheme(themePack: ThemePack): ColorScheme {
+fun buildDynamicConsoleColorScheme(palette: ConsolePalette): ColorScheme {
+    val primaryContainer = lerp(Color(0xFF141D2E), palette.primary, 0.28f)
+    val secondaryContainer = lerp(Color(0xFF12232D), palette.secondary, 0.24f)
+    val surfaceLowest = lerp(Color(0xFF080C14), palette.primary, 0.05f)
+    val surfaceLow = lerp(Color(0xFF101827), palette.primary, 0.08f)
+    val surfaceHighest = lerp(Color(0xFF243452), palette.primary, 0.18f)
+    val outlineVariant = lerp(Color(0xFF314466), palette.primary, 0.22f)
+    return darkColorScheme(
+        primary = palette.primary,
+        onPrimary = Color(0xFF061326),
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = Color(0xFFF8FAFC),
+        secondary = palette.secondary,
+        onSecondary = Color(0xFF041A22),
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = Color(0xFFF0FDFF),
+        tertiary = OdinAmberAccent,
+        onTertiary = Color(0xFF261800),
+        tertiaryContainer = Color(0xFF473009),
+        onTertiaryContainer = Color(0xFFFFE5B4),
+        background = palette.backgroundTint,
+        onBackground = Color(0xFFF8FAFC),
+        surface = palette.surfaceTint,
+        onSurface = Color(0xFFF8FAFC),
+        surfaceVariant = palette.surfaceVariantTint,
+        onSurfaceVariant = Color(0xFFC5D2E8),
+        surfaceContainerLowest = surfaceLowest,
+        surfaceContainerLow = surfaceLow,
+        surfaceContainer = palette.surfaceTint,
+        surfaceContainerHigh = palette.surfaceVariantTint,
+        surfaceContainerHighest = surfaceHighest,
+        outline = palette.primary.copy(alpha = 0.65f),
+        outlineVariant = outlineVariant,
+        error = Color(0xFFFF6B7A),
+        onError = Color(0xFF2B0007),
+        errorContainer = Color(0xFF5C1520),
+        onErrorContainer = Color(0xFFFFDAD9),
+    )
+}
+
+fun buildOdinDeckColorScheme(
+    themePack: ThemePack,
+    activeConsoleSlug: String? = null,
+): ColorScheme {
+    if (themePack.id == LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID) {
+        return buildDynamicConsoleColorScheme(ConsoleColorPalettes.resolve(activeConsoleSlug))
+    }
     val accent = parseHexColor(themePack.accentHex, Color(0xFF5CA8FF))
     val secondary = parseHexColor(themePack.secondaryAccentHex, Color(0xFF7CE8FF))
     val background = parseHexColor(themePack.backgroundHex, Color(0xFF0B101A))
@@ -107,11 +160,45 @@ fun buildOdinDeckColorScheme(themePack: ThemePack): ColorScheme {
 }
 
 @Composable
+private fun animateDynamicColorScheme(target: ColorScheme): ColorScheme {
+    val spec = tween<Color>(durationMillis = DYNAMIC_THEME_ANIM_MS)
+    val primary by animateColorAsState(target.primary, spec, label = "dyn_primary")
+    val secondary by animateColorAsState(target.secondary, spec, label = "dyn_secondary")
+    val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "dyn_primary_container")
+    val secondaryContainer by animateColorAsState(target.secondaryContainer, spec, label = "dyn_secondary_container")
+    val background by animateColorAsState(target.background, spec, label = "dyn_bg")
+    val surface by animateColorAsState(target.surface, spec, label = "dyn_surface")
+    val surfaceVariant by animateColorAsState(target.surfaceVariant, spec, label = "dyn_surface_variant")
+    val surfaceContainer by animateColorAsState(target.surfaceContainer, spec, label = "dyn_surface_container")
+    val surfaceContainerHigh by animateColorAsState(target.surfaceContainerHigh, spec, label = "dyn_surface_high")
+    val outline by animateColorAsState(target.outline, spec, label = "dyn_outline")
+    return target.copy(
+        primary = primary,
+        secondary = secondary,
+        primaryContainer = primaryContainer,
+        secondaryContainer = secondaryContainer,
+        background = background,
+        surface = surface,
+        surfaceVariant = surfaceVariant,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        outline = outline,
+    )
+}
+
+@Composable
 fun OdinDeckTheme(
     themePack: ThemePack,
+    activeConsoleSlug: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = buildOdinDeckColorScheme(themePack)
+    val targetScheme = buildOdinDeckColorScheme(themePack, activeConsoleSlug)
+    val colorScheme =
+        if (themePack.id == LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID) {
+            animateDynamicColorScheme(targetScheme)
+        } else {
+            targetScheme
+        }
     CompositionLocalProvider(LocalThemePack provides themePack) {
         MaterialTheme(
             colorScheme = colorScheme,

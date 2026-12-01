@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -31,13 +32,13 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -50,7 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.romm.BiosFileItem
 import dev.odindeck.launcher.ui.BiosActions
+import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
@@ -117,14 +120,14 @@ fun BiosBrowserScreen(
         if (platforms.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    FilterChip(
+                    ConsoleFilterChip(
                         selected = selectedPlatform == null,
                         onClick = { actions.onSelectPlatform(null) },
                         label = { Text("All Systems (${items.size})") },
                     )
                 }
                 items(platforms) { plat ->
-                    FilterChip(
+                    ConsoleFilterChip(
                         selected = selectedPlatform == plat,
                         onClick = { actions.onSelectPlatform(plat) },
                         label = { Text(plat) },
@@ -169,7 +172,7 @@ private fun BiosFolderPromptCard(onPickBiosFolder: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Button(onClick = onPickBiosFolder) { Text("Pick Folder") }
+            ConsoleButton(onClick = onPickBiosFolder) { Text("Pick Folder") }
         }
     }
 }
@@ -186,6 +189,21 @@ private fun BiosContentList(
     onDeleteLocal: (BiosFileItem) -> Unit,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
+    val saved = remember { focusMemory.get(BIOS_SCREEN_KEY) }
+    val listState =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
+    DisposableEffect(listState) {
+        onDispose {
+            focusMemory.recordScroll(
+                BIOS_SCREEN_KEY,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
     val targetIndex = remember(filtered) { focusMemory.resolveTargetIndex(BIOS_SCREEN_KEY, filtered.map { it.id.toString() }) }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = filtered.size, enabled = filtered.isNotEmpty())
@@ -216,6 +234,7 @@ private fun BiosContentList(
         }
         else -> {
             LazyColumn(
+                state = listState,
                 contentPadding = ConsoleScreenChrome.ListBottomPadding,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),

@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.ui.settings
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
@@ -27,24 +30,21 @@ import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -57,9 +57,14 @@ import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.RommConnectionUiState
 import dev.odindeck.launcher.ui.SettingsActions
+import dev.odindeck.launcher.ui.components.ConsoleButton
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleStepperRow
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
-import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.components.ConsoleTextField
+import dev.odindeck.launcher.ui.components.ConsoleToggleRow
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
@@ -85,15 +90,34 @@ fun SettingsScreen(
     rommState: RommConnectionUiState = RommConnectionUiState(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
+    focusState: SettingsFocusState? = null,
+    onUpdateFocusState: ((SettingsFocusState) -> Unit)? = null,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
-    val resolvedInitial =
-        remember(initialSection) {
-            SettingsCategory.entries.firstOrNull { it.name.equals(initialSection, ignoreCase = true) }
-                ?: SettingsCategory.ROMM_BIOS
+    var localFocusState by remember(initialSection) {
+        mutableStateOf(SettingsFocusReducer.initial(initialSection))
+    }
+    val activeFocusState = focusState ?: localFocusState
+    val updateFocusState: (SettingsFocusState) -> Unit = { updated ->
+        if (onUpdateFocusState != null) onUpdateFocusState(updated) else localFocusState = updated
+    }
+
+    val selectedCategory =
+        remember(activeFocusState.selectedCategoryName) {
+            SettingsCategory.entries.firstOrNull {
+                it.name.equals(activeFocusState.selectedCategoryName, ignoreCase = true)
+            } ?: SettingsCategory.ROMM_BIOS
         }
-    var selectedCategory by remember(resolvedInitial) { mutableStateOf(resolvedInitial) }
+
+    val detailFirstFocus = remember(selectedCategory) { FocusRequester() }
+
+    LaunchedEffect(activeFocusState.zone, selectedCategory) {
+        if (activeFocusState.zone == SettingsFocusZone.DETAIL_PANE && activeFocusState.editingFieldKey == null) {
+            withFrameNanos { }
+            runCatching { detailFirstFocus.requestFocus() }
+        }
+    }
 
     Column(
         modifier =
@@ -114,44 +138,113 @@ fun SettingsScreen(
         ) {
             SettingsCategoryRail(
                 selected = selectedCategory,
-                onSelect = { cat ->
-                    selectedCategory = cat
+                isRailZoneActive = activeFocusState.zone == SettingsFocusZone.CATEGORY_RAIL,
+                onPreviewFocus = { cat ->
+                    if (activeFocusState.selectedCategoryName != cat.name ||
+                        activeFocusState.zone != SettingsFocusZone.CATEGORY_RAIL
+                    ) {
+                        updateFocusState(SettingsFocusReducer.onCategoryPreviewFocused(activeFocusState, cat.name))
+                        onSelectSection?.invoke(cat.name)
+                    }
+                },
+                onActivate = { cat ->
+                    updateFocusState(SettingsFocusReducer.onCategoryActivated(activeFocusState, cat.name))
                     onSelectSection?.invoke(cat.name)
                 },
                 modifier = Modifier.width(220.dp).fillMaxHeight(),
             )
-            LazyColumn(
-                contentPadding = ConsoleScreenChrome.ListBottomPadding,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+            SettingsDetailScrollPane(
+                selectedCategory = selectedCategory,
+                activeFocusState = activeFocusState,
+                updateFocusState = updateFocusState,
+                detailFirstFocus = detailFirstFocus,
+                prefs = prefs,
+                availableThemes = availableThemes,
+                emulators = emulators,
+                diagnostics = diagnostics,
+                rommState = rommState,
+                actions = actions,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-            ) {
-                item(key = selectedCategory.name) {
-                    SettingsDetailPane(
-                        category = selectedCategory,
-                        prefs = prefs,
-                        availableThemes = availableThemes,
-                        emulators = emulators,
-                        diagnostics = diagnostics,
-                        rommState = rommState,
-                        actions = actions,
-                    )
-                }
-            }
+            )
         }
+    }
+}
+
+@Composable
+private fun SettingsDetailScrollPane(
+    selectedCategory: SettingsCategory,
+    activeFocusState: SettingsFocusState,
+    updateFocusState: (SettingsFocusState) -> Unit,
+    detailFirstFocus: FocusRequester,
+    prefs: LauncherPreferences,
+    availableThemes: List<ThemePack>,
+    emulators: List<ResolvedEmulator>,
+    diagnostics: SaveStorageDiagnostics,
+    rommState: RommConnectionUiState,
+    actions: SettingsActions,
+    modifier: Modifier = Modifier,
+) {
+    val detailScrollState = rememberScrollState()
+    LaunchedEffect(selectedCategory) {
+        detailScrollState.scrollTo(0)
+    }
+
+    Column(
+        modifier =
+            modifier
+                .verticalScroll(detailScrollState)
+                .focusGroup()
+                .onFocusChanged { state ->
+                    if (state.hasFocus && activeFocusState.zone != SettingsFocusZone.DETAIL_PANE) {
+                        updateFocusState(
+                            SettingsFocusReducer.onCategoryActivated(activeFocusState, selectedCategory.name),
+                        )
+                    }
+                }.padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        SettingsDetailPane(
+            category = selectedCategory,
+            prefs = prefs,
+            availableThemes = availableThemes,
+            emulators = emulators,
+            diagnostics = diagnostics,
+            rommState = rommState,
+            activeEditingFieldKey = activeFocusState.editingFieldKey,
+            onRequestTextEdit = { key ->
+                val next =
+                    if (key != null) {
+                        SettingsFocusReducer.onEnterTextEdit(activeFocusState, key)
+                    } else {
+                        SettingsFocusReducer.onExitTextEdit(activeFocusState)
+                    }
+                updateFocusState(next)
+            },
+            firstControlFocus = detailFirstFocus,
+            actions = actions,
+        )
     }
 }
 
 @Composable
 private fun SettingsCategoryRail(
     selected: SettingsCategory,
-    onSelect: (SettingsCategory) -> Unit,
+    isRailZoneActive: Boolean,
+    onPreviewFocus: (SettingsCategory) -> Unit,
+    onActivate: (SettingsCategory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = activeFocus, key = "settings_rail")
+    val requesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
+
+    LaunchedEffect(isRailZoneActive, selected) {
+        if (isRailZoneActive) {
+            withFrameNanos { }
+            runCatching { requesters[selected]?.requestFocus() }
+        }
+    }
 
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.focusGroup(),
         contentPadding = ConsoleScreenChrome.ListBottomPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -159,6 +252,9 @@ private fun SettingsCategoryRail(
             val isSelected = category == selected
             val interactionSource = remember { MutableInteractionSource() }
             val focused by interactionSource.collectIsFocusedAsState()
+            LaunchedEffect(focused) {
+                if (focused) onPreviewFocus(category)
+            }
             Surface(
                 shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
                 color =
@@ -183,8 +279,8 @@ private fun SettingsCategoryRail(
                             secondaryColor = MaterialTheme.colorScheme.secondary,
                         ).consoleClickable(
                             interactionSource = interactionSource,
-                            onClick = { onSelect(category) },
-                            focusRequester = if (isSelected) activeFocus else null,
+                            onClick = { onActivate(category) },
+                            focusRequester = requesters[category],
                         ),
             ) {
                 Row(
@@ -228,30 +324,62 @@ private fun SettingsDetailPane(
     emulators: List<ResolvedEmulator>,
     diagnostics: SaveStorageDiagnostics,
     rommState: RommConnectionUiState,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
     when (category) {
         SettingsCategory.ROMM_BIOS ->
             RommSettingsCard(
                 rommState = rommState,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = firstControlFocus,
                 actions = actions,
             )
         SettingsCategory.STORAGE ->
             StorageAndSavesCard(
                 prefs = prefs,
                 diagnostics = diagnostics,
+                firstControlFocus = firstControlFocus,
                 actions = actions,
             )
         SettingsCategory.APPEARANCE ->
             AppearanceAndAudioCard(
                 prefs = prefs,
                 themes = availableThemes,
+                firstControlFocus = firstControlFocus,
                 actions = actions,
             )
-        SettingsCategory.PC_STREAMING -> PcStreamingSettingsCard(actions.onSavePcStreaming)
-        SettingsCategory.EMULATORS -> EmulatorSummaryCard(emulators)
-        SettingsCategory.SCRAPERS_RA -> ScrapersAndRaCard(prefs, actions.onSaveScraperRa, actions.onUpdatePrefs)
-        SettingsCategory.SYSTEM -> SystemAndHomeCard(prefs, actions.onUpdatePrefs, actions.onRequestHomeRole)
+        SettingsCategory.PC_STREAMING ->
+            PcStreamingSettingsCard(
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = firstControlFocus,
+                onSavePcStreaming = actions.onSavePcStreaming,
+            )
+        SettingsCategory.EMULATORS ->
+            EmulatorSummaryCard(
+                emulators = emulators,
+                firstControlFocus = firstControlFocus,
+            )
+        SettingsCategory.SCRAPERS_RA ->
+            ScrapersAndRaCard(
+                prefs = prefs,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = firstControlFocus,
+                onSaveScraperRa = actions.onSaveScraperRa,
+                onUpdatePrefs = actions.onUpdatePrefs,
+            )
+        SettingsCategory.SYSTEM ->
+            SystemAndHomeCard(
+                prefs = prefs,
+                firstControlFocus = firstControlFocus,
+                onUpdatePrefs = actions.onUpdatePrefs,
+                onRequestHomeRole = actions.onRequestHomeRole,
+            )
     }
 }
 
@@ -274,9 +402,13 @@ private fun SettingsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RommSettingsCard(
     rommState: RommConnectionUiState,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
     var url by remember(rommState.baseUrl) { mutableStateOf(rommState.baseUrl) }
@@ -313,47 +445,62 @@ private fun RommSettingsCard(
         rommState.statusError?.takeIf { it.isNotBlank() }?.let { err ->
             Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        OutlinedTextField(
+        ConsoleTextField(
+            fieldKey = "romm_url",
             value = url,
             onValueChange = { url = it },
-            label = { Text("Server URL or LAN IP") },
-            singleLine = true,
+            label = "Server URL or LAN IP",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
+            focusRequester = firstControlFocus,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        ConsoleTextField(
+            fieldKey = "romm_token",
             value = token,
             onValueChange = { token = it },
-            label = { Text("Client API Token (rmm_...)") },
-            singleLine = true,
+            label = "Client API Token (rmm_...)",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        ConsoleTextField(
+            fieldKey = "romm_pairing_code",
             value = pairingCode,
             onValueChange = { pairingCode = it },
-            label = { Text("Or 8-digit Pairing Code") },
-            singleLine = true,
+            label = "Or 8-digit Pairing Code",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
         )
-        SettingToggleRow("Trust Self-Signed LAN Certs", trustSelfSigned) { trustSelfSigned = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { actions.onSaveRomm(url, token, trustSelfSigned) }) { Text("Save Token") }
-            FilledTonalButton(onClick = { actions.onPairRommCode(url, pairingCode, trustSelfSigned) }) { Text("Pair Code") }
-            FilledTonalButton(onClick = actions.onOpenBiosManager) { Text("Open BIOS Manager") }
+        ConsoleToggleRow("Trust Self-Signed LAN Certs", trustSelfSigned) { trustSelfSigned = it }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleButton(onClick = { actions.onSaveRomm(url, token, trustSelfSigned) }) { Text("Save Token") }
+            ConsoleTonalButton(onClick = { actions.onPairRommCode(url, pairingCode, trustSelfSigned) }) { Text("Pair Code") }
+            ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Open BIOS Manager") }
         }
         if (rommState.isConnected) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalButton(onClick = actions.onSyncRommNow) { Text("Sync Now") }
-                FilledTonalButton(onClick = actions.onTestRomm) { Text("Test Connection") }
-                OutlinedButton(onClick = actions.onDisconnectRomm) { Text("Disconnect") }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ConsoleTonalButton(onClick = actions.onSyncRommNow) { Text("Sync Now") }
+                ConsoleTonalButton(onClick = actions.onTestRomm) { Text("Test Connection") }
+                ConsoleOutlinedButton(onClick = actions.onDisconnectRomm) { Text("Disconnect") }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StorageAndSavesCard(
     prefs: LauncherPreferences,
     diagnostics: SaveStorageDiagnostics,
+    firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
     SettingsCard("Least-Privilege SAF Folders & Android 15 Save Bridge") {
@@ -372,22 +519,30 @@ private fun StorageAndSavesCard(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.secondary,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = actions.onPickRomFolder) { Text("Pick ROM Folder") }
-            FilledTonalButton(onClick = actions.onPickBiosFolder) { Text("Pick BIOS Folder") }
-            FilledTonalButton(onClick = actions.onPickThemesFolder) { Text("Themes Folder") }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleTonalButton(onClick = actions.onPickRomFolder, focusRequester = firstControlFocus) {
+                Text("Pick ROM Folder")
+            }
+            ConsoleTonalButton(onClick = actions.onPickBiosFolder) { Text("Pick BIOS Folder") }
+            ConsoleTonalButton(onClick = actions.onPickThemesFolder) { Text("Themes Folder") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = actions.onScanLocalRoms) { Text("Scan Local ROMs") }
-            FilledTonalButton(onClick = actions.onOpenBiosManager) { Text("Browse RomM BIOS") }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleButton(onClick = actions.onScanLocalRoms) { Text("Scan Local ROMs") }
+            ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Browse RomM BIOS") }
         }
-        SettingToggleRow("Flat BIOS Folder Layout (no platform subfolder)", prefs.biosFlatLayout) { v ->
+        ConsoleToggleRow("Flat BIOS Folder Layout (no platform subfolder)", prefs.biosFlatLayout) { v ->
             actions.onUpdatePrefs { it.copy(biosFlatLayout = v) }
         }
-        SettingToggleRow("Enable Root (libsu) for Android/data Saves", prefs.allowRootSaves) { v ->
+        ConsoleToggleRow("Enable Root (libsu) for Android/data Saves", prefs.allowRootSaves) { v ->
             actions.onUpdatePrefs { it.copy(allowRootSaves = v) }
         }
-        SettingToggleRow("Enable Shizuku Fallback for Android/data Saves", prefs.allowShizukuSaves) { v ->
+        ConsoleToggleRow("Enable Shizuku Fallback for Android/data Saves", prefs.allowShizukuSaves) { v ->
             actions.onUpdatePrefs { it.copy(allowShizukuSaves = v) }
         }
         Text(
@@ -400,45 +555,61 @@ private fun StorageAndSavesCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearanceAndAudioCard(
     prefs: LauncherPreferences,
     themes: List<ThemePack>,
+    firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
     SettingsCard("Theme Pack, Motion & Console Audio") {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            themes.forEach { pack ->
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            themes.forEachIndexed { index, pack ->
+                val requester = if (index == 0) firstControlFocus else null
                 if (prefs.activeThemeId == pack.id) {
-                    Button(onClick = { actions.onSelectTheme(pack) }) { Text(pack.name) }
+                    ConsoleButton(onClick = { actions.onSelectTheme(pack) }, focusRequester = requester) {
+                        Text(pack.name)
+                    }
                 } else {
-                    FilledTonalButton(onClick = { actions.onSelectTheme(pack) }) { Text(pack.name) }
+                    ConsoleTonalButton(onClick = { actions.onSelectTheme(pack) }, focusRequester = requester) {
+                        Text(pack.name)
+                    }
                 }
             }
         }
-        GamepadStepperRow(
+        ConsoleStepperRow(
             label = "Hero Blur Radius: ${prefs.heroBlurDp.toInt()} dp",
             fraction = (prefs.heroBlurDp / 32f).coerceIn(0f, 1f),
             onDecrement = { actions.onUpdatePrefs { it.copy(heroBlurDp = (it.heroBlurDp - 2f).coerceAtLeast(0f)) } },
             onIncrement = { actions.onUpdatePrefs { it.copy(heroBlurDp = (it.heroBlurDp + 2f).coerceAtMost(32f)) } },
+            firstFocusRequester = if (themes.isEmpty()) firstControlFocus else null,
         )
-        GamepadStepperRow(
+        ConsoleStepperRow(
             label = "Hero Dimming: ${(prefs.heroDimAlpha * 100).toInt()}%",
             fraction = prefs.heroDimAlpha.coerceIn(0f, 1f),
             onDecrement = { actions.onUpdatePrefs { it.copy(heroDimAlpha = (it.heroDimAlpha - 0.05f).coerceAtLeast(0.25f)) } },
             onIncrement = { actions.onUpdatePrefs { it.copy(heroDimAlpha = (it.heroDimAlpha + 0.05f).coerceAtMost(0.92f)) } },
         )
-        SettingToggleRow("Haptic Feedback", prefs.hapticsEnabled) { v ->
+        ConsoleToggleRow("Haptic Feedback", prefs.hapticsEnabled) { v ->
             actions.onUpdatePrefs { it.copy(hapticsEnabled = v) }
         }
-        SettingToggleRow("Procedural UI Sound Effects", prefs.sfxEnabled) { v ->
+        ConsoleToggleRow("Procedural UI Sound Effects", prefs.sfxEnabled) { v ->
             actions.onUpdatePrefs { it.copy(sfxEnabled = v) }
         }
     }
 }
 
 @Composable
-private fun PcStreamingSettingsCard(onSavePcStreaming: (String, String, String, String, String, String) -> Unit) {
+private fun PcStreamingSettingsCard(
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
+    onSavePcStreaming: (String, String, String, String, String, String) -> Unit,
+) {
     var hostIp by remember { mutableStateOf("") }
     var apolloUser by remember { mutableStateOf("") }
     var apolloPass by remember { mutableStateOf("") }
@@ -447,53 +618,66 @@ private fun PcStreamingSettingsCard(onSavePcStreaming: (String, String, String, 
     var steamBpUuid by remember { mutableStateOf("") }
 
     SettingsCard("PC Streaming (Apollo + Artemis + Playnite Bridge)") {
-        OutlinedTextField(
-            hostIp,
-            { hostIp = it },
-            label = { Text("PC LAN IP Address") },
-            singleLine = true,
+        ConsoleTextField(
+            fieldKey = "pc_host_ip",
+            value = hostIp,
+            onValueChange = { hostIp = it },
+            label = "PC LAN IP Address",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
+            focusRequester = firstControlFocus,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                apolloUser,
-                { apolloUser = it },
-                label = { Text("Apollo Username") },
-                singleLine = true,
+            ConsoleTextField(
+                fieldKey = "pc_apollo_user",
+                value = apolloUser,
+                onValueChange = { apolloUser = it },
+                label = "Apollo Username",
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
-                apolloPass,
-                { apolloPass = it },
-                label = { Text("Apollo Password") },
-                singleLine = true,
+            ConsoleTextField(
+                fieldKey = "pc_apollo_pass",
+                value = apolloPass,
+                onValueChange = { apolloPass = it },
+                label = "Apollo Password",
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.weight(1f),
             )
         }
-        OutlinedTextField(
+        ConsoleTextField(
+            fieldKey = "pc_playnite_token",
             value = playniteToken,
             onValueChange = { playniteToken = it },
-            label = { Text("Playnite Bridge Bearer Token (Port 47995)") },
-            singleLine = true,
+            label = "Playnite Bridge Bearer Token (Port 47995)",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                mac,
-                { mac = it },
-                label = { Text("PC MAC (Wake-on-LAN)") },
-                singleLine = true,
+            ConsoleTextField(
+                fieldKey = "pc_mac",
+                value = mac,
+                onValueChange = { mac = it },
+                label = "PC MAC (Wake-on-LAN)",
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
-                steamBpUuid,
-                { steamBpUuid = it },
-                label = { Text("Steam Big Picture AppUUID") },
-                singleLine = true,
+            ConsoleTextField(
+                fieldKey = "pc_steam_bp_uuid",
+                value = steamBpUuid,
+                onValueChange = { steamBpUuid = it },
+                label = "Steam Big Picture AppUUID",
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.weight(1f),
             )
         }
-        Button(onClick = { onSavePcStreaming(hostIp, apolloUser, apolloPass, mac, playniteToken, steamBpUuid) }) {
+        ConsoleButton(onClick = { onSavePcStreaming(hostIp, apolloUser, apolloPass, mac, playniteToken, steamBpUuid) }) {
             Text("Save PC Streaming Config")
         }
     }
@@ -502,6 +686,9 @@ private fun PcStreamingSettingsCard(onSavePcStreaming: (String, String, String, 
 @Composable
 private fun ScrapersAndRaCard(
     prefs: LauncherPreferences,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
     onSaveScraperRa: (String, String, String) -> Unit,
     onUpdatePrefs: ((LauncherPreferences) -> LauncherPreferences) -> Unit,
 ) {
@@ -510,21 +697,40 @@ private fun ScrapersAndRaCard(
     var raKey by remember { mutableStateOf("") }
 
     SettingsCard("Artwork Scrapers & RetroAchievements") {
-        OutlinedTextField(
-            sgdbKey,
-            { sgdbKey = it },
-            label = { Text("SteamGridDB API v2 Key") },
-            singleLine = true,
+        ConsoleTextField(
+            fieldKey = "sgdb_key",
+            value = sgdbKey,
+            onValueChange = { sgdbKey = it },
+            label = "SteamGridDB API v2 Key",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
+            focusRequester = firstControlFocus,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(raUser, { raUser = it }, label = { Text("RA Username") }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(raKey, { raKey = it }, label = { Text("RA Web API Key") }, singleLine = true, modifier = Modifier.weight(1f))
+            ConsoleTextField(
+                fieldKey = "ra_user",
+                value = raUser,
+                onValueChange = { raUser = it },
+                label = "RA Username",
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestTextEdit,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleTextField(
+                fieldKey = "ra_key",
+                value = raKey,
+                onValueChange = { raKey = it },
+                label = "RA Web API Key",
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestTextEdit,
+                modifier = Modifier.weight(1f),
+            )
         }
-        SettingToggleRow("RetroAchievements Hardcore Save Guard", prefs.raHardcoreGuard) { v ->
+        ConsoleToggleRow("RetroAchievements Hardcore Save Guard", prefs.raHardcoreGuard) { v ->
             onUpdatePrefs { it.copy(raHardcoreGuard = v) }
         }
-        Button(onClick = { onSaveScraperRa(sgdbKey, raUser, raKey) }) { Text("Save Keys") }
+        ConsoleButton(onClick = { onSaveScraperRa(sgdbKey, raUser, raKey) }) { Text("Save Keys") }
     }
 }
 
@@ -532,13 +738,17 @@ private fun ScrapersAndRaCard(
 @Composable
 private fun SystemAndHomeCard(
     prefs: LauncherPreferences,
+    firstControlFocus: FocusRequester,
     onUpdatePrefs: ((LauncherPreferences) -> LauncherPreferences) -> Unit,
     onRequestHomeRole: () -> Unit,
 ) {
     SettingsCard("Gamepad Layout, Startup Tab & Default Home App") {
-        SettingToggleRow("Nintendo A/B Button Swap", prefs.swapNintendoButtons) { v ->
-            onUpdatePrefs { it.copy(swapNintendoButtons = v) }
-        }
+        ConsoleToggleRow(
+            label = "Nintendo A/B Button Swap",
+            checked = prefs.swapNintendoButtons,
+            onCheckedChange = { v -> onUpdatePrefs { it.copy(swapNintendoButtons = v) } },
+            focusRequester = firstControlFocus,
+        )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Default Startup Tab",
@@ -552,78 +762,67 @@ private fun SystemAndHomeCard(
                 ConsoleTab.entries.forEach { tab ->
                     val isSelected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true)
                     if (isSelected) {
-                        Button(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
+                        ConsoleButton(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
                             Text(tab.label)
                         }
                     } else {
-                        FilledTonalButton(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
+                        ConsoleTonalButton(onClick = { onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } }) {
                             Text(tab.label)
                         }
                     }
                 }
             }
         }
-        FilledTonalButton(onClick = onRequestHomeRole) { Text("Set OdinDeck as Default Home App") }
+        ConsoleTonalButton(onClick = onRequestHomeRole) { Text("Set OdinDeck as Default Home App") }
     }
 }
 
 @Composable
-private fun EmulatorSummaryCard(emulators: List<ResolvedEmulator>) {
+private fun EmulatorSummaryCard(
+    emulators: List<ResolvedEmulator>,
+    firstControlFocus: FocusRequester,
+) {
     val installedCount = emulators.count { it.isInstalled }
     SettingsCard("Detected Emulators ($installedCount / ${emulators.size} installed)") {
-        emulators.forEach { item ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(item.spec.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Text(
-                    text = if (item.isInstalled) "Installed" else "Not installed",
-                    style = MaterialTheme.typography.labelMedium,
-                    color =
-                        if (item.isInstalled) {
-                            Color(0xFF34D399)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                )
+        emulators.forEachIndexed { index, item ->
+            val interactionSource = remember { MutableInteractionSource() }
+            val focused by interactionSource.collectIsFocusedAsState()
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .consoleFocusRing(
+                            isFocused = focused,
+                            cornerRadius = 12.dp,
+                            primaryColor = MaterialTheme.colorScheme.primary,
+                            secondaryColor = MaterialTheme.colorScheme.secondary,
+                        ).consoleClickable(
+                            interactionSource = interactionSource,
+                            onClick = {},
+                            focusRequester = if (index == 0) firstControlFocus else null,
+                        ),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(item.spec.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = if (item.isInstalled) "Installed" else "Not installed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color =
+                            if (item.isInstalled) {
+                                Color(0xFF34D399)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun GamepadStepperRow(
-    label: String,
-    fraction: Float,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onDecrement) { Text("-") }
-                FilledTonalButton(onClick = onIncrement) { Text("+") }
-            }
-        }
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun SettingToggleRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

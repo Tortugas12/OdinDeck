@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.theme.ThemePackRepository
@@ -99,8 +100,19 @@ class MainActivity : ComponentActivity() {
                 lifecycleScope.launch(Dispatchers.IO) {
                     runCatching {
                         contentResolver.openInputStream(uri)?.use { stream ->
-                            val saved = SystemIconCatalog.saveCustomIconStream(filesDir, slug, stream)
-                            platformDao.updateCustomIcon(platformId, saved.absolutePath)
+                            val targetSlug = PlatformCanonicalizer.canonicalSlug(slug)
+                            val saved = SystemIconCatalog.saveCustomIconStream(filesDir, targetSlug, stream)
+                            val matchingIds =
+                                platformDao
+                                    .getAll()
+                                    .filter {
+                                        PlatformCanonicalizer.canonicalSlug(it.fsSlug.ifBlank { it.slug }) == targetSlug
+                                    }.map { it.id }
+                            if (matchingIds.isNotEmpty()) {
+                                platformDao.updateCustomIconForIds(matchingIds, saved.absolutePath)
+                            } else {
+                                platformDao.updateCustomIcon(platformId, saved.absolutePath)
+                            }
                         }
                     }
                 }

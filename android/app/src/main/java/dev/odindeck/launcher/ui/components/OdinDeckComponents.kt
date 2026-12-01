@@ -33,17 +33,17 @@ import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -639,19 +639,29 @@ fun UnifiedFilterBar(
     filter: FilterState,
     onFilterChange: (FilterState) -> Unit,
     modifier: Modifier = Modifier,
+    activeEditingFieldKey: String? = null,
+    onRequestEditField: ((String?) -> Unit)? = null,
 ) {
+    var localEditingKey by remember { mutableStateOf<String?>(null) }
+    val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
+    val handleEdit: (String?) -> Unit = { key ->
+        if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
+    }
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            ConsoleTextField(
+                fieldKey = "filter_search",
                 value = filter.query,
                 onValueChange = { onFilterChange(filter.copy(query = it)) },
-                singleLine = true,
+                activeEditingFieldKey = resolvedEditingKey,
+                onRequestEdit = handleEdit,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = { Text("Search games by name...") },
+                placeholder = "Search games by name...",
                 modifier = Modifier.fillMaxWidth(),
             )
             FlowRow(
@@ -659,7 +669,7 @@ fun UnifiedFilterBar(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 InstallFilter.entries.forEach { mode ->
-                    FilterChip(
+                    ConsoleFilterChip(
                         selected = filter.installFilter == mode,
                         onClick = { onFilterChange(filter.copy(installFilter = mode)) },
                         label = {
@@ -674,7 +684,7 @@ fun UnifiedFilterBar(
                     )
                 }
                 SortMode.entries.forEach { sort ->
-                    FilterChip(
+                    ConsoleFilterChip(
                         selected = filter.sortMode == sort,
                         onClick = { onFilterChange(filter.copy(sortMode = sort)) },
                         label = {
@@ -691,7 +701,7 @@ fun UnifiedFilterBar(
                     )
                 }
                 ControllerFilter.entries.forEach { ctrl ->
-                    FilterChip(
+                    ConsoleFilterChip(
                         selected = filter.controllerFilter == ctrl,
                         onClick = { onFilterChange(filter.copy(controllerFilter = ctrl)) },
                         label = {

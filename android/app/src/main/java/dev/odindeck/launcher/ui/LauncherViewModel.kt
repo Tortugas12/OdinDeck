@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
@@ -14,6 +15,7 @@ import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
 import dev.odindeck.launcher.data.download.DownloadProgress
 import dev.odindeck.launcher.data.download.RomDownloadEngine
+import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.ra.RetroAchievementsRepository
 import dev.odindeck.launcher.data.romm.LocalRomScanner
 import dev.odindeck.launcher.data.romm.RommSyncRepository
@@ -27,14 +29,12 @@ import dev.odindeck.launcher.data.session.GameLaunchCoordinator
 import dev.odindeck.launcher.data.session.LaunchActionResult
 import dev.odindeck.launcher.data.session.PlaySessionTracker
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -67,7 +67,6 @@ data class HomeLibraryStats(
     }
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LauncherViewModel
     @Inject
@@ -88,10 +87,15 @@ class LauncherViewModel
         private val downloadTaskDao = db.downloadTaskDao()
 
         val platforms: StateFlow<List<PlatformItem>> =
-            platformDao
-                .observeAll()
-                .map { list -> list.map { it.toDomain() } }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            combine(
+                platformDao.observeAll(),
+                gameDao.observeAllVisible(),
+            ) { rawPlatforms, rawGames ->
+                PlatformCanonicalizer.mergePlatforms(
+                    platforms = rawPlatforms.map { it.toDomain() },
+                    games = rawGames.map { it.toDomain() },
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val recentGames: StateFlow<List<GameItem>> =
             gameDao
@@ -132,12 +136,27 @@ class LauncherViewModel
 
         val filteredPlatformGames: StateFlow<List<GameItem>> =
             combine(
-                _selectedPlatformId.flatMapLatest { id ->
-                    if (id.isNullOrBlank()) gameDao.observeAllVisible() else gameDao.observeByPlatform(id)
-                },
+                _selectedPlatformId,
+                platformDao.observeAll(),
+                gameDao.observeAllVisible(),
                 _filterState,
-            ) { entities, filter ->
-                ParsingUtils.applyFilterAndSort(entities.map { it.toDomain() }, filter)
+            ) { selectedId, rawPlatforms, rawGames, filter ->
+                val domainGames = rawGames.map { it.toDomain() }
+                val scoped =
+                    when {
+                        selectedId.isNullOrBlank() -> domainGames
+                        selectedId == PlayniteBridgeClient.PC_PLATFORM_ID ->
+                            domainGames.filter { it.platformId == selectedId }
+                        else -> {
+                            val canonicalSlug =
+                                PlatformCanonicalizer.resolveCanonicalSlugForPlatformId(
+                                    platformId = selectedId,
+                                    platforms = rawPlatforms.map { it.toDomain() },
+                                )
+                            PlatformCanonicalizer.mergeGamesForCanonicalPlatform(canonicalSlug, domainGames)
+                        }
+                    }
+                ParsingUtils.applyFilterAndSort(scoped, filter)
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val allFilteredGames: StateFlow<List<GameItem>> =
@@ -150,7 +169,7 @@ class LauncherViewModel
 
         val streamingGames: StateFlow<List<GameItem>> =
             combine(
-                gameDao.observeByPlatform(dev.odindeck.launcher.data.pc.PlayniteBridgeClient.PC_PLATFORM_ID),
+                gameDao.observeByPlatform(PlayniteBridgeClient.PC_PLATFORM_ID),
                 _filterState,
             ) { entities, filter ->
                 ParsingUtils.applyFilterAndSort(entities.map { it.toDomain() }, filter)
@@ -293,7 +312,17 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 dev.odindeck.launcher.ui.systems.SystemIconCatalog
                     .deleteCustomIconFile(platform.customIconPath)
-                platformDao.updateCustomIcon(platform.id, null)
+                val targetSlug = PlatformCanonicalizer.canonicalSlug(platform.fsSlug.ifBlank { platform.slug })
+                val matchingIds =
+                    platformDao
+                        .getAll()
+                        .filter { PlatformCanonicalizer.canonicalSlug(it.fsSlug.ifBlank { it.slug }) == targetSlug }
+                        .map { it.id }
+                if (matchingIds.isNotEmpty()) {
+                    platformDao.updateCustomIconForIds(matchingIds, null)
+                } else {
+                    platformDao.updateCustomIcon(platform.id, null)
+                }
                 emitBanner("Restored default icon for ${platform.name}.")
             }
         }

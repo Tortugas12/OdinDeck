@@ -11,23 +11,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,11 +34,16 @@ import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.download.DownloadProgress
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+
+private const val DOWNLOADS_SCREEN_KEY = "tab:DOWNLOADS"
 
 @Composable
 fun DownloadQueueScreen(
@@ -55,8 +59,25 @@ fun DownloadQueueScreen(
     @Suppress("UNUSED_VARIABLE")
     val ignoredBack = onBack
     val freeGb = freeStorageBytes / (1024.0 * 1024.0 * 1024.0)
-    val firstFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = firstFocus, key = tasks.size, enabled = tasks.isNotEmpty())
+    val focusMemory = LocalFocusMemoryStore.current
+    val saved = remember { focusMemory.get(DOWNLOADS_SCREEN_KEY) }
+    val listState =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
+    DisposableEffect(listState) {
+        onDispose {
+            focusMemory.recordScroll(
+                DOWNLOADS_SCREEN_KEY,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+    val targetIndex = remember(tasks) { focusMemory.resolveTargetIndex(DOWNLOADS_SCREEN_KEY, tasks.map { it.taskId }) }
+    val initialFocus = remember { FocusRequester() }
+    RequestInitialFocus(focusRequester = initialFocus, key = tasks.size, enabled = tasks.isNotEmpty())
 
     Column(
         modifier =
@@ -78,6 +99,7 @@ fun DownloadQueueScreen(
             )
         } else {
             LazyColumn(
+                state = listState,
                 contentPadding = ConsoleScreenChrome.ListBottomPadding,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -93,7 +115,8 @@ fun DownloadQueueScreen(
                         onPause = onPause,
                         onResume = onResume,
                         onCancel = onCancel,
-                        primaryFocus = if (index == 0) firstFocus else null,
+                        onFocused = { focusMemory.recordFocus(DOWNLOADS_SCREEN_KEY, task.taskId) },
+                        primaryFocus = if (index == targetIndex) initialFocus else null,
                     )
                 }
             }
@@ -108,6 +131,7 @@ private fun DownloadTaskCard(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
+    onFocused: () -> Unit,
     primaryFocus: FocusRequester?,
 ) {
     val pack = LocalThemePack.current
@@ -126,7 +150,10 @@ private fun DownloadTaskCard(
                     cornerRadius = cornerRadius,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).onFocusChanged { cardHasFocus = it.hasFocus },
+                ).onFocusChanged {
+                    cardHasFocus = it.hasFocus
+                    if (it.hasFocus) onFocused()
+                },
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -142,26 +169,21 @@ private fun DownloadTaskCard(
                 val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
                 val canCancel = task.status != DownloadStatus.COMPLETED.name && task.status != DownloadStatus.CANCELLED.name
                 if (canPause) {
-                    FilledTonalButton(
+                    ConsoleTonalButton(
                         onClick = { onPause(task.taskId) },
-                        modifier = if (primaryFocus != null) Modifier.focusRequester(primaryFocus) else Modifier,
+                        focusRequester = primaryFocus,
                     ) { Text("Pause") }
                 }
                 if (canResume) {
-                    FilledTonalButton(
+                    ConsoleTonalButton(
                         onClick = { onResume(task.taskId) },
-                        modifier = if (primaryFocus != null && !canPause) Modifier.focusRequester(primaryFocus) else Modifier,
+                        focusRequester = if (!canPause) primaryFocus else null,
                     ) { Text("Resume") }
                 }
                 if (canCancel) {
-                    OutlinedButton(
+                    ConsoleOutlinedButton(
                         onClick = { onCancel(task.taskId) },
-                        modifier =
-                            if (primaryFocus != null && !canPause && !canResume) {
-                                Modifier.focusRequester(primaryFocus)
-                            } else {
-                                Modifier
-                            },
+                        focusRequester = if (!canPause && !canResume) primaryFocus else null,
                     ) { Text("Cancel") }
                 }
             }

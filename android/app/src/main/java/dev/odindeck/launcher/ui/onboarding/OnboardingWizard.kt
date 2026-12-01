@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,10 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.ui.components.ConsoleButton
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -90,9 +89,9 @@ fun OnboardingWizard(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilledTonalButton(onClick = onRequestHomeRole) { Text("1. Set Default Home") }
-                        FilledTonalButton(onClick = onPickRomFolder) { Text("2. Pick Base ROM Folder") }
-                        FilledTonalButton(onClick = onOpenSettings) { Text("3. Pair RomM / PC") }
+                        ConsoleTonalButton(onClick = onRequestHomeRole) { Text("1. Set Default Home") }
+                        ConsoleTonalButton(onClick = onPickRomFolder) { Text("2. Pick Base ROM Folder") }
+                        ConsoleTonalButton(onClick = onOpenSettings) { Text("3. Pair RomM / PC") }
                     }
                 }
                 HorizontalDivider(
@@ -104,9 +103,9 @@ fun OnboardingWizard(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
+                    ConsoleButton(
                         onClick = onFinish,
-                        modifier = Modifier.focusRequester(enterFocus),
+                        focusRequester = enterFocus,
                     ) {
                         Text("Enter ${BrandConfig.appName}")
                     }

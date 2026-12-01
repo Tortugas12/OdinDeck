@@ -3,6 +3,7 @@ package dev.odindeck.launcher.data.romm
 import android.net.Uri
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.core.storage.SafEntry
@@ -63,6 +64,7 @@ class LocalRomScanner
             val scanned = collectLocalFiles(treeUri, allowedExts)
             val existingRommGames = gameDao.getBySourceType(SourceType.ROMM.name)
             val existingLocalGames = gameDao.getBySourceType(SourceType.LOCAL.name).associateBy { it.id }
+            val existingPlatformsById = platformDao.getAll().associateBy { it.id }
             val now = System.currentTimeMillis()
 
             val plan = buildReconciliationPlan(scanned, existingRommGames, existingLocalGames, now)
@@ -71,13 +73,19 @@ class LocalRomScanner
                 gameDao.updateInstallState(rommGameId, isInstalled = true, localPath = docUri, updatedAt = now)
             }
             if (plan.localPlatforms.isNotEmpty()) {
-                platformDao.upsertAll(plan.localPlatforms)
+                val platformsWithIcons =
+                    plan.localPlatforms.map { platform ->
+                        val prevIcon = existingPlatformsById[platform.id]?.customIconPath
+                        if (prevIcon.isNullOrBlank()) platform else platform.copy(customIconPath = prevIcon)
+                    }
+                platformDao.upsertAll(platformsWithIcons)
+                platformDao.pruneMissingBySource(SourceType.LOCAL.name, platformsWithIcons.map { it.id })
+            } else {
+                platformDao.deleteBySourceType(SourceType.LOCAL.name)
             }
             if (plan.localGames.isNotEmpty()) {
                 gameDao.upsertAll(plan.localGames)
                 gameDao.pruneMissingBySource(SourceType.LOCAL.name, plan.localGames.map { it.id })
-            } else {
-                platformDao.deleteBySourceType(SourceType.LOCAL.name)
             }
             platformDao.refreshInstalledCounts()
 
@@ -186,88 +194,7 @@ class LocalRomScanner
                     "pcgame",
                 )
 
-            private val SLUG_ALIASES =
-                mapOf(
-                    "gc" to "ngc",
-                    "gamecube" to "ngc",
-                    "ngc" to "ngc",
-                    "wii" to "wii",
-                    "wiiu" to "wiiu",
-                    "ds" to "nds",
-                    "nds" to "nds",
-                    "3ds" to "3ds",
-                    "n3ds" to "3ds",
-                    "ps1" to "psx",
-                    "ps" to "psx",
-                    "psx" to "psx",
-                    "playstation" to "psx",
-                    "ps2" to "ps2",
-                    "ps3" to "ps3",
-                    "psp" to "psp",
-                    "vita" to "psvita",
-                    "psvita" to "psvita",
-                    "xbox" to "xbox",
-                    "ogxbox" to "xbox",
-                    "xbox360" to "xbox360",
-                    "x360" to "xbox360",
-                    "switch" to "switch",
-                    "nsw" to "switch",
-                    "snes" to "snes",
-                    "sfc" to "snes",
-                    "nes" to "nes",
-                    "fc" to "nes",
-                    "gba" to "gba",
-                    "gb" to "gb",
-                    "gbc" to "gbc",
-                    "n64" to "n64",
-                    "dc" to "dreamcast",
-                    "dreamcast" to "dreamcast",
-                    "md" to "genesis",
-                    "megadrive" to "genesis",
-                    "genesis" to "genesis",
-                    "saturn" to "saturn",
-                    "arcade" to "arcade",
-                    "mame" to "arcade",
-                    "fbneo" to "arcade",
-                    "pc" to "pc",
-                    "steam" to "pc",
-                    "windows" to "pc",
-                    "gamenative" to "pc",
-                    "droiddeck" to "pc",
-                )
-
-            private val DISPLAY_NAMES =
-                mapOf(
-                    "ngc" to ("Nintendo GameCube" to "GC"),
-                    "wii" to ("Nintendo Wii" to "WII"),
-                    "wiiu" to ("Nintendo Wii U" to "WIIU"),
-                    "nds" to ("Nintendo DS" to "NDS"),
-                    "3ds" to ("Nintendo 3DS" to "3DS"),
-                    "psx" to ("PlayStation" to "PS1"),
-                    "ps2" to ("PlayStation 2" to "PS2"),
-                    "ps3" to ("PlayStation 3" to "PS3"),
-                    "psp" to ("PlayStation Portable" to "PSP"),
-                    "psvita" to ("PlayStation Vita" to "VITA"),
-                    "xbox" to ("Xbox" to "XBOX"),
-                    "xbox360" to ("Xbox 360" to "360"),
-                    "switch" to ("Nintendo Switch" to "NSW"),
-                    "snes" to ("Super Nintendo" to "SNES"),
-                    "nes" to ("Nintendo Entertainment System" to "NES"),
-                    "gba" to ("Game Boy Advance" to "GBA"),
-                    "gb" to ("Game Boy" to "GB"),
-                    "gbc" to ("Game Boy Color" to "GBC"),
-                    "n64" to ("Nintendo 64" to "N64"),
-                    "dreamcast" to ("Sega Dreamcast" to "DC"),
-                    "genesis" to ("Sega Genesis / Mega Drive" to "MD"),
-                    "saturn" to ("Sega Saturn" to "SAT"),
-                    "arcade" to ("Arcade" to "ARC"),
-                    "pc" to ("PC" to "PC"),
-                )
-
-            fun resolvePlatformSlug(folderName: String): String {
-                val cleaned = folderName.trim().lowercase().replace(Regex("""[\s_-]+"""), "")
-                return SLUG_ALIASES[cleaned] ?: folderName.trim().lowercase()
-            }
+            fun resolvePlatformSlug(folderName: String): String = PlatformCanonicalizer.canonicalSlug(folderName)
 
             fun buildReconciliationPlan(
                 scannedFiles: List<ScannedLocalFile>,
@@ -334,7 +261,7 @@ class LocalRomScanner
 
                 val localPlatforms =
                     localCountBySlug.map { (slug, stats) ->
-                        val (displayName, abbr) = DISPLAY_NAMES[slug] ?: (slug.uppercase() to slug.uppercase().take(4))
+                        val (displayName, abbr) = PlatformCanonicalizer.displayNameAndAbbreviation(slug)
                         PlatformEntity(
                             id = "local_$slug",
                             slug = "local_$slug",

@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -28,14 +30,14 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,12 +60,41 @@ import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.ui.HomeActions
 import dev.odindeck.launcher.ui.HomeLibraryStats
 import dev.odindeck.launcher.ui.apps.AppIconBadge
+import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.SquareGameTile
+import dev.odindeck.launcher.ui.input.FocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+
+private const val HOME_SCREEN_KEY = "tab:HOME"
+private const val FOCUS_SPOTLIGHT_PRIMARY = "spotlight_primary"
+private const val FOCUS_SPOTLIGHT_DETAILS = "spotlight_details"
+private const val FOCUS_SYNC_LIBRARIES = "sync_libraries"
+
+@Composable
+private fun rememberRestoredHomeListState(focusMemory: FocusMemoryStore): LazyListState {
+    val saved = remember { focusMemory.get(HOME_SCREEN_KEY) }
+    val listState =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
+    DisposableEffect(listState) {
+        onDispose {
+            focusMemory.recordScroll(
+                HOME_SCREEN_KEY,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+    return listState
+}
 
 @Composable
 fun HomeScreen(
@@ -81,12 +110,24 @@ fun HomeScreen(
     val pinnedApps = remember(visibleApps) { visibleApps.filter { it.isPinned } }
     val combinedStats = remember(homeStats, pinnedApps.size) { homeStats.copy(pinnedAppsCount = pinnedApps.size) }
 
+    val focusMemory = LocalFocusMemoryStore.current
+    val listState = rememberRestoredHomeListState(focusMemory)
     var spotlightGame by remember(recentGames) { mutableStateOf(recentGames.firstOrNull()) }
     val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
-    val spotlightFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = spotlightFocus, key = activeSpotlight?.id ?: "empty", enabled = activeSpotlight != null)
+    val savedFocusId = remember { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
+    val restoredTargetId =
+        remember(savedFocusId, activeSpotlight?.id, favoriteGames, pinnedApps, recentGames) {
+            resolveHomeFocusTarget(savedFocusId, activeSpotlight != null, favoriteGames, pinnedApps, recentGames)
+        }
+    val initialFocus = remember { FocusRequester() }
+    RequestInitialFocus(
+        focusRequester = initialFocus,
+        key = "$restoredTargetId:${activeSpotlight?.id ?: "empty"}",
+        enabled = restoredTargetId != null,
+    )
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
@@ -98,77 +139,153 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "spotlight_stage") {
-            if (activeSpotlight != null) {
-                SpotlightQuickResumeBanner(
-                    game = activeSpotlight,
-                    primaryFocusRequester = spotlightFocus,
-                    onQuickResume = { actions.onQuickResumeGame(activeSpotlight) },
-                    onOpenDetails = { actions.onOpenGame(activeSpotlight) },
-                    onFocused = {
-                        actions.onFocusGame(activeSpotlight)
-                        actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
-                    },
-                )
-            } else {
-                ConsoleEmptyStateCard(
-                    icon = Icons.Rounded.SportsEsports,
-                    title = "Connect RomM, Local ROMs, or PC Streaming",
-                    message =
-                        "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings " +
-                            "to build your console library.",
-                    primaryActionLabel = "Setup",
-                    onPrimaryAction = actions.onOpenSettings,
-                    secondaryActionLabel = if (isSyncing) "Syncing..." else "Sync",
-                    onSecondaryAction = actions.onSyncNow,
-                )
-            }
+            HomeSpotlightStage(
+                activeSpotlight = activeSpotlight,
+                isSyncing = isSyncing,
+                restoredTargetId = restoredTargetId,
+                initialFocus = initialFocus,
+                actions = actions,
+                onRecordFocus = { id -> focusMemory.recordFocus(HOME_SCREEN_KEY, id) },
+            )
         }
-
         item(key = "console_stats_bar") {
             ConsoleStatsBar(
                 stats = combinedStats,
                 isSyncing = isSyncing,
                 onSyncNow = actions.onSyncNow,
+                syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
+                onSyncFocused = { focusMemory.recordFocus(HOME_SCREEN_KEY, FOCUS_SYNC_LIBRARIES) },
             )
         }
-
         item(key = "favorites_section") {
             FavoritesHubSection(
                 favoriteGames = favoriteGames,
                 pinnedApps = pinnedApps,
+                restoredFocusId = restoredTargetId,
+                initialFocusRequester = initialFocus,
                 onOpenGame = actions.onOpenGame,
                 onOpenQuickActions = actions.onOpenQuickActions,
                 onFocusGame = { g ->
+                    focusMemory.recordFocus(HOME_SCREEN_KEY, "fav:${g.id}")
                     spotlightGame = g
                     actions.onFocusGame(g)
                     actions.onFocusHero(g.effectiveHero ?: g.effectiveCover)
                 },
+                onFocusApp = { app -> focusMemory.recordFocus(HOME_SCREEN_KEY, "app:${app.packageName}") },
                 onLaunchApp = actions.onLaunchApp,
             )
         }
-
         if (recentGames.size > 1) {
             item(key = "continue_playing") {
-                SectionTitle("Continue Playing")
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(recentGames, key = { it.id }) { game ->
-                        SquareGameTile(
-                            game = game,
-                            onClick = { actions.onOpenGame(game) },
-                            onLongClick = { actions.onOpenQuickActions(game) },
-                            onFocused = {
-                                spotlightGame = game
-                                actions.onFocusGame(game)
-                                actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
-                            },
-                            modifier = Modifier.width(138.dp),
-                        )
-                    }
-                }
+                ContinuePlayingSection(
+                    recentGames = recentGames,
+                    restoredFocusId = restoredTargetId,
+                    initialFocus = initialFocus,
+                    onOpenGame = actions.onOpenGame,
+                    onOpenQuickActions = actions.onOpenQuickActions,
+                    onFocusGame = { game ->
+                        focusMemory.recordFocus(HOME_SCREEN_KEY, "recent:${game.id}")
+                        spotlightGame = game
+                        actions.onFocusGame(game)
+                        actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
+                    },
+                )
             }
         }
     }
+}
+
+@Composable
+private fun HomeSpotlightStage(
+    activeSpotlight: GameItem?,
+    isSyncing: Boolean,
+    restoredTargetId: String?,
+    initialFocus: FocusRequester,
+    actions: HomeActions,
+    onRecordFocus: (String) -> Unit,
+) {
+    if (activeSpotlight != null) {
+        SpotlightQuickResumeBanner(
+            game = activeSpotlight,
+            primaryFocusRequester = if (restoredTargetId == FOCUS_SPOTLIGHT_PRIMARY) initialFocus else null,
+            detailsFocusRequester = if (restoredTargetId == FOCUS_SPOTLIGHT_DETAILS) initialFocus else null,
+            onQuickResume = { actions.onQuickResumeGame(activeSpotlight) },
+            onOpenDetails = { actions.onOpenGame(activeSpotlight) },
+            onPrimaryFocused = {
+                onRecordFocus(FOCUS_SPOTLIGHT_PRIMARY)
+                actions.onFocusGame(activeSpotlight)
+                actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
+            },
+            onDetailsFocused = {
+                onRecordFocus(FOCUS_SPOTLIGHT_DETAILS)
+                actions.onFocusGame(activeSpotlight)
+                actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
+            },
+        )
+    } else {
+        ConsoleEmptyStateCard(
+            icon = Icons.Rounded.SportsEsports,
+            title = "Connect RomM, Local ROMs, or PC Streaming",
+            message =
+                "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings " +
+                    "to build your console library.",
+            primaryActionLabel = "Setup",
+            onPrimaryAction = actions.onOpenSettings,
+            secondaryActionLabel = if (isSyncing) "Syncing..." else "Sync",
+            onSecondaryAction = actions.onSyncNow,
+        )
+    }
+}
+
+@Composable
+private fun ContinuePlayingSection(
+    recentGames: List<GameItem>,
+    restoredFocusId: String?,
+    initialFocus: FocusRequester,
+    onOpenGame: (GameItem) -> Unit,
+    onOpenQuickActions: (GameItem) -> Unit,
+    onFocusGame: (GameItem) -> Unit,
+) {
+    Column {
+        SectionTitle("Continue Playing")
+        Spacer(Modifier.height(10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(recentGames, key = { it.id }) { game ->
+                SquareGameTile(
+                    game = game,
+                    onClick = { onOpenGame(game) },
+                    onLongClick = { onOpenQuickActions(game) },
+                    onFocused = { onFocusGame(game) },
+                    focusRequester = if (restoredFocusId == "recent:${game.id}") initialFocus else null,
+                    modifier = Modifier.width(138.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun resolveHomeFocusTarget(
+    savedId: String?,
+    hasSpotlight: Boolean,
+    favoriteGames: List<GameItem>,
+    pinnedApps: List<InstalledAppItem>,
+    recentGames: List<GameItem>,
+): String? {
+    val validIds =
+        buildSet {
+            if (hasSpotlight) {
+                add(FOCUS_SPOTLIGHT_PRIMARY)
+                add(FOCUS_SPOTLIGHT_DETAILS)
+            }
+            add(FOCUS_SYNC_LIBRARIES)
+            favoriteGames.forEach { add("fav:${it.id}") }
+            pinnedApps.forEach { add("app:${it.packageName}") }
+            if (recentGames.size > 1) {
+                recentGames.forEach { add("recent:${it.id}") }
+            }
+        }
+    if (savedId != null && savedId in validIds) return savedId
+    return if (hasSpotlight) FOCUS_SPOTLIGHT_PRIMARY else null
 }
 
 @Composable
@@ -176,6 +293,8 @@ private fun ConsoleStatsBar(
     stats: HomeLibraryStats,
     isSyncing: Boolean,
     onSyncNow: () -> Unit,
+    syncFocusRequester: FocusRequester?,
+    onSyncFocused: () -> Unit,
 ) {
     val playtimeText =
         if (stats.totalPlaytimeSeconds > 0L) {
@@ -190,7 +309,11 @@ private fun ConsoleStatsBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionTitle("Library Overview")
-            FilledTonalButton(onClick = onSyncNow) {
+            ConsoleTonalButton(
+                onClick = onSyncNow,
+                focusRequester = syncFocusRequester,
+                onFocused = onSyncFocused,
+            ) {
                 Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(if (isSyncing) "Syncing..." else "Sync Libraries")
@@ -280,9 +403,12 @@ private fun StatTile(
 private fun FavoritesHubSection(
     favoriteGames: List<GameItem>,
     pinnedApps: List<InstalledAppItem>,
+    restoredFocusId: String?,
+    initialFocusRequester: FocusRequester,
     onOpenGame: (GameItem) -> Unit,
     onOpenQuickActions: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
+    onFocusApp: (InstalledAppItem) -> Unit,
     onLaunchApp: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -310,6 +436,7 @@ private fun FavoritesHubSection(
                             onClick = { onOpenGame(game) },
                             onLongClick = { onOpenQuickActions(game) },
                             onFocused = { onFocusGame(game) },
+                            focusRequester = if (restoredFocusId == "fav:${game.id}") initialFocusRequester else null,
                             modifier = Modifier.width(142.dp),
                         )
                     }
@@ -318,7 +445,12 @@ private fun FavoritesHubSection(
             if (pinnedApps.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(pinnedApps, key = { it.packageName }) { app ->
-                        PinnedAppChip(app = app, onClick = { onLaunchApp(app.packageName) })
+                        PinnedAppChip(
+                            app = app,
+                            onClick = { onLaunchApp(app.packageName) },
+                            onFocused = { onFocusApp(app) },
+                            focusRequester = if (restoredFocusId == "app:${app.packageName}") initialFocusRequester else null,
+                        )
                     }
                 }
             }
@@ -329,10 +461,12 @@ private fun FavoritesHubSection(
 @Composable
 private fun SpotlightQuickResumeBanner(
     game: GameItem,
-    primaryFocusRequester: FocusRequester,
+    primaryFocusRequester: FocusRequester?,
+    detailsFocusRequester: FocusRequester?,
     onQuickResume: () -> Unit,
     onOpenDetails: () -> Unit,
-    onFocused: () -> Unit,
+    onPrimaryFocused: () -> Unit,
+    onDetailsFocused: () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -371,20 +505,19 @@ private fun SpotlightQuickResumeBanner(
             ) {
                 SpotlightMetadataHeader(game = game)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
+                    ConsoleButton(
                         onClick = onQuickResume,
-                        modifier =
-                            Modifier
-                                .focusRequester(primaryFocusRequester)
-                                .onFocusChanged { if (it.isFocused) onFocused() },
+                        focusRequester = primaryFocusRequester,
+                        onFocused = onPrimaryFocused,
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(if (game.isInstalled) "Quick Resume" else "Download / Install")
                     }
-                    FilledTonalButton(
+                    ConsoleTonalButton(
                         onClick = onOpenDetails,
-                        modifier = Modifier.onFocusChanged { if (it.isFocused) onFocused() },
+                        focusRequester = detailsFocusRequester,
+                        onFocused = onDetailsFocused,
                     ) {
                         Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -479,9 +612,14 @@ private fun SectionTitle(title: String) {
 private fun PinnedAppChip(
     app: InstalledAppItem,
     onClick: () -> Unit,
+    onFocused: () -> Unit,
+    focusRequester: FocusRequester?,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused()
+    }
     Surface(
         shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -496,6 +634,7 @@ private fun PinnedAppChip(
                 ).consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
+                    focusRequester = focusRequester,
                 ),
     ) {
         Row(

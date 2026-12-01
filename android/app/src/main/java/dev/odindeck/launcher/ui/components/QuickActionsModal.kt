@@ -17,20 +17,15 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +52,7 @@ fun QuickActionsModal(
         textContentColor = MaterialTheme.colorScheme.onSurface,
         title = { QuickActionsHeader(game) },
         text = { QuickActionsBody(game = game, callbacks = callbacks, primaryFocusRequester = primaryFocus) },
-        confirmButton = { TextButton(onClick = callbacks.onDismiss) { Text("Close") } },
+        confirmButton = { ConsoleTextButton(onClick = callbacks.onDismiss) { Text("Close") } },
     )
 }
 
@@ -92,18 +87,19 @@ private fun QuickActionsBody(
     primaryFocusRequester: FocusRequester,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Button(
+        ConsoleButton(
             onClick = {
                 callbacks.onDismiss()
                 callbacks.onLaunchOrDownload(game)
             },
-            modifier = Modifier.fillMaxWidth().focusRequester(primaryFocusRequester),
+            focusRequester = primaryFocusRequester,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
             Spacer(Modifier.width(8.dp))
             Text(if (game.isInstalled) "Quick Resume / Launch" else "Download / Install")
         }
-        FilledTonalButton(
+        ConsoleTonalButton(
             onClick = {
                 callbacks.onDismiss()
                 callbacks.onOpenDetails(game)
@@ -115,7 +111,7 @@ private fun QuickActionsBody(
             Text("Game Details & Artwork")
         }
         if (game.isInstalled && game.sourceType == SourceType.ROMM) {
-            FilledTonalButton(
+            ConsoleTonalButton(
                 onClick = {
                     callbacks.onDismiss()
                     callbacks.onSyncSavesNow(game)
@@ -128,7 +124,7 @@ private fun QuickActionsBody(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
+            ConsoleOutlinedButton(
                 onClick = {
                     callbacks.onToggleFavorite(game)
                     callbacks.onDismiss()
@@ -139,7 +135,7 @@ private fun QuickActionsBody(
                 Spacer(Modifier.width(6.dp))
                 Text(if (game.isFavorite) "Unfavorite" else "Favorite")
             }
-            OutlinedButton(
+            ConsoleOutlinedButton(
                 onClick = {
                     callbacks.onToggleHidden(game)
                     callbacks.onDismiss()
@@ -152,7 +148,7 @@ private fun QuickActionsBody(
             }
         }
         if (game.isInstalled && game.sourceType == SourceType.ROMM) {
-            OutlinedButton(
+            ConsoleOutlinedButton(
                 onClick = {
                     callbacks.onDeleteLocalRom(game)
                     callbacks.onDismiss()

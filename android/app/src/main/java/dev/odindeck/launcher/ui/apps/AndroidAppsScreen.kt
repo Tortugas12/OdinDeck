@@ -34,10 +34,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -64,8 +61,11 @@ import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.ui.AppsDrawerActions
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleFilterChip
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
@@ -242,7 +242,7 @@ private fun CategoryFilterBar(
     val allCount = InstalledAppsRepository.filterApps(apps, null, showHidden).size
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            FilterChip(
+            ConsoleFilterChip(
                 selected = selectedCategory == null,
                 onClick = { onSelectCategory(null) },
                 label = { Text("All ($allCount)") },
@@ -251,7 +251,7 @@ private fun CategoryFilterBar(
         AppCategory.entries.forEach { category ->
             val count = InstalledAppsRepository.filterApps(apps, category, showHidden).size
             item(key = category.name) {
-                FilterChip(
+                ConsoleFilterChip(
                     selected = selectedCategory == category,
                     onClick = { onSelectCategory(category) },
                     label = { Text("${category.shortLabel} ($count)") },
@@ -405,7 +405,7 @@ private fun AppOptionsDialog(
                 Text("Folder Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppCategory.entries.forEach { cat ->
-                        FilterChip(
+                        ConsoleFilterChip(
                             selected = app.category == cat,
                             onClick = { onSelectCategory(cat) },
                             label = { Text(cat.shortLabel) },
@@ -413,17 +413,17 @@ private fun AppOptionsDialog(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onTogglePin, modifier = Modifier.focusRequester(primaryFocus)) {
+                    ConsoleOutlinedButton(onClick = onTogglePin, focusRequester = primaryFocus) {
                         Text(if (app.isPinned) "Unpin from Home" else "Pin to Home")
                     }
-                    OutlinedButton(onClick = onToggleHidden) {
+                    ConsoleOutlinedButton(onClick = onToggleHidden) {
                         Text(if (app.isHidden) "Unhide" else "Hide")
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
         },
     )
 }

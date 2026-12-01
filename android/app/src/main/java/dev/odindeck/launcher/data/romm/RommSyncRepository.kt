@@ -72,11 +72,13 @@ class RommSyncRepository
                 val remotePlatforms = platformsResp.body().orEmpty()
                 val now = System.currentTimeMillis()
                 val existingGames = gameDao.getBySourceType(SourceType.ROMM.name).associateBy { it.id }
+                val existingPlatforms = platformDao.getAll().associateBy { it.id }
 
                 val platformEntities =
                     remotePlatforms.map { dto ->
+                        val platformId = "romm_${dto.id}"
                         PlatformEntity(
-                            id = "romm_${dto.id}",
+                            id = platformId,
                             slug = dto.slug,
                             fsSlug = dto.fsSlug.ifBlank { dto.slug },
                             name = dto.name,
@@ -86,10 +88,16 @@ class RommSyncRepository
                             installedCount = 0,
                             totalSizeBytes = dto.fsSizeBytes,
                             raPlatformId = dto.raId,
+                            customIconPath = existingPlatforms[platformId]?.customIconPath,
                             updatedAt = now,
                         )
                     }
-                platformDao.upsertAll(platformEntities)
+                if (platformEntities.isNotEmpty()) {
+                    platformDao.upsertAll(platformEntities)
+                    platformDao.pruneMissingBySource(SourceType.ROMM.name, platformEntities.map { it.id })
+                } else {
+                    platformDao.deleteBySourceType(SourceType.ROMM.name)
+                }
 
                 val allGameEntities = mutableListOf<GameEntity>()
                 for (platform in remotePlatforms) {

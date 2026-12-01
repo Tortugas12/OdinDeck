@@ -66,7 +66,7 @@ class Rev02Phase3SystemsTest {
                 "Expected dedicated themed icon family for slug '$slug'",
             )
             assertNotEquals(
-                SystemIconGlyph.GENERIC_CONSOLE,
+                SystemIconGlyph.GENERIC_CONTROLLER,
                 spec.glyph,
                 "Expected dedicated glyph for slug '$slug'",
             )
@@ -74,13 +74,13 @@ class Rev02Phase3SystemsTest {
 
         // Local prefix normalization works cleanly (e.g. local_ps2, local_pc)
         assertEquals(SystemFamily.SONY, SystemIconCatalog.resolveSpec("local_ps2").family)
-        assertEquals(SystemIconGlyph.PC_MONITOR, SystemIconCatalog.resolveSpec("local_pc").glyph)
-        assertEquals(SystemIconGlyph.X_ORB, SystemIconCatalog.resolveSpec("local_xbox360").glyph)
+        assertEquals(SystemIconGlyph.PC_GAMEPAD, SystemIconCatalog.resolveSpec("local_pc").glyph)
+        assertEquals(SystemIconGlyph.XBOX360_PAD, SystemIconCatalog.resolveSpec("local_xbox360").glyph)
 
         // Unknown slug falls back cleanly to default
         val fallback = SystemIconCatalog.resolveSpec("mystery_console_99")
         assertEquals(SystemFamily.GENERIC, fallback.family)
-        assertEquals(SystemIconGlyph.GENERIC_CONSOLE, fallback.glyph)
+        assertEquals(SystemIconGlyph.GENERIC_CONTROLLER, fallback.glyph)
     }
 
     @Test

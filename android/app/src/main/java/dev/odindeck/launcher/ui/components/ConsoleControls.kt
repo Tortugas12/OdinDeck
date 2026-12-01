@@ -1,0 +1,375 @@
+package dev.odindeck.launcher.ui.components
+
+import android.view.KeyEvent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.ui.motion.consoleClickable
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
+
+private val ButtonCornerRadius = 20.dp
+private val ChipCornerRadius = 10.dp
+private val RowCornerRadius = 14.dp
+
+@Composable
+fun ConsoleButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused?.invoke()
+    }
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier =
+            modifier
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = ButtonCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+        content = content,
+    )
+}
+
+@Composable
+fun ConsoleTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused?.invoke()
+    }
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier =
+            modifier
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = ButtonCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+        content = content,
+    )
+}
+
+@Composable
+fun ConsoleOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused?.invoke()
+    }
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier =
+            modifier
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = ButtonCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+        content = content,
+    )
+}
+
+@Composable
+fun ConsoleTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused?.invoke()
+    }
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier =
+            modifier
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = ButtonCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+        content = content,
+    )
+}
+
+@Composable
+fun ConsoleFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused?.invoke()
+    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(ChipCornerRadius),
+        modifier =
+            modifier
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = ChipCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+    )
+}
+
+@Composable
+fun ConsoleToggleRow(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    Surface(
+        shape = RoundedCornerShape(RowCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = RowCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = { onCheckedChange(!checked) },
+                    focusRequester = focusRequester,
+                ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.focusProperties { canFocus = false },
+            )
+        }
+    }
+}
+
+@Composable
+fun ConsoleStepperRow(
+    label: String,
+    fraction: Float,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
+    firstFocusRequester: FocusRequester? = null,
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConsoleTonalButton(onClick = onDecrement, focusRequester = firstFocusRequester) { Text("-") }
+                ConsoleTonalButton(onClick = onIncrement) { Text("+") }
+            }
+        }
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * Focus-first console text field that never pops up the IME or traps D-pad focus while browsing.
+ * Highlighting shows the standard `consoleFocusRing`. Pressing A or tapping activates edit mode
+ * and opens the soft keyboard; pressing B / Back / Done hides the keyboard and returns focus
+ * to the field's outer container.
+ */
+@Composable
+fun ConsoleTextField(
+    fieldKey: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    activeEditingFieldKey: String?,
+    onRequestEdit: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = true,
+    focusRequester: FocusRequester? = null,
+) {
+    val isEditing = activeEditingFieldKey == fieldKey
+    val containerRequester = focusRequester ?: remember { FocusRequester() }
+    val textFieldRequester = remember { FocusRequester() }
+    val containerInteraction = remember { MutableInteractionSource() }
+    val containerFocused by containerInteraction.collectIsFocusedAsState()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var wasEditing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isEditing) {
+        if (isEditing) {
+            wasEditing = true
+            withFrameNanos { }
+            runCatching { textFieldRequester.requestFocus() }
+            keyboardController?.show()
+        } else if (wasEditing) {
+            wasEditing = false
+            keyboardController?.hide()
+            withFrameNanos { }
+            runCatching { containerRequester.requestFocus() }
+        }
+    }
+
+    Box(
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(RowCornerRadius))
+                .consoleFocusRing(
+                    isFocused = containerFocused || isEditing,
+                    cornerRadius = RowCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = label?.let { { Text(it) } },
+            placeholder = placeholder?.let { { Text(it) } },
+            leadingIcon = leadingIcon,
+            singleLine = singleLine,
+            readOnly = !isEditing,
+            shape = RoundedCornerShape(RowCornerRadius),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onRequestEdit(null) }),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .focusRequester(textFieldRequester)
+                    .focusProperties { canFocus = isEditing }
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (isEditing && isExitEditKey(keyEvent.nativeKeyEvent)) {
+                            onRequestEdit(null)
+                            true
+                        } else {
+                            false
+                        }
+                    },
+        )
+        if (!isEditing) {
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .consoleClickable(
+                            interactionSource = containerInteraction,
+                            onClick = { onRequestEdit(fieldKey) },
+                            focusRequester = containerRequester,
+                        ),
+            )
+        }
+    }
+}
+
+private fun isExitEditKey(native: KeyEvent): Boolean =
+    native.action == KeyEvent.ACTION_DOWN &&
+        (native.keyCode == KeyEvent.KEYCODE_ESCAPE || native.keyCode == KeyEvent.KEYCODE_BACK)

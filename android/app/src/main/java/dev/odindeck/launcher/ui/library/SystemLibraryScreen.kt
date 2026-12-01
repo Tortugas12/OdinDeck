@@ -50,6 +50,8 @@ fun SystemLibraryScreen(
     modifier: Modifier = Modifier,
     showBackButton: Boolean = platform != null,
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
+    activeFilterEditingFieldKey: String? = null,
+    onFilterEditingFieldChange: ((String?) -> Unit)? = null,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
     val subtitle =
@@ -99,7 +101,12 @@ fun SystemLibraryScreen(
         AnimatedVisibility(visible = showFilterBar) {
             Column {
                 Spacer(Modifier.height(10.dp))
-                UnifiedFilterBar(filter = filter, onFilterChange = onFilterChange)
+                UnifiedFilterBar(
+                    filter = filter,
+                    onFilterChange = onFilterChange,
+                    activeEditingFieldKey = activeFilterEditingFieldKey,
+                    onRequestEditField = onFilterEditingFieldChange,
+                )
             }
         }
 

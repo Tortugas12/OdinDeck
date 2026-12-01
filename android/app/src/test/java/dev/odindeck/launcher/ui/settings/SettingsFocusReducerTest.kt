@@ -1,0 +1,69 @@
+package dev.odindeck.launcher.ui.settings
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class SettingsFocusReducerTest {
+    @Test
+    fun `starts on category rail with requested or default section`() {
+        val defaultState = SettingsFocusReducer.initial()
+        assertEquals(SettingsFocusZone.CATEGORY_RAIL, defaultState.zone)
+        assertEquals("ROMM_BIOS", defaultState.selectedCategoryName)
+        assertNull(defaultState.editingFieldKey)
+
+        val customState = SettingsFocusReducer.initial("PC_STREAMING")
+        assertEquals(SettingsFocusZone.CATEGORY_RAIL, customState.zone)
+        assertEquals("PC_STREAMING", customState.selectedCategoryName)
+    }
+
+    @Test
+    fun `preview focus updates category without leaving category rail`() {
+        val initial = SettingsFocusReducer.initial("ROMM_BIOS")
+        val previewed = SettingsFocusReducer.onCategoryPreviewFocused(initial, "APPEARANCE")
+        assertEquals(SettingsFocusZone.CATEGORY_RAIL, previewed.zone)
+        assertEquals("APPEARANCE", previewed.selectedCategoryName)
+        assertNull(previewed.editingFieldKey)
+    }
+
+    @Test
+    fun `enforces exact 3-level back hierarchy from text edit to detail pane to category rail to exit`() {
+        val rail = SettingsFocusReducer.initial("ROMM_BIOS")
+        val detail = SettingsFocusReducer.onCategoryActivated(rail, "ROMM_BIOS")
+        assertEquals(SettingsFocusZone.DETAIL_PANE, detail.zone)
+
+        val editing = SettingsFocusReducer.onEnterTextEdit(detail, "romm_url")
+        assertEquals(SettingsFocusZone.DETAIL_PANE, editing.zone)
+        assertEquals("romm_url", editing.editingFieldKey)
+
+        // Level 1 Back: closes keyboard and deselects field, stays in DETAIL_PANE
+        val back1 = SettingsFocusReducer.onBack(editing)
+        assertEquals(SettingsBackOutcome.CLOSED_KEYBOARD_AND_DESELECTED_FIELD, back1.outcome)
+        assertEquals(SettingsFocusZone.DETAIL_PANE, back1.state.zone)
+        assertNull(back1.state.editingFieldKey)
+
+        // Level 2 Back: returns focus to CATEGORY_RAIL keeping selected category
+        val back2 = SettingsFocusReducer.onBack(back1.state)
+        assertEquals(SettingsBackOutcome.RETURNED_TO_CATEGORY_RAIL, back2.outcome)
+        assertEquals(SettingsFocusZone.CATEGORY_RAIL, back2.state.zone)
+        assertEquals("ROMM_BIOS", back2.state.selectedCategoryName)
+
+        // Level 3 Back: exits Settings
+        val back3 = SettingsFocusReducer.onBack(back2.state)
+        assertEquals(SettingsBackOutcome.EXIT_SETTINGS, back3.outcome)
+        assertEquals(SettingsFocusZone.CATEGORY_RAIL, back3.state.zone)
+    }
+
+    @Test
+    fun `cycling category via L1 R1 clears active text edit and preserves focus zone`() {
+        val editing =
+            SettingsFocusReducer.onEnterTextEdit(
+                SettingsFocusReducer.onCategoryActivated(SettingsFocusReducer.initial("ROMM_BIOS"), "ROMM_BIOS"),
+                "romm_token",
+            )
+        val cycled = SettingsFocusReducer.onCategoryCycled(editing, "STORAGE")
+        assertEquals("STORAGE", cycled.selectedCategoryName)
+        assertEquals(SettingsFocusZone.DETAIL_PANE, cycled.zone)
+        assertNull(cycled.editingFieldKey)
+    }
+}

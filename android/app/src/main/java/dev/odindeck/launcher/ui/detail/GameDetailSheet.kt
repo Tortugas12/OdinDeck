@@ -31,14 +31,11 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -64,8 +60,12 @@ import dev.odindeck.launcher.data.scraper.ArtworkCandidate
 import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.ui.GameDetailActions
 import dev.odindeck.launcher.ui.GameEmulatorUiState
+import dev.odindeck.launcher.ui.components.ConsoleButton
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.ConsoleTextButton
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
@@ -171,32 +171,32 @@ private fun GameDetailHeroSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                ConsoleButton(
                     onClick = actions.onPrimaryAction,
-                    modifier = Modifier.focusRequester(primaryFocusRequester),
+                    focusRequester = primaryFocusRequester,
                 ) {
                     Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
                     Spacer(Modifier.width(6.dp))
                     Text(primaryButtonLabel(game))
                 }
                 if (game.isInstalled && game.sourceType == SourceType.ROMM) {
-                    OutlinedButton(onClick = actions.onDeleteLocalRom) {
+                    ConsoleOutlinedButton(onClick = actions.onDeleteLocalRom) {
                         Icon(Icons.Rounded.Delete, null)
                         Spacer(Modifier.width(6.dp))
                         Text("Delete Local ROM")
                     }
                 }
-                FilledTonalButton(onClick = actions.onToggleFavorite) {
+                ConsoleTonalButton(onClick = actions.onToggleFavorite) {
                     Icon(Icons.Rounded.Favorite, null)
                     Spacer(Modifier.width(6.dp))
                     Text(if (game.isFavorite) "Favorited" else "Favorite")
                 }
-                FilledTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.SQUARE_COVER) }) {
+                ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.SQUARE_COVER) }) {
                     Icon(Icons.Rounded.Image, null)
                     Spacer(Modifier.width(6.dp))
                     Text("Change Cover")
                 }
-                OutlinedButton(onClick = actions.onToggleHidden) {
+                ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
                     Text(if (game.isHidden) "Unhide" else "Hide")
                 }
             }
@@ -489,7 +489,7 @@ private fun SelectEmulatorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
         },
     )
 }

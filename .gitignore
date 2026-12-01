@@ -15,6 +15,7 @@ local.properties
 # Android artifacts & signing secrets
 *.apk
 !releases/*.apk
+!releases/debug/*.apk
 *.aab
 *.ap_
 *.dex
