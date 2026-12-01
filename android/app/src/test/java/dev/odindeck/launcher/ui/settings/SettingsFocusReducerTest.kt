@@ -1,7 +1,9 @@
 package dev.odindeck.launcher.ui.settings
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class SettingsFocusReducerTest {
@@ -11,10 +13,12 @@ class SettingsFocusReducerTest {
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, defaultState.zone)
         assertEquals("ROMM_BIOS", defaultState.selectedCategoryName)
         assertNull(defaultState.editingFieldKey)
+        assertFalse(defaultState.focusFirstDetailControl)
 
         val customState = SettingsFocusReducer.initial("PC_STREAMING")
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, customState.zone)
         assertEquals("PC_STREAMING", customState.selectedCategoryName)
+        assertFalse(customState.focusFirstDetailControl)
     }
 
     @Test
@@ -24,6 +28,7 @@ class SettingsFocusReducerTest {
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, previewed.zone)
         assertEquals("APPEARANCE", previewed.selectedCategoryName)
         assertNull(previewed.editingFieldKey)
+        assertFalse(previewed.focusFirstDetailControl)
     }
 
     @Test
@@ -31,22 +36,26 @@ class SettingsFocusReducerTest {
         val rail = SettingsFocusReducer.initial("ROMM_BIOS")
         val detail = SettingsFocusReducer.onCategoryActivated(rail, "ROMM_BIOS")
         assertEquals(SettingsFocusZone.DETAIL_PANE, detail.zone)
+        assertTrue(detail.focusFirstDetailControl)
 
         val editing = SettingsFocusReducer.onEnterTextEdit(detail, "romm_url")
         assertEquals(SettingsFocusZone.DETAIL_PANE, editing.zone)
         assertEquals("romm_url", editing.editingFieldKey)
+        assertFalse(editing.focusFirstDetailControl)
 
         // Level 1 Back: closes keyboard and deselects field, stays in DETAIL_PANE
         val back1 = SettingsFocusReducer.onBack(editing)
         assertEquals(SettingsBackOutcome.CLOSED_KEYBOARD_AND_DESELECTED_FIELD, back1.outcome)
         assertEquals(SettingsFocusZone.DETAIL_PANE, back1.state.zone)
         assertNull(back1.state.editingFieldKey)
+        assertFalse(back1.state.focusFirstDetailControl)
 
         // Level 2 Back: returns focus to CATEGORY_RAIL keeping selected category
         val back2 = SettingsFocusReducer.onBack(back1.state)
         assertEquals(SettingsBackOutcome.RETURNED_TO_CATEGORY_RAIL, back2.outcome)
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, back2.state.zone)
         assertEquals("ROMM_BIOS", back2.state.selectedCategoryName)
+        assertFalse(back2.state.focusFirstDetailControl)
 
         // Level 3 Back: exits Settings
         val back3 = SettingsFocusReducer.onBack(back2.state)
@@ -65,5 +74,21 @@ class SettingsFocusReducerTest {
         assertEquals("STORAGE", cycled.selectedCategoryName)
         assertEquals(SettingsFocusZone.DETAIL_PANE, cycled.zone)
         assertNull(cycled.editingFieldKey)
+        assertFalse(cycled.focusFirstDetailControl)
+    }
+
+    @Test
+    fun `detail control focus enters detail pane without hijacking focus to first control`() {
+        val rail = SettingsFocusReducer.initial("APPEARANCE")
+        val tappedDetail = SettingsFocusReducer.onDetailControlFocused(rail, "APPEARANCE")
+        assertEquals(SettingsFocusZone.DETAIL_PANE, tappedDetail.zone)
+        assertEquals("APPEARANCE", tappedDetail.selectedCategoryName)
+        assertFalse(tappedDetail.focusFirstDetailControl)
+
+        val activated = SettingsFocusReducer.onCategoryActivated(rail, "APPEARANCE")
+        assertTrue(activated.focusFirstDetailControl)
+        val consumed = SettingsFocusReducer.consumeDetailFirstFocusRequest(activated)
+        assertEquals(SettingsFocusZone.DETAIL_PANE, consumed.zone)
+        assertFalse(consumed.focusFirstDetailControl)
     }
 }

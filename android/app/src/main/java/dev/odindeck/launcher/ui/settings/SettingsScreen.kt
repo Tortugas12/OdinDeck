@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -143,10 +144,14 @@ fun SettingsScreen(
             tailscaleStatus = tailscaleStatus,
         )
 
-    LaunchedEffect(activeFocusState.zone, selectedCategory) {
-        if (activeFocusState.zone == SettingsFocusZone.DETAIL_PANE && activeFocusState.editingFieldKey == null) {
+    LaunchedEffect(activeFocusState.zone, activeFocusState.focusFirstDetailControl, selectedCategory) {
+        if (activeFocusState.zone == SettingsFocusZone.DETAIL_PANE &&
+            activeFocusState.focusFirstDetailControl &&
+            activeFocusState.editingFieldKey == null
+        ) {
             withFrameNanos { }
             runCatching { detailFirstFocus.requestFocus() }
+            updateFocusState(SettingsFocusReducer.consumeDetailFirstFocusRequest(activeFocusState))
         }
     }
 
@@ -220,7 +225,7 @@ private fun SettingsDetailScrollPane(
                 .onFocusChanged { state ->
                     if (state.hasFocus && activeFocusState.zone != SettingsFocusZone.DETAIL_PANE) {
                         updateFocusState(
-                            SettingsFocusReducer.onCategoryActivated(activeFocusState, selectedCategory.name),
+                            SettingsFocusReducer.onDetailControlFocused(activeFocusState, selectedCategory.name),
                         )
                     }
                 }.padding(top = 4.dp, bottom = 24.dp, start = 4.dp, end = 4.dp),
@@ -253,16 +258,20 @@ private fun SettingsCategoryRail(
     onActivate: (SettingsCategory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val railListState = rememberLazyListState()
     val requesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
 
     LaunchedEffect(isRailZoneActive, selected) {
         if (isRailZoneActive) {
+            val selectedIndex = SettingsCategory.entries.indexOf(selected).coerceAtLeast(0)
+            railListState.scrollToItem(selectedIndex)
             withFrameNanos { }
             runCatching { requesters[selected]?.requestFocus() }
         }
     }
 
     LazyColumn(
+        state = railListState,
         modifier = modifier.focusProperties { canFocus = isRailZoneActive }.focusGroup(),
         contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),

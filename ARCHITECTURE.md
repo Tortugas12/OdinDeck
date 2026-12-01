@@ -1,10 +1,17 @@
-# OdinDeck Architecture & Invariants (`rev_05` / v0.6.0)
+# OdinDeck Architecture & Invariants (`rev_06` / v0.6.1-debug)
 
-`OdinDeck` (`dev.odindeck.launcher`) is an Android 15 handheld gaming launcher designed for the AYN Odin 3 Pro (16:9 landscape, 120Hz) with gamepad-first navigation, least-privilege SAF storage, RomM + Local ROM + Playnite/Apollo PC streaming libraries, Tailscale dual-endpoint routing, built-in streaming service launchers, and deterministic UI state machines.
+`OdinDeck` (`dev.odindeck.launcher`, debug app ID `dev.odindeck.launcher.debug` labeled `"OdinDeck Debug"`) is an Android 15 handheld gaming launcher designed for the AYN Odin 3 Pro (16:9 landscape, 120Hz) with gamepad-first navigation, least-privilege SAF storage, RomM + Local ROM + Playnite/Apollo PC streaming libraries, Tailscale dual-endpoint routing, built-in streaming service launchers, and deterministic UI state machines.
 
 ---
 
-## 1. Navigation & Back Hierarchy
+## 1. Navigation, Cold-Start Readiness & Back Hierarchy
+
+### Cold-Start Preferences Readiness Gate (`SettingsViewModel` + `OdinDeckAppHost`)
+- `SettingsViewModel` exposes `preferencesLoaded: StateFlow<Boolean>` backed by a nullable `StateFlow<LauncherPreferences?>` (`initialValue = null`).
+- `OdinDeckAppHost` renders only a clean themed background `Surface` until `preferencesLoaded == true`, then initializes `navState` directly from the persisted `onboardingCompleted` and `defaultStartupTab` values — eliminating any cold-start Onboarding flash.
+
+### `AnimatedContent` Target Capture (`OdinDeckAppHost`)
+- `OdinDeckShell` passes `targetState = navState` with `contentKey = { it.screenKey }` into `AnimatedContent`, and renders `ConsoleScreenStage(state = state.copy(navState = stageNavState), ...)` from the lambda's `stageNavState` parameter (never ignoring `targetState` with `_ ->`), preventing exiting and entering screens from double-mounting or racing focus.
 
 ### Tab-Isolated Navigation (`ConsoleNavReducer`)
 - Located in `ui/ConsoleNavState.kt`.
@@ -16,9 +23,9 @@
 ### Two-Zone Settings Focus & 3-Level Back Hierarchy (`SettingsFocusReducer`)
 - Located in `ui/settings/SettingsFocusState.kt` and wired into `ui/OdinDeckAppHost.kt` + `ui/settings/SettingsScreen.kt`.
 - Settings is split into two explicit `focusGroup()` zones:
-  - `SettingsFocusZone.CATEGORY_RAIL` — left navigation rail with per-category `FocusRequester` map; D-pad/analog up/down previews the highlighted category live in the right pane without stealing focus.
+  - `SettingsFocusZone.CATEGORY_RAIL` — left navigation rail with per-category `FocusRequester` map and `railListState`; before requesting focus on `selected`, `SettingsCategoryRail` calls `railListState.scrollToItem(selectedIndex)` so off-screen categories are always composed and visible. D-pad/analog up/down previews the highlighted category live in the right pane without stealing focus.
   - `SettingsFocusZone.DETAIL_PANE` — right scrollable `Column` (`verticalScroll` + `focusGroup()`, never a lazy single-item `LazyColumn`) so every interactive control is composed and reachable.
-- **Zone-Locked Rail Focus**: `SettingsCategoryRail` and every rail item apply `Modifier.focusProperties { canFocus = isRailZoneActive }`, and `onPreviewFocus` is guarded by `focused && isRailZoneActive`. Compose focus search can never escape from `DETAIL_PANE` back into the rail while scrolling, switching themes, or activating text fields; touch taps on rail items remain active at all times.
+- **Zone-Locked Rail Focus & Non-Hijacking Right-Pane Taps**: `SettingsCategoryRail` and every rail item apply `Modifier.focusProperties { canFocus = isRailZoneActive }`, and `onPreviewFocus` is guarded by `focused && isRailZoneActive`. `SettingsFocusState.focusFirstDetailControl` is set `true` only by `onCategoryActivated` (and consumed after `detailFirstFocus.requestFocus()`); tapping any lower control in `SettingsDetailScrollPane` invokes `onDetailControlFocused` (`focusFirstDetailControl = false`), entering `DETAIL_PANE` without hijacking focus back to item 0.
 - Pressing `A` / tap on a category transfers focus into the first interactive control in `SettingsDetailPane`.
 - Both `GamepadAction.BACK` (`B`) and Android `BackHandler` route through `SettingsFocusReducer.onBack`:
   1. **Level 1 (`editingFieldKey != null`)** → closes the IME, deselects the field (`CLOSED_KEYBOARD_AND_DESELECTED_FIELD`), and restores the focus ring to that field's outer container.
@@ -41,16 +48,18 @@
   - `ConsoleStepperRow` (gamepad `-` / `+` buttons with focus rings)
   - `ConsoleTextField` — symmetric two-phase focus handoff (`overlayMounted` + `textFieldCanFocus`): entering edit mode enables `OutlinedTextField` focus and requests IME before releasing the browse overlay; exiting edit mode re-mounts the browse overlay and transfers focus back before disabling the text field, preventing dropped focus or prematurely dismissed keyboards.
 
-### Focus-Safe Viewport Padding & Scroll Invariants (`ConsoleScreenChrome.kt`)
+### Bounded-Height Scroll Guard & Focus-Safe Viewport Padding (`ConsoleScreenChrome.kt`)
 - Located in `ui/components/ConsoleScreenChrome.kt`.
+- **Bounded-Height Scroll Guard**: Never attach unconditional `Modifier.verticalScroll` inside reusable cards. `ConsoleEmptyStateCard` uses `BoxWithConstraints` and enables `Modifier.verticalScroll(rememberScrollState())` **only** when `shouldEnableEmptyStateScroll(constraints.hasBoundedHeight, scrollable)` is `true` (and `HomeScreen`'s `LazyColumn` explicitly passes `scrollable = false, fillViewport = false`), mathematically preventing Compose `Constraints.Infinity` crash loops.
 - Focus-scaled tiles (`1.045f`–`1.06f` + `2.5.dp` ring) require viewport breathing room inside `LazyVerticalGrid`, `LazyColumn`, and `LazyRow`:
-  - `GridContentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 28.dp)` — used by all `LazyVerticalGrid` screens (`AndroidAppsScreen`, `SystemLibraryScreen`, `SystemsScreen`, `StreamingScreen`).
-  - `ListContentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 28.dp)` — used by `LazyColumn` screens (`BiosBrowserScreen`, `DownloadQueueScreen`, `GameDetailSheet`, `SettingsCategoryRail`).
-  - `RowContentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)` — used by horizontal focusable `LazyRow` carousels and chip rows (`HomeScreen`, `AndroidAppsScreen`, `BiosBrowserScreen`, `GameDetailSheet`).
-- `ConsoleEmptyStateCard` is compact and internally scrollable (`verticalScroll`) with tight padding (`16.dp`) and outer vertical padding (`4.dp`) so empty states never overflow or clip focus rings on 16:9 landscape screens, even below `BiosFolderPromptCard` or `StreamingServicesRow`.
+  - `GridContentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 6.dp, end = 6.dp)` — used by all `LazyVerticalGrid` screens (`AndroidAppsScreen`, `SystemLibraryScreen`, `SystemsScreen`, `StreamingScreen`).
+  - `ListContentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, start = 4.dp, end = 4.dp)` — used by `LazyColumn` screens (`BiosBrowserScreen`, `DownloadQueueScreen`, `GameDetailSheet`, `SettingsCategoryRail`).
+  - `RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)` — used by horizontal focusable `LazyRow` carousels and chip rows (`HomeScreen`, `AndroidAppsScreen`, `BiosBrowserScreen`, `GameDetailSheet`).
 - `HomeScreen` invokes `listState.animateScrollToItem(0, 0)` whenever either Spotlight button gains focus so scrolling up to Spotlight always reveals the full banner (title, badges, buttons).
 
 ### Banned Anti-Patterns (Enforced by CI / Static Audit)
+- **Banned**: Unconditional `Modifier.verticalScroll` inside reusable cards or any component that may be placed inside a `LazyColumn` (causes fatal infinite-height measurement crash).
+- **Banned**: Ignoring `AnimatedContent`'s `targetState` lambda parameter (`{ _ -> ... }`).
 - **Banned**: Raw focusable Material3 `Button`, `FilledTonalButton`, `OutlinedButton`, `TextButton`, `FilterChip`, `Switch`, or `OutlinedTextField` outside `ConsoleControls.kt` (only touch-only header/row badges explicitly marked `Modifier.focusProperties { canFocus = false }` are exempt).
 - **Banned**: Swapping composable types (`if (selected) ConsoleButton else ConsoleTonalButton`) for stateful toggle buttons — always use `ConsoleSelectableButton`.
 - **Banned**: Using zero-top/zero-side `ListBottomPadding` on any focusable `LazyVerticalGrid` or `LazyColumn`.
@@ -77,7 +86,7 @@
 ## 4. Tailscale Integration & Dual-Endpoint Auto-Fallback
 
 - **`core/network/TailscaleManager.kt`**:
-  - Detects the official Tailscale Android app (`com.tailscale.ipn`), tracks active `TRANSPORT_VPN` interfaces with IPv4 addresses in Tailscale's CGNAT range (`100.64.0.0/10`) via `ConnectivityManager.NetworkCallback`, exposes `observeStatus(): Flow<TailscaleStatus>`, and provides `CONNECT_VPN` / `DISCONNECT_VPN` broadcast and open-app intents.
+  - Detects the official Tailscale Android app (`com.tailscale.ipn`), tracks active `TRANSPORT_VPN` interfaces with IPv4 addresses in Tailscale's CGNAT range (`100.64.0.0/10`) via `ConnectivityManager.NetworkCallback`, exposes `observeStatus(): Flow<TailscaleStatus>`, and explicitly targets `com.tailscale.ipn.IPNReceiver` via `setClassName(...)` on `CONNECT_VPN` / `DISCONNECT_VPN` broadcasts (with `buildOpenAppIntent()` available as an Android 15 background-kill fallback).
 - **`core/network/EndpointResolver.kt`**:
   - Pure deterministic `resolveOrderedEndpoints(lanEndpoint, tailscaleEndpoint, isTailscaleConnected, mode, isOnWifi)` supporting `TailscaleRoutingMode` (`AUTO`, `PREFER_LAN`, `FORCE_TAILSCALE`), persisted in `LauncherPreferences.tailscaleRoutingMode`.
   - Validates CGNAT `100.64.0.0/10` IPs and MagicDNS `*.ts.net` hostnames; `TlsHelper.buildProbeUrls` probes `http://` first for `100.64.0.0/10` IPs and `https://` first for `*.ts.net`.
@@ -127,3 +136,10 @@
 - Built-in theme ID `LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"` registered in `ThemePackRepository` and selectable in **Settings → Appearance & Audio**.
 - `ui/theme/ConsoleColorPalettes.kt` defines 28 curated, WCAG ≥ 4.5:1 dark palettes keyed by canonical console slug.
 - `ui/theme/OdinDeckTheme.kt` smoothly crossfades `primary`, `secondary`, containers, surfaces, background, and outline over `260ms` (`animateColorAsState`) based on `activeConsoleSlug` derived deterministically in `OdinDeckAppHost` from the active catalog, game detail, focused platform, or focused game.
+
+---
+
+## 8. Release Artifact Retention Policy
+
+- `releases/` retains **only the 2 newest APKs** (the current build plus 1 immediately previous known-good fallback build — e.g., `releases/debug/OdinDeck-v0.6.1-debug.apk` and `releases/debug/OdinDeck-v0.5.0-debug.apk`).
+- Older historical and superseded APKs are pruned on each release so repository size stays lean.

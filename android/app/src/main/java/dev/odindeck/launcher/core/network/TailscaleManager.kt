@@ -106,9 +106,14 @@ class TailscaleManager
                 awaitClose { runCatching { cm.unregisterNetworkCallback(callback) } }
             }.distinctUntilChanged()
 
-        fun buildConnectIntent(): Intent = Intent(ACTION_CONNECT_VPN).setPackage(TAILSCALE_PACKAGE)
+        /**
+         * Targets Tailscale's manifest-registered `IPNReceiver` explicitly so Android 8+ / Android 15
+         * does not drop the broadcast. If Android 15 killed Tailscale in the background and VPN state
+         * does not connect, callers should offer [buildOpenAppIntent] as a fallback.
+         */
+        fun buildConnectIntent(): Intent = Intent(ACTION_CONNECT_VPN).setClassName(TAILSCALE_PACKAGE, TAILSCALE_RECEIVER_CLASS)
 
-        fun buildDisconnectIntent(): Intent = Intent(ACTION_DISCONNECT_VPN).setPackage(TAILSCALE_PACKAGE)
+        fun buildDisconnectIntent(): Intent = Intent(ACTION_DISCONNECT_VPN).setClassName(TAILSCALE_PACKAGE, TAILSCALE_RECEIVER_CLASS)
 
         fun buildOpenAppIntent(): Intent? =
             runCatching {
@@ -169,6 +174,7 @@ class TailscaleManager
 
         companion object {
             const val TAILSCALE_PACKAGE = "com.tailscale.ipn"
+            const val TAILSCALE_RECEIVER_CLASS = "com.tailscale.ipn.IPNReceiver"
             const val ACTION_CONNECT_VPN = "com.tailscale.ipn.CONNECT_VPN"
             const val ACTION_DISCONNECT_VPN = "com.tailscale.ipn.DISCONNECT_VPN"
         }

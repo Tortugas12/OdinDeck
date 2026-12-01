@@ -187,6 +187,7 @@ fun StreamingScreen(
         Spacer(Modifier.height(10.dp))
         StreamingPcLibraryStage(
             isConnected = isConnected,
+            streamingServicesEmpty = streamingServices.isEmpty(),
             games = games,
             initialFocusKey = initialFocusKey,
             initialFocusRequester = initialFocus,
@@ -360,6 +361,7 @@ private fun fallbackServiceVector(serviceId: String): ImageVector =
 @Composable
 private fun StreamingPcLibraryStage(
     isConnected: Boolean,
+    streamingServicesEmpty: Boolean,
     games: List<GameItem>,
     initialFocusKey: String?,
     initialFocusRequester: FocusRequester,
@@ -376,6 +378,7 @@ private fun StreamingPcLibraryStage(
                         "Configure your PC IP, Tailscale host, Wake-on-LAN MAC, and Playnite Bridge token in Settings.",
                 primaryActionLabel = "Open Streaming Settings",
                 onPrimaryAction = actions.onOpenStreamingSettings,
+                autoFocusPrimary = streamingServicesEmpty,
             )
         games.isEmpty() ->
             ConsoleEmptyStateCard(
@@ -386,6 +389,7 @@ private fun StreamingPcLibraryStage(
                 onPrimaryAction = actions.onSyncNow,
                 secondaryActionLabel = "Streaming Settings",
                 onSecondaryAction = actions.onOpenStreamingSettings,
+                autoFocusPrimary = streamingServicesEmpty,
             )
         else ->
             StreamingGamesGrid(

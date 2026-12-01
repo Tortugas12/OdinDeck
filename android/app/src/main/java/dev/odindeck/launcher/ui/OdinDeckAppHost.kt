@@ -190,20 +190,22 @@ fun OdinDeckAppHost(
     launcherViewModel: LauncherViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val preferencesLoaded by settingsViewModel.preferencesLoaded.collectAsStateWithLifecycle()
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
     val themePack by settingsViewModel.activeThemePack.collectAsStateWithLifecycle()
+    if (!preferencesLoaded) {
+        OdinDeckTheme(themePack = themePack) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
+        }
+        return
+    }
     val focusedGame by launcherViewModel.focusedGame.collectAsStateWithLifecycle()
     val feedback = remember { ConsoleFeedbackManager() }
     val focusMemoryStore = remember { FocusMemoryStore() }
     val rootView = LocalView.current
 
-    var navState by remember { mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab)) }
-    var syncedInitialPrefs by remember { mutableStateOf(false) }
-    LaunchedEffect(prefs.onboardingCompleted, prefs.defaultStartupTab) {
-        if (!syncedInitialPrefs && prefs.onboardingCompleted) {
-            navState = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab)
-            syncedInitialPrefs = true
-        }
+    var navState by remember(preferencesLoaded) {
+        mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab))
     }
 
     var modalState by remember { mutableStateOf(HostModalState()) }
@@ -491,20 +493,23 @@ private fun OdinDeckShell(
                 }
 
                 AnimatedContent(
-                    targetState = navState.screenKey,
+                    targetState = navState,
+                    contentKey = { it.screenKey },
                     transitionSpec = {
-                        if (targetState.startsWith("detail:") || initialState.startsWith("detail:")) {
+                        val targetKey = targetState.screenKey
+                        val initialKey = initialState.screenKey
+                        if (targetKey.startsWith("detail:") || initialKey.startsWith("detail:")) {
                             OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
                         } else {
-                            OdinDeckMotion.tabEnter(navState.lastTransitionForward) togetherWith
-                                OdinDeckMotion.tabExit(navState.lastTransitionForward)
+                            OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
+                                OdinDeckMotion.tabExit(targetState.lastTransitionForward)
                         }
                     },
                     label = "console_screen_stage",
                     modifier = Modifier.weight(1f),
-                ) { _ ->
+                ) { stageNavState ->
                     ConsoleScreenStage(
-                        state = state,
+                        state = state.copy(navState = stageNavState),
                         deps = deps,
                         onUpdateNav = onUpdateNav,
                         onUpdateModal = onUpdateModal,

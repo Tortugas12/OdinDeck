@@ -236,6 +236,8 @@ private fun HomeSpotlightStage(
             onPrimaryAction = actions.onOpenSettings,
             secondaryActionLabel = if (isSyncing) "Syncing..." else "Sync",
             onSecondaryAction = actions.onSyncNow,
+            scrollable = false,
+            fillViewport = false,
         )
     }
 }

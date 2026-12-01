@@ -9,6 +9,7 @@ data class SettingsFocusState(
     val zone: SettingsFocusZone = SettingsFocusZone.CATEGORY_RAIL,
     val selectedCategoryName: String = DEFAULT_CATEGORY,
     val editingFieldKey: String? = null,
+    val focusFirstDetailControl: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_CATEGORY = "ROMM_BIOS"
@@ -38,6 +39,7 @@ object SettingsFocusReducer {
             zone = SettingsFocusZone.CATEGORY_RAIL,
             selectedCategoryName = initialSection?.takeIf(String::isNotBlank) ?: SettingsFocusState.DEFAULT_CATEGORY,
             editingFieldKey = null,
+            focusFirstDetailControl = false,
         )
 
     fun onCategoryActivated(
@@ -48,7 +50,20 @@ object SettingsFocusReducer {
             zone = SettingsFocusZone.DETAIL_PANE,
             selectedCategoryName = categoryName,
             editingFieldKey = null,
+            focusFirstDetailControl = true,
         )
+
+    fun onDetailControlFocused(
+        state: SettingsFocusState,
+        categoryName: String,
+    ): SettingsFocusState =
+        state.copy(
+            zone = SettingsFocusZone.DETAIL_PANE,
+            selectedCategoryName = categoryName,
+            focusFirstDetailControl = false,
+        )
+
+    fun consumeDetailFirstFocusRequest(state: SettingsFocusState): SettingsFocusState = state.copy(focusFirstDetailControl = false)
 
     fun onCategoryPreviewFocused(
         state: SettingsFocusState,
@@ -58,6 +73,7 @@ object SettingsFocusReducer {
             zone = SettingsFocusZone.CATEGORY_RAIL,
             selectedCategoryName = categoryName,
             editingFieldKey = null,
+            focusFirstDetailControl = false,
         )
 
     fun onCategoryCycled(
@@ -67,6 +83,7 @@ object SettingsFocusReducer {
         state.copy(
             selectedCategoryName = categoryName,
             editingFieldKey = null,
+            focusFirstDetailControl = false,
         )
 
     fun onEnterTextEdit(
@@ -76,25 +93,26 @@ object SettingsFocusReducer {
         state.copy(
             zone = SettingsFocusZone.DETAIL_PANE,
             editingFieldKey = fieldKey,
+            focusFirstDetailControl = false,
         )
 
-    fun onExitTextEdit(state: SettingsFocusState): SettingsFocusState = state.copy(editingFieldKey = null)
+    fun onExitTextEdit(state: SettingsFocusState): SettingsFocusState = state.copy(editingFieldKey = null, focusFirstDetailControl = false)
 
     fun onBack(state: SettingsFocusState): SettingsBackResult =
         when {
             state.editingFieldKey != null ->
                 SettingsBackResult(
-                    state = state.copy(editingFieldKey = null),
+                    state = state.copy(editingFieldKey = null, focusFirstDetailControl = false),
                     outcome = SettingsBackOutcome.CLOSED_KEYBOARD_AND_DESELECTED_FIELD,
                 )
             state.zone == SettingsFocusZone.DETAIL_PANE ->
                 SettingsBackResult(
-                    state = state.copy(zone = SettingsFocusZone.CATEGORY_RAIL),
+                    state = state.copy(zone = SettingsFocusZone.CATEGORY_RAIL, focusFirstDetailControl = false),
                     outcome = SettingsBackOutcome.RETURNED_TO_CATEGORY_RAIL,
                 )
             else ->
                 SettingsBackResult(
-                    state = state,
+                    state = state.copy(focusFirstDetailControl = false),
                     outcome = SettingsBackOutcome.EXIT_SETTINGS,
                 )
         }

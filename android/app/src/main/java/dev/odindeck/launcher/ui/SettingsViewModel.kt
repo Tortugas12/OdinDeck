@@ -88,9 +88,19 @@ class SettingsViewModel
         private val themeRepository: ThemePackRepository,
         private val tailscaleManager: TailscaleManager,
     ) : ViewModel() {
-        val preferences: StateFlow<LauncherPreferences> =
+        private val loadedPreferences: StateFlow<LauncherPreferences?> =
             themeRepository
                 .observePreferences()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+        val preferencesLoaded: StateFlow<Boolean> =
+            loadedPreferences
+                .map { it != null }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+        val preferences: StateFlow<LauncherPreferences> =
+            loadedPreferences
+                .map { it ?: LauncherPreferences() }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LauncherPreferences())
 
         val activeThemePack: StateFlow<ThemePack> =

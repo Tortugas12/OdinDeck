@@ -124,6 +124,14 @@ class TailscaleAndEndpointResolverTest {
     }
 
     @Test
+    fun `TailscaleManager targets explicit IPNReceiver broadcast component`() {
+        assertEquals("com.tailscale.ipn", TailscaleManager.TAILSCALE_PACKAGE)
+        assertEquals("com.tailscale.ipn.IPNReceiver", TailscaleManager.TAILSCALE_RECEIVER_CLASS)
+        assertEquals("com.tailscale.ipn.CONNECT_VPN", TailscaleManager.ACTION_CONNECT_VPN)
+        assertEquals("com.tailscale.ipn.DISCONNECT_VPN", TailscaleManager.ACTION_DISCONNECT_VPN)
+    }
+
+    @Test
     fun `normalizeHostToUrl formats bare hosts, explicit ports, and full URLs`() {
         assertEquals("https://100.88.1.2:47990", EndpointResolver.normalizeHostToUrl("100.88.1.2", "https", 47990))
         assertEquals("https://pc.tail.ts.net:48000", EndpointResolver.normalizeHostToUrl("pc.tail.ts.net:48000", "https", 47990))

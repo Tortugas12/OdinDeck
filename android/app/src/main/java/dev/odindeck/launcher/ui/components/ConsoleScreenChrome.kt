@@ -2,7 +2,7 @@ package dev.odindeck.launcher.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,6 +50,11 @@ object ConsoleScreenChrome {
     val ListContentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, start = 4.dp, end = 4.dp)
     val RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
 }
+
+internal fun shouldEnableEmptyStateScroll(
+    hasBoundedHeight: Boolean,
+    scrollable: Boolean,
+): Boolean = hasBoundedHeight && scrollable
 
 @Composable
 fun ConsoleTabHeader(
@@ -136,17 +141,32 @@ fun ConsoleEmptyStateCard(
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
     autoFocusPrimary: Boolean = true,
+    scrollable: Boolean = true,
+    fillViewport: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val primaryFocus = remember { FocusRequester() }
     if (autoFocusPrimary && primaryActionLabel != null && onPrimaryAction != null) {
         RequestInitialFocus(focusRequester = primaryFocus, key = title)
     }
+    val containerModifier =
+        if (fillViewport) {
+            modifier.fillMaxSize().padding(vertical = 4.dp)
+        } else {
+            modifier.fillMaxWidth().padding(vertical = 4.dp)
+        }
 
-    Box(
-        modifier = modifier.fillMaxSize().padding(vertical = 4.dp),
+    BoxWithConstraints(
+        modifier = containerModifier,
         contentAlignment = Alignment.Center,
     ) {
+        val enableScroll = shouldEnableEmptyStateScroll(constraints.hasBoundedHeight, scrollable)
+        val contentModifier =
+            if (enableScroll) {
+                Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
+            } else {
+                Modifier.padding(16.dp)
+            }
         Surface(
             shape = RoundedCornerShape(ConsoleScreenChrome.EmptyCardCornerRadius),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -155,7 +175,7 @@ fun ConsoleEmptyStateCard(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                modifier = contentModifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -180,10 +200,7 @@ fun ConsoleEmptyStateCard(
                 if (primaryActionLabel != null && onPrimaryAction != null) {
                     Spacer(Modifier.height(2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ConsoleButton(
-                            onClick = onPrimaryAction,
-                            focusRequester = primaryFocus,
-                        ) {
+                        ConsoleButton(onClick = onPrimaryAction, focusRequester = primaryFocus) {
                             Text(primaryActionLabel)
                         }
                         if (secondaryActionLabel != null && onSecondaryAction != null) {
