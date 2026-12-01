@@ -1,0 +1,262 @@
+package dev.odindeck.launcher.ui
+
+import dev.odindeck.launcher.data.apps.AppCategory
+
+sealed interface TabDestination {
+    data class Root(
+        val tab: ConsoleTab,
+    ) : TabDestination
+
+    data class SystemCatalog(
+        val platformId: String,
+    ) : TabDestination
+
+    data class GameDetail(
+        val gameId: String,
+    ) : TabDestination
+}
+
+enum class BackEffect {
+    DISMISS_MODAL,
+    CLOSED_FILTER,
+    CLOSED_SETTINGS,
+    POPPED_SUBSCREEN,
+    CONSUMED_AT_TAB_ROOT,
+}
+
+data class BackResult(
+    val state: ConsoleNavState,
+    val effect: BackEffect,
+)
+
+data class ConsoleNavState(
+    val showOnboarding: Boolean = false,
+    val activeTab: ConsoleTab = ConsoleTab.HOME,
+    val tabStacks: Map<ConsoleTab, List<TabDestination>> = defaultTabStacks(),
+    val showFilterBar: Boolean = false,
+    val settingsSection: String? = null,
+    val appsInitialCategory: AppCategory? = null,
+    val lastTransitionForward: Boolean = true,
+) {
+    val currentTabStack: List<TabDestination>
+        get() = tabStacks[activeTab] ?: listOf(TabDestination.Root(activeTab))
+
+    val currentDestination: TabDestination
+        get() = currentTabStack.last()
+
+    val isSettingsOpen: Boolean
+        get() = !showOnboarding && settingsSection != null
+
+    val isHudVisible: Boolean
+        get() = !showOnboarding && settingsSection == null && currentDestination !is TabDestination.GameDetail
+
+    val supportsFilterBar: Boolean
+        get() =
+            !showOnboarding &&
+                settingsSection == null &&
+                when (val dest = currentDestination) {
+                    is TabDestination.Root -> dest.tab == ConsoleTab.ALL_GAMES || dest.tab == ConsoleTab.STREAMING
+                    is TabDestination.SystemCatalog -> true
+                    is TabDestination.GameDetail -> false
+                }
+
+    val screenKey: String
+        get() =
+            when {
+                showOnboarding -> "onboarding"
+                settingsSection != null -> "settings"
+                else ->
+                    when (val dest = currentDestination) {
+                        is TabDestination.Root -> "tab:${dest.tab.name}"
+                        is TabDestination.SystemCatalog -> "system:${dest.platformId}"
+                        is TabDestination.GameDetail -> "detail:${dest.gameId}"
+                    }
+            }
+
+    companion object {
+        val SETTINGS_SECTIONS: List<String> =
+            listOf(
+                "ROMM_BIOS",
+                "STORAGE",
+                "APPEARANCE",
+                "PC_STREAMING",
+                "EMULATORS",
+                "SCRAPERS_RA",
+                "SYSTEM",
+            )
+
+        fun defaultTabStacks(): Map<ConsoleTab, List<TabDestination>> =
+            ConsoleTab.entries.associateWith { tab -> listOf(TabDestination.Root(tab)) }
+    }
+}
+
+/**
+ * Pure, deterministic, mathematically tab-isolated navigation reducer.
+ * Every ConsoleTab owns its own isolated backstack; switching tabs NEVER stacks one tab on another.
+ */
+object ConsoleNavReducer {
+    fun initial(
+        onboardingCompleted: Boolean,
+        defaultStartupTab: String,
+    ): ConsoleNavState {
+        val startupTab = resolveTab(defaultStartupTab)
+        return ConsoleNavState(
+            showOnboarding = !onboardingCompleted,
+            activeTab = startupTab,
+            tabStacks = ConsoleNavState.defaultTabStacks(),
+        )
+    }
+
+    fun resolveTab(rawName: String): ConsoleTab =
+        ConsoleTab.entries.firstOrNull { it.name.equals(rawName, ignoreCase = true) }
+            ?: ConsoleTab.HOME
+
+    fun finishOnboarding(
+        state: ConsoleNavState,
+        defaultStartupTab: String,
+    ): ConsoleNavState {
+        val targetTab = resolveTab(defaultStartupTab)
+        return state.copy(
+            showOnboarding = false,
+            activeTab = targetTab,
+            settingsSection = null,
+            showFilterBar = false,
+            lastTransitionForward = true,
+        )
+    }
+
+    fun selectTab(
+        state: ConsoleNavState,
+        target: ConsoleTab,
+        appsCategory: AppCategory? = null,
+    ): ConsoleNavState {
+        val forward = target.ordinal >= state.activeTab.ordinal
+        return state.copy(
+            showOnboarding = false,
+            activeTab = target,
+            showFilterBar = false,
+            settingsSection = null,
+            appsInitialCategory = if (target == ConsoleTab.APPS) appsCategory else state.appsInitialCategory,
+            lastTransitionForward = forward,
+        )
+    }
+
+    fun cycleTab(
+        state: ConsoleNavState,
+        forward: Boolean,
+    ): ConsoleNavState {
+        val tabs = ConsoleTab.entries
+        val delta = if (forward) 1 else -1
+        val next = tabs[(state.activeTab.ordinal + delta + tabs.size) % tabs.size]
+        return state.copy(
+            activeTab = next,
+            showFilterBar = false,
+            settingsSection = null,
+            lastTransitionForward = forward,
+        )
+    }
+
+    fun openSystemCatalog(
+        state: ConsoleNavState,
+        platformId: String,
+    ): ConsoleNavState {
+        val targetTab = ConsoleTab.SYSTEMS
+        val existing = state.tabStacks[targetTab] ?: listOf(TabDestination.Root(targetTab))
+        val target = TabDestination.SystemCatalog(platformId)
+        val updatedStack =
+            if (existing.lastOrNull() == target) {
+                existing
+            } else {
+                listOf(TabDestination.Root(targetTab), target)
+            }
+        return state.copy(
+            activeTab = targetTab,
+            tabStacks = state.tabStacks + (targetTab to updatedStack),
+            showFilterBar = false,
+            settingsSection = null,
+            lastTransitionForward = true,
+        )
+    }
+
+    fun openGameDetail(
+        state: ConsoleNavState,
+        gameId: String,
+    ): ConsoleNavState {
+        val existing = state.currentTabStack
+        val target = TabDestination.GameDetail(gameId)
+        val updatedStack = if (existing.lastOrNull() == target) existing else existing + target
+        return state.copy(
+            tabStacks = state.tabStacks + (state.activeTab to updatedStack),
+            showFilterBar = false,
+            settingsSection = null,
+            lastTransitionForward = true,
+        )
+    }
+
+    fun openSettings(
+        state: ConsoleNavState,
+        section: String = ConsoleRoutes.SECTION_ROMM_BIOS,
+    ): ConsoleNavState =
+        state.copy(
+            settingsSection = section,
+            showFilterBar = false,
+            lastTransitionForward = true,
+        )
+
+    fun selectSettingsSection(
+        state: ConsoleNavState,
+        section: String,
+    ): ConsoleNavState = state.copy(settingsSection = section)
+
+    fun cycleSettingsSection(
+        state: ConsoleNavState,
+        forward: Boolean,
+    ): ConsoleNavState {
+        val current = state.settingsSection ?: return state
+        val sections = ConsoleNavState.SETTINGS_SECTIONS
+        val idx = sections.indexOfFirst { it.equals(current, ignoreCase = true) }.coerceAtLeast(0)
+        val delta = if (forward) 1 else -1
+        val next = sections[(idx + delta + sections.size) % sections.size]
+        return state.copy(settingsSection = next)
+    }
+
+    fun toggleFilterBar(state: ConsoleNavState): ConsoleNavState =
+        if (state.supportsFilterBar) {
+            state.copy(showFilterBar = !state.showFilterBar)
+        } else {
+            state
+        }
+
+    /**
+     * Guaranteed 5-Level Back Priority:
+     * 1. Modal open -> DISMISS_MODAL
+     * 2. Filter bar open -> CLOSED_FILTER (stays on screen)
+     * 3. Settings open -> CLOSED_SETTINGS (returns to activeTab)
+     * 4. Active tab stack depth > 1 -> POPPED_SUBSCREEN (pops active tab stack ONLY)
+     * 5. Active tab root -> CONSUMED_AT_TAB_ROOT (NO-OP; never leaves activeTab or jumps to Home)
+     */
+    fun onBack(
+        state: ConsoleNavState,
+        hasModalOpen: Boolean,
+    ): BackResult =
+        when {
+            hasModalOpen -> BackResult(state, BackEffect.DISMISS_MODAL)
+            state.showFilterBar -> BackResult(state.copy(showFilterBar = false), BackEffect.CLOSED_FILTER)
+            state.settingsSection != null ->
+                BackResult(
+                    state.copy(settingsSection = null, lastTransitionForward = false),
+                    BackEffect.CLOSED_SETTINGS,
+                )
+            state.currentTabStack.size > 1 -> {
+                val popped = state.currentTabStack.dropLast(1)
+                BackResult(
+                    state.copy(
+                        tabStacks = state.tabStacks + (state.activeTab to popped),
+                        lastTransitionForward = false,
+                    ),
+                    BackEffect.POPPED_SUBSCREEN,
+                )
+            }
+            else -> BackResult(state, BackEffect.CONSUMED_AT_TAB_ROOT)
+        }
+}

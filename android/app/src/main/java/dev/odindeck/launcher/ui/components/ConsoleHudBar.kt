@@ -12,7 +12,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.ui.ConsoleTab
-import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import kotlinx.coroutines.delay
 import java.util.Date
 
@@ -88,7 +86,7 @@ fun ConsoleHudBar(
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().focusProperties { canFocus = false },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -157,7 +155,6 @@ private fun TabStrip(
         HudShoulderChip("L1")
         ConsoleTab.entries.forEach { tab ->
             val selected = tab == activeTab
-            var focused by remember { mutableStateOf(false) }
             val textColor by animateColorAsState(
                 targetValue =
                     if (selected) {
@@ -179,13 +176,7 @@ private fun TabStrip(
                             } else {
                                 Color.Transparent
                             },
-                        ).consoleFocusRing(
-                            isFocused = focused,
-                            cornerRadius = 10.dp,
-                            primaryColor = MaterialTheme.colorScheme.primary,
-                            secondaryColor = MaterialTheme.colorScheme.secondary,
-                        ).onFocusChanged { focused = it.isFocused }
-                        .focusable()
+                        ).focusProperties { canFocus = false }
                         .clickable { onSelectTab(tab) }
                         .padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
@@ -307,7 +298,10 @@ private fun SystemStatusCluster(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        IconButton(onClick = onOpenSettings, modifier = Modifier.size(30.dp)) {
+        IconButton(
+            onClick = onOpenSettings,
+            modifier = Modifier.size(30.dp).focusProperties { canFocus = false },
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Settings,
                 contentDescription = "Settings",

@@ -1,9 +1,11 @@
 package dev.odindeck.launcher.ui.bios
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,20 +17,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,13 +39,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.romm.BiosFileItem
 import dev.odindeck.launcher.ui.BiosActions
+import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.motion.consoleClickable
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import dev.odindeck.launcher.ui.theme.LocalThemePack
+
+private const val BIOS_SCREEN_KEY = "tab:BIOS"
 
 @Composable
 fun BiosBrowserScreen(
@@ -64,12 +81,31 @@ fun BiosBrowserScreen(
     val filtered =
         if (selectedPlatform.isNullOrBlank()) items else items.filter { it.platformName == selectedPlatform }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
-        BiosHeaderRow(
-            biosFolderDisplayName = biosFolderDisplayName,
-            onPickBiosFolder = actions.onPickBiosFolder,
-            onRefresh = actions.onRefresh,
-            onBack = actions.onBack,
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+    ) {
+        ConsoleTabHeader(
+            title = "BIOS",
+            subtitle = "Manual downloads only • Folder: ${biosFolderDisplayName.ifBlank { "Unset" }}",
+            trailingContent = {
+                FilledTonalButton(
+                    onClick = actions.onPickBiosFolder,
+                    modifier = Modifier.focusProperties { canFocus = false },
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("BIOS Folder")
+                }
+                ConsoleHeaderIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh BIOS List",
+                    onClick = actions.onRefresh,
+                )
+            },
         )
         Spacer(Modifier.height(12.dp))
 
@@ -104,6 +140,7 @@ fun BiosBrowserScreen(
             errorMessage = errorMessage,
             downloadingIds = downloadingIds,
             hasBiosFolder = biosFolderDisplayName.isNotBlank(),
+            onRefresh = actions.onRefresh,
             onDownload = actions.onDownload,
             onDeleteLocal = actions.onDeleteLocal,
         )
@@ -111,49 +148,12 @@ fun BiosBrowserScreen(
 }
 
 @Composable
-private fun BiosHeaderRow(
-    biosFolderDisplayName: String,
-    onPickBiosFolder: () -> Unit,
-    onRefresh: () -> Unit,
-    onBack: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalIconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-            }
-            Column {
-                Text("RomM BIOS Manager", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    text = "Manual downloads only • Folder: ${biosFolderDisplayName.ifBlank { "Unset" }}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = onPickBiosFolder) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("BIOS Folder")
-            }
-            FilledTonalIconButton(onClick = onRefresh) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh BIOS List")
-            }
-        }
-    }
-}
-
-@Composable
 private fun BiosFolderPromptCard(onPickBiosFolder: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -181,9 +181,15 @@ private fun BiosContentList(
     errorMessage: String?,
     downloadingIds: Set<Long>,
     hasBiosFolder: Boolean,
+    onRefresh: () -> Unit,
     onDownload: (BiosFileItem) -> Unit,
     onDeleteLocal: (BiosFileItem) -> Unit,
 ) {
+    val focusMemory = LocalFocusMemoryStore.current
+    val targetIndex = remember(filtered) { focusMemory.resolveTargetIndex(BIOS_SCREEN_KEY, filtered.map { it.id.toString() }) }
+    val initialFocus = remember { FocusRequester() }
+    RequestInitialFocus(focusRequester = initialFocus, key = filtered.size, enabled = filtered.isNotEmpty())
+
     when {
         isLoading && filtered.isEmpty() -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -191,32 +197,38 @@ private fun BiosContentList(
             }
         }
         !errorMessage.isNullOrBlank() && filtered.isEmpty() -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
-            }
+            ConsoleEmptyStateCard(
+                icon = Icons.Rounded.Memory,
+                title = "BIOS List Unavailable",
+                message = errorMessage,
+                primaryActionLabel = "Retry",
+                onPrimaryAction = onRefresh,
+            )
         }
         filtered.isEmpty() -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    "No BIOS files reported by RomM.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
+            ConsoleEmptyStateCard(
+                icon = Icons.Rounded.Memory,
+                title = "No BIOS Files",
+                message = "No BIOS firmware files were reported by RomM. Connect RomM in Settings or tap Refresh to check again.",
+                primaryActionLabel = "Refresh",
+                onPrimaryAction = onRefresh,
+            )
         }
         else -> {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = ConsoleScreenChrome.ListBottomPadding,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(filtered, key = { it.id }) { item ->
+                itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
                     BiosFileRow(
                         item = item,
                         isDownloading = item.id in downloadingIds,
                         hasBiosFolder = hasBiosFolder,
                         onDownload = { onDownload(item) },
                         onDeleteLocal = { onDeleteLocal(item) },
+                        onFocused = { focusMemory.recordFocus(BIOS_SCREEN_KEY, item.id.toString()) },
+                        focusRequester = if (index == targetIndex) initialFocus else null,
                     )
                 }
             }
@@ -231,12 +243,42 @@ private fun BiosFileRow(
     hasBiosFolder: Boolean,
     onDownload: () -> Unit,
     onDeleteLocal: () -> Unit,
+    onFocused: () -> Unit,
+    focusRequester: FocusRequester?,
 ) {
+    val pack = LocalThemePack.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused()
+    }
+    val cornerRadius = ConsoleScreenChrome.CardCornerRadius
+    val rowAction: () -> Unit = {
+        when {
+            isDownloading || item.missingOnServer -> Unit
+            item.isDownloadedLocally -> onDeleteLocal()
+            hasBiosFolder -> onDownload()
+        }
+    }
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(cornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth(),
+        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = cornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = rowAction,
+                    focusRequester = focusRequester,
+                ),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -277,33 +319,57 @@ private fun BiosFileRow(
                 )
             }
             Spacer(Modifier.width(12.dp))
-            when {
-                isDownloading -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                item.missingOnServer -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(
-                            Icons.Rounded.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text("Missing", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                item.isDownloadedLocally -> {
-                    OutlinedButton(onClick = onDeleteLocal) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Delete Local")
-                    }
-                }
-                else -> {
-                    Button(onClick = onDownload, enabled = hasBiosFolder) {
-                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Download")
-                    }
-                }
+            BiosRowActionBadge(
+                item = item,
+                isDownloading = isDownloading,
+                hasBiosFolder = hasBiosFolder,
+                onDownload = onDownload,
+                onDeleteLocal = onDeleteLocal,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BiosRowActionBadge(
+    item: BiosFileItem,
+    isDownloading: Boolean,
+    hasBiosFolder: Boolean,
+    onDownload: () -> Unit,
+    onDeleteLocal: () -> Unit,
+) {
+    when {
+        isDownloading -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+        item.missingOnServer -> {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(
+                    Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text("Missing", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        item.isDownloadedLocally -> {
+            OutlinedButton(
+                onClick = onDeleteLocal,
+                modifier = Modifier.focusProperties { canFocus = false },
+            ) {
+                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Delete Local")
+            }
+        }
+        else -> {
+            Button(
+                onClick = onDownload,
+                enabled = hasBiosFolder,
+                modifier = Modifier.focusProperties { canFocus = false },
+            ) {
+                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Download")
             }
         }
     }

@@ -29,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,19 +40,23 @@ import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.QuickActionsCallbacks
+import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 
 @Composable
 fun QuickActionsModal(
     game: GameItem,
     callbacks: QuickActionsCallbacks,
 ) {
+    val swapNintendo = LocalSwapNintendoButtons.current
+    val primaryFocus = rememberDialogInitialFocusRequester(game.id)
     AlertDialog(
         onDismissRequest = callbacks.onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, callbacks.onDismiss),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurface,
         title = { QuickActionsHeader(game) },
-        text = { QuickActionsBody(game = game, callbacks = callbacks) },
+        text = { QuickActionsBody(game = game, callbacks = callbacks, primaryFocusRequester = primaryFocus) },
         confirmButton = { TextButton(onClick = callbacks.onDismiss) { Text("Close") } },
     )
 }
@@ -83,6 +89,7 @@ private fun QuickActionsHeader(game: GameItem) {
 private fun QuickActionsBody(
     game: GameItem,
     callbacks: QuickActionsCallbacks,
+    primaryFocusRequester: FocusRequester,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         Button(
@@ -90,7 +97,7 @@ private fun QuickActionsBody(
                 callbacks.onDismiss()
                 callbacks.onLaunchOrDownload(game)
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(primaryFocusRequester),
         ) {
             Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
             Spacer(Modifier.width(8.dp))

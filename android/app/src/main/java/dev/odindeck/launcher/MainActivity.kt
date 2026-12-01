@@ -16,7 +16,8 @@ import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.OdinDeckAppHost
 import dev.odindeck.launcher.ui.input.GamepadAction
-import dev.odindeck.launcher.ui.input.GamepadKeyMapper
+import dev.odindeck.launcher.ui.input.KeyDispatchDecision
+import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -138,16 +139,27 @@ class MainActivity : ComponentActivity() {
         resumeEvents.tryEmit(System.currentTimeMillis())
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            val mapped = GamepadKeyMapper.mapKeyDown(event.keyCode, swapNintendoButtons)
-            if (mapped != null && mapped != GamepadAction.CONFIRM) {
-                gamepadActions.tryEmit(mapped)
-                if (mapped != GamepadAction.BACK) return true
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        when (
+            val decision =
+                KeyDispatchHelper.decide(
+                    keyCode = event.keyCode,
+                    action = event.action,
+                    repeatCount = event.repeatCount,
+                    swapNintendoButtons = swapNintendoButtons,
+                )
+        ) {
+            is KeyDispatchDecision.RemapToDpadCenter -> {
+                val remapped = KeyDispatchHelper.buildRemappedDpadCenterEvent(event)
+                super.dispatchKeyEvent(remapped)
+                true
             }
+            is KeyDispatchDecision.EmitAndConsume -> {
+                if (decision.shouldEmit) gamepadActions.tryEmit(decision.action)
+                true
+            }
+            is KeyDispatchDecision.PassThrough -> super.dispatchKeyEvent(event)
         }
-        return super.dispatchKeyEvent(event)
-    }
 
     private fun launchExternalIntentSafely(intent: Intent) {
         // Never mutate lockscreen/system wallpaper before launching an emulator or Artemis.

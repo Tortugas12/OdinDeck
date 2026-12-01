@@ -6,8 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,16 +41,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -71,6 +70,7 @@ import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SortMode
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
+import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import dev.odindeck.launcher.ui.theme.LocalThemePack
@@ -147,10 +147,16 @@ fun SquareGameTile(
     onClick: () -> Unit,
     onFocused: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     val pack = LocalThemePack.current
     val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(isFocused) {
+        if (isFocused) onFocused()
+    }
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.055f else 1.0f,
         animationSpec = OdinDeckMotion.focusScaleSpring,
@@ -178,11 +184,12 @@ fun SquareGameTile(
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.onFocusChanged { state ->
-                    isFocused = state.isFocused
-                    if (state.isFocused) onFocused()
-                }.focusable()
-                .clickable(onClick = onClick),
+                }.consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    focusRequester = focusRequester,
+                ),
     ) {
         Surface(
             shape = shape,
@@ -358,15 +365,143 @@ private fun TileOverlayBadges(
 }
 
 @Composable
+fun SystemIconTile(
+    platform: PlatformItem,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+    onEditIcon: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
+) {
+    val pack = LocalThemePack.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(isFocused) {
+        if (isFocused) onFocused()
+    }
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.055f else 1f,
+        animationSpec = OdinDeckMotion.focusScaleSpring,
+        label = "sys_tile_scale",
+    )
+    val cornerRadius = ConsoleScreenChrome.TileCornerRadius
+    val iconSlug = platform.fsSlug.ifBlank { platform.slug }
+    val countText =
+        if (platform.installedCount == platform.romCount) {
+            "${platform.romCount}"
+        } else {
+            "${platform.installedCount}/${platform.romCount}"
+        }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }.consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    onLongClick = onEditIcon,
+                    focusRequester = focusRequester,
+                ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(cornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
+            border = if (!isFocused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            shadowElevation = if (isFocused) 16.dp else 4.dp,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .consoleFocusRing(
+                        isFocused = isFocused,
+                        cornerRadius = cornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
+        ) {
+            SystemIconTileArt(
+                platform = platform,
+                iconSlug = iconSlug,
+                countText = countText,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = platform.name,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SystemIconTileArt(
+    platform: PlatformItem,
+    iconSlug: String,
+    countText: String,
+) {
+    val customFile =
+        remember(platform.customIconPath) {
+            platform.customIconPath
+                ?.takeIf { it.isNotBlank() }
+                ?.let { java.io.File(it) }
+                ?.takeIf { it.exists() }
+        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (customFile != null) {
+            AsyncImage(
+                model = customFile,
+                contentDescription = platform.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            SystemIconBadge(
+                slug = iconSlug,
+                customIconPath = null,
+                size = 88.dp,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+        ) {
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
 fun PlatformCard(
     platform: PlatformItem,
     onClick: () -> Unit,
     onFocused: () -> Unit,
     modifier: Modifier = Modifier,
     onEditIcon: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     val pack = LocalThemePack.current
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(isFocused) {
+        if (isFocused) onFocused()
+    }
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.045f else 1f,
         animationSpec = OdinDeckMotion.focusScaleSpring,
@@ -398,11 +533,12 @@ fun PlatformCard(
                     cornerRadius = cornerRadius,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).onFocusChanged { state ->
-                    isFocused = state.isFocused
-                    if (state.isFocused) onFocused()
-                }.focusable()
-                .clickable(onClick = onClick),
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    onLongClick = onEditIcon,
+                    focusRequester = focusRequester,
+                ),
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(16.dp),

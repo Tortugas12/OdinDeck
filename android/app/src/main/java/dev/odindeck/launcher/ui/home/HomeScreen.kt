@@ -2,8 +2,8 @@ package dev.odindeck.launcher.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,7 +60,11 @@ import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.ui.HomeActions
 import dev.odindeck.launcher.ui.HomeLibraryStats
 import dev.odindeck.launcher.ui.apps.AppIconBadge
+import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.SquareGameTile
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
 @Composable
@@ -77,16 +83,25 @@ fun HomeScreen(
 
     var spotlightGame by remember(recentGames) { mutableStateOf(recentGames.firstOrNull()) }
     val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
+    val spotlightFocus = remember { FocusRequester() }
+    RequestInitialFocus(focusRequester = spotlightFocus, key = activeSpotlight?.id ?: "empty", enabled = activeSpotlight != null)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+        contentPadding =
+            PaddingValues(
+                start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                top = ConsoleScreenChrome.ScreenTopPadding,
+                bottom = 24.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "spotlight_stage") {
             if (activeSpotlight != null) {
                 SpotlightQuickResumeBanner(
                     game = activeSpotlight,
+                    primaryFocusRequester = spotlightFocus,
                     onQuickResume = { actions.onQuickResumeGame(activeSpotlight) },
                     onOpenDetails = { actions.onOpenGame(activeSpotlight) },
                     onFocused = {
@@ -95,10 +110,16 @@ fun HomeScreen(
                     },
                 )
             } else {
-                WelcomeSpotlightBanner(
-                    isSyncing = isSyncing,
-                    onOpenSettings = actions.onOpenSettings,
-                    onSyncNow = actions.onSyncNow,
+                ConsoleEmptyStateCard(
+                    icon = Icons.Rounded.SportsEsports,
+                    title = "Connect RomM, Local ROMs, or PC Streaming",
+                    message =
+                        "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings " +
+                            "to build your console library.",
+                    primaryActionLabel = "Setup",
+                    onPrimaryAction = actions.onOpenSettings,
+                    secondaryActionLabel = if (isSyncing) "Syncing..." else "Sync",
+                    onSecondaryAction = actions.onSyncNow,
                 )
             }
         }
@@ -116,6 +137,7 @@ fun HomeScreen(
                 favoriteGames = favoriteGames,
                 pinnedApps = pinnedApps,
                 onOpenGame = actions.onOpenGame,
+                onOpenQuickActions = actions.onOpenQuickActions,
                 onFocusGame = { g ->
                     spotlightGame = g
                     actions.onFocusGame(g)
@@ -133,7 +155,8 @@ fun HomeScreen(
                     items(recentGames, key = { it.id }) { game ->
                         SquareGameTile(
                             game = game,
-                            onClick = { actions.onQuickResumeGame(game) },
+                            onClick = { actions.onOpenGame(game) },
+                            onLongClick = { actions.onOpenQuickActions(game) },
                             onFocused = {
                                 spotlightGame = game
                                 actions.onFocusGame(game)
@@ -258,6 +281,7 @@ private fun FavoritesHubSection(
     favoriteGames: List<GameItem>,
     pinnedApps: List<InstalledAppItem>,
     onOpenGame: (GameItem) -> Unit,
+    onOpenQuickActions: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
     onLaunchApp: (String) -> Unit,
 ) {
@@ -265,7 +289,7 @@ private fun FavoritesHubSection(
         SectionTitle("Favorites")
         if (favoriteGames.isEmpty() && pinnedApps.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
@@ -284,6 +308,7 @@ private fun FavoritesHubSection(
                         SquareGameTile(
                             game = game,
                             onClick = { onOpenGame(game) },
+                            onLongClick = { onOpenQuickActions(game) },
                             onFocused = { onFocusGame(game) },
                             modifier = Modifier.width(142.dp),
                         )
@@ -304,6 +329,7 @@ private fun FavoritesHubSection(
 @Composable
 private fun SpotlightQuickResumeBanner(
     game: GameItem,
+    primaryFocusRequester: FocusRequester,
     onQuickResume: () -> Unit,
     onOpenDetails: () -> Unit,
     onFocused: () -> Unit,
@@ -347,7 +373,10 @@ private fun SpotlightQuickResumeBanner(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = onQuickResume,
-                        modifier = Modifier.onFocusChanged { if (it.isFocused) onFocused() },
+                        modifier =
+                            Modifier
+                                .focusRequester(primaryFocusRequester)
+                                .onFocusChanged { if (it.isFocused) onFocused() },
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -437,48 +466,6 @@ private fun SpotlightPill(
 }
 
 @Composable
-private fun WelcomeSpotlightBanner(
-    isSyncing: Boolean,
-    onOpenSettings: () -> Unit,
-    onSyncNow: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(22.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Connect RomM, Local ROMs, or PC Streaming",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Text(
-                    text = "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings to build your console library.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onOpenSettings) { Text("Setup") }
-                FilledTonalButton(onClick = onSyncNow) {
-                    Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isSyncing) "Syncing..." else "Sync")
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SectionTitle(title: String) {
     Text(
         text = title,
@@ -493,21 +480,23 @@ private fun PinnedAppChip(
     app: InstalledAppItem,
     onClick: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         modifier =
             Modifier
                 .consoleFocusRing(
                     isFocused = focused,
-                    cornerRadius = 14.dp,
+                    cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).onFocusChanged { focused = it.isFocused }
-                .focusable()
-                .clickable(onClick = onClick),
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

@@ -1,8 +1,8 @@
 package dev.odindeck.launcher.ui.detail
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +64,13 @@ import dev.odindeck.launcher.data.scraper.ArtworkCandidate
 import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.ui.GameDetailActions
 import dev.odindeck.launcher.ui.GameEmulatorUiState
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.consoleDialogKeys
+import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
 @Composable
@@ -76,24 +83,30 @@ fun GameDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     var showEmulatorPicker by remember { mutableStateOf(false) }
+    val primaryFocus = remember { FocusRequester() }
+    RequestInitialFocus(focusRequester = primaryFocus, key = "detail:${game.id}")
 
     LaunchedEffect(game.id) {
         if (game.raGameId != null) actions.onRefreshRa()
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+        contentPadding = ConsoleScreenChrome.ListBottomPadding,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalIconButton(onClick = actions.onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-                Text(game.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-            }
+            ConsoleTabHeader(
+                title = game.title,
+                subtitle = "${game.platformSlug.uppercase()} • ${game.sourceType.name.replace('_', ' ')}",
+                onBack = actions.onBack,
+            )
         }
-        item { GameDetailHeroSection(game = game, actions = actions) }
+        item { GameDetailHeroSection(game = game, primaryFocusRequester = primaryFocus, actions = actions) }
         if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
             item(key = "emulator_selector") {
                 EmulatorSelectorCard(
@@ -137,6 +150,7 @@ fun GameDetailScreen(
 @Composable
 private fun GameDetailHeroSection(
     game: GameItem,
+    primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
@@ -157,7 +171,10 @@ private fun GameDetailHeroSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(onClick = actions.onPrimaryAction) {
+                Button(
+                    onClick = actions.onPrimaryAction,
+                    modifier = Modifier.focusRequester(primaryFocusRequester),
+                ) {
                     Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
                     Spacer(Modifier.width(6.dp))
                     Text(primaryButtonLabel(game))
@@ -197,9 +214,22 @@ private fun ArtworkPickerRow(
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(candidates, key = { it.url }) { candidate ->
+                val interactionSource = remember { MutableInteractionSource() }
+                val focused by interactionSource.collectIsFocusedAsState()
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.size(112.dp).focusable().clickable { onSelectArtwork(candidate) },
+                    modifier =
+                        Modifier
+                            .size(112.dp)
+                            .consoleFocusRing(
+                                isFocused = focused,
+                                cornerRadius = 12.dp,
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                            ).consoleClickable(
+                                interactionSource = interactionSource,
+                                onClick = { onSelectArtwork(candidate) },
+                            ),
                 ) {
                     AsyncImage(
                         model = candidate.previewUrl,
@@ -322,7 +352,8 @@ private fun EmulatorSelectorCard(
     state: GameEmulatorUiState,
     onClick: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     val activeName = state.activeEmulator?.spec?.displayName ?: "None detected"
     val subtitle =
         if (state.isGameOverride) {
@@ -344,9 +375,10 @@ private fun EmulatorSelectorCard(
                     cornerRadius = 16.dp,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).onFocusChanged { focused = it.isFocused }
-                .focusable()
-                .clickable(onClick = onClick),
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -376,7 +408,10 @@ private fun EmulatorSelectorCard(
                     fontWeight = FontWeight.SemiBold,
                     color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FilledTonalButton(onClick = onClick) { Text("Change") }
+                FilledTonalButton(
+                    onClick = onClick,
+                    modifier = Modifier.focusProperties { canFocus = false },
+                ) { Text("Change") }
             }
         }
     }
@@ -389,9 +424,12 @@ private fun SelectEmulatorDialog(
     onSelectEmulator: (ResolvedEmulator) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val swapNintendo = LocalSwapNintendoButtons.current
+    val primaryFocus = rememberDialogInitialFocusRequester("emulator_picker")
     val defaultName = state.defaultEmulator?.spec?.displayName ?: "Auto"
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         title = { Text("Select Emulator", fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(
@@ -405,6 +443,7 @@ private fun SelectEmulatorDialog(
                         isInstalled = state.defaultEmulator?.isInstalled == true,
                         isSelected = !state.isGameOverride,
                         onClick = onUseSystemDefault,
+                        focusRequester = primaryFocus,
                     )
                 }
                 if (state.compatibleEmulators.isNotEmpty()) {
@@ -462,8 +501,10 @@ private fun EmulatorOptionRow(
     isInstalled: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
-    var focused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     Surface(
         shape = RoundedCornerShape(12.dp),
         color =
@@ -480,9 +521,11 @@ private fun EmulatorOptionRow(
                     cornerRadius = 12.dp,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).onFocusChanged { focused = it.isFocused }
-                .focusable()
-                .clickable(onClick = onClick),
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    focusRequester = focusRequester,
+                ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),

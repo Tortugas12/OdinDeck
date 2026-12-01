@@ -1,8 +1,8 @@
 package dev.odindeck.launcher.ui.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Folder
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +57,10 @@ import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.RommConnectionUiState
 import dev.odindeck.launcher.ui.SettingsActions
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
 private enum class SettingsCategory(
@@ -82,6 +84,7 @@ fun SettingsScreen(
     diagnostics: SaveStorageDiagnostics,
     rommState: RommConnectionUiState = RommConnectionUiState(),
     initialSection: String? = null,
+    onSelectSection: ((String) -> Unit)? = null,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
@@ -92,20 +95,18 @@ fun SettingsScreen(
         }
     var selectedCategory by remember(resolvedInitial) { mutableStateOf(resolvedInitial) }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalIconButton(onClick = actions.onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-            }
-            Column {
-                Text("Console Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    text = selectedCategory.title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+    ) {
+        ConsoleTabHeader(
+            title = "Settings",
+            subtitle = "${selectedCategory.title} • Press L1 / R1 to switch categories",
+            onBack = actions.onBack,
+        )
         Spacer(Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -113,10 +114,14 @@ fun SettingsScreen(
         ) {
             SettingsCategoryRail(
                 selected = selectedCategory,
-                onSelect = { selectedCategory = it },
+                onSelect = { cat ->
+                    selectedCategory = cat
+                    onSelectSection?.invoke(cat.name)
+                },
                 modifier = Modifier.width(220.dp).fillMaxHeight(),
             )
             LazyColumn(
+                contentPadding = ConsoleScreenChrome.ListBottomPadding,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
@@ -142,15 +147,20 @@ private fun SettingsCategoryRail(
     onSelect: (SettingsCategory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val activeFocus = remember { FocusRequester() }
+    RequestInitialFocus(focusRequester = activeFocus, key = "settings_rail")
+
     LazyColumn(
         modifier = modifier,
+        contentPadding = ConsoleScreenChrome.ListBottomPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(SettingsCategory.entries, key = { it.name }) { category ->
             val isSelected = category == selected
-            var focused by remember { mutableStateOf(false) }
+            val interactionSource = remember { MutableInteractionSource() }
+            val focused by interactionSource.collectIsFocusedAsState()
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
                 color =
                     if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer
@@ -168,12 +178,14 @@ private fun SettingsCategoryRail(
                         .fillMaxWidth()
                         .consoleFocusRing(
                             isFocused = focused,
-                            cornerRadius = 14.dp,
+                            cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                             primaryColor = MaterialTheme.colorScheme.primary,
                             secondaryColor = MaterialTheme.colorScheme.secondary,
-                        ).onFocusChanged { focused = it.isFocused }
-                        .focusable()
-                        .clickable { onSelect(category) },
+                        ).consoleClickable(
+                            interactionSource = interactionSource,
+                            onClick = { onSelect(category) },
+                            focusRequester = if (isSelected) activeFocus else null,
+                        ),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

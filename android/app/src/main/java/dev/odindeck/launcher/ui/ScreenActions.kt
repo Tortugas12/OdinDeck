@@ -22,6 +22,7 @@ data class HomeActions(
     val onOpenPlatform: (PlatformItem) -> Unit,
     val onOpenGame: (GameItem) -> Unit,
     val onQuickResumeGame: (GameItem) -> Unit = onOpenGame,
+    val onOpenQuickActions: (GameItem) -> Unit = {},
     val onFocusGame: (GameItem?) -> Unit = {},
     val onFocusHero: (String?) -> Unit,
     val onLaunchApp: (String) -> Unit,

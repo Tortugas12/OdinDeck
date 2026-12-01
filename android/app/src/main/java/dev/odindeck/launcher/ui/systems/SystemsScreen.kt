@@ -1,10 +1,7 @@
 package dev.odindeck.launcher.ui.systems
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,31 +9,45 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.PlatformItem
-import dev.odindeck.launcher.ui.components.PlatformCard
+import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.SystemIconTile
+import dev.odindeck.launcher.ui.components.consoleDialogKeys
+import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.theme.LocalThemePack
+
+private const val SYSTEMS_SCREEN_KEY = "tab:SYSTEMS"
 
 @Composable
 fun SystemsScreen(
@@ -46,84 +57,124 @@ fun SystemsScreen(
     onResetSystemIcon: (PlatformItem) -> Unit,
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier,
+    onFocusPlatform: (PlatformItem?) -> Unit = {},
+    externalEditingPlatform: PlatformItem? = null,
+    onRequestEditPlatform: ((PlatformItem) -> Unit)? = null,
+    onDismissExternalEdit: () -> Unit = {},
 ) {
-    var editingPlatform by remember { mutableStateOf<PlatformItem?>(null) }
+    var localEditingPlatform by remember { mutableStateOf<PlatformItem?>(null) }
+    val activeEditingPlatform = externalEditingPlatform ?: localEditingPlatform
+    val openEdit: (PlatformItem) -> Unit = { p ->
+        if (onRequestEditPlatform != null) onRequestEditPlatform(p) else localEditingPlatform = p
+    }
+    val closeEdit: () -> Unit = {
+        localEditingPlatform = null
+        onDismissExternalEdit()
+    }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(
-                    text = "Systems",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+    ) {
+        ConsoleTabHeader(
+            title = "Systems",
+            subtitle = "${platforms.size} platforms • Press X or long-press any system to customize its icon",
+            trailingContent = {
+                ConsoleHeaderIconButton(
+                    icon = Icons.Rounded.Sync,
+                    contentDescription = "Sync Libraries",
+                    onClick = onSyncNow,
                 )
-                Text(
-                    text = "${platforms.size} platforms • Tap icon button on any system to customize its icon",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FilledTonalIconButton(onClick = onSyncNow) {
-                Icon(Icons.Rounded.Sync, contentDescription = "Sync Libraries")
-            }
-        }
-
+            },
+        )
         Spacer(Modifier.height(14.dp))
 
         if (platforms.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "No systems detected yet.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FilledTonalButton(onClick = onSyncNow) {
-                        Text("Sync Libraries")
-                    }
-                }
-            }
+            ConsoleEmptyStateCard(
+                icon = Icons.Rounded.SportsEsports,
+                title = "No Systems Detected",
+                message = "Connect RomM or select a Base ROM Folder via Android SAF in Settings to populate your console systems.",
+                primaryActionLabel = "Sync Libraries",
+                onPrimaryAction = onSyncNow,
+            )
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 230.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(platforms, key = { it.id }) { platform ->
-                    PlatformCard(
-                        platform = platform,
-                        onClick = { onOpenPlatform(platform) },
-                        onFocused = {},
-                        onEditIcon = { editingPlatform = platform },
-                        modifier = Modifier.fillMaxWidth().animateItem(),
-                    )
-                }
-            }
+            SystemsGrid(
+                platforms = platforms,
+                onOpenPlatform = onOpenPlatform,
+                onFocusPlatform = onFocusPlatform,
+                onEditPlatform = openEdit,
+            )
         }
     }
 
-    editingPlatform?.let { target ->
+    activeEditingPlatform?.let { target ->
         SystemIconActionDialog(
             platform = target,
             onPickCustom = {
-                editingPlatform = null
+                closeEdit()
                 onPickSystemIcon(target)
             },
             onResetDefault = {
-                editingPlatform = null
+                closeEdit()
                 onResetSystemIcon(target)
             },
-            onDismiss = { editingPlatform = null },
+            onDismiss = closeEdit,
         )
+    }
+}
+
+@Composable
+private fun SystemsGrid(
+    platforms: List<PlatformItem>,
+    onOpenPlatform: (PlatformItem) -> Unit,
+    onFocusPlatform: (PlatformItem?) -> Unit,
+    onEditPlatform: (PlatformItem) -> Unit,
+) {
+    val pack = LocalThemePack.current
+    val focusMemory = LocalFocusMemoryStore.current
+    val saved = remember { focusMemory.get(SYSTEMS_SCREEN_KEY) }
+    val gridState =
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
+    DisposableEffect(gridState) {
+        onDispose {
+            focusMemory.recordScroll(
+                SYSTEMS_SCREEN_KEY,
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+    val targetIndex = remember(platforms) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platforms.map { it.id }) }
+    val initialItemFocus = remember { FocusRequester() }
+    RequestInitialFocus(focusRequester = initialItemFocus, key = platforms.size, enabled = platforms.isNotEmpty())
+
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Fixed(pack.gridColumns),
+        contentPadding = ConsoleScreenChrome.ListBottomPadding,
+        horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
+        verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        itemsIndexed(platforms, key = { _, p -> p.id }) { index, platform ->
+            SystemIconTile(
+                platform = platform,
+                onClick = { onOpenPlatform(platform) },
+                onFocused = {
+                    focusMemory.recordFocus(SYSTEMS_SCREEN_KEY, platform.id)
+                    onFocusPlatform(platform)
+                },
+                onEditIcon = { onEditPlatform(platform) },
+                focusRequester = if (index == targetIndex) initialItemFocus else null,
+                modifier = Modifier.animateItem(),
+            )
+        }
     }
 }
 
@@ -134,8 +185,11 @@ private fun SystemIconActionDialog(
     onResetDefault: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val swapNintendo = LocalSwapNintendoButtons.current
+    val primaryFocus = rememberDialogInitialFocusRequester(platform.id)
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         title = { Text("${platform.name} Icon", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -144,7 +198,7 @@ private fun SystemIconActionDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = onPickCustom, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onPickCustom, modifier = Modifier.fillMaxWidth().focusRequester(primaryFocus)) {
                     Icon(Icons.Rounded.Image, contentDescription = null)
                     Text("  Pick Custom Icon Image")
                 }
