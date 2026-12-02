@@ -1,7 +1,5 @@
 package dev.odindeck.launcher.ui
 
-import android.content.Intent
-import androidx.lifecycle.viewModelScope
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.romm.LocalRomScanner
 import dev.odindeck.launcher.data.romm.RommSyncRepository
@@ -13,8 +11,6 @@ import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.session.GameLaunchCoordinator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 sealed interface ArtworkCommand {
     data class Search(
@@ -216,15 +212,5 @@ internal suspend fun runScrapeCommand(
             }
         }
         ScrapeCommand.Cancel -> Unit
-    }
-}
-
-fun LauncherViewModel.launchUsbAnywhere(onLaunchIntent: (Intent) -> Unit) {
-    onLaunchIntent(usbAnywhereClient.buildLaunchOrDownloadIntent())
-}
-
-fun LauncherViewModel.triggerUsbAnywhereUndoIfNeeded() {
-    viewModelScope.launch(Dispatchers.IO) {
-        usbAnywhereClient.triggerHandoffUndoIfEnabled()
     }
 }

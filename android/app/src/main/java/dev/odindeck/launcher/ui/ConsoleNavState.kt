@@ -1,5 +1,7 @@
 package dev.odindeck.launcher.ui
 
+import dev.odindeck.launcher.data.apps.AppCategory
+
 sealed interface TabDestination {
     data class Root(
         val tab: ConsoleTab,
@@ -35,6 +37,7 @@ data class ConsoleNavState(
     val tabStacks: Map<ConsoleTab, List<TabDestination>> = defaultTabStacks(),
     val showFilterBar: Boolean = false,
     val settingsSection: String? = null,
+    val appsInitialCategory: AppCategory? = null,
     val lastTransitionForward: Boolean = true,
 ) {
     val currentTabStack: List<TabDestination>
@@ -147,6 +150,7 @@ object ConsoleNavReducer {
     fun selectTab(
         state: ConsoleNavState,
         target: ConsoleTab,
+        appsCategory: AppCategory? = null,
     ): ConsoleNavState {
         val forward = target.ordinal >= state.activeTab.ordinal
         return state.copy(
@@ -154,19 +158,10 @@ object ConsoleNavReducer {
             activeTab = target,
             showFilterBar = false,
             settingsSection = null,
+            appsInitialCategory = if (target == ConsoleTab.APPS) appsCategory else state.appsInitialCategory,
             lastTransitionForward = forward,
         )
     }
-
-    fun goHome(state: ConsoleNavState): ConsoleNavState =
-        state.copy(
-            showOnboarding = false,
-            activeTab = ConsoleTab.HOME,
-            tabStacks = state.tabStacks + (ConsoleTab.HOME to listOf(TabDestination.Root(ConsoleTab.HOME))),
-            showFilterBar = false,
-            settingsSection = null,
-            lastTransitionForward = false,
-        )
 
     fun cycleTab(
         state: ConsoleNavState,

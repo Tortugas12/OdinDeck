@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,10 +23,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.systems.HardwareIconStyle
@@ -38,7 +32,6 @@ import dev.odindeck.launcher.ui.systems.SystemIconPack
 import dev.odindeck.launcher.ui.systems.drawHardwareDot
 import dev.odindeck.launcher.ui.systems.drawHardwarePath
 import dev.odindeck.launcher.ui.systems.drawHardwareRoundRect
-import dev.odindeck.launcher.ui.systems.resolveBundledIconAssetUri
 import dev.odindeck.launcher.ui.systems.resolveHardwareStyle
 
 internal fun streamingServiceColors(serviceId: String): Pair<Color, Color> =
@@ -47,7 +40,6 @@ internal fun streamingServiceColors(serviceId: String): Pair<Color, Color> =
         StreamingServicesRegistry.SERVICE_PXPLAY -> Color(0xFF3B82F6) to Color(0xFF60A5FA)
         StreamingServicesRegistry.SERVICE_XBXPLAY -> Color(0xFF22C55E) to Color(0xFF4ADE80)
         StreamingServicesRegistry.SERVICE_XBOX_CLOUD -> Color(0xFF10B981) to Color(0xFF34D399)
-        StreamingServicesRegistry.SERVICE_USBANYWHERE -> Color(0xFF06B6D4) to Color(0xFF22D3EE)
         else -> Color(0xFF38BDF8) to Color(0xFF2563EB)
     }
 
@@ -63,41 +55,24 @@ fun StreamingServiceIconBadge(
     val primary = if (iconPack == SystemIconPack.OLED_NEON) accent else MaterialTheme.colorScheme.primary
     val secondary = if (iconPack == SystemIconPack.OLED_NEON) secondaryAccent else MaterialTheme.colorScheme.secondary
     val shape = RoundedCornerShape(16.dp)
-    var assetFailed by remember(iconPack, serviceId) { mutableStateOf(false) }
     val badgeModifier =
-        when {
-            iconPack == SystemIconPack.OLED_NEON ->
-                modifier
-                    .size(size)
-                    .clip(shape)
-                    .background(Color.Black)
-                    .border(BorderStroke(1.dp, accent.copy(alpha = 0.45f)), shape)
-            !assetFailed ->
-                modifier
-                    .size(size)
-                    .clip(shape)
-                    .background(Color.Transparent)
-            else ->
-                modifier
-                    .size(size)
-                    .clip(shape)
-                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), secondaryAccent.copy(alpha = 0.14f))))
+        if (iconPack == SystemIconPack.OLED_NEON) {
+            modifier
+                .size(size)
+                .clip(shape)
+                .background(Color.Black)
+                .border(BorderStroke(1.dp, accent.copy(alpha = 0.45f)), shape)
+        } else {
+            modifier
+                .size(size)
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), secondaryAccent.copy(alpha = 0.14f))))
         }
 
     Box(modifier = badgeModifier, contentAlignment = Alignment.Center) {
-        if (!assetFailed) {
-            AsyncImage(
-                model = resolveBundledIconAssetUri(iconPack, serviceId),
-                contentDescription = serviceId,
-                contentScale = ContentScale.Crop,
-                onError = { assetFailed = true },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-                val style = resolveHardwareStyle(iconPack, primary, secondary, onSurface, accent, secondaryAccent)
-                drawStreamingServiceVector(serviceId, style)
-            }
+        Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+            val style = resolveHardwareStyle(iconPack, primary, secondary, onSurface, accent, secondaryAccent)
+            drawStreamingServiceVector(serviceId, style)
         }
     }
 }
@@ -111,7 +86,6 @@ internal fun DrawScope.drawStreamingServiceVector(
         StreamingServicesRegistry.SERVICE_PXPLAY -> drawPxPlayGlyph(style)
         StreamingServicesRegistry.SERVICE_XBXPLAY -> drawXbxPlayGlyph(style)
         StreamingServicesRegistry.SERVICE_XBOX_CLOUD -> drawXboxCloudGlyph(style)
-        StreamingServicesRegistry.SERVICE_USBANYWHERE -> drawUsbAnywhereGlyph(style)
         else -> drawSteamLinkGlyph(style)
     }
 }
@@ -203,17 +177,4 @@ private fun DrawScope.drawSteamLinkGlyph(style: HardwareIconStyle) {
         size = Size(w * 0.30f, h * 0.44f),
         style = Stroke(width = style.strokeWidthPx * 0.85f, cap = StrokeCap.Round),
     )
-}
-
-private fun DrawScope.drawUsbAnywhereGlyph(style: HardwareIconStyle) {
-    val w = size.width
-    val h = size.height
-    drawLine(style.accentFill, Offset(w * 0.50f, h * 0.84f), Offset(w * 0.50f, h * 0.18f), style.strokeWidthPx * 1.25f, StrokeCap.Round)
-    drawLine(style.accentFill, Offset(w * 0.50f, h * 0.62f), Offset(w * 0.24f, h * 0.42f), style.strokeWidthPx, StrokeCap.Round)
-    drawLine(style.accentFill, Offset(w * 0.24f, h * 0.42f), Offset(w * 0.24f, h * 0.30f), style.strokeWidthPx, StrokeCap.Round)
-    drawLine(style.accentFill, Offset(w * 0.50f, h * 0.52f), Offset(w * 0.76f, h * 0.34f), style.strokeWidthPx, StrokeCap.Round)
-    drawHardwareDot(Offset(w * 0.50f, h * 0.84f), size.minDimension * 0.11f, style, color = style.accentFill)
-    drawHardwareDot(Offset(w * 0.24f, h * 0.28f), size.minDimension * 0.08f, style)
-    drawHardwareRoundRect(Offset(w * 0.68f, h * 0.24f), Size(w * 0.16f, h * 0.16f), CornerRadius(w * 0.04f), style)
-    drawHardwareDot(Offset(w * 0.50f, h * 0.15f), size.minDimension * 0.09f, style, color = style.accentFill)
 }

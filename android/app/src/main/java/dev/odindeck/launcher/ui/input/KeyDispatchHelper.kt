@@ -43,12 +43,10 @@ object KeyDispatchHelper {
                 KeyDispatchDecision.EmitAndConsume(GamepadAction.PREV_TAB, shouldEmit = isFreshDown)
             KeyEvent.KEYCODE_BUTTON_R1 ->
                 KeyDispatchDecision.EmitAndConsume(GamepadAction.NEXT_TAB, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_SELECT ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.APP_DRAWER, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_START ->
+            KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_THUMBL ->
                 KeyDispatchDecision.EmitAndConsume(GamepadAction.QUICK_MENU, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_MODE ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.GO_HOME, shouldEmit = isFreshDown)
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_THUMBR ->
+                KeyDispatchDecision.EmitAndConsume(GamepadAction.QUICK_SETTINGS, shouldEmit = isFreshDown)
             else -> KeyDispatchDecision.PassThrough
         }
     }

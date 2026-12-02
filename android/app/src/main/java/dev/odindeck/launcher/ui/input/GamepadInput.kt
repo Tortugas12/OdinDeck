@@ -9,9 +9,8 @@ enum class GamepadAction {
     FILTER_BAR,
     PREV_TAB,
     NEXT_TAB,
-    APP_DRAWER,
     QUICK_MENU,
-    GO_HOME,
+    QUICK_SETTINGS,
 }
 
 /**
@@ -34,9 +33,8 @@ object GamepadKeyMapper {
             KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L2 -> GamepadAction.FILTER_BAR
             KeyEvent.KEYCODE_BUTTON_L1 -> GamepadAction.PREV_TAB
             KeyEvent.KEYCODE_BUTTON_R1 -> GamepadAction.NEXT_TAB
-            KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadAction.APP_DRAWER
-            KeyEvent.KEYCODE_BUTTON_START -> GamepadAction.QUICK_MENU
-            KeyEvent.KEYCODE_BUTTON_MODE -> GamepadAction.GO_HOME
+            KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_THUMBL -> GamepadAction.QUICK_MENU
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_THUMBR -> GamepadAction.QUICK_SETTINGS
             else -> null
         }
 }

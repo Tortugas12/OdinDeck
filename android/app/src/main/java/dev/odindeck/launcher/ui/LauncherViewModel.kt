@@ -23,6 +23,7 @@ import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
 import dev.odindeck.launcher.data.download.DownloadProgress
 import dev.odindeck.launcher.data.download.RomDownloadEngine
+import dev.odindeck.launcher.data.pc.ArtemisLauncher
 import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.ra.RetroAchievementsRepository
 import dev.odindeck.launcher.data.romm.LocalRomScanner
@@ -69,14 +70,13 @@ class LauncherViewModel
         private val raRepository: RetroAchievementsRepository,
         private val scraperRepository: ArtworkScraperRepository,
         private val themeRepository: ThemePackRepository,
-        internal val usbAnywhereClient: dev.odindeck.launcher.data.pc.UsbAnywhereClient,
     ) : ViewModel() {
         private val platformDao = db.platformDao()
         private val gameDao = db.gameDao()
         private val downloadTaskDao = db.downloadTaskDao()
         private val collectionDao = db.collectionDao()
 
-        val usbAnywhereInstalled: Boolean get() = usbAnywhereClient.findInstalledPackage() != null
+        val isSteamLinkInstalled: Boolean get() = launchCoordinator.isSteamLinkInstalled()
 
         val platforms: StateFlow<List<PlatformItem>> =
             combine(
@@ -286,12 +286,13 @@ class LauncherViewModel
             }
         }
 
-        fun launchGame(
+        fun launchGameWithClient(
             game: GameItem,
+            client: ArtemisLauncher.PcStreamClient = ArtemisLauncher.PcStreamClient.ARTEMIS,
             onLaunchIntent: (Intent) -> Unit,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                when (val result = launchCoordinator.launchGame(game)) {
+                when (val result = launchCoordinator.launchGame(game, client)) {
                     is LaunchActionResult.LaunchIntent -> {
                         playSessionTracker.startSession(game)
                         result.bannerMessage?.let { postBanner(it) }
