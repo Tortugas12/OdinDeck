@@ -6,192 +6,147 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 internal fun DrawScope.drawSonyMicrosoftControllerGlyph(
     glyph: SystemIconGlyph,
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     when (glyph) {
-        SystemIconGlyph.PS1_PAD -> drawPs1Pad(primary, secondary)
-        SystemIconGlyph.PS2_DUALSHOCK2 -> drawPs2DualShock2(primary, secondary, onSurface)
-        SystemIconGlyph.PS3_DUALSHOCK3 -> drawPs3DualShock3(primary, secondary, onSurface)
-        SystemIconGlyph.PSP_HANDHELD -> drawPspHandheld(primary, secondary, onSurface)
-        SystemIconGlyph.VITA_HANDHELD -> drawVitaHandheld(primary, secondary, onSurface)
-        SystemIconGlyph.XBOX_DUKE -> drawXboxDuke(primary, secondary)
-        SystemIconGlyph.XBOX360_PAD -> drawXbox360Pad(primary, secondary)
-        else -> drawPs1Pad(primary, secondary)
+        SystemIconGlyph.PS1_PAD -> drawPs1Pad(pack, primary, secondary, onSurface)
+        SystemIconGlyph.PS2_DUALSHOCK2 -> drawPs2Console(pack, primary, secondary, onSurface)
+        SystemIconGlyph.PS3_DUALSHOCK3 -> drawPs3DualShock3(pack, primary, secondary, onSurface)
+        SystemIconGlyph.PSP_HANDHELD -> drawPspHandheld(pack, primary, secondary, onSurface)
+        SystemIconGlyph.VITA_HANDHELD -> drawVitaHandheld(pack, primary, secondary, onSurface)
+        SystemIconGlyph.XBOX_DUKE -> drawXboxDuke(pack, primary, secondary, onSurface)
+        SystemIconGlyph.XBOX360_PAD -> drawXbox360Tower(pack, primary, secondary, onSurface)
+        else -> drawPs1Pad(pack, primary, secondary, onSurface)
     }
 }
 
 private fun DrawScope.drawPs1Pad(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
+    onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // Classic digital PlayStation pad: two flared grips, twin shoulder tabs, NO analog sticks
-    drawLine(secondary, Offset(w * 0.16f, h * 0.18f), Offset(w * 0.32f, h * 0.18f), stroke.width * 0.85f)
-    drawLine(secondary, Offset(w * 0.68f, h * 0.18f), Offset(w * 0.84f, h * 0.18f), stroke.width * 0.85f)
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF94A3B8), Color(0xFF38BDF8))
     val body =
         Path().apply {
-            moveTo(w * 0.24f, h * 0.24f)
-            lineTo(w * 0.76f, h * 0.24f)
-            cubicTo(w * 0.90f, h * 0.24f, w * 0.95f, h * 0.56f, w * 0.88f, h * 0.82f)
+            moveTo(w * 0.24f, h * 0.22f)
+            lineTo(w * 0.76f, h * 0.22f)
+            cubicTo(w * 0.90f, h * 0.22f, w * 0.95f, h * 0.56f, w * 0.88f, h * 0.82f)
             cubicTo(w * 0.84f, h * 0.90f, w * 0.73f, h * 0.88f, w * 0.69f, h * 0.70f)
             lineTo(w * 0.65f, h * 0.56f)
             lineTo(w * 0.35f, h * 0.56f)
             lineTo(w * 0.31f, h * 0.70f)
             cubicTo(w * 0.27f, h * 0.88f, w * 0.16f, h * 0.90f, w * 0.12f, h * 0.82f)
-            cubicTo(w * 0.05f, h * 0.56f, w * 0.10f, h * 0.24f, w * 0.24f, h * 0.24f)
+            cubicTo(w * 0.05f, h * 0.56f, w * 0.10f, h * 0.22f, w * 0.24f, h * 0.22f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Segmented 4-way PlayStation D-pad
+    drawHardwarePath(body, s)
+    drawHardwareCross(Offset(w * 0.25f, h * 0.41f), w * 0.065f, s)
     val d = size.minDimension * 0.036f
-    drawCircle(secondary, d, Offset(w * 0.25f, h * 0.34f))
-    drawCircle(secondary, d, Offset(w * 0.25f, h * 0.48f))
-    drawCircle(secondary, d, Offset(w * 0.18f, h * 0.41f))
-    drawCircle(secondary, d, Offset(w * 0.32f, h * 0.41f))
-    // Horizontal Select / Start pills
-    drawLine(primary, Offset(w * 0.41f, h * 0.42f), Offset(w * 0.47f, h * 0.42f), stroke.width * 0.65f)
-    drawLine(primary, Offset(w * 0.53f, h * 0.42f), Offset(w * 0.59f, h * 0.42f), stroke.width * 0.65f)
-    // 4-symbol face cluster
-    drawCircle(secondary, d, Offset(w * 0.75f, h * 0.34f))
-    drawCircle(primary, d, Offset(w * 0.75f, h * 0.48f))
-    drawCircle(primary, d, Offset(w * 0.68f, h * 0.41f))
-    drawCircle(secondary, d, Offset(w * 0.82f, h * 0.41f))
+    drawHardwareDot(Offset(w * 0.75f, h * 0.33f), d, s, color = if (pack == SystemIconPack.EMBLEMS) Color(0xFF34D399) else s.detailColor)
+    drawHardwareDot(Offset(w * 0.75f, h * 0.49f), d, s, color = if (pack == SystemIconPack.EMBLEMS) Color(0xFF60A5FA) else s.detailColor)
+    drawHardwareDot(Offset(w * 0.67f, h * 0.41f), d, s, color = if (pack == SystemIconPack.EMBLEMS) Color(0xFFF472B6) else s.detailColor)
+    drawHardwareDot(Offset(w * 0.83f, h * 0.41f), d, s, color = if (pack == SystemIconPack.EMBLEMS) Color(0xFFEF4444) else s.detailColor)
 }
 
-private fun DrawScope.drawPs2DualShock2(
+private fun DrawScope.drawPs2Console(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val body =
-        Path().apply {
-            moveTo(w * 0.24f, h * 0.18f)
-            lineTo(w * 0.76f, h * 0.18f)
-            cubicTo(w * 0.90f, h * 0.18f, w * 0.95f, h * 0.56f, w * 0.88f, h * 0.84f)
-            cubicTo(w * 0.84f, h * 0.92f, w * 0.73f, h * 0.90f, w * 0.68f, h * 0.68f)
-            lineTo(w * 0.32f, h * 0.68f)
-            cubicTo(w * 0.27f, h * 0.90f, w * 0.16f, h * 0.92f, w * 0.12f, h * 0.84f)
-            cubicTo(w * 0.05f, h * 0.56f, w * 0.10f, h * 0.18f, w * 0.24f, h * 0.18f)
-            close()
-        }
-    drawPath(body, color = primary, style = stroke)
-    // Segmented D-pad & face buttons
-    drawLine(secondary, Offset(w * 0.18f, h * 0.37f), Offset(w * 0.31f, h * 0.37f), stroke.width * 0.7f)
-    drawLine(secondary, Offset(w * 0.245f, h * 0.305f), Offset(w * 0.245f, h * 0.435f), stroke.width * 0.7f)
-    val d = size.minDimension * 0.034f
-    drawCircle(secondary, d, Offset(w * 0.75f, h * 0.30f))
-    drawCircle(primary, d, Offset(w * 0.75f, h * 0.44f))
-    drawCircle(primary, d, Offset(w * 0.68f, h * 0.37f))
-    drawCircle(secondary, d, Offset(w * 0.82f, h * 0.37f))
-    // Twin prominent lower DualShock analog sticks + center Analog LED bar
-    drawCircle(secondary, radius = size.minDimension * 0.088f, center = Offset(w * 0.37f, h * 0.61f), style = stroke)
-    drawCircle(secondary, radius = size.minDimension * 0.088f, center = Offset(w * 0.63f, h * 0.61f), style = stroke)
-    drawLine(onSurface.copy(alpha = 0.85f), Offset(w * 0.46f, h * 0.49f), Offset(w * 0.54f, h * 0.49f), stroke.width * 0.75f)
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF1E293B), Color(0xFF3B82F6))
+    // Vertical PS2 ribbed monolith tower on left + compact DualShock on right
+    drawHardwareRoundRect(Offset(w * 0.14f, h * 0.08f), Size(w * 0.34f, h * 0.84f), CornerRadius(w * 0.04f), s)
+    val stripeColor = if (pack == SystemIconPack.EMBLEMS) Color(0xFF3B82F6) else s.accentFill
+    drawLine(stripeColor, Offset(w * 0.22f, h * 0.16f), Offset(w * 0.22f, h * 0.84f), s.strokeWidthPx * 0.9f, StrokeCap.Round)
+    drawLine(s.detailColor, Offset(w * 0.38f, h * 0.20f), Offset(w * 0.38f, h * 0.80f), s.strokeWidthPx * 0.55f)
+    // Compact DualShock 2 silhouette next to tower
+    drawHardwareRoundRect(Offset(w * 0.54f, h * 0.48f), Size(w * 0.36f, h * 0.32f), CornerRadius(w * 0.10f), s)
+    drawHardwareDot(Offset(w * 0.65f, h * 0.68f), size.minDimension * 0.045f, s)
+    drawHardwareDot(Offset(w * 0.79f, h * 0.68f), size.minDimension * 0.045f, s)
 }
 
 private fun DrawScope.drawPs3DualShock3(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // Top curved L2 / R2 trigger arcs
-    drawArc(secondary, 195f, 110f, false, Offset(w * 0.14f, h * 0.08f), Size(w * 0.24f, h * 0.16f), style = stroke)
-    drawArc(secondary, 235f, 110f, false, Offset(w * 0.62f, h * 0.08f), Size(w * 0.24f, h * 0.16f), style = stroke)
-    // Sleek rounded DualShock 3 body
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF1E293B), Color(0xFF6366F1))
     val body =
         Path().apply {
-            moveTo(w * 0.25f, h * 0.20f)
-            quadraticTo(w * 0.50f, h * 0.16f, w * 0.75f, h * 0.20f)
+            moveTo(w * 0.25f, h * 0.18f)
+            quadraticTo(w * 0.50f, h * 0.14f, w * 0.75f, h * 0.18f)
             cubicTo(w * 0.92f, h * 0.24f, w * 0.94f, h * 0.58f, w * 0.86f, h * 0.84f)
             cubicTo(w * 0.82f, h * 0.92f, w * 0.72f, h * 0.88f, w * 0.66f, h * 0.68f)
             lineTo(w * 0.34f, h * 0.68f)
             cubicTo(w * 0.28f, h * 0.88f, w * 0.18f, h * 0.92f, w * 0.14f, h * 0.84f)
-            cubicTo(w * 0.06f, h * 0.58f, w * 0.08f, h * 0.24f, w * 0.25f, h * 0.20f)
+            cubicTo(w * 0.06f, h * 0.58f, w * 0.08f, h * 0.24f, w * 0.25f, h * 0.18f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Prominent glowing circular PS Home button in center
-    drawCircle(onSurface.copy(alpha = 0.22f), radius = size.minDimension * 0.095f, center = Offset(w * 0.50f, h * 0.42f))
-    drawCircle(secondary, radius = size.minDimension * 0.055f, center = Offset(w * 0.50f, h * 0.42f))
-    // Twin lower analog sticks (solid filled caps)
-    drawCircle(primary, radius = size.minDimension * 0.078f, center = Offset(w * 0.36f, h * 0.62f))
-    drawCircle(primary, radius = size.minDimension * 0.078f, center = Offset(w * 0.64f, h * 0.62f))
-    // Compact side indicators for D-pad & buttons
-    drawCircle(secondary, radius = size.minDimension * 0.045f, center = Offset(w * 0.22f, h * 0.39f))
-    drawCircle(secondary, radius = size.minDimension * 0.045f, center = Offset(w * 0.78f, h * 0.39f))
+    drawHardwarePath(body, s)
+    drawHardwareDot(Offset(w * 0.50f, h * 0.41f), size.minDimension * 0.065f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.36f, h * 0.61f), size.minDimension * 0.072f, s)
+    drawHardwareDot(Offset(w * 0.64f, h * 0.61f), size.minDimension * 0.072f, s)
 }
 
 private fun DrawScope.drawPspHandheld(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round)
-    // Elongated oval Sony PSP chassis
-    drawRoundRect(primary, Offset(w * 0.04f, h * 0.22f), Size(w * 0.92f, h * 0.56f), CornerRadius(h * 0.28f), style = stroke)
-    // Wide center 16:9 screen
-    drawRoundRect(onSurface.copy(alpha = 0.24f), Offset(w * 0.25f, h * 0.30f), Size(w * 0.50f, h * 0.34f), CornerRadius(w * 0.03f))
-    // Curved bottom utility bar
-    drawLine(onSurface.copy(alpha = 0.6f), Offset(w * 0.30f, h * 0.70f), Offset(w * 0.70f, h * 0.70f), stroke.width * 0.6f)
-    // Left D-pad + SINGLE lower-left analog nub
-    drawLine(secondary, Offset(w * 0.10f, h * 0.42f), Offset(w * 0.20f, h * 0.42f), stroke.width * 0.7f)
-    drawLine(secondary, Offset(w * 0.15f, h * 0.37f), Offset(w * 0.15f, h * 0.47f), stroke.width * 0.7f)
-    drawCircle(primary, radius = size.minDimension * 0.052f, center = Offset(w * 0.16f, h * 0.60f))
-    // Right 4 face buttons
-    val d = size.minDimension * 0.028f
-    drawCircle(secondary, d, Offset(w * 0.85f, h * 0.39f))
-    drawCircle(secondary, d, Offset(w * 0.85f, h * 0.51f))
-    drawCircle(primary, d, Offset(w * 0.80f, h * 0.45f))
-    drawCircle(primary, d, Offset(w * 0.90f, h * 0.45f))
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF1E293B), Color(0xFF0EA5E9))
+    drawHardwareRoundRect(Offset(w * 0.04f, h * 0.22f), Size(w * 0.92f, h * 0.56f), CornerRadius(h * 0.28f), s)
+    drawHardwareScreen(Offset(w * 0.25f, h * 0.30f), Size(w * 0.50f, h * 0.34f), CornerRadius(w * 0.03f), s)
+    drawHardwareCross(Offset(w * 0.15f, h * 0.42f), w * 0.045f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.16f, h * 0.60f), size.minDimension * 0.048f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.85f, h * 0.45f), size.minDimension * 0.046f, s, color = s.accentFill)
 }
 
 private fun DrawScope.drawVitaHandheld(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round)
-    // Pill-shaped PlayStation Vita chassis
-    drawRoundRect(primary, Offset(w * 0.04f, h * 0.20f), Size(w * 0.92f, h * 0.60f), CornerRadius(h * 0.30f), style = stroke)
-    // Large edge-to-edge OLED screen
-    drawRoundRect(onSurface.copy(alpha = 0.26f), Offset(w * 0.26f, h * 0.28f), Size(w * 0.48f, h * 0.44f), CornerRadius(w * 0.04f))
-    // Upper D-pad & 4 face buttons
-    drawLine(secondary, Offset(w * 0.11f, h * 0.40f), Offset(w * 0.20f, h * 0.40f), stroke.width * 0.65f)
-    drawLine(secondary, Offset(w * 0.155f, h * 0.355f), Offset(w * 0.155f, h * 0.445f), stroke.width * 0.65f)
-    drawCircle(secondary, radius = size.minDimension * 0.036f, center = Offset(w * 0.845f, h * 0.40f))
-    // TWIN symmetric lower analog sticks (distinguishing Vita from PSP!)
-    drawCircle(secondary, radius = size.minDimension * 0.062f, center = Offset(w * 0.17f, h * 0.61f), style = stroke)
-    drawCircle(secondary, radius = size.minDimension * 0.062f, center = Offset(w * 0.83f, h * 0.61f), style = stroke)
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF0F172A), Color(0xFF22D3EE))
+    drawHardwareRoundRect(Offset(w * 0.04f, h * 0.20f), Size(w * 0.92f, h * 0.60f), CornerRadius(h * 0.30f), s)
+    drawHardwareScreen(Offset(w * 0.26f, h * 0.28f), Size(w * 0.48f, h * 0.44f), CornerRadius(w * 0.04f), s)
+    drawHardwareCross(Offset(w * 0.155f, h * 0.40f), w * 0.042f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.845f, h * 0.40f), size.minDimension * 0.042f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.17f, h * 0.61f), size.minDimension * 0.056f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.83f, h * 0.61f), size.minDimension * 0.056f, s, color = s.accentFill)
 }
 
 private fun DrawScope.drawXboxDuke(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
+    onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.074f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // Chunky wide OG Xbox "Duke" body
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF1E293B), Color(0xFF22C55E))
     val body =
         Path().apply {
             moveTo(w * 0.22f, h * 0.16f)
@@ -202,58 +157,42 @@ private fun DrawScope.drawXboxDuke(
             cubicTo(w * 0.02f, h * 0.64f, w * 0.04f, h * 0.22f, w * 0.22f, h * 0.16f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Large central oval X-jewel
-    drawOval(secondary, Offset(w * 0.38f, h * 0.24f), Size(w * 0.24f, h * 0.30f), style = stroke)
-    drawLine(secondary, Offset(w * 0.44f, h * 0.32f), Offset(w * 0.56f, h * 0.46f), stroke.width * 0.7f)
-    drawLine(secondary, Offset(w * 0.56f, h * 0.32f), Offset(w * 0.44f, h * 0.46f), stroke.width * 0.7f)
-    // Offset left stick + lower D-pad disc
-    drawCircle(primary, radius = size.minDimension * 0.065f, center = Offset(w * 0.22f, h * 0.38f))
-    drawCircle(secondary, radius = size.minDimension * 0.055f, center = Offset(w * 0.31f, h * 0.60f))
-    // Right stick + 6-button cluster (A/B/X/Y + Black/White)
-    drawCircle(primary, radius = size.minDimension * 0.055f, center = Offset(w * 0.68f, h * 0.60f))
-    val b = size.minDimension * 0.03f
-    drawCircle(secondary, b, Offset(w * 0.73f, h * 0.36f))
-    drawCircle(secondary, b, Offset(w * 0.82f, h * 0.32f))
-    drawCircle(primary, b, Offset(w * 0.77f, h * 0.45f))
-    drawCircle(primary, b, Offset(w * 0.85f, h * 0.42f))
+    drawHardwarePath(body, s)
+    drawOval(s.accentFill, Offset(w * 0.38f, h * 0.24f), Size(w * 0.24f, h * 0.28f), style = Stroke(width = s.strokeWidthPx))
+    drawHardwareDot(Offset(w * 0.23f, h * 0.38f), size.minDimension * 0.06f, s)
+    drawHardwareDot(Offset(w * 0.68f, h * 0.60f), size.minDimension * 0.055f, s)
+    drawHardwareDot(Offset(w * 0.78f, h * 0.38f), size.minDimension * 0.052f, s, color = s.accentFill)
 }
 
-private fun DrawScope.drawXbox360Pad(
+private fun DrawScope.drawXbox360Tower(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
+    onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // Sculpted ergonomic Xbox 360 silhouette
-    val body =
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF1E293B), Color(0xFF4ADE80))
+    // Concave Xbox 360 vertical tower silhouette
+    val tower =
         Path().apply {
-            moveTo(w * 0.26f, h * 0.16f)
-            lineTo(w * 0.74f, h * 0.16f)
-            cubicTo(w * 0.92f, h * 0.20f, w * 0.95f, h * 0.58f, w * 0.86f, h * 0.84f)
-            cubicTo(w * 0.80f, h * 0.92f, w * 0.70f, h * 0.84f, w * 0.64f, h * 0.66f)
-            lineTo(w * 0.36f, h * 0.66f)
-            cubicTo(w * 0.30f, h * 0.84f, w * 0.20f, h * 0.92f, w * 0.14f, h * 0.84f)
-            cubicTo(w * 0.05f, h * 0.58f, w * 0.08f, h * 0.20f, w * 0.26f, h * 0.16f)
+            moveTo(w * 0.28f, h * 0.08f)
+            quadraticTo(w * 0.50f, h * 0.12f, w * 0.72f, h * 0.08f)
+            quadraticTo(w * 0.66f, h * 0.50f, w * 0.72f, h * 0.92f)
+            quadraticTo(w * 0.50f, h * 0.88f, w * 0.28f, h * 0.92f)
+            quadraticTo(w * 0.34f, h * 0.50f, w * 0.28f, h * 0.08f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Top-center Ring-of-Light Guide button (4-quadrant segmented ring)
-    val guideSize = Size(w * 0.18f, h * 0.18f)
-    val guideTopLeft = Offset(w * 0.41f, h * 0.24f)
-    drawArc(secondary, 10f, 70f, false, guideTopLeft, guideSize, style = stroke)
-    drawArc(secondary, 100f, 70f, false, guideTopLeft, guideSize, style = stroke)
-    drawArc(secondary, 190f, 70f, false, guideTopLeft, guideSize, style = stroke)
-    drawArc(secondary, 280f, 70f, false, guideTopLeft, guideSize, style = stroke)
-    // Asymmetric offset left stick (high) + lower D-pad
-    drawCircle(primary, radius = size.minDimension * 0.068f, center = Offset(w * 0.24f, h * 0.38f))
-    drawCircle(secondary, radius = size.minDimension * 0.052f, center = Offset(w * 0.36f, h * 0.56f), style = stroke)
-    // Right 4-button diamond (high) + lower right stick
-    val r = size.minDimension * 0.032f
-    drawCircle(secondary, r, Offset(w * 0.77f, h * 0.31f))
-    drawCircle(primary, r, Offset(w * 0.77f, h * 0.45f))
-    drawCircle(primary, r, Offset(w * 0.70f, h * 0.38f))
-    drawCircle(secondary, r, Offset(w * 0.84f, h * 0.38f))
-    drawCircle(primary, radius = size.minDimension * 0.065f, center = Offset(w * 0.64f, h * 0.56f))
+    drawHardwarePath(tower, s)
+    // Disc tray slot
+    drawLine(s.detailColor, Offset(w * 0.40f, h * 0.22f), Offset(w * 0.40f, h * 0.54f), s.strokeWidthPx * 0.7f, StrokeCap.Round)
+    // Iconic glowing Ring of Light power button
+    val ringColor = if (pack == SystemIconPack.EMBLEMS) Color(0xFF4ADE80) else s.accentFill
+    drawCircle(
+        color = ringColor,
+        radius = size.minDimension * 0.105f,
+        center = Offset(w * 0.52f, h * 0.66f),
+        style = Stroke(width = s.strokeWidthPx * 0.95f),
+    )
+    drawHardwareDot(Offset(w * 0.52f, h * 0.66f), size.minDimension * 0.032f, s, color = ringColor)
 }

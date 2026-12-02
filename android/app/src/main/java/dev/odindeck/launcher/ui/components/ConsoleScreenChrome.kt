@@ -36,12 +36,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 
 object ConsoleScreenChrome {
     val ScreenHorizontalPadding = 24.dp
-    val ScreenTopPadding = 14.dp
-    val GridSpacing = 16.dp
+    val ScreenTopPadding = 10.dp
+    val GridSpacing = 12.dp
     val CardCornerRadius = 16.dp
     val TileCornerRadius = 18.dp
     val EmptyCardCornerRadius = 22.dp
@@ -50,6 +51,16 @@ object ConsoleScreenChrome {
     val ListContentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, start = 4.dp, end = 4.dp)
     val RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
 }
+
+internal fun resolveEffectiveGridColumns(
+    gridColumns: Int,
+    isSystemsScreen: Boolean = false,
+): Int =
+    if (isSystemsScreen) {
+        gridColumns.coerceIn(LauncherPreferences.MIN_GRID_COLUMNS, 6)
+    } else {
+        gridColumns.coerceIn(LauncherPreferences.MIN_GRID_COLUMNS, LauncherPreferences.MAX_GRID_COLUMNS)
+    }
 
 internal fun shouldEnableEmptyStateScroll(
     hasBoundedHeight: Boolean,

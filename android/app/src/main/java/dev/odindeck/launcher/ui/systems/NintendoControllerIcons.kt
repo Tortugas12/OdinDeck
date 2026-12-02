@@ -6,103 +6,103 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 internal fun DrawScope.drawNintendoControllerGlyph(
     glyph: SystemIconGlyph,
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     when (glyph) {
-        SystemIconGlyph.NES_PAD -> drawNesPad(primary, secondary, onSurface)
-        SystemIconGlyph.SNES_PAD -> drawSnesPad(primary, secondary)
-        SystemIconGlyph.N64_TRIDENT -> drawN64Trident(primary, secondary)
-        SystemIconGlyph.GAMECUBE_PAD -> drawGameCubePad(primary, secondary)
-        SystemIconGlyph.WII_REMOTE -> drawWiiRemote(primary, secondary)
-        SystemIconGlyph.WIIU_GAMEPAD -> drawWiiUGamePad(primary, secondary, onSurface)
-        SystemIconGlyph.SWITCH_JOYCONS -> drawSwitchJoyCons(primary, secondary, onSurface)
-        SystemIconGlyph.GB_HANDHELD -> drawGameBoyHandheld(primary, secondary, onSurface)
-        SystemIconGlyph.GBC_HANDHELD -> drawGameBoyColorHandheld(primary, secondary, onSurface)
-        SystemIconGlyph.GBA_HANDHELD -> drawGbaHandheld(primary, secondary, onSurface)
-        SystemIconGlyph.NDS_CLAMSHELL -> drawNdsClamshell(primary, secondary, onSurface)
-        SystemIconGlyph.N3DS_CLAMSHELL -> drawN3dsClamshell(primary, secondary, onSurface)
-        else -> drawNesPad(primary, secondary, onSurface)
+        SystemIconGlyph.NES_PAD -> drawNesPad(pack, primary, secondary, onSurface)
+        SystemIconGlyph.SNES_PAD -> drawSnesPad(pack, primary, secondary, onSurface)
+        SystemIconGlyph.N64_TRIDENT -> drawN64Trident(pack, primary, secondary, onSurface)
+        SystemIconGlyph.GAMECUBE_PAD -> drawGameCubeConsole(pack, primary, secondary, onSurface)
+        SystemIconGlyph.WII_REMOTE -> drawWiiRemote(pack, primary, secondary, onSurface)
+        SystemIconGlyph.WIIU_GAMEPAD -> drawWiiUGamePad(pack, primary, secondary, onSurface)
+        SystemIconGlyph.SWITCH_JOYCONS -> drawSwitchJoyCons(pack, primary, secondary, onSurface)
+        SystemIconGlyph.GB_HANDHELD -> drawGameBoyHandheld(pack, primary, secondary, onSurface)
+        SystemIconGlyph.GBC_HANDHELD -> drawGameBoyColorHandheld(pack, primary, secondary, onSurface)
+        SystemIconGlyph.GBA_HANDHELD -> drawGbaHandheld(pack, primary, secondary, onSurface)
+        SystemIconGlyph.NDS_CLAMSHELL -> drawNdsClamshell(pack, primary, secondary, onSurface)
+        SystemIconGlyph.N3DS_CLAMSHELL -> drawN3dsClamshell(pack, primary, secondary, onSurface)
+        else -> drawNesPad(pack, primary, secondary, onSurface)
     }
 }
 
 private fun DrawScope.drawNesPad(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // Rectangular brick shell
-    drawRoundRect(primary, Offset(w * 0.06f, h * 0.24f), Size(w * 0.88f, h * 0.52f), CornerRadius(w * 0.06f), style = stroke)
-    // Inner faceplate band
-    drawRect(onSurface.copy(alpha = 0.14f), Offset(w * 0.12f, h * 0.34f), Size(w * 0.76f, h * 0.34f))
-    // Cross D-pad
-    drawLine(secondary, Offset(w * 0.18f, h * 0.52f), Offset(w * 0.34f, h * 0.52f), stroke.width)
-    drawLine(secondary, Offset(w * 0.26f, h * 0.44f), Offset(w * 0.26f, h * 0.60f), stroke.width)
-    // Horizontal Select / Start pills
-    drawLine(onSurface.copy(alpha = 0.7f), Offset(w * 0.41f, h * 0.57f), Offset(w * 0.48f, h * 0.57f), stroke.width * 0.7f)
-    drawLine(onSurface.copy(alpha = 0.7f), Offset(w * 0.52f, h * 0.57f), Offset(w * 0.59f, h * 0.57f), stroke.width * 0.7f)
-    // Twin recessed A / B buttons
-    drawRoundRect(secondary.copy(alpha = 0.35f), Offset(w * 0.63f, h * 0.45f), Size(w * 0.11f, h * 0.15f), CornerRadius(w * 0.02f))
-    drawRoundRect(secondary.copy(alpha = 0.35f), Offset(w * 0.76f, h * 0.45f), Size(w * 0.11f, h * 0.15f), CornerRadius(w * 0.02f))
-    drawCircle(primary, radius = size.minDimension * 0.055f, center = Offset(w * 0.685f, h * 0.525f))
-    drawCircle(secondary, radius = size.minDimension * 0.055f, center = Offset(w * 0.815f, h * 0.525f))
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFFD1D5DB), Color(0xFFE63946))
+    drawHardwareRoundRect(Offset(w * 0.06f, h * 0.24f), Size(w * 0.88f, h * 0.52f), CornerRadius(w * 0.06f), s)
+    drawHardwareScreen(Offset(w * 0.12f, h * 0.34f), Size(w * 0.76f, h * 0.35f), CornerRadius(w * 0.03f), s)
+    drawHardwareCross(Offset(w * 0.25f, h * 0.52f), w * 0.085f, s, color = if (s.isBlueprint) s.accentFill else s.bodyFill)
+    val startCol = if (s.isBlueprint) s.strokeColor else s.highlightColor.copy(alpha = 0.75f)
+    drawLine(startCol, Offset(w * 0.41f, h * 0.58f), Offset(w * 0.47f, h * 0.58f), s.strokeWidthPx * 0.7f, StrokeCap.Round)
+    drawLine(startCol, Offset(w * 0.51f, h * 0.58f), Offset(w * 0.57f, h * 0.58f), s.strokeWidthPx * 0.7f, StrokeCap.Round)
+    val btnColor = if (pack == SystemIconPack.EMBLEMS) Color(0xFFE63946) else s.accentFill
+    drawHardwareDot(Offset(w * 0.68f, h * 0.52f), size.minDimension * 0.06f, s, color = btnColor)
+    drawHardwareDot(Offset(w * 0.81f, h * 0.52f), size.minDimension * 0.06f, s, color = btnColor)
 }
 
 private fun DrawScope.drawSnesPad(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
+    onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // L / R shoulder arcs
-    drawArc(secondary, 200f, 90f, false, Offset(w * 0.10f, h * 0.18f), Size(w * 0.28f, h * 0.22f), style = stroke)
-    drawArc(secondary, 250f, 90f, false, Offset(w * 0.62f, h * 0.18f), Size(w * 0.28f, h * 0.22f), style = stroke)
-    // Dogbone silhouette: two circular end lobes joined by center bridge
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFFCBD5E1), Color(0xFF8B7AE8))
     val body =
         Path().apply {
-            moveTo(w * 0.30f, h * 0.27f)
-            lineTo(w * 0.70f, h * 0.27f)
-            cubicTo(w * 0.96f, h * 0.27f, w * 0.96f, h * 0.76f, w * 0.70f, h * 0.76f)
+            moveTo(w * 0.29f, h * 0.27f)
+            lineTo(w * 0.71f, h * 0.27f)
+            cubicTo(w * 0.96f, h * 0.27f, w * 0.96f, h * 0.76f, w * 0.71f, h * 0.76f)
             lineTo(w * 0.61f, h * 0.70f)
             lineTo(w * 0.39f, h * 0.70f)
-            lineTo(w * 0.30f, h * 0.76f)
-            cubicTo(w * 0.04f, h * 0.76f, w * 0.04f, h * 0.27f, w * 0.30f, h * 0.27f)
+            lineTo(w * 0.29f, h * 0.76f)
+            cubicTo(w * 0.04f, h * 0.76f, w * 0.04f, h * 0.27f, w * 0.29f, h * 0.27f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Cross D-pad
-    drawLine(secondary, Offset(w * 0.19f, h * 0.51f), Offset(w * 0.35f, h * 0.51f), stroke.width * 0.85f)
-    drawLine(secondary, Offset(w * 0.27f, h * 0.43f), Offset(w * 0.27f, h * 0.59f), stroke.width * 0.85f)
-    // Angled Select / Start
-    drawLine(primary, Offset(w * 0.42f, h * 0.57f), Offset(w * 0.48f, h * 0.51f), stroke.width * 0.65f)
-    drawLine(primary, Offset(w * 0.51f, h * 0.57f), Offset(w * 0.57f, h * 0.51f), stroke.width * 0.65f)
-    // 4-button diamond
-    val r = size.minDimension * 0.046f
-    drawCircle(secondary, r, Offset(w * 0.73f, h * 0.42f))
-    drawCircle(primary, r, Offset(w * 0.73f, h * 0.60f))
-    drawCircle(primary, r, Offset(w * 0.64f, h * 0.51f))
-    drawCircle(secondary, r, Offset(w * 0.82f, h * 0.51f))
+    drawHardwarePath(body, s)
+    drawHardwareCross(Offset(w * 0.26f, h * 0.51f), w * 0.08f, s)
+    val dotCol1 =
+        when {
+            pack == SystemIconPack.EMBLEMS -> Color(0xFF8B7AE8)
+            s.isBlueprint -> s.accentFill
+            else -> s.detailColor
+        }
+    val dotCol2 =
+        when {
+            pack == SystemIconPack.EMBLEMS -> Color(0xFF6366F1)
+            s.isBlueprint -> s.strokeColor
+            else -> s.accentFill
+        }
+    val r = size.minDimension * 0.048f
+    drawHardwareDot(Offset(w * 0.73f, h * 0.41f), r, s, color = dotCol1)
+    drawHardwareDot(Offset(w * 0.73f, h * 0.61f), r, s, color = dotCol2)
+    drawHardwareDot(Offset(w * 0.63f, h * 0.51f), r, s, color = dotCol1)
+    drawHardwareDot(Offset(w * 0.83f, h * 0.51f), r, s, color = dotCol2)
 }
 
 private fun DrawScope.drawN64Trident(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
+    onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // Authentic sculpted 3-prong N64 controller silhouette
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF94A3B8), Color(0xFFFACC15))
     val trident =
         Path().apply {
             moveTo(w * 0.22f, h * 0.12f)
@@ -120,116 +120,102 @@ private fun DrawScope.drawN64Trident(
             cubicTo(w * 0.06f, h * 0.38f, w * 0.08f, h * 0.16f, w * 0.22f, h * 0.12f)
             close()
         }
-    drawPath(trident, color = primary, style = stroke)
-    // Left D-pad
-    drawLine(secondary, Offset(w * 0.18f, h * 0.33f), Offset(w * 0.32f, h * 0.33f), stroke.width * 0.75f)
-    drawLine(secondary, Offset(w * 0.25f, h * 0.26f), Offset(w * 0.25f, h * 0.40f), stroke.width * 0.75f)
-    // Center Start button & prominent octagonal-feel analog stick ring
-    drawCircle(primary, radius = size.minDimension * 0.042f, center = Offset(w * 0.50f, h * 0.28f))
-    drawCircle(secondary, radius = size.minDimension * 0.085f, center = Offset(w * 0.50f, h * 0.52f), style = stroke)
-    drawCircle(primary, radius = size.minDimension * 0.032f, center = Offset(w * 0.50f, h * 0.52f))
-    // Right A/B + C-button cluster
-    drawCircle(primary, radius = size.minDimension * 0.046f, center = Offset(w * 0.72f, h * 0.40f))
-    drawCircle(secondary, radius = size.minDimension * 0.036f, center = Offset(w * 0.64f, h * 0.35f))
-    drawCircle(secondary, radius = size.minDimension * 0.032f, center = Offset(w * 0.78f, h * 0.26f))
-    drawCircle(secondary, radius = size.minDimension * 0.032f, center = Offset(w * 0.83f, h * 0.33f))
+    drawHardwarePath(trident, s)
+    drawHardwareCross(Offset(w * 0.24f, h * 0.33f), w * 0.065f, s)
+    drawHardwareDot(Offset(w * 0.50f, h * 0.52f), size.minDimension * 0.075f, s)
+    val startCol = if (pack == SystemIconPack.EMBLEMS) Color(0xFFEF4444) else s.accentFill
+    drawHardwareDot(Offset(w * 0.50f, h * 0.27f), size.minDimension * 0.042f, s, color = startCol)
+    val aCol = if (pack == SystemIconPack.EMBLEMS) Color(0xFF2563EB) else s.detailColor
+    val bCol = if (pack == SystemIconPack.EMBLEMS) Color(0xFF16A34A) else s.detailColor
+    val cCol = if (pack == SystemIconPack.EMBLEMS) Color(0xFFFACC15) else s.accentFill
+    drawHardwareDot(Offset(w * 0.72f, h * 0.40f), size.minDimension * 0.044f, s, color = aCol)
+    drawHardwareDot(Offset(w * 0.64f, h * 0.35f), size.minDimension * 0.036f, s, color = bCol)
+    drawHardwareDot(Offset(w * 0.80f, h * 0.28f), size.minDimension * 0.032f, s, color = cCol)
 }
 
-private fun DrawScope.drawGameCubePad(
+private fun DrawScope.drawGameCubeConsole(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
+    onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    // Swept GameCube wing grips silhouette
-    val body =
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF5B4CE6), Color(0xFF22D3EE))
+    val cube =
         Path().apply {
-            moveTo(w * 0.26f, h * 0.16f)
-            lineTo(w * 0.74f, h * 0.16f)
-            cubicTo(w * 0.93f, h * 0.16f, w * 0.96f, h * 0.44f, w * 0.88f, h * 0.78f)
-            cubicTo(w * 0.84f, h * 0.90f, w * 0.72f, h * 0.88f, w * 0.68f, h * 0.72f)
-            lineTo(w * 0.62f, h * 0.58f)
-            lineTo(w * 0.38f, h * 0.58f)
-            lineTo(w * 0.32f, h * 0.72f)
-            cubicTo(w * 0.28f, h * 0.88f, w * 0.16f, h * 0.90f, w * 0.12f, h * 0.78f)
-            cubicTo(w * 0.04f, h * 0.44f, w * 0.07f, h * 0.16f, w * 0.26f, h * 0.16f)
+            moveTo(w * 0.50f, h * 0.08f)
+            lineTo(w * 0.88f, h * 0.25f)
+            lineTo(w * 0.88f, h * 0.74f)
+            lineTo(w * 0.50f, h * 0.92f)
+            lineTo(w * 0.12f, h * 0.74f)
+            lineTo(w * 0.12f, h * 0.25f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Left analog stick + lower recessed cross D-pad
-    drawCircle(secondary, radius = size.minDimension * 0.08f, center = Offset(w * 0.25f, h * 0.34f), style = stroke)
-    drawLine(primary, Offset(w * 0.30f, h * 0.54f), Offset(w * 0.40f, h * 0.54f), stroke.width * 0.7f)
-    drawLine(primary, Offset(w * 0.35f, h * 0.49f), Offset(w * 0.35f, h * 0.59f), stroke.width * 0.7f)
-    // Iconic huge center-right A button flanked by curved X/Y kidney arcs & small B
-    drawCircle(secondary, radius = size.minDimension * 0.085f, center = Offset(w * 0.74f, h * 0.37f))
-    drawArc(primary, 210f, 110f, false, Offset(w * 0.60f, h * 0.21f), Size(w * 0.24f, h * 0.16f), style = stroke)
-    drawCircle(primary, radius = size.minDimension * 0.042f, center = Offset(w * 0.62f, h * 0.43f))
-    // Lower-right C-stick nub
-    drawCircle(secondary, radius = size.minDimension * 0.055f, center = Offset(w * 0.63f, h * 0.56f))
+    drawHardwarePath(cube, s)
+    val edgeColor = if (s.isBlueprint) s.strokeColor else s.detailColor
+    drawLine(edgeColor, Offset(w * 0.12f, h * 0.25f), Offset(w * 0.50f, h * 0.42f), s.strokeWidthPx * 0.7f)
+    drawLine(edgeColor, Offset(w * 0.88f, h * 0.25f), Offset(w * 0.50f, h * 0.42f), s.strokeWidthPx * 0.7f)
+    drawLine(edgeColor, Offset(w * 0.50f, h * 0.42f), Offset(w * 0.50f, h * 0.92f), s.strokeWidthPx * 0.7f)
+    // Top circular disc lid
+    drawOval(
+        color = if (s.isBlueprint) s.accentFill else s.detailColor,
+        topLeft = Offset(w * 0.34f, h * 0.17f),
+        size = Size(w * 0.32f, h * 0.17f),
+        style = Stroke(width = s.strokeWidthPx * 0.8f),
+    )
+    // Four front controller ports on left front face
+    val portColor = if (s.isBlueprint) s.accentFill else s.detailColor
+    for (i in 0..3) {
+        val px = w * (0.18f + i * 0.068f)
+        val py = h * (0.48f + i * 0.032f)
+        drawHardwareDot(Offset(px, py), size.minDimension * 0.025f, s, color = portColor)
+    }
 }
 
 private fun DrawScope.drawWiiRemote(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
+    onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round)
-    // Tall slim Wiimote body
-    drawRoundRect(primary, Offset(w * 0.31f, h * 0.06f), Size(w * 0.38f, h * 0.88f), CornerRadius(w * 0.08f), style = stroke)
-    // Top cross D-pad
-    drawLine(secondary, Offset(w * 0.42f, h * 0.21f), Offset(w * 0.58f, h * 0.21f), stroke.width * 0.85f)
-    drawLine(secondary, Offset(w * 0.50f, h * 0.13f), Offset(w * 0.50f, h * 0.29f), stroke.width * 0.85f)
-    // Prominent circular A button
-    drawCircle(secondary, radius = size.minDimension * 0.075f, center = Offset(w * 0.50f, h * 0.40f))
-    // Horizontal - / Home / + row
-    drawCircle(primary, radius = size.minDimension * 0.028f, center = Offset(w * 0.40f, h * 0.54f))
-    drawCircle(secondary, radius = size.minDimension * 0.032f, center = Offset(w * 0.50f, h * 0.54f))
-    drawCircle(primary, radius = size.minDimension * 0.028f, center = Offset(w * 0.60f, h * 0.54f))
-    // Speaker dots
-    drawCircle(primary.copy(alpha = 0.6f), radius = size.minDimension * 0.02f, center = Offset(w * 0.45f, h * 0.64f))
-    drawCircle(primary.copy(alpha = 0.6f), radius = size.minDimension * 0.02f, center = Offset(w * 0.55f, h * 0.64f))
-    // Bottom 1 and 2 buttons
-    drawCircle(secondary, radius = size.minDimension * 0.042f, center = Offset(w * 0.50f, h * 0.75f))
-    drawCircle(primary, radius = size.minDimension * 0.042f, center = Offset(w * 0.50f, h * 0.85f))
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFFF1F5F9), Color(0xFF38BDF8))
+    drawHardwareRoundRect(Offset(w * 0.30f, h * 0.06f), Size(w * 0.40f, h * 0.88f), CornerRadius(w * 0.09f), s)
+    drawHardwareCross(Offset(w * 0.50f, h * 0.21f), w * 0.08f, s)
+    drawHardwareDot(Offset(w * 0.50f, h * 0.40f), size.minDimension * 0.072f, s)
+    drawHardwareDot(Offset(w * 0.50f, h * 0.55f), size.minDimension * 0.036f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.50f, h * 0.74f), size.minDimension * 0.042f, s)
+    drawHardwareDot(Offset(w * 0.50f, h * 0.85f), size.minDimension * 0.042f, s)
 }
 
 private fun DrawScope.drawWiiUGamePad(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round)
-    // Wide contoured tablet shell
-    drawRoundRect(primary, Offset(w * 0.04f, h * 0.18f), Size(w * 0.92f, h * 0.64f), CornerRadius(w * 0.16f), style = stroke)
-    // Large 16:9 center screen
-    drawRoundRect(onSurface.copy(alpha = 0.22f), Offset(w * 0.25f, h * 0.27f), Size(w * 0.50f, h * 0.44f), CornerRadius(w * 0.04f))
-    // Upper twin analog sticks
-    drawCircle(secondary, radius = size.minDimension * 0.055f, center = Offset(w * 0.145f, h * 0.36f))
-    drawCircle(secondary, radius = size.minDimension * 0.055f, center = Offset(w * 0.855f, h * 0.36f))
-    // Lower left D-pad
-    drawLine(primary, Offset(w * 0.10f, h * 0.58f), Offset(w * 0.19f, h * 0.58f), stroke.width * 0.7f)
-    drawLine(primary, Offset(w * 0.145f, h * 0.535f), Offset(w * 0.145f, h * 0.625f), stroke.width * 0.7f)
-    // Lower right 4-button diamond
-    val r = size.minDimension * 0.026f
-    drawCircle(primary, r, Offset(w * 0.855f, h * 0.53f))
-    drawCircle(primary, r, Offset(w * 0.855f, h * 0.63f))
-    drawCircle(secondary, r, Offset(w * 0.81f, h * 0.58f))
-    drawCircle(secondary, r, Offset(w * 0.90f, h * 0.58f))
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF1E293B), Color(0xFF00B4D8))
+    drawHardwareRoundRect(Offset(w * 0.04f, h * 0.18f), Size(w * 0.92f, h * 0.64f), CornerRadius(w * 0.16f), s)
+    drawHardwareScreen(Offset(w * 0.25f, h * 0.27f), Size(w * 0.50f, h * 0.44f), CornerRadius(w * 0.04f), s)
+    drawHardwareDot(Offset(w * 0.145f, h * 0.36f), size.minDimension * 0.055f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.855f, h * 0.36f), size.minDimension * 0.055f, s, color = s.accentFill)
+    drawHardwareCross(Offset(w * 0.145f, h * 0.58f), w * 0.045f, s, color = s.accentFill)
+    drawHardwareDot(Offset(w * 0.855f, h * 0.58f), size.minDimension * 0.045f, s, color = s.accentFill)
 }
 
 private fun DrawScope.drawSwitchJoyCons(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round)
-    // Left Joy-Con (rounded left outer edge, straight inner rail)
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF00C3E3), Color(0xFFFF4554))
     val leftRail =
         Path().apply {
             moveTo(w * 0.44f, h * 0.12f)
@@ -240,8 +226,7 @@ private fun DrawScope.drawSwitchJoyCons(
             lineTo(w * 0.44f, h * 0.88f)
             close()
         }
-    drawPath(leftRail, color = primary, style = stroke)
-    // Right Joy-Con (filled accent with rounded right outer edge)
+    drawHardwarePath(leftRail, s, useAccent = false)
     val rightRail =
         Path().apply {
             moveTo(w * 0.56f, h * 0.12f)
@@ -252,50 +237,46 @@ private fun DrawScope.drawSwitchJoyCons(
             lineTo(w * 0.56f, h * 0.88f)
             close()
         }
-    drawPath(rightRail, color = secondary, style = stroke)
-    // Offset Joy-Con analog sticks (left high, right low)
-    drawCircle(primary, radius = size.minDimension * 0.068f, center = Offset(w * 0.28f, h * 0.36f))
-    drawCircle(secondary, radius = size.minDimension * 0.068f, center = Offset(w * 0.72f, h * 0.64f))
-    // 4-button directional/face dots (left low, right high)
-    val dot = size.minDimension * 0.025f
-    drawCircle(onSurface.copy(alpha = 0.75f), dot, Offset(w * 0.28f, h * 0.60f))
-    drawCircle(onSurface.copy(alpha = 0.75f), dot, Offset(w * 0.28f, h * 0.70f))
-    drawCircle(onSurface.copy(alpha = 0.75f), dot, Offset(w * 0.72f, h * 0.30f))
-    drawCircle(onSurface.copy(alpha = 0.75f), dot, Offset(w * 0.72f, h * 0.40f))
+    val rightStyle = if (pack == SystemIconPack.EMBLEMS) s else s.copy(accentFill = s.bodyFill)
+    drawHardwarePath(rightRail, rightStyle, useAccent = pack == SystemIconPack.EMBLEMS || s.isBlueprint)
+    drawHardwareDot(Offset(w * 0.28f, h * 0.36f), size.minDimension * 0.068f, s)
+    drawHardwareDot(Offset(w * 0.72f, h * 0.64f), size.minDimension * 0.068f, s)
+    val dot = size.minDimension * 0.028f
+    drawHardwareDot(Offset(w * 0.28f, h * 0.62f), dot, s)
+    drawHardwareDot(Offset(w * 0.72f, h * 0.36f), dot, s)
 }
 
 private fun DrawScope.drawGameBoyHandheld(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round)
-    // Chunky DMG vertical brick with bottom-right chamfer
-    drawRoundRect(primary, Offset(w * 0.18f, h * 0.07f), Size(w * 0.64f, h * 0.86f), CornerRadius(w * 0.08f), style = stroke)
-    // Square dot-matrix screen bezel
-    drawRoundRect(onSurface.copy(alpha = 0.24f), Offset(w * 0.27f, h * 0.16f), Size(w * 0.46f, h * 0.33f), CornerRadius(w * 0.04f))
-    // Cross D-pad left
-    drawLine(secondary, Offset(w * 0.26f, h * 0.66f), Offset(w * 0.42f, h * 0.66f), stroke.width * 0.8f)
-    drawLine(secondary, Offset(w * 0.34f, h * 0.58f), Offset(w * 0.34f, h * 0.74f), stroke.width * 0.8f)
-    // Diagonal B / A buttons
-    drawCircle(primary, radius = size.minDimension * 0.052f, center = Offset(w * 0.59f, h * 0.69f))
-    drawCircle(secondary, radius = size.minDimension * 0.052f, center = Offset(w * 0.71f, h * 0.62f))
-    // Angled bottom speaker grille lines
-    drawLine(onSurface.copy(alpha = 0.5f), Offset(w * 0.58f, h * 0.83f), Offset(w * 0.65f, h * 0.79f), stroke.width * 0.55f)
-    drawLine(onSurface.copy(alpha = 0.5f), Offset(w * 0.66f, h * 0.83f), Offset(w * 0.73f, h * 0.79f), stroke.width * 0.55f)
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFFCBD5E1), Color(0xFF8BAC0F))
+    drawHardwareRoundRect(Offset(w * 0.18f, h * 0.07f), Size(w * 0.64f, h * 0.86f), CornerRadius(w * 0.08f), s)
+    drawHardwareScreen(Offset(w * 0.27f, h * 0.16f), Size(w * 0.46f, h * 0.33f), CornerRadius(w * 0.04f), s)
+    drawHardwareCross(Offset(w * 0.34f, h * 0.66f), w * 0.075f, s)
+    val btnColor =
+        when {
+            pack == SystemIconPack.EMBLEMS -> Color(0xFF991B1B)
+            s.isBlueprint -> s.accentFill
+            else -> s.detailColor
+        }
+    drawHardwareDot(Offset(w * 0.59f, h * 0.69f), size.minDimension * 0.052f, s, color = btnColor)
+    drawHardwareDot(Offset(w * 0.70f, h * 0.62f), size.minDimension * 0.052f, s, color = btnColor)
 }
 
 private fun DrawScope.drawGameBoyColorHandheld(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round)
-    // Slimmer curved-bottom vertical GBC shell
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF7C3AED), Color(0xFF2DD4BF))
     val body =
         Path().apply {
             moveTo(w * 0.26f, h * 0.08f)
@@ -307,100 +288,70 @@ private fun DrawScope.drawGameBoyColorHandheld(
             quadraticTo(w * 0.20f, h * 0.08f, w * 0.26f, h * 0.08f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Top IR port notch + color accent bar
-    drawLine(secondary, Offset(w * 0.44f, h * 0.08f), Offset(w * 0.56f, h * 0.08f), stroke.width * 1.15f)
-    drawRoundRect(onSurface.copy(alpha = 0.24f), Offset(w * 0.28f, h * 0.17f), Size(w * 0.44f, h * 0.30f), CornerRadius(w * 0.04f))
-    drawLine(secondary, Offset(w * 0.32f, h * 0.51f), Offset(w * 0.68f, h * 0.51f), stroke.width * 0.65f)
-    // D-pad + A/B
-    drawLine(secondary, Offset(w * 0.28f, h * 0.66f), Offset(w * 0.42f, h * 0.66f), stroke.width * 0.75f)
-    drawLine(secondary, Offset(w * 0.35f, h * 0.59f), Offset(w * 0.35f, h * 0.73f), stroke.width * 0.75f)
-    drawCircle(primary, radius = size.minDimension * 0.048f, center = Offset(w * 0.59f, h * 0.68f))
-    drawCircle(secondary, radius = size.minDimension * 0.048f, center = Offset(w * 0.70f, h * 0.62f))
+    drawHardwarePath(body, s)
+    drawHardwareScreen(Offset(w * 0.28f, h * 0.17f), Size(w * 0.44f, h * 0.31f), CornerRadius(w * 0.04f), s)
+    drawHardwareCross(Offset(w * 0.35f, h * 0.66f), w * 0.07f, s)
+    drawHardwareDot(Offset(w * 0.59f, h * 0.68f), size.minDimension * 0.048f, s)
+    drawHardwareDot(Offset(w * 0.70f, h * 0.62f), size.minDimension * 0.048f, s)
 }
 
 private fun DrawScope.drawGbaHandheld(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round)
-    // Shoulder bumpers
-    drawLine(secondary, Offset(w * 0.14f, h * 0.20f), Offset(w * 0.30f, h * 0.17f), stroke.width * 0.85f)
-    drawLine(secondary, Offset(w * 0.70f, h * 0.17f), Offset(w * 0.86f, h * 0.20f), stroke.width * 0.85f)
-    // Wide ergonomic curved GBA silhouette
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF6B5CE7), Color(0xFFA5B4FC))
     val body =
         Path().apply {
-            moveTo(w * 0.20f, h * 0.23f)
-            quadraticTo(w * 0.50f, h * 0.18f, w * 0.80f, h * 0.23f)
+            moveTo(w * 0.20f, h * 0.22f)
+            quadraticTo(w * 0.50f, h * 0.17f, w * 0.80f, h * 0.22f)
             cubicTo(w * 0.98f, h * 0.28f, w * 0.98f, h * 0.74f, w * 0.80f, h * 0.78f)
-            quadraticTo(w * 0.50f, h * 0.83f, w * 0.20f, h * 0.78f)
-            cubicTo(w * 0.02f, h * 0.74f, w * 0.02f, h * 0.28f, w * 0.20f, h * 0.23f)
+            quadraticTo(w * 0.50f, h * 0.84f, w * 0.20f, h * 0.78f)
+            cubicTo(w * 0.02f, h * 0.74f, w * 0.02f, h * 0.28f, w * 0.20f, h * 0.22f)
             close()
         }
-    drawPath(body, color = primary, style = stroke)
-    // Centered wide screen
-    drawRoundRect(onSurface.copy(alpha = 0.24f), Offset(w * 0.30f, h * 0.31f), Size(w * 0.40f, h * 0.38f), CornerRadius(w * 0.04f))
-    // Left D-pad
-    drawLine(secondary, Offset(w * 0.11f, h * 0.47f), Offset(w * 0.23f, h * 0.47f), stroke.width * 0.75f)
-    drawLine(secondary, Offset(w * 0.17f, h * 0.41f), Offset(w * 0.17f, h * 0.53f), stroke.width * 0.75f)
-    // Tilted B / A buttons on right
-    drawCircle(primary, radius = size.minDimension * 0.048f, center = Offset(w * 0.77f, h * 0.54f))
-    drawCircle(secondary, radius = size.minDimension * 0.048f, center = Offset(w * 0.86f, h * 0.44f))
+    drawHardwarePath(body, s)
+    drawHardwareScreen(Offset(w * 0.30f, h * 0.30f), Size(w * 0.40f, h * 0.39f), CornerRadius(w * 0.04f), s)
+    drawHardwareCross(Offset(w * 0.17f, h * 0.47f), w * 0.06f, s)
+    drawHardwareDot(Offset(w * 0.77f, h * 0.54f), size.minDimension * 0.046f, s)
+    drawHardwareDot(Offset(w * 0.86f, h * 0.44f), size.minDimension * 0.046f, s)
 }
 
 private fun DrawScope.drawNdsClamshell(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round)
-    // Top lid + matching 4:3 screen
-    drawRoundRect(primary, Offset(w * 0.12f, h * 0.06f), Size(w * 0.76f, h * 0.38f), CornerRadius(w * 0.07f), style = stroke)
-    drawRect(onSurface.copy(alpha = 0.24f), Offset(w * 0.29f, h * 0.13f), Size(w * 0.42f, h * 0.25f))
-    // Center hinge bar
-    drawLine(secondary, Offset(w * 0.16f, h * 0.49f), Offset(w * 0.84f, h * 0.49f), stroke.width * 0.9f)
-    // Bottom deck + matching 4:3 touch screen
-    drawRoundRect(primary, Offset(w * 0.12f, h * 0.55f), Size(w * 0.76f, h * 0.39f), CornerRadius(w * 0.07f), style = stroke)
-    drawRect(onSurface.copy(alpha = 0.24f), Offset(w * 0.29f, h * 0.62f), Size(w * 0.42f, h * 0.25f))
-    // Left D-pad on bottom deck
-    drawLine(secondary, Offset(w * 0.16f, h * 0.74f), Offset(w * 0.25f, h * 0.74f), stroke.width * 0.65f)
-    drawLine(secondary, Offset(w * 0.205f, h * 0.695f), Offset(w * 0.205f, h * 0.785f), stroke.width * 0.65f)
-    // Right 4 face buttons
-    val r = size.minDimension * 0.026f
-    drawCircle(secondary, r, Offset(w * 0.795f, h * 0.69f))
-    drawCircle(secondary, r, Offset(w * 0.795f, h * 0.79f))
-    drawCircle(primary, r, Offset(w * 0.755f, h * 0.74f))
-    drawCircle(primary, r, Offset(w * 0.835f, h * 0.74f))
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFFCBD5E1), Color(0xFF60A5FA))
+    drawHardwareRoundRect(Offset(w * 0.12f, h * 0.06f), Size(w * 0.76f, h * 0.38f), CornerRadius(w * 0.07f), s)
+    drawHardwareScreen(Offset(w * 0.29f, h * 0.12f), Size(w * 0.42f, h * 0.26f), CornerRadius(w * 0.03f), s)
+    drawLine(s.accentFill, Offset(w * 0.18f, h * 0.49f), Offset(w * 0.82f, h * 0.49f), s.strokeWidthPx * 0.9f, StrokeCap.Round)
+    drawHardwareRoundRect(Offset(w * 0.12f, h * 0.55f), Size(w * 0.76f, h * 0.39f), CornerRadius(w * 0.07f), s)
+    drawHardwareScreen(Offset(w * 0.29f, h * 0.61f), Size(w * 0.42f, h * 0.26f), CornerRadius(w * 0.03f), s)
+    drawHardwareCross(Offset(w * 0.205f, h * 0.74f), w * 0.045f, s)
+    drawHardwareDot(Offset(w * 0.795f, h * 0.74f), size.minDimension * 0.042f, s)
 }
 
 private fun DrawScope.drawN3dsClamshell(
+    pack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = size.minDimension * 0.072f, cap = StrokeCap.Round)
-    // Top lid with noticeably WIDER 16:9 screen + vertical 3D depth slider on top-right bezel
-    drawRoundRect(primary, Offset(w * 0.08f, h * 0.06f), Size(w * 0.84f, h * 0.39f), CornerRadius(w * 0.08f), style = stroke)
-    drawRect(onSurface.copy(alpha = 0.28f), Offset(w * 0.18f, h * 0.13f), Size(w * 0.60f, h * 0.25f))
-    drawLine(secondary, Offset(w * 0.85f, h * 0.15f), Offset(w * 0.85f, h * 0.35f), stroke.width * 0.85f)
-    // Bottom deck with smaller centered touch screen
-    drawRoundRect(secondary, Offset(w * 0.10f, h * 0.54f), Size(w * 0.80f, h * 0.40f), CornerRadius(w * 0.08f), style = stroke)
-    drawRect(onSurface.copy(alpha = 0.22f), Offset(w * 0.31f, h * 0.61f), Size(w * 0.38f, h * 0.25f))
-    // Prominent circular Circle Pad above lower D-pad on left
-    drawCircle(primary, radius = size.minDimension * 0.06f, center = Offset(w * 0.20f, h * 0.65f))
-    drawLine(primary, Offset(w * 0.16f, h * 0.81f), Offset(w * 0.24f, h * 0.81f), stroke.width * 0.6f)
-    drawLine(primary, Offset(w * 0.20f, h * 0.77f), Offset(w * 0.20f, h * 0.85f), stroke.width * 0.6f)
-    // Right 4 face buttons
-    val r = size.minDimension * 0.028f
-    drawCircle(primary, r, Offset(w * 0.80f, h * 0.66f))
-    drawCircle(primary, r, Offset(w * 0.80f, h * 0.78f))
-    drawCircle(secondary, r, Offset(w * 0.75f, h * 0.72f))
-    drawCircle(secondary, r, Offset(w * 0.85f, h * 0.72f))
+    val s = resolveHardwareStyle(pack, primary, secondary, onSurface, Color(0xFF14B8A6), Color(0xFFFB7185))
+    drawHardwareRoundRect(Offset(w * 0.08f, h * 0.06f), Size(w * 0.84f, h * 0.39f), CornerRadius(w * 0.08f), s)
+    drawHardwareScreen(Offset(w * 0.19f, h * 0.12f), Size(w * 0.62f, h * 0.26f), CornerRadius(w * 0.03f), s)
+    drawHardwareRoundRect(Offset(w * 0.10f, h * 0.54f), Size(w * 0.80f, h * 0.40f), CornerRadius(w * 0.08f), s)
+    drawHardwareScreen(Offset(w * 0.31f, h * 0.60f), Size(w * 0.38f, h * 0.26f), CornerRadius(w * 0.03f), s)
+    drawHardwareDot(Offset(w * 0.20f, h * 0.65f), size.minDimension * 0.058f, s)
+    drawHardwareCross(Offset(w * 0.20f, h * 0.81f), w * 0.04f, s)
+    drawHardwareDot(Offset(w * 0.80f, h * 0.72f), size.minDimension * 0.046f, s)
 }

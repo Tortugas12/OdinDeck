@@ -13,7 +13,7 @@ data class ConsolePalette(
 )
 
 /**
- * Curated high-contrast dark palettes for all 28 canonical consoles used by the
+ * Curated high-contrast dark palettes for all 29 canonical consoles/platforms used by the
  * built-in `OdinDeck Dynamic Console` theme.
  */
 object ConsoleColorPalettes {
@@ -57,6 +57,7 @@ object ConsoleColorPalettes {
             "saturn" to tintedPalette(Color(0xFF38BDF8), Color(0xFFFBBF24)),
             "dreamcast" to tintedPalette(Color(0xFFFF7A1A), Color(0xFF38BDF8)),
             "pc" to tintedPalette(Color(0xFF38BDF8), Color(0xFF34D399)),
+            "pc_streaming" to tintedPalette(Color(0xFF34D399), Color(0xFF38BDF8)),
             "arcade" to tintedPalette(Color(0xFFF59E0B), Color(0xFFEC4899)),
             "pce" to tintedPalette(Color(0xFFFB923C), Color(0xFF38BDF8)),
             "atari2600" to tintedPalette(Color(0xFFD97706), Color(0xFFF97316)),

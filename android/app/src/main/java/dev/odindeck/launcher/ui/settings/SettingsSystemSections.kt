@@ -227,6 +227,7 @@ internal fun LazyListScope.appearanceSettingsItems(
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(showSystemBadgeOnTiles = v) } },
         )
     }
+    appearanceLayoutAndIconItems(prefs = prefs, actions = actions)
     item(key = "app_blur") {
         ConsoleStepperRow(
             label = "Background Blur: ${prefs.heroBlurDp.toInt()} dp",
@@ -252,6 +253,86 @@ internal fun LazyListScope.appearanceSettingsItems(
         ConsoleToggleRow("UI Sound Effects", prefs.sfxEnabled) { v ->
             actions.onUpdatePrefs { it.copy(sfxEnabled = v) }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.appearanceLayoutAndIconItems(
+    prefs: LauncherPreferences,
+    actions: SettingsActions,
+) {
+    item(key = "app_icon_pack_label") {
+        Text(
+            text = "System Icon Pack",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    item(key = "app_icon_pack") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            dev.odindeck.launcher.ui.systems.SystemIconPack.entries.forEach { pack ->
+                ConsoleSelectableButton(
+                    selected = prefs.systemIconPack.equals(pack.id, ignoreCase = true),
+                    onClick = { actions.onUpdatePrefs { it.copy(systemIconPack = pack.id) } },
+                ) { Text(pack.label) }
+            }
+        }
+    }
+    item(key = "app_layout_label") {
+        Text(
+            text = "Library Layout",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    item(key = "app_layout_mode") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleSelectableButton(
+                selected = prefs.libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_GRID,
+                onClick = { actions.onUpdatePrefs { it.copy(libraryLayoutMode = LauncherPreferences.LIBRARY_LAYOUT_GRID) } },
+            ) { Text("Grid") }
+            ConsoleSelectableButton(
+                selected = prefs.libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW,
+                onClick = {
+                    actions.onUpdatePrefs { it.copy(libraryLayoutMode = LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) }
+                },
+            ) { Text("Single Row") }
+        }
+    }
+    item(key = "app_grid_columns") {
+        val colStep = (LauncherPreferences.MAX_GRID_COLUMNS - LauncherPreferences.MIN_GRID_COLUMNS).toFloat()
+        ConsoleStepperRow(
+            label = "Grid Columns: ${prefs.gridColumns}",
+            fraction = ((prefs.gridColumns - LauncherPreferences.MIN_GRID_COLUMNS) / colStep).coerceIn(0f, 1f),
+            onDecrement = {
+                actions.onUpdatePrefs {
+                    it.copy(
+                        gridColumns =
+                            (it.gridColumns - 1).coerceIn(
+                                LauncherPreferences.MIN_GRID_COLUMNS,
+                                LauncherPreferences.MAX_GRID_COLUMNS,
+                            ),
+                    )
+                }
+            },
+            onIncrement = {
+                actions.onUpdatePrefs {
+                    it.copy(
+                        gridColumns =
+                            (it.gridColumns + 1).coerceIn(
+                                LauncherPreferences.MIN_GRID_COLUMNS,
+                                LauncherPreferences.MAX_GRID_COLUMNS,
+                            ),
+                    )
+                }
+            },
+        )
     }
 }
 

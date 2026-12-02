@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.theme.ConsoleColorPalettes
 import java.io.File
 import java.io.InputStream
@@ -35,8 +37,22 @@ enum class SystemFamily {
     GENERIC,
 }
 
+enum class SystemIconPack(
+    val id: String,
+    val label: String,
+) {
+    SILHOUETTE("SILHOUETTE", "Hardware Silhouettes"),
+    EMBLEMS("EMBLEMS", "Modern Console Emblems"),
+    BLUEPRINT("BLUEPRINT", "Technical Blueprint"),
+    ;
+
+    companion object {
+        fun fromId(raw: String?): SystemIconPack = entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: SILHOUETTE
+    }
+}
+
 enum class SystemIconGlyph {
-    // Nintendo (12 unique controller/handheld icons)
+    // Nintendo (12 unique controller/handheld/console icons)
     NES_PAD,
     SNES_PAD,
     N64_TRIDENT,
@@ -50,7 +66,7 @@ enum class SystemIconGlyph {
     NDS_CLAMSHELL,
     N3DS_CLAMSHELL,
 
-    // Sony & Microsoft (7 unique controller/handheld icons)
+    // Sony & Microsoft (7 unique hardware/controller icons)
     PS1_PAD,
     PS2_DUALSHOCK2,
     PS3_DUALSHOCK3,
@@ -59,13 +75,14 @@ enum class SystemIconGlyph {
     XBOX_DUKE,
     XBOX360_PAD,
 
-    // Sega, PC, Arcade & Retro (9 unique + 1 fallback)
+    // Sega, PC, Arcade & Retro (10 unique + 1 fallback)
     GENESIS_PAD,
     SMS_PAD,
     GAMEGEAR_HANDHELD,
     SATURN_PAD,
     DREAMCAST_PAD,
-    PC_GAMEPAD,
+    LOCAL_PC,
+    PC_STREAMING,
     ARCADE_FIGHTSTICK,
     PCE_PAD,
     ATARI_JOYSTICK,
@@ -142,8 +159,9 @@ object SystemIconCatalog {
             SystemIconSpec("gg", "GG", SystemFamily.SEGA, SystemIconGlyph.GAMEGEAR_HANDHELD),
             SystemIconSpec("saturn", "SAT", SystemFamily.SEGA, SystemIconGlyph.SATURN_PAD),
             SystemIconSpec("dreamcast", "DC", SystemFamily.SEGA, SystemIconGlyph.DREAMCAST_PAD),
-            // PC, Arcade & Retro (4)
-            SystemIconSpec("pc", "PC", SystemFamily.PC, SystemIconGlyph.PC_GAMEPAD),
+            // PC, Streaming, Arcade & Retro (5)
+            SystemIconSpec("pc", "PC", SystemFamily.PC, SystemIconGlyph.LOCAL_PC),
+            SystemIconSpec("pc_streaming", "STR", SystemFamily.PC, SystemIconGlyph.PC_STREAMING),
             SystemIconSpec("arcade", "ARC", SystemFamily.ARCADE, SystemIconGlyph.ARCADE_FIGHTSTICK),
             SystemIconSpec("pce", "PCE", SystemFamily.ARCADE, SystemIconGlyph.PCE_PAD),
             SystemIconSpec("atari2600", "2600", SystemFamily.ARCADE, SystemIconGlyph.ATARI_JOYSTICK),
@@ -186,12 +204,16 @@ fun SystemIconBadge(
     customIconPath: String?,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
+    iconPack: SystemIconPack = LocalSystemIconPack.current,
 ) {
     val spec = SystemIconCatalog.resolveSpec(slug)
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val customFile = customIconPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+    val customFile =
+        remember(customIconPath) {
+            customIconPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+        }
 
     Box(
         modifier =
@@ -217,7 +239,7 @@ fun SystemIconBadge(
             )
         } else {
             Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                drawSystemGlyph(spec, primary, secondary, onSurface)
+                drawSystemGlyph(spec, iconPack, primary, secondary, onSurface)
             }
         }
     }
@@ -228,9 +250,11 @@ fun SystemMiniBadge(
     slug: String,
     isInstalled: Boolean,
     modifier: Modifier = Modifier,
+    iconPack: SystemIconPack = LocalSystemIconPack.current,
 ) {
     val spec = SystemIconCatalog.resolveSpec(slug)
     val style = resolveSystemMiniBadgeStyle(slug, isInstalled)
+    val miniPack = if (iconPack == SystemIconPack.BLUEPRINT) SystemIconPack.BLUEPRINT else SystemIconPack.SILHOUETTE
     Box(
         modifier =
             modifier
@@ -246,20 +270,22 @@ fun SystemMiniBadge(
                     .padding(3.dp)
                     .alpha(style.alpha),
         ) {
-            drawSystemGlyph(spec, style.primaryColor, style.secondaryColor, style.primaryColor)
+            drawSystemGlyph(spec, miniPack, style.primaryColor, style.secondaryColor, style.primaryColor)
         }
     }
 }
 
 private fun DrawScope.drawSystemGlyph(
     spec: SystemIconSpec,
+    iconPack: SystemIconPack,
     primary: Color,
     secondary: Color,
     onSurface: Color,
 ) {
     when (spec.family) {
-        SystemFamily.NINTENDO -> drawNintendoControllerGlyph(spec.glyph, primary, secondary, onSurface)
-        SystemFamily.SONY, SystemFamily.MICROSOFT -> drawSonyMicrosoftControllerGlyph(spec.glyph, primary, secondary, onSurface)
-        else -> drawSegaRetroControllerGlyph(spec.glyph, primary, secondary, onSurface)
+        SystemFamily.NINTENDO -> drawNintendoControllerGlyph(spec.glyph, iconPack, primary, secondary, onSurface)
+        SystemFamily.SONY, SystemFamily.MICROSOFT ->
+            drawSonyMicrosoftControllerGlyph(spec.glyph, iconPack, primary, secondary, onSurface)
+        else -> drawSegaRetroControllerGlyph(spec.glyph, iconPack, primary, secondary, onSurface)
     }
 }

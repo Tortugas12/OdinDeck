@@ -431,27 +431,48 @@ class LauncherViewModel
             platformName: String,
             enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
         ) {
-            viewModelScope.launch(Dispatchers.IO) {
-                _isSyncing.value = true
-                postBanner("Scanning $platformName games for missing artwork...")
-                val summary =
-                    scraperRepository.scrapeMissingForPlatform(
-                        platformSlug = platformSlug,
-                        games = allGames.value,
-                        enabledScraperIds = enabledScraperIds,
-                        onProgress = { idx, total, title ->
-                            postBanner("Scraping $platformName ($idx/$total): $title")
-                        },
-                    )
-                val msg =
-                    if (summary.totalChecked == 0) {
-                        "All $platformName games already have artwork."
-                    } else {
-                        "Scraped $platformName: ${summary.updatedCount} updated, ${summary.failedCount} skipped."
+            libraryScrapeJob?.cancel()
+            libraryScrapeJob =
+                viewModelScope.launch(Dispatchers.IO) {
+                    val gamesSnapshot = allGames.value
+                    _libraryScrapeProgress.value =
+                        LibraryScrapeProgress(
+                            isRunning = true,
+                            current = 0,
+                            total = 0,
+                            scopeLabel = platformName,
+                        )
+                    try {
+                        val summary =
+                            scraperRepository.scrapeMissingForPlatform(
+                                platformSlug = platformSlug,
+                                games = gamesSnapshot,
+                                enabledScraperIds = enabledScraperIds,
+                                onProgress = { idx, total, title ->
+                                    _libraryScrapeProgress.value =
+                                        LibraryScrapeProgress(
+                                            isRunning = true,
+                                            current = idx,
+                                            total = total,
+                                            currentTitle = title,
+                                            scopeLabel = platformName,
+                                        )
+                                },
+                            )
+                        val msg =
+                            if (summary.totalChecked == 0) {
+                                "All $platformName games already have artwork."
+                            } else {
+                                "Scraped $platformName: ${summary.updatedCount} updated, ${summary.failedCount} skipped."
+                            }
+                        postBanner(msg)
+                    } catch (ce: CancellationException) {
+                        postBanner("$platformName scrape cancelled.")
+                        throw ce
+                    } finally {
+                        _libraryScrapeProgress.value = LibraryScrapeProgress(isRunning = false)
                     }
-                postBanner(msg)
-                _isSyncing.value = false
-            }
+                }
         }
 
         fun startLibraryScrape(
@@ -463,14 +484,21 @@ class LauncherViewModel
                 viewModelScope.launch(Dispatchers.IO) {
                     val gamesSnapshot = allGames.value
                     _libraryScrapeProgress.value =
-                        LibraryScrapeProgress(isRunning = true, current = 0, total = gamesSnapshot.size)
+                        LibraryScrapeProgress(
+                            isRunning = true,
+                            current = 0,
+                            total = gamesSnapshot.size,
+                            scopeLabel = "Library",
+                        )
                     try {
                         val summary =
                             scraperRepository.scrapeLibrary(
                                 games = gamesSnapshot,
                                 forceAll = forceAll,
                                 enabledScraperIds = enabledScraperIds,
-                                onProgress = { progress -> _libraryScrapeProgress.value = progress },
+                                onProgress = { progress ->
+                                    _libraryScrapeProgress.value = progress.copy(scopeLabel = "Library")
+                                },
                             )
                         val msg =
                             if (summary.totalChecked == 0) {

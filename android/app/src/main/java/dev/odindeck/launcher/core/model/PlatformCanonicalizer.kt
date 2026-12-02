@@ -82,11 +82,14 @@ object PlatformCanonicalizer {
             "segadreamcast" to "dreamcast",
             // PC, Arcade & Retro
             "pc" to "pc",
+            "localpc" to "pc",
             "steam" to "pc",
             "windows" to "pc",
-            "pcartemis" to "pc",
             "gamenative" to "pc",
             "droiddeck" to "pc",
+            "pcartemis" to "pc_streaming",
+            "pcstreaming" to "pc_streaming",
+            "streaming" to "pc_streaming",
             "arcade" to "arcade",
             "mame" to "arcade",
             "fbneo" to "arcade",
@@ -129,7 +132,8 @@ object PlatformCanonicalizer {
             "gg" to ("Sega Game Gear" to "GG"),
             "saturn" to ("Sega Saturn" to "SAT"),
             "dreamcast" to ("Sega Dreamcast" to "DC"),
-            "pc" to ("PC" to "PC"),
+            "pc" to ("Local PC" to "PC"),
+            "pc_streaming" to ("PC Streaming" to "STR"),
             "arcade" to ("Arcade" to "ARC"),
             "pce" to ("PC Engine / TurboGrafx-16" to "PCE"),
             "atari2600" to ("Atari 2600" to "2600"),
@@ -190,7 +194,7 @@ object PlatformCanonicalizer {
                             platform.installedCount
                         }
                     platform.copy(
-                        name = "Streaming",
+                        name = "PC Streaming",
                         abbreviation = "STR",
                         romCount = romCount,
                         installedCount = installedCount,

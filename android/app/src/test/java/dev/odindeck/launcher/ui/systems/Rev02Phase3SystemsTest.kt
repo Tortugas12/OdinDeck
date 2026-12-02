@@ -74,7 +74,7 @@ class Rev02Phase3SystemsTest {
 
         // Local prefix normalization works cleanly (e.g. local_ps2, local_pc)
         assertEquals(SystemFamily.SONY, SystemIconCatalog.resolveSpec("local_ps2").family)
-        assertEquals(SystemIconGlyph.PC_GAMEPAD, SystemIconCatalog.resolveSpec("local_pc").glyph)
+        assertEquals(SystemIconGlyph.LOCAL_PC, SystemIconCatalog.resolveSpec("local_pc").glyph)
         assertEquals(SystemIconGlyph.XBOX360_PAD, SystemIconCatalog.resolveSpec("local_xbox360").glyph)
 
         // Unknown slug falls back cleanly to default

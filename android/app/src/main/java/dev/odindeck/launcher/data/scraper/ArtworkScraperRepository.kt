@@ -85,6 +85,7 @@ data class LibraryScrapeProgress(
     val currentTitle: String = "",
     val updatedCount: Int = 0,
     val failedCount: Int = 0,
+    val scopeLabel: String = "",
 )
 
 /**
@@ -92,7 +93,7 @@ data class LibraryScrapeProgress(
  * 1. SteamGridDB API v2 (1:1 square grids + widescreen heroes, 250ms pacing, 429 backoff)
  * 2. ScreenScraper API v2 (credentialed volatile URLs downloaded immediately to local cache)
  * 3. IGDB API v4 via Twitch OAuth2 client credentials
- * 4. RomM / Playnite native artwork + 28-system Libretro Thumbnails (zero-key fallback)
+ * 4. RomM / Playnite native artwork + 29-system Libretro Thumbnails (zero-key fallback)
  */
 @Singleton
 class ArtworkScraperRepository
@@ -428,8 +429,10 @@ class ArtworkScraperRepository
             var updatedCount = 0
             var failedCount = 0
             targets.forEachIndexed { index, game ->
+                coroutineContext.ensureActive()
                 onProgress(index + 1, targets.size, game.title)
                 if (index > 0 && paceDelayMs > 0L) delay(paceDelayMs)
+                coroutineContext.ensureActive()
                 val coverOk = applyFirstValidCandidate(game, ArtworkKind.SQUARE_COVER, enabledScraperIds, endpoints)
                 val heroOk =
                     if (game.effectiveHero.isNullOrBlank()) {

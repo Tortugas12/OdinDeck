@@ -2,15 +2,19 @@ package dev.odindeck.launcher.ui.library
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.ImageSearch
@@ -20,6 +24,7 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
@@ -27,16 +32,18 @@ import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
+import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
-import dev.odindeck.launcher.ui.theme.LocalThemePack
+import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 
 @Composable
 fun SystemLibraryScreen(
@@ -52,6 +59,8 @@ fun SystemLibraryScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     showBackButton: Boolean = platform != null,
+    gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
+    libraryLayoutMode: String = LauncherPreferences.LIBRARY_LAYOUT_GRID,
     onScrapeSystemArtwork: (() -> Unit)? = null,
     onWakePc: (() -> Unit)? = null,
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
@@ -59,11 +68,12 @@ fun SystemLibraryScreen(
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
+    val installedCount = remember(games) { games.count { it.isInstalled } }
     val subtitle =
         if (platform == null) {
-            "${games.count { it.isInstalled }} installed • ${games.size} shown • RomM, Local & Streaming"
+            "$installedCount installed • ${games.size} shown • RomM, Local & Streaming"
         } else {
-            "${games.count { it.isInstalled }} installed • ${games.size} shown"
+            "$installedCount installed • ${games.size} shown"
         }
 
     Column(
@@ -90,36 +100,19 @@ fun SystemLibraryScreen(
                     null
                 },
             trailingContent = {
-                if (platform?.sourceType == SourceType.PLAYNITE_PC && onWakePc != null) {
-                    ConsoleHeaderIconButton(
-                        icon = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = "Wake PC",
-                        onClick = onWakePc,
-                    )
-                }
-                if (platform != null && onScrapeSystemArtwork != null) {
-                    ConsoleHeaderIconButton(
-                        icon = Icons.Rounded.ImageSearch,
-                        contentDescription = "Scrape System Artwork",
-                        onClick = onScrapeSystemArtwork,
-                    )
-                }
-                ConsoleHeaderIconButton(
-                    icon = Icons.Rounded.FilterList,
-                    contentDescription = "Filter & Sort",
-                    onClick = onToggleFilterBar,
-                )
-                ConsoleHeaderIconButton(
-                    icon = Icons.Rounded.Sync,
-                    contentDescription = "Sync",
-                    onClick = onSyncNow,
+                LibraryHeaderActions(
+                    platform = platform,
+                    onWakePc = onWakePc,
+                    onScrapeSystemArtwork = onScrapeSystemArtwork,
+                    onToggleFilterBar = onToggleFilterBar,
+                    onSyncNow = onSyncNow,
                 )
             },
         )
 
         AnimatedVisibility(visible = showFilterBar) {
             Column {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 UnifiedFilterBar(
                     filter = filter,
                     onFilterChange = onFilterChange,
@@ -129,7 +122,7 @@ fun SystemLibraryScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
 
         if (games.isEmpty()) {
             ConsoleEmptyStateCard(
@@ -139,10 +132,19 @@ fun SystemLibraryScreen(
                 primaryActionLabel = "Sync Libraries",
                 onPrimaryAction = onSyncNow,
             )
+        } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
+            LibrarySingleRowCarousel(
+                screenKey = screenKey,
+                games = games,
+                onOpenGame = onOpenGame,
+                onFocusGame = onFocusGame,
+                onOpenQuickActions = onOpenQuickActions,
+            )
         } else {
             LibraryGamesGrid(
                 screenKey = screenKey,
                 games = games,
+                gridColumns = resolveEffectiveGridColumns(gridColumns),
                 onOpenGame = onOpenGame,
                 onFocusGame = onFocusGame,
                 onOpenQuickActions = onOpenQuickActions,
@@ -152,14 +154,48 @@ fun SystemLibraryScreen(
 }
 
 @Composable
+private fun LibraryHeaderActions(
+    platform: PlatformItem?,
+    onWakePc: (() -> Unit)?,
+    onScrapeSystemArtwork: (() -> Unit)?,
+    onToggleFilterBar: () -> Unit,
+    onSyncNow: () -> Unit,
+) {
+    if (platform?.sourceType == SourceType.PLAYNITE_PC && onWakePc != null) {
+        ConsoleHeaderIconButton(
+            icon = Icons.Rounded.PowerSettingsNew,
+            contentDescription = "Wake PC",
+            onClick = onWakePc,
+        )
+    }
+    if (platform != null && onScrapeSystemArtwork != null) {
+        ConsoleHeaderIconButton(
+            icon = Icons.Rounded.ImageSearch,
+            contentDescription = "Scrape System Artwork",
+            onClick = onScrapeSystemArtwork,
+        )
+    }
+    ConsoleHeaderIconButton(
+        icon = Icons.Rounded.FilterList,
+        contentDescription = "Filter & Sort",
+        onClick = onToggleFilterBar,
+    )
+    ConsoleHeaderIconButton(
+        icon = Icons.Rounded.Sync,
+        contentDescription = "Sync",
+        onClick = onSyncNow,
+    )
+}
+
+@Composable
 private fun LibraryGamesGrid(
     screenKey: String,
     games: List<GameItem>,
+    gridColumns: Int,
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
     onOpenQuickActions: ((GameItem) -> Unit)?,
 ) {
-    val pack = LocalThemePack.current
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember(screenKey) { focusMemory.get(screenKey) }
     val gridState =
@@ -176,13 +212,14 @@ private fun LibraryGamesGrid(
             )
         }
     }
-    val targetIndex = remember(screenKey, games) { focusMemory.resolveTargetIndex(screenKey, games.map { it.id }) }
+    val gameIds = remember(games) { games.map { it.id } }
+    val targetIndex = remember(screenKey, gameIds) { focusMemory.resolveTargetIndex(screenKey, gameIds) }
     val initialFocus = remember(screenKey) { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = "$screenKey:${games.size}", enabled = games.isNotEmpty())
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(pack.gridColumns),
+        columns = GridCells.Fixed(gridColumns),
         contentPadding = ConsoleScreenChrome.GridContentPadding,
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
@@ -200,6 +237,62 @@ private fun LibraryGamesGrid(
                 focusRequester = if (index == targetIndex) initialFocus else null,
                 modifier = Modifier.animateItem(),
             )
+        }
+    }
+}
+
+@Composable
+private fun LibrarySingleRowCarousel(
+    screenKey: String,
+    games: List<GameItem>,
+    onOpenGame: (GameItem) -> Unit,
+    onFocusGame: (GameItem) -> Unit,
+    onOpenQuickActions: ((GameItem) -> Unit)?,
+) {
+    val focusMemory = LocalFocusMemoryStore.current
+    val saved = remember(screenKey) { focusMemory.get(screenKey) }
+    val rowState =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
+    DisposableEffect(screenKey, rowState) {
+        onDispose {
+            focusMemory.recordScroll(
+                screenKey,
+                rowState.firstVisibleItemIndex,
+                rowState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+    val gameIds = remember(games) { games.map { it.id } }
+    val targetIndex = remember(screenKey, gameIds) { focusMemory.resolveTargetIndex(screenKey, gameIds) }
+    val initialFocus = remember(screenKey) { FocusRequester() }
+    RequestInitialFocus(focusRequester = initialFocus, key = "$screenKey:${games.size}", enabled = games.isNotEmpty())
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        LazyRow(
+            state = rowState,
+            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            rowItemsIndexed(games, key = { _, g -> g.id }) { index, game ->
+                SquareGameTile(
+                    game = game,
+                    onClick = { onOpenGame(game) },
+                    onFocused = {
+                        focusMemory.recordFocus(screenKey, game.id)
+                        onFocusGame(game)
+                    },
+                    onLongClick = onOpenQuickActions?.let { cb -> { cb(game) } },
+                    focusRequester = if (index == targetIndex) initialFocus else null,
+                    titleMaxLines = 2,
+                    modifier = Modifier.width(184.dp).animateItem(),
+                )
+            }
         }
     }
 }

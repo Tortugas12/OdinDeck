@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
@@ -43,10 +44,10 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.SystemIconTile
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
-import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 private const val SYSTEMS_SCREEN_KEY = "tab:SYSTEMS"
 
@@ -58,6 +59,7 @@ fun SystemsScreen(
     onResetSystemIcon: (PlatformItem) -> Unit,
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier,
+    gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS.coerceAtMost(6),
     onScrapeSystemArtwork: (PlatformItem) -> Unit = {},
     onFocusPlatform: (PlatformItem?) -> Unit = {},
     externalEditingPlatform: PlatformItem? = null,
@@ -92,7 +94,7 @@ fun SystemsScreen(
                 )
             },
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
 
         if (platforms.isEmpty()) {
             ConsoleEmptyStateCard(
@@ -105,6 +107,7 @@ fun SystemsScreen(
         } else {
             SystemsGrid(
                 platforms = platforms,
+                gridColumns = resolveEffectiveGridColumns(gridColumns, isSystemsScreen = true),
                 onOpenPlatform = onOpenPlatform,
                 onFocusPlatform = onFocusPlatform,
                 onEditPlatform = openEdit,
@@ -135,11 +138,11 @@ fun SystemsScreen(
 @Composable
 private fun SystemsGrid(
     platforms: List<PlatformItem>,
+    gridColumns: Int,
     onOpenPlatform: (PlatformItem) -> Unit,
     onFocusPlatform: (PlatformItem?) -> Unit,
     onEditPlatform: (PlatformItem) -> Unit,
 ) {
-    val pack = LocalThemePack.current
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember { focusMemory.get(SYSTEMS_SCREEN_KEY) }
     val gridState =
@@ -156,13 +159,14 @@ private fun SystemsGrid(
             )
         }
     }
-    val targetIndex = remember(platforms) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platforms.map { it.id }) }
+    val platformIds = remember(platforms) { platforms.map { it.id } }
+    val targetIndex = remember(platformIds) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
     val initialItemFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialItemFocus, key = platforms.size, enabled = platforms.isNotEmpty())
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(pack.gridColumns),
+        columns = GridCells.Fixed(gridColumns),
         contentPadding = ConsoleScreenChrome.GridContentPadding,
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),

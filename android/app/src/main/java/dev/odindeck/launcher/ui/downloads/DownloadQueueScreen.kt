@@ -53,11 +53,8 @@ fun DownloadQueueScreen(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    @Suppress("UNUSED_VARIABLE")
-    val ignoredBack = onBack
     val freeGb = freeStorageBytes / (1024.0 * 1024.0 * 1024.0)
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember { focusMemory.get(DOWNLOADS_SCREEN_KEY) }

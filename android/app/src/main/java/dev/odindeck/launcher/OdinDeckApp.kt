@@ -5,14 +5,22 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.request.crossfade
 import dagger.hilt.android.HiltAndroidApp
 import dev.odindeck.launcher.core.config.BrandConfig
+import okio.Path.Companion.toOkioPath
 import javax.inject.Inject
 
 @HiltAndroidApp
 class OdinDeckApp :
     Application(),
-    Configuration.Provider {
+    Configuration.Provider,
+    SingletonImageLoader.Factory {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
@@ -22,6 +30,23 @@ class OdinDeckApp :
                 .Builder()
                 .setWorkerFactory(workerFactory)
                 .build()
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader
+            .Builder(context)
+            .memoryCache {
+                MemoryCache
+                    .Builder()
+                    .maxSizePercent(context, 0.25)
+                    .build()
+            }.diskCache {
+                DiskCache
+                    .Builder()
+                    .directory(context.cacheDir.resolve("coil_art_cache").toOkioPath())
+                    .maxSizeBytes(COIL_DISK_CACHE_BYTES)
+                    .build()
+            }.crossfade(150)
+            .build()
 
     override fun onCreate() {
         super.onCreate()
@@ -50,5 +75,9 @@ class OdinDeckApp :
             }
         manager.createNotificationChannel(downloadChannel)
         manager.createNotificationChannel(syncChannel)
+    }
+
+    companion object {
+        private const val COIL_DISK_CACHE_BYTES = 150L * 1024L * 1024L
     }
 }

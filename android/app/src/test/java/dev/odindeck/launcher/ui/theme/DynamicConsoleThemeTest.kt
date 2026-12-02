@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
 class DynamicConsoleThemeTest {
     @Test
     fun `provides curated dark palette for every canonical console slug and maintains WCAG text contrast`() {
-        assertEquals(28, ConsoleColorPalettes.allCanonicalSlugs.size)
+        assertEquals(29, ConsoleColorPalettes.allCanonicalSlugs.size)
         val lightText = Color(0xFFF8FAFC)
 
         for (slug in PlatformCanonicalizer.CANONICAL_SLUGS) {
@@ -41,6 +41,9 @@ class DynamicConsoleThemeTest {
         assertEquals(ConsoleColorPalettes.resolve("genesis"), ConsoleColorPalettes.resolve("md"))
         assertEquals(ConsoleColorPalettes.resolve("dreamcast"), ConsoleColorPalettes.resolve("dc"))
         assertEquals(ConsoleColorPalettes.resolve("xbox360"), ConsoleColorPalettes.resolve("x360"))
+        assertEquals(ConsoleColorPalettes.resolve("pc_streaming"), ConsoleColorPalettes.resolve("pc_artemis"))
+        assertEquals(Color(0xFF34D399), ConsoleColorPalettes.resolve("pc_streaming").primary)
+        assertNotEquals(ConsoleColorPalettes.resolve("pc"), ConsoleColorPalettes.resolve("pc_streaming"))
 
         assertEquals(ConsoleColorPalettes.defaultPalette, ConsoleColorPalettes.resolve(null))
         assertEquals(ConsoleColorPalettes.defaultPalette, ConsoleColorPalettes.resolve(""))

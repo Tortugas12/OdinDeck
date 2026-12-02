@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -37,7 +38,7 @@ data class ThemePack(
     val surfaceOpacity: Float = 0.90f,
     val cardCornerRadiusDp: Int = 14,
     val platformCardRadiusDp: Int = 20,
-    val gridColumns: Int = 5,
+    val gridColumns: Int = 6,
     val heroBlurRadiusDp: Int = 18,
     val heroScrimAlpha: Float = 0.72f,
     val fontScale: Float = 1.0f,
@@ -67,6 +68,9 @@ data class LauncherPreferences(
     val defaultStartupTab: String = DEFAULT_STARTUP_TAB,
     val tailscaleRoutingMode: String = DEFAULT_TAILSCALE_ROUTING_MODE,
     val showSystemBadgeOnTiles: Boolean = true,
+    val gridColumns: Int = DEFAULT_GRID_COLUMNS,
+    val libraryLayoutMode: String = LIBRARY_LAYOUT_GRID,
+    val systemIconPack: String = DEFAULT_SYSTEM_ICON_PACK,
     val enabledStreamingServiceIds: Set<String> = DEFAULT_ENABLED_STREAMING_SERVICES,
     val enabledScraperIds: Set<String> = DEFAULT_ENABLED_SCRAPERS,
 ) {
@@ -76,6 +80,14 @@ data class LauncherPreferences(
         const val BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"
         const val DEFAULT_STARTUP_TAB = "HOME"
         const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
+        const val MIN_GRID_COLUMNS = 4
+        const val MAX_GRID_COLUMNS = 8
+        const val DEFAULT_GRID_COLUMNS = 6
+        const val LIBRARY_LAYOUT_GRID = "GRID"
+        const val LIBRARY_LAYOUT_SINGLE_ROW = "SINGLE_ROW"
+        const val DEFAULT_SYSTEM_ICON_PACK = "SILHOUETTE"
+        val ALLOWED_LIBRARY_LAYOUTS: Set<String> = setOf(LIBRARY_LAYOUT_GRID, LIBRARY_LAYOUT_SINGLE_ROW)
+        val ALLOWED_SYSTEM_ICON_PACKS: Set<String> = setOf("SILHOUETTE", "EMBLEMS", "BLUEPRINT")
         val DEFAULT_ENABLED_STREAMING_SERVICES: Set<String> =
             setOf(
                 dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS,
@@ -136,6 +148,9 @@ class ThemePackRepository {
     private val keyDefaultStartupTab = stringPreferencesKey("default_startup_tab")
     private val keyTailscaleRoutingMode = stringPreferencesKey("tailscale_routing_mode")
     private val keyShowSystemBadgeOnTiles = booleanPreferencesKey("show_system_badge_on_tiles")
+    private val keyGridColumns = intPreferencesKey("grid_columns")
+    private val keyLibraryLayoutMode = stringPreferencesKey("library_layout_mode")
+    private val keySystemIconPack = stringPreferencesKey("system_icon_pack")
     private val keyEnabledStreamingServices = stringSetPreferencesKey("enabled_streaming_services")
     private val keyArtemisDefaultMigrated = booleanPreferencesKey("artemis_default_migrated")
     private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
@@ -294,6 +309,19 @@ class ThemePackRepository {
             p[keyDefaultStartupTab] = updated.defaultStartupTab
             p[keyTailscaleRoutingMode] = updated.tailscaleRoutingMode
             p[keyShowSystemBadgeOnTiles] = updated.showSystemBadgeOnTiles
+            p[keyGridColumns] =
+                updated.gridColumns.coerceIn(
+                    LauncherPreferences.MIN_GRID_COLUMNS,
+                    LauncherPreferences.MAX_GRID_COLUMNS,
+                )
+            p[keyLibraryLayoutMode] =
+                updated.libraryLayoutMode
+                    .takeIf { it in LauncherPreferences.ALLOWED_LIBRARY_LAYOUTS }
+                    ?: LauncherPreferences.LIBRARY_LAYOUT_GRID
+            p[keySystemIconPack] =
+                updated.systemIconPack
+                    .takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
+                    ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
             p[keyEnabledStreamingServices] = updated.enabledStreamingServiceIds
             if (updated.enabledStreamingServiceIds != previous.enabledStreamingServiceIds ||
                 dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS !in updated.enabledStreamingServiceIds
@@ -324,6 +352,18 @@ class ThemePackRepository {
                     rawStreaming + dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS
                 else -> rawStreaming
             }
+        val gridColumns =
+            p
+                .orDefault(keyGridColumns, LauncherPreferences.DEFAULT_GRID_COLUMNS)
+                .coerceIn(LauncherPreferences.MIN_GRID_COLUMNS, LauncherPreferences.MAX_GRID_COLUMNS)
+        val layoutMode =
+            p[keyLibraryLayoutMode]
+                ?.takeIf { it in LauncherPreferences.ALLOWED_LIBRARY_LAYOUTS }
+                ?: LauncherPreferences.LIBRARY_LAYOUT_GRID
+        val iconPack =
+            p[keySystemIconPack]
+                ?.takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
+                ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
         return LauncherPreferences(
             activeThemeId = p.orDefault(keyThemeId, LauncherPreferences.BUILTIN_DARK_ID),
             customThemeJson = p[keyCustomThemeJson],
@@ -346,6 +386,9 @@ class ThemePackRepository {
             defaultStartupTab = p.orDefault(keyDefaultStartupTab, LauncherPreferences.DEFAULT_STARTUP_TAB),
             tailscaleRoutingMode = p.orDefault(keyTailscaleRoutingMode, LauncherPreferences.DEFAULT_TAILSCALE_ROUTING_MODE),
             showSystemBadgeOnTiles = p.orDefault(keyShowSystemBadgeOnTiles, true),
+            gridColumns = gridColumns,
+            libraryLayoutMode = layoutMode,
+            systemIconPack = iconPack,
             enabledStreamingServiceIds = resolvedStreaming,
             enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
         )

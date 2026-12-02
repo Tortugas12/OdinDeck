@@ -32,6 +32,7 @@ import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.saves.SaveConflict
+import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.apps.AndroidAppsScreen
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
@@ -48,6 +49,7 @@ import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
@@ -57,6 +59,7 @@ import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.settings.SettingsScreen
 import dev.odindeck.launcher.ui.streaming.StreamingScreen
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
+import dev.odindeck.launcher.ui.systems.SystemIconPack
 import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.delay
@@ -110,6 +113,7 @@ private data class ShellUiState(
     val filterEditingFieldKey: String?,
     val activeConsoleSlug: String?,
     val tailscaleConnected: Boolean = false,
+    val scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
 )
 
 private object HostNavCoordinator {
@@ -292,6 +296,7 @@ private fun OdinDeckLoadedHost(
             LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
             LocalFocusMemoryStore provides focusMemoryStore,
             LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
+            LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
         ) {
             OdinDeckShell(
                 deps = deps,
@@ -322,6 +327,7 @@ private fun collectShellUiState(
     val heroUrl by deps.launcherViewModel.heroUrl.collectAsStateWithLifecycle()
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
     val liveDownloads by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
+    val scrapeProgress by deps.launcherViewModel.libraryScrapeProgress.collectAsStateWithLifecycle()
     val launcherBanner by deps.launcherViewModel.statusBanner.collectAsStateWithLifecycle()
     val settingsBanner by deps.settingsViewModel.statusBanner.collectAsStateWithLifecycle()
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
@@ -352,6 +358,7 @@ private fun collectShellUiState(
         filterEditingFieldKey = filterEditingFieldKey,
         activeConsoleSlug = activeConsoleSlug,
         tailscaleConnected = tailscaleStatus.isConnected,
+        scrapeProgress = scrapeProgress,
     )
 }
 
@@ -515,6 +522,7 @@ private fun OdinDeckShell(
                         activeTab = navState.activeTab,
                         isSyncing = state.isSyncing,
                         activeDownloadCount = state.activeDownloadCount,
+                        scrapeProgress = state.scrapeProgress,
                         tailscaleConnected = state.tailscaleConnected,
                         onSelectTab = { tab ->
                             onTabFeedback()
@@ -655,7 +663,7 @@ private fun TabRootStage(
         ConsoleTab.STREAMING -> StreamingStage(navState = navState, deps = deps, onUpdateNav = onUpdateNav)
         ConsoleTab.APPS -> AppsStage(navState, state.modalState, deps, onUpdateModal, onFocusApp, onBack)
         ConsoleTab.BIOS -> BiosStage(deps, onBack)
-        ConsoleTab.DOWNLOADS -> DownloadsStage(deps, onBack)
+        ConsoleTab.DOWNLOADS -> DownloadsStage(deps)
     }
 }
 
@@ -724,6 +732,8 @@ private fun AllGamesStage(
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
         showBackButton = false,
+        gridColumns = prefs.gridColumns,
+        libraryLayoutMode = prefs.libraryLayoutMode,
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
@@ -750,6 +760,7 @@ private fun SystemsStage(
         onPickSystemIcon = { p -> deps.onPickSystemIcon(p.id, p.fsSlug.ifBlank { p.slug }) },
         onResetSystemIcon = deps.launcherViewModel::resetCustomSystemIcon,
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        gridColumns = prefs.gridColumns.coerceIn(4, 6),
         onScrapeSystemArtwork = { p ->
             deps.launcherViewModel.scrapePlatformArtwork(
                 platformSlug = p.fsSlug.ifBlank { p.slug },
@@ -795,6 +806,8 @@ private fun SystemCatalogStage(
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
         showBackButton = true,
+        gridColumns = prefs.gridColumns,
+        libraryLayoutMode = prefs.libraryLayoutMode,
         onScrapeSystemArtwork =
             activePlatform?.let { p ->
                 {
@@ -913,10 +926,7 @@ private fun BiosStage(
 }
 
 @Composable
-private fun DownloadsStage(
-    deps: HostDeps,
-    onBack: () -> Unit,
-) {
+private fun DownloadsStage(deps: HostDeps) {
     val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
     val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
@@ -927,7 +937,6 @@ private fun DownloadsStage(
         onPause = { deps.launcherViewModel.manageDownload(it, "pause") },
         onResume = { deps.launcherViewModel.manageDownload(it, "resume") },
         onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
-        onBack = onBack,
     )
 }
 

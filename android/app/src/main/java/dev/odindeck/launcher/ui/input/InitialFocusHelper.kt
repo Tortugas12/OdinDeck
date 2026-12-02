@@ -6,6 +6,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
+import dev.odindeck.launcher.ui.systems.SystemIconPack
 
 data class FocusMemoryEntry(
     val lastFocusedItemId: String? = null,
@@ -63,6 +64,7 @@ class FocusMemoryStore {
 val LocalFocusMemoryStore = staticCompositionLocalOf { FocusMemoryStore() }
 val LocalSwapNintendoButtons = compositionLocalOf { false }
 val LocalShowSystemBadgeOnTiles = compositionLocalOf { true }
+val LocalSystemIconPack = compositionLocalOf { SystemIconPack.SILHOUETTE }
 
 @Composable
 fun RequestInitialFocus(

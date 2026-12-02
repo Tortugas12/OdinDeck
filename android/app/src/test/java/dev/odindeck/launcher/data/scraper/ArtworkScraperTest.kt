@@ -62,7 +62,7 @@ class ArtworkScraperTest {
     }
 
     @Test
-    fun `libretro catalog covers all 28 canonical systems for both cover and hero URLs`() {
+    fun `libretro catalog covers all 29 canonical systems for both cover and hero URLs`() {
         PlatformCanonicalizer.CANONICAL_SLUGS.forEach { slug ->
             val cover = repository.buildLibretroBoxartUrl(slug, "Chrono Trigger (USA)")
             assertNotNull(cover, "Missing Libretro cover mapping for canonical slug '$slug'")

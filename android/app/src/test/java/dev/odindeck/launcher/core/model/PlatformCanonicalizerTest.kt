@@ -28,6 +28,10 @@ class PlatformCanonicalizerTest {
         assertEquals("switch", PlatformCanonicalizer.canonicalSlug("nsw"))
         assertEquals("snes", PlatformCanonicalizer.canonicalSlug("sfc"))
         assertEquals("nes", PlatformCanonicalizer.canonicalSlug("famicom"))
+        assertEquals("pc_streaming", PlatformCanonicalizer.canonicalSlug("pc_artemis"))
+        assertEquals("pc", PlatformCanonicalizer.canonicalSlug("local_pc"))
+        assertEquals("Local PC" to "PC", PlatformCanonicalizer.displayNameAndAbbreviation("pc"))
+        assertEquals("PC Streaming" to "STR", PlatformCanonicalizer.displayNameAndAbbreviation("pc_streaming"))
     }
 
     @Test
@@ -182,7 +186,7 @@ class PlatformCanonicalizerTest {
     }
 
     @Test
-    fun `normalizes PLAYNITE_PC platform name to Streaming and counts visible PC games accurately`() {
+    fun `normalizes PLAYNITE_PC platform name to PC Streaming and counts visible PC games accurately`() {
         val pcPlatform =
             PlatformItem(
                 id = "pc_artemis",
@@ -233,7 +237,7 @@ class PlatformCanonicalizerTest {
         val merged = PlatformCanonicalizer.mergePlatforms(listOf(pcPlatform), games)
         assertEquals(1, merged.size)
         val streaming = merged.first()
-        assertEquals("Streaming", streaming.name)
+        assertEquals("PC Streaming", streaming.name)
         assertEquals("STR", streaming.abbreviation)
         assertEquals(2, streaming.romCount)
         assertEquals(1, streaming.installedCount)

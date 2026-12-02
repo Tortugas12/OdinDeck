@@ -147,6 +147,7 @@ fun SquareGameTile(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    titleMaxLines: Int = 1,
 ) {
     val pack = LocalThemePack.current
     val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
@@ -222,13 +223,13 @@ fun SquareGameTile(
                 TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = game.title,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (game.isInstalled) 1f else 0.72f),
-            maxLines = 1,
+            maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -332,6 +333,7 @@ private fun TileOverlayBadges(
                 SystemMiniBadge(
                     slug = game.platformSlug,
                     isInstalled = game.isInstalled,
+                    iconPack = dev.odindeck.launcher.ui.input.LocalSystemIconPack.current,
                 )
             }
             if (game.raTotalCount > 0) {

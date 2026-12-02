@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -146,11 +147,12 @@ fun HomeScreen(
                 top = ConsoleScreenChrome.ScreenTopPadding,
                 bottom = 24.dp,
             ),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "spotlight_stage") {
-            HomeSpotlightStage(
+        item(key = "hero_overview_row") {
+            HomeHeroOverviewRow(
                 activeSpotlight = activeSpotlight,
+                combinedStats = combinedStats,
                 isSyncing = isSyncing,
                 restoredTargetId = restoredTargetId,
                 initialFocus = initialFocus,
@@ -159,15 +161,6 @@ fun HomeScreen(
                     focusMemory.recordFocus(HOME_SCREEN_KEY, id)
                     coroutineScope.launch { listState.animateScrollToItem(0, 0) }
                 },
-            )
-        }
-        item(key = "console_stats_bar") {
-            ConsoleStatsBar(
-                stats = combinedStats,
-                isSyncing = isSyncing,
-                onSyncNow = actions.onSyncNow,
-                syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
-                onSyncFocused = { focusMemory.recordFocus(HOME_SCREEN_KEY, FOCUS_SYNC_LIBRARIES) },
             )
         }
         item(key = "favorites_section") {
@@ -199,8 +192,9 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeSpotlightStage(
+private fun HomeHeroOverviewRow(
     activeSpotlight: GameItem?,
+    combinedStats: HomeLibraryStats,
     isSyncing: Boolean,
     restoredTargetId: String?,
     initialFocus: FocusRequester,
@@ -208,37 +202,60 @@ private fun HomeSpotlightStage(
     onRecordFocus: (String) -> Unit,
 ) {
     if (activeSpotlight != null) {
-        SpotlightQuickResumeBanner(
-            game = activeSpotlight,
-            primaryFocusRequester = if (restoredTargetId == FOCUS_SPOTLIGHT_PRIMARY) initialFocus else null,
-            detailsFocusRequester = if (restoredTargetId == FOCUS_SPOTLIGHT_DETAILS) initialFocus else null,
-            onQuickResume = { actions.onQuickResumeGame(activeSpotlight) },
-            onOpenDetails = { actions.onOpenGame(activeSpotlight) },
-            onPrimaryFocused = {
-                onRecordFocus(FOCUS_SPOTLIGHT_PRIMARY)
-                actions.onFocusGame(activeSpotlight)
-                actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
-            },
-            onDetailsFocused = {
-                onRecordFocus(FOCUS_SPOTLIGHT_DETAILS)
-                actions.onFocusGame(activeSpotlight)
-                actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
-            },
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().height(178.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SpotlightQuickResumeBanner(
+                game = activeSpotlight,
+                primaryFocusRequester = if (restoredTargetId == FOCUS_SPOTLIGHT_PRIMARY) initialFocus else null,
+                detailsFocusRequester = if (restoredTargetId == FOCUS_SPOTLIGHT_DETAILS) initialFocus else null,
+                onQuickResume = { actions.onQuickResumeGame(activeSpotlight) },
+                onOpenDetails = { actions.onOpenGame(activeSpotlight) },
+                onPrimaryFocused = {
+                    onRecordFocus(FOCUS_SPOTLIGHT_PRIMARY)
+                    actions.onFocusGame(activeSpotlight)
+                    actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
+                },
+                onDetailsFocused = {
+                    onRecordFocus(FOCUS_SPOTLIGHT_DETAILS)
+                    actions.onFocusGame(activeSpotlight)
+                    actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
+                },
+                modifier = Modifier.weight(0.56f).fillMaxHeight(),
+            )
+            CompactLibraryOverviewPanel(
+                stats = combinedStats,
+                isSyncing = isSyncing,
+                onSyncNow = actions.onSyncNow,
+                syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
+                onSyncFocused = { onRecordFocus(FOCUS_SYNC_LIBRARIES) },
+                modifier = Modifier.weight(0.44f).fillMaxHeight(),
+            )
+        }
     } else {
-        ConsoleEmptyStateCard(
-            icon = Icons.Rounded.SportsEsports,
-            title = "Connect RomM, Local ROMs, or PC Streaming",
-            message =
-                "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings " +
-                    "to build your console library.",
-            primaryActionLabel = "Setup",
-            onPrimaryAction = actions.onOpenSettings,
-            secondaryActionLabel = if (isSyncing) "Syncing..." else "Sync",
-            onSecondaryAction = actions.onSyncNow,
-            scrollable = false,
-            fillViewport = false,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ConsoleEmptyStateCard(
+                icon = Icons.Rounded.SportsEsports,
+                title = "Connect RomM, Local ROMs, or PC Streaming",
+                message =
+                    "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings " +
+                        "to build your console library.",
+                primaryActionLabel = "Setup",
+                onPrimaryAction = actions.onOpenSettings,
+                secondaryActionLabel = if (isSyncing) "Syncing..." else "Sync",
+                onSecondaryAction = actions.onSyncNow,
+                scrollable = false,
+                fillViewport = false,
+            )
+            ConsoleStatsBar(
+                stats = combinedStats,
+                isSyncing = isSyncing,
+                onSyncNow = actions.onSyncNow,
+                syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
+                onSyncFocused = { onRecordFocus(FOCUS_SYNC_LIBRARIES) },
+            )
+        }
     }
 }
 
@@ -294,6 +311,86 @@ private fun resolveHomeFocusTarget(
         }
     if (savedId != null && savedId in validIds) return savedId
     return if (hasSpotlight) FOCUS_SPOTLIGHT_PRIMARY else null
+}
+
+@Composable
+private fun CompactLibraryOverviewPanel(
+    stats: HomeLibraryStats,
+    isSyncing: Boolean,
+    onSyncNow: () -> Unit,
+    syncFocusRequester: FocusRequester?,
+    onSyncFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val playtimeText =
+        if (stats.totalPlaytimeSeconds > 0L) {
+            ParsingUtils.formatPlaytime(stats.totalPlaytimeSeconds)
+        } else {
+            "0m"
+        }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionTitle("Library Overview")
+            ConsoleTonalButton(
+                onClick = onSyncNow,
+                focusRequester = syncFocusRequester,
+                onFocused = onSyncFocused,
+            ) {
+                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isSyncing) "Syncing..." else "Sync", maxLines = 1)
+            }
+        }
+        Row(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatTile(
+                label = "Total Playtime",
+                value = playtimeText,
+                icon = Icons.Rounded.Schedule,
+                accent = MaterialTheme.colorScheme.primary,
+                compact = true,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            StatTile(
+                label = "Installed",
+                value = stats.installedCount.toString(),
+                icon = Icons.Rounded.DownloadDone,
+                accent = MaterialTheme.colorScheme.secondary,
+                compact = true,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
+        Row(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatTile(
+                label = "Total Library",
+                value = stats.totalGamesCount.toString(),
+                icon = Icons.Rounded.SportsEsports,
+                accent = MaterialTheme.colorScheme.tertiary,
+                compact = true,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            StatTile(
+                label = "Favorites",
+                value = stats.totalFavoritesCount.toString(),
+                icon = Icons.Rounded.Favorite,
+                accent = Color(0xFFFF5C8A),
+                compact = true,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
+    }
 }
 
 @Composable
@@ -370,28 +467,33 @@ private fun StatTile(
     icon: ImageVector,
     accent: Color,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(if (compact) 14.dp else 16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier =
+                Modifier.padding(
+                    horizontal = if (compact) 10.dp else 14.dp,
+                    vertical = if (compact) 6.dp else 12.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(if (compact) 18.dp else 22.dp),
             )
             Column {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                 )
@@ -481,13 +583,14 @@ private fun SpotlightQuickResumeBanner(
     onOpenDetails: () -> Unit,
     onPrimaryFocused: () -> Unit,
     onDetailsFocused: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth().height(178.dp),
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth().height(206.dp),
+        modifier = modifier,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             val artUrl = game.effectiveHero ?: game.effectiveCover
@@ -514,7 +617,7 @@ private fun SpotlightQuickResumeBanner(
                         ),
             )
             Column(
-                modifier = Modifier.fillMaxSize().padding(22.dp),
+                modifier = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 SpotlightMetadataHeader(game = game)
@@ -526,7 +629,7 @@ private fun SpotlightQuickResumeBanner(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (game.isInstalled) "Quick Resume" else "Download / Install")
+                        Text(if (game.isInstalled) "Quick Resume" else "Download", maxLines = 1)
                     }
                     ConsoleTonalButton(
                         onClick = onOpenDetails,
@@ -535,7 +638,7 @@ private fun SpotlightQuickResumeBanner(
                     ) {
                         Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Details & Options")
+                        Text("Details", maxLines = 1)
                     }
                 }
             }
@@ -570,7 +673,7 @@ private fun SpotlightMetadataHeader(game: GameItem) {
         }
         Text(
             text = game.title,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
