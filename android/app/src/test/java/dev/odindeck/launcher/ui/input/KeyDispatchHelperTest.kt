@@ -66,7 +66,7 @@ class KeyDispatchHelperTest {
     }
 
     @Test
-    fun `shoulder, quick action, filter, menu, and settings buttons consume DOWN and UP symmetrically`() {
+    fun `shoulder, quick action, filter, app drawer, quick menu, and home buttons consume DOWN and UP symmetrically`() {
         val mapping =
             listOf(
                 KeyEvent.KEYCODE_BUTTON_X to GamepadAction.QUICK_ACTIONS,
@@ -74,10 +74,9 @@ class KeyDispatchHelperTest {
                 KeyEvent.KEYCODE_BUTTON_L2 to GamepadAction.FILTER_BAR,
                 KeyEvent.KEYCODE_BUTTON_L1 to GamepadAction.PREV_TAB,
                 KeyEvent.KEYCODE_BUTTON_R1 to GamepadAction.NEXT_TAB,
-                KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.QUICK_MENU,
-                KeyEvent.KEYCODE_BUTTON_THUMBL to GamepadAction.QUICK_MENU,
-                KeyEvent.KEYCODE_BUTTON_START to GamepadAction.QUICK_SETTINGS,
-                KeyEvent.KEYCODE_BUTTON_THUMBR to GamepadAction.QUICK_SETTINGS,
+                KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.APP_DRAWER,
+                KeyEvent.KEYCODE_BUTTON_START to GamepadAction.QUICK_MENU,
+                KeyEvent.KEYCODE_BUTTON_MODE to GamepadAction.GO_HOME,
             )
         mapping.forEach { (keyCode, expected) ->
             assertEquals(
@@ -96,7 +95,7 @@ class KeyDispatchHelperTest {
     }
 
     @Test
-    fun `dpad, enter, system back gesture, and volume keys pass through untouched`() {
+    fun `dpad, enter, system back gesture, L3, R3, and volume keys pass through untouched`() {
         val passThroughKeys =
             listOf(
                 KeyEvent.KEYCODE_DPAD_UP,
@@ -106,6 +105,8 @@ class KeyDispatchHelperTest {
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_BACK,
+                KeyEvent.KEYCODE_BUTTON_THUMBL,
+                KeyEvent.KEYCODE_BUTTON_THUMBR,
                 KeyEvent.KEYCODE_VOLUME_UP,
                 KeyEvent.KEYCODE_VOLUME_DOWN,
             )

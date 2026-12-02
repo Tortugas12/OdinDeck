@@ -8,9 +8,9 @@ import org.junit.jupiter.api.Test
 
 class StreamingServicesRegistryTest {
     @Test
-    fun `resolveSpecs exposes all five built-in services with Artemis first and Xbox Cloud web fallback`() {
+    fun `resolveSpecs exposes all six built-in services with Artemis first, Steam Link intact, and USBAnywhere companion`() {
         val resolved = StreamingServicesRegistry.resolveSpecs(installedPackages = emptySet())
-        assertEquals(5, resolved.size)
+        assertEquals(6, resolved.size)
         assertEquals(
             listOf(
                 StreamingServicesRegistry.SERVICE_ARTEMIS,
@@ -18,6 +18,7 @@ class StreamingServicesRegistryTest {
                 StreamingServicesRegistry.SERVICE_XBXPLAY,
                 StreamingServicesRegistry.SERVICE_XBOX_CLOUD,
                 StreamingServicesRegistry.SERVICE_STEAM_LINK,
+                StreamingServicesRegistry.SERVICE_USBANYWHERE,
             ),
             resolved.map { it.spec.id },
         )
@@ -45,7 +46,7 @@ class StreamingServicesRegistryTest {
     }
 
     @Test
-    fun `resolveSpecs honors installed package preference order for Artemis, PXPlay, and Xbox Cloud`() {
+    fun `resolveSpecs honors installed package preference order for Artemis, PXPlay, Xbox Cloud, and USBAnywhere`() {
         val installed =
             setOf(
                 "com.limelight",
@@ -57,6 +58,7 @@ class StreamingServicesRegistryTest {
                 "com.redphx.betterxcloud",
                 "com.grill.xbxplay",
                 "com.valvesoftware.steamlink",
+                "com.oscarlosu.usbanywhere",
             )
         val resolved = StreamingServicesRegistry.resolveSpecs(installedPackages = installed)
         val byId = resolved.associateBy { it.spec.id }
@@ -66,6 +68,7 @@ class StreamingServicesRegistryTest {
         assertEquals("com.grill.xbxplay", byId.getValue(StreamingServicesRegistry.SERVICE_XBXPLAY).installedPackage)
         assertEquals("com.redphx.betterxcloud", byId.getValue(StreamingServicesRegistry.SERVICE_XBOX_CLOUD).installedPackage)
         assertEquals("com.valvesoftware.steamlink", byId.getValue(StreamingServicesRegistry.SERVICE_STEAM_LINK).installedPackage)
+        assertEquals("com.oscarlosu.usbanywhere", byId.getValue(StreamingServicesRegistry.SERVICE_USBANYWHERE).installedPackage)
 
         resolved.forEach { svc ->
             assertTrue(svc.isInstalled)

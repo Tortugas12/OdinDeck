@@ -18,6 +18,7 @@ import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.TabDestination
 import dev.odindeck.launcher.ui.streaming.streamingServiceColors
 import dev.odindeck.launcher.ui.systems.SystemIconPack
+import dev.odindeck.launcher.ui.systems.resolveBundledIconAssetUri
 import dev.odindeck.launcher.ui.theme.parseHexColor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -85,14 +86,19 @@ class Rev09GamingHubTest {
         assertEquals(SystemIconPack.OLED_NEON, SystemIconPack.fromId("OLED_NEON"))
         assertEquals(SystemIconPack.OLED_NEON, SystemIconPack.fromId("oled_neon"))
         assertEquals("OLED Pure Neon", SystemIconPack.OLED_NEON.label)
+        assertEquals(
+            "file:///android_asset/icon_packs/oled_neon/ps2.webp",
+            resolveBundledIconAssetUri(SystemIconPack.OLED_NEON, "ps2"),
+        )
     }
 
     @Test
-    fun `defaultPcStreamClient defaults to ARTEMIS and allows STEAM_LINK`() {
+    fun `usbAnywhere defaults to disabled with port 3242 and APPS startup tab is replaced by HOME`() {
         val prefs = LauncherPreferences()
-        assertEquals("ARTEMIS", prefs.defaultPcStreamClient)
-        assertTrue("ARTEMIS" in LauncherPreferences.ALLOWED_PC_STREAM_CLIENTS)
-        assertTrue("STEAM_LINK" in LauncherPreferences.ALLOWED_PC_STREAM_CLIENTS)
+        assertFalse(prefs.usbAnywhereEnabled)
+        assertFalse(prefs.usbAnywhereAutoHandoff)
+        assertEquals(3242, prefs.usbAnywherePort)
+        assertEquals("HOME", LauncherPreferences.DEFAULT_STARTUP_TAB)
     }
 
     @Test
@@ -211,9 +217,9 @@ class Rev09GamingHubTest {
     }
 
     @Test
-    fun `all 5 streaming services resolve across all 4 system icon packs`() {
+    fun `all 6 streaming services resolve across all 4 system icon packs`() {
         val services = StreamingServicesRegistry.BUILTIN_SERVICES
-        assertEquals(5, services.size)
+        assertEquals(6, services.size)
         val packs = SystemIconPack.entries
         assertEquals(4, packs.size)
         services.forEach { spec ->
@@ -221,7 +227,7 @@ class Rev09GamingHubTest {
             assertFalse(primary == Color.Transparent)
             assertFalse(secondary == Color.Transparent)
         }
-        assertEquals(20, services.size * packs.size)
+        assertEquals(24, services.size * packs.size)
     }
 
     @Test

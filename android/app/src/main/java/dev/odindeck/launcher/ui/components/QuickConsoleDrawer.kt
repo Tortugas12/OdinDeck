@@ -1,11 +1,16 @@
 package dev.odindeck.launcher.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +31,7 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -36,45 +42,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
-import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 
 @Composable
-fun QuickConsoleDrawer(
+fun BoxScope.QuickConsoleDrawer(
+    visible: Boolean,
     tailscaleConnected: Boolean,
+    usbAnywhereEnabled: Boolean,
     scrapeProgress: LibraryScrapeProgress,
     activeDownloadCount: Int,
     freeStorageBytes: Long,
     callbacks: QuickConsoleDrawerCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    val swapNintendo = LocalSwapNintendoButtons.current
-    val firstFocus = rememberDialogInitialFocusRequester("quick_console_drawer")
-    Box(
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
+        exit = slideOutHorizontally(tween(180)) { it } + fadeOut(tween(150)),
         modifier =
             modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.52f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = callbacks.onDismiss,
-                ).consoleDialogKeys(swapNintendo, callbacks.onDismiss),
+                .align(Alignment.CenterEnd)
+                .padding(top = 16.dp, bottom = 16.dp, end = 16.dp)
+                .fillMaxHeight()
+                .width(316.dp),
     ) {
+        val firstFocus = rememberDialogInitialFocusRequester("quick_console_drawer")
         Surface(
-            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier =
                 Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(340.dp)
-                    .fillMaxHeight()
+                    .fillMaxSize()
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -83,6 +86,7 @@ fun QuickConsoleDrawer(
         ) {
             QuickDrawerContent(
                 tailscaleConnected = tailscaleConnected,
+                usbAnywhereEnabled = usbAnywhereEnabled,
                 scrapeProgress = scrapeProgress,
                 activeDownloadCount = activeDownloadCount,
                 freeStorageBytes = freeStorageBytes,
@@ -96,6 +100,7 @@ fun QuickConsoleDrawer(
 @Composable
 private fun QuickDrawerContent(
     tailscaleConnected: Boolean,
+    usbAnywhereEnabled: Boolean,
     scrapeProgress: LibraryScrapeProgress,
     activeDownloadCount: Int,
     freeStorageBytes: Long,
@@ -136,6 +141,19 @@ private fun QuickDrawerContent(
             Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Wake Gaming PC")
+        }
+        if (usbAnywhereEnabled) {
+            ConsoleTonalButton(
+                onClick = {
+                    callbacks.onDismiss()
+                    callbacks.onOpenUsbAnywhere()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open USBAnywhere")
+            }
         }
         if (scrapeProgress.isRunning) {
             QuickDrawerScrapeCard(scrapeProgress = scrapeProgress, onCancel = callbacks.onCancelScrape)

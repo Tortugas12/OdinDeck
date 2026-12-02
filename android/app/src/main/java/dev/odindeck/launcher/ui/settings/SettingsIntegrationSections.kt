@@ -180,39 +180,66 @@ internal fun LazyListScope.pcStreamingSettingsItems(
         )
     }
     pcQuickSetupItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, firstControlFocus, actions)
-    item(key = "pc_default_client") {
-        val currentClient =
-            if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
-                "STEAM_LINK"
-            } else {
-                LauncherPreferences.DEFAULT_PC_STREAM_CLIENT
-            }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Default PC Stream Client",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ConsoleSelectableButton(
-                    selected = currentClient == LauncherPreferences.DEFAULT_PC_STREAM_CLIENT,
-                    onClick = {
-                        actions.onUpdatePrefs { it.copy(defaultPcStreamClient = LauncherPreferences.DEFAULT_PC_STREAM_CLIENT) }
+    usbAnywhereSettingsItems(prefs, pcState, actions)
+    pcManualConfigItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, actions)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.usbAnywhereSettingsItems(
+    prefs: LauncherPreferences,
+    pcState: PcStreamingUiState,
+    actions: SettingsActions,
+) {
+    item(key = "pc_usbanywhere_toggle") {
+        ConsoleToggleRow(
+            label = "USBAnywhere USB/IP Companion (USB OTG)",
+            checked = prefs.usbAnywhereEnabled,
+            onCheckedChange = { enabled ->
+                actions.onUpdatePrefs { current ->
+                    val nextServices =
+                        if (enabled) {
+                            current.enabledStreamingServiceIds +
+                                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_USBANYWHERE
+                        } else {
+                            current.enabledStreamingServiceIds -
+                                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_USBANYWHERE
+                        }
+                    current.copy(
+                        usbAnywhereEnabled = enabled,
+                        enabledStreamingServiceIds = nextServices,
+                    )
+                }
+            },
+        )
+    }
+    if (prefs.usbAnywhereEnabled) {
+        item(key = "pc_usbanywhere_details") {
+            val lanText = pcState.usbAnywhereLanIp?.let { "$it:3240" } ?: "No LAN IP"
+            val tsText = pcState.usbAnywhereTailscaleIp?.let { "$it:3240" } ?: "Disconnected"
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "USB/IP Endpoints • LAN: $lanText • Tailscale: $tsText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ConsoleToggleRow(
+                    label = "Auto-Handoff on Artemis Launch (Port ${prefs.usbAnywherePort})",
+                    checked = prefs.usbAnywhereAutoHandoff,
+                    onCheckedChange = { handoff ->
+                        actions.onUpdatePrefs { it.copy(usbAnywhereAutoHandoff = handoff) }
                     },
-                ) { Text("Artemis / Moonlight") }
-                ConsoleSelectableButton(
-                    selected = currentClient == "STEAM_LINK",
-                    onClick = {
-                        actions.onUpdatePrefs { it.copy(defaultPcStreamClient = "STEAM_LINK") }
-                    },
-                ) { Text("Steam Link") }
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ConsoleTonalButton(onClick = actions.onOpenUsbAnywhere) {
+                        Text(if (pcState.usbAnywhereInstalled) "Open USBAnywhere" else "Download USBAnywhere APK")
+                    }
+                }
             }
         }
     }
-    pcManualConfigItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, actions)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

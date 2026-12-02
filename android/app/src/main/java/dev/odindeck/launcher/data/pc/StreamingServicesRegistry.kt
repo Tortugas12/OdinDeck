@@ -61,6 +61,14 @@ class StreamingServicesRegistry
                     if (present) installed.add(pkg)
                 }
             }
+            val dynamicUsbAnywhere =
+                runCatching { pm.getInstalledApplications(0) }
+                    .getOrDefault(emptyList())
+                    .map { it.packageName }
+                    .firstOrNull { it.contains("usbanywhere", ignoreCase = true) }
+            if (dynamicUsbAnywhere != null) {
+                installed.add(dynamicUsbAnywhere)
+            }
             return resolveSpecs(
                 installedPackages = installed,
                 iconLoader = { pkg -> runCatching { pm.getApplicationIcon(pkg) }.getOrNull() },
@@ -95,6 +103,7 @@ class StreamingServicesRegistry
             const val SERVICE_XBXPLAY = "xbxplay"
             const val SERVICE_XBOX_CLOUD = "xbox_cloud"
             const val SERVICE_STEAM_LINK = "steam_link"
+            const val SERVICE_USBANYWHERE = "usbanywhere"
             const val XBOX_CLOUD_WEB_URL = "https://www.xbox.com/play"
 
             val BUILTIN_SERVICES: List<StreamingServiceSpec> =
@@ -153,6 +162,14 @@ class StreamingServicesRegistry
                         webFallbackUrl = null,
                         accentColorArgb = 0xFF1B9CFCL,
                     ),
+                    StreamingServiceSpec(
+                        id = SERVICE_USBANYWHERE,
+                        displayName = "USBAnywhere",
+                        subtitle = "USB-over-IP Controller Bridge",
+                        packageNames = UsbAnywhereClient.PREFERRED_PACKAGES,
+                        webFallbackUrl = UsbAnywhereClient.GITHUB_RELEASES_URL,
+                        accentColorArgb = 0xFF06B6D4L,
+                    ),
                 )
 
             /**
@@ -164,7 +181,13 @@ class StreamingServicesRegistry
                 iconLoader: (String) -> Drawable? = { null },
             ): List<ResolvedStreamingService> =
                 specs.map { spec ->
-                    val matchedPackage = spec.packageNames.firstOrNull { it in installedPackages }
+                    val matchedPackage =
+                        spec.packageNames.firstOrNull { it in installedPackages }
+                            ?: if (spec.id == SERVICE_USBANYWHERE) {
+                                installedPackages.firstOrNull { it.contains("usbanywhere", ignoreCase = true) }
+                            } else {
+                                null
+                            }
                     val mode =
                         when {
                             matchedPackage != null -> StreamingLaunchMode.INSTALLED_APP
