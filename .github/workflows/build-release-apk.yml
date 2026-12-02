@@ -21,8 +21,11 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+            SDKMGR=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -n 1)
+             yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+
 
       - name: Run lint, detekt, and unit tests
         run: ./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest
