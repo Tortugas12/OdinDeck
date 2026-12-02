@@ -55,12 +55,22 @@ class GameLaunchCoordinator
         private val emulatorRegistry: EmulatorRegistryRepository,
         private val emulatorIntentBuilder: EmulatorIntentBuilder,
     ) {
-        suspend fun launchOrDownload(game: GameItem): LaunchActionResult =
+        fun isSteamLinkInstalled(): Boolean = artemisLauncher.isSteamLinkInstalled()
+
+        suspend fun launchGame(
+            game: GameItem,
+            preferredStreamClient: ArtemisLauncher.PcStreamClient = ArtemisLauncher.PcStreamClient.ARTEMIS,
+        ): LaunchActionResult =
             if (game.sourceType == SourceType.PLAYNITE_PC) {
-                launchPcGame(game)
+                launchPcGame(game, preferredStreamClient)
             } else {
                 launchOrDownloadRom(game)
             }
+
+        suspend fun launchOrDownload(
+            game: GameItem,
+            preferredStreamClient: ArtemisLauncher.PcStreamClient = ArtemisLauncher.PcStreamClient.ARTEMIS,
+        ): LaunchActionResult = launchGame(game, preferredStreamClient)
 
         suspend fun wakePcHost(): LaunchActionResult {
             val mac = serverConfigDao.getByKey(ApolloAdminClient.CONFIG_KEY_APOLLO)?.macAddress.orEmpty()
@@ -113,19 +123,29 @@ class GameLaunchCoordinator
 
         suspend fun cancelDownload(taskId: String) = downloadQueueManager.cancelTask(taskId)
 
-        private suspend fun launchPcGame(game: GameItem): LaunchActionResult =
-            when (val result = artemisLauncher.preparePcGameLaunch(game)) {
+        private suspend fun launchPcGame(
+            game: GameItem,
+            preferredStreamClient: ArtemisLauncher.PcStreamClient = ArtemisLauncher.PcStreamClient.ARTEMIS,
+        ): LaunchActionResult {
+            val (clientLabel, result) =
+                if (preferredStreamClient == ArtemisLauncher.PcStreamClient.STEAM_LINK) {
+                    "Steam Link" to artemisLauncher.prepareSteamLinkLaunch(game)
+                } else {
+                    "Artemis" to artemisLauncher.preparePcGameLaunch(game)
+                }
+            return when (result) {
                 is ArtemisLauncher.PcLaunchResult.LaunchedIntent -> {
                     val msg =
                         if (result.triggeredInstall) {
-                            "Triggered install on PC & opening Artemis..."
+                            "Triggered install on PC & opening $clientLabel..."
                         } else {
-                            "Launching ${game.title} via Artemis..."
+                            "Launching ${game.title} via $clientLabel..."
                         }
                     LaunchActionResult.LaunchIntent(result.intent, msg)
                 }
                 is ArtemisLauncher.PcLaunchResult.Error -> LaunchActionResult.Error(result.message)
             }
+        }
 
         private suspend fun launchOrDownloadRom(game: GameItem): LaunchActionResult {
             if (!game.isInstalled || game.localPath.isNullOrBlank()) {

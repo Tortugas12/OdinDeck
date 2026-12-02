@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.FilterState
+import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
@@ -61,6 +62,8 @@ fun SystemLibraryScreen(
     showBackButton: Boolean = platform != null,
     gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     libraryLayoutMode: String = LauncherPreferences.LIBRARY_LAYOUT_GRID,
+    collections: List<GameCollection> = emptyList(),
+    onManageCollections: (() -> Unit)? = null,
     onScrapeSystemArtwork: (() -> Unit)? = null,
     onWakePc: (() -> Unit)? = null,
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
@@ -116,6 +119,8 @@ fun SystemLibraryScreen(
                 UnifiedFilterBar(
                     filter = filter,
                     onFilterChange = onFilterChange,
+                    collections = collections,
+                    onManageCollections = onManageCollections,
                     activeEditingFieldKey = activeFilterEditingFieldKey,
                     onRequestEditField = onFilterEditingFieldChange,
                 )

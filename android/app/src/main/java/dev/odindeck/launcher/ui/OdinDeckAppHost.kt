@@ -31,15 +31,19 @@ import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.db.DownloadStatus
+import dev.odindeck.launcher.data.pc.ArtemisLauncher
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.apps.AndroidAppsScreen
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
+import dev.odindeck.launcher.ui.components.AssignGameCollectionsDialog
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
+import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.QuickActionsModal
+import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.home.HomeScreen
@@ -57,6 +61,7 @@ import dev.odindeck.launcher.ui.settings.SettingsBackOutcome
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.settings.SettingsScreen
+import dev.odindeck.launcher.ui.stats.StatsDashboardScreen
 import dev.odindeck.launcher.ui.streaming.StreamingScreen
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconPack
@@ -78,20 +83,33 @@ private data class HostDeps(
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
 ) {
-    fun launchOrDownload(game: GameItem) {
+    fun launchOrDownload(
+        game: GameItem,
+        preferredClient: ArtemisLauncher.PcStreamClient = ArtemisLauncher.PcStreamClient.ARTEMIS,
+    ) {
         if (!game.isInstalled && game.sourceType != SourceType.PLAYNITE_PC) {
             onEnsureNotificationPermission()
         }
-        launcherViewModel.launchOrDownloadGame(game, onLaunchIntent)
+        launcherViewModel.launchGameWithClient(game, preferredClient, onLaunchIntent)
     }
 }
 
 private data class HostModalState(
     val quickActionsGame: GameItem? = null,
+    val assignCollectionsGame: GameItem? = null,
+    val showManageCollections: Boolean = false,
+    val showQuickDrawer: Boolean = false,
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
 ) {
-    val hasAnyOpen: Boolean get() = quickActionsGame != null || editingPlatform != null || menuApp != null
+    val hasAnyOpen: Boolean
+        get() =
+            quickActionsGame != null ||
+                assignCollectionsGame != null ||
+                showManageCollections ||
+                showQuickDrawer ||
+                editingPlatform != null ||
+                menuApp != null
 }
 
 private data class HostFocusState(
@@ -114,6 +132,7 @@ private data class ShellUiState(
     val activeConsoleSlug: String?,
     val tailscaleConnected: Boolean = false,
     val scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
+    val freeStorageBytes: Long = 0L,
 )
 
 private object HostNavCoordinator {
@@ -176,6 +195,7 @@ private object HostNavCoordinator {
                     PlatformCanonicalizer.resolveCanonicalSlugForPlatformId(dest.platformId, platforms)
                 is TabDestination.GameDetail ->
                     allGames.firstOrNull { it.id == dest.gameId }?.platformSlug
+                TabDestination.StatsDashboard -> null
                 is TabDestination.Root ->
                     focusedPlatform?.let { it.fsSlug.ifBlank { it.slug } } ?: focusedGame?.platformSlug
             }
@@ -334,6 +354,7 @@ private fun collectShellUiState(
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val allGames by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
+    val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
     var lastConsoleSlug by remember { mutableStateOf<String?>(null) }
     val activeConsoleSlug =
         HostNavCoordinator
@@ -359,6 +380,7 @@ private fun collectShellUiState(
         activeConsoleSlug = activeConsoleSlug,
         tailscaleConnected = tailscaleStatus.isConnected,
         scrapeProgress = scrapeProgress,
+        freeStorageBytes = freeStorageBytes,
     )
 }
 
@@ -406,7 +428,7 @@ private fun OdinDeckSideEffects(
                 action = action,
                 navState = latestShellState.navState,
                 focusState = latestFocusState,
-                hasModalOpen = latestShellState.modalState.hasAnyOpen,
+                modalState = latestShellState.modalState,
                 onUpdateNav = latestOnUpdateNav,
                 onUpdateModal = latestOnUpdateModal,
                 onBack = latestOnBack,
@@ -421,7 +443,7 @@ private fun handleGlobalGamepadAction(
     action: GamepadAction,
     navState: ConsoleNavState,
     focusState: HostFocusState,
-    hasModalOpen: Boolean,
+    modalState: HostModalState,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
     onBack: () -> Unit,
@@ -429,7 +451,12 @@ private fun handleGlobalGamepadAction(
     onConfirmFeedback: () -> Unit,
 ) {
     if (navState.showOnboarding) return
-    if (hasModalOpen && action != GamepadAction.BACK) return
+    if (action == GamepadAction.QUICK_MENU && (!modalState.hasAnyOpen || modalState.showQuickDrawer)) {
+        onConfirmFeedback()
+        onUpdateModal(if (modalState.showQuickDrawer) HostModalState() else HostModalState(showQuickDrawer = true))
+        return
+    }
+    if (modalState.hasAnyOpen && action != GamepadAction.BACK) return
 
     when (action) {
         GamepadAction.BACK -> onBack()
@@ -443,29 +470,31 @@ private fun handleGlobalGamepadAction(
             onConfirmFeedback()
             if (!navState.isSettingsOpen) onUpdateNav(ConsoleNavReducer.openSettings(navState))
         }
-        GamepadAction.QUICK_MENU -> {
-            onConfirmFeedback()
-            if (navState.activeTab != ConsoleTab.APPS || navState.isSettingsOpen) {
-                onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.APPS, null))
-            }
-        }
-        GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB -> {
-            val forward = action == GamepadAction.NEXT_TAB
-            when {
-                navState.isSettingsOpen -> {
-                    onTabFeedback()
-                    onUpdateNav(ConsoleNavReducer.cycleSettingsSection(navState, forward))
-                }
-                navState.isHudVisible -> {
-                    onTabFeedback()
-                    onUpdateNav(ConsoleNavReducer.cycleTab(navState, forward))
-                }
-            }
-        }
+        GamepadAction.QUICK_MENU -> Unit
+        GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB ->
+            handleTabCycle(navState, action == GamepadAction.NEXT_TAB, onTabFeedback, onUpdateNav)
         GamepadAction.QUICK_ACTIONS -> {
             triggerContextAction(navState, focusState, onConfirmFeedback, onUpdateModal)
         }
         GamepadAction.CONFIRM -> Unit
+    }
+}
+
+private fun handleTabCycle(
+    navState: ConsoleNavState,
+    forward: Boolean,
+    onTabFeedback: () -> Unit,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    when {
+        navState.isSettingsOpen -> {
+            onTabFeedback()
+            onUpdateNav(ConsoleNavReducer.cycleSettingsSection(navState, forward))
+        }
+        navState.isHudVisible -> {
+            onTabFeedback()
+            onUpdateNav(ConsoleNavReducer.cycleTab(navState, forward))
+        }
     }
 }
 
@@ -538,7 +567,9 @@ private fun OdinDeckShell(
                     transitionSpec = {
                         val targetKey = targetState.screenKey
                         val initialKey = initialState.screenKey
-                        if (targetKey.startsWith("detail:") || initialKey.startsWith("detail:")) {
+                        val isTargetSubscreen = targetKey.startsWith("detail:") || targetKey == "stats_dashboard"
+                        val isInitialSubscreen = initialKey.startsWith("detail:") || initialKey == "stats_dashboard"
+                        if (isTargetSubscreen || isInitialSubscreen) {
                             OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
                         } else {
                             OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
@@ -574,6 +605,7 @@ private fun OdinDeckShell(
                 prefs = prefs,
                 deps = deps,
                 onUpdateNav = onUpdateNav,
+                onUpdateModal = onUpdateModal,
                 onDismissModal = { onUpdateModal(HostModalState()) },
             )
         }
@@ -606,7 +638,8 @@ private fun ConsoleScreenStage(
             )
         else ->
             when (val dest = navState.currentDestination) {
-                is TabDestination.GameDetail -> GameDetailStage(dest.gameId, deps, onBack)
+                is TabDestination.GameDetail -> GameDetailStage(dest.gameId, deps, onUpdateModal, onBack)
+                TabDestination.StatsDashboard -> StatsDashboardStage(navState, deps, onUpdateNav, onBack)
                 is TabDestination.SystemCatalog ->
                     SystemCatalogStage(
                         platformId = dest.platformId,
@@ -678,14 +711,22 @@ private fun HomeStage(
     val recentGames by deps.launcherViewModel.recentGames.collectAsStateWithLifecycle()
     val favoriteGames by deps.launcherViewModel.favoriteGames.collectAsStateWithLifecycle()
     val homeStats by deps.launcherViewModel.homeStats.collectAsStateWithLifecycle()
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
+    val defaultClient =
+        if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
+            ArtemisLauncher.PcStreamClient.STEAM_LINK
+        } else {
+            ArtemisLauncher.PcStreamClient.ARTEMIS
+        }
     HomeScreen(
         recentGames = recentGames,
         favoriteGames = favoriteGames,
         installedApps = apps,
         homeStats = homeStats,
         isSyncing = isSyncing,
+        collections = collections,
         actions =
             HomeActions(
                 onOpenPlatform = { p ->
@@ -693,14 +734,20 @@ private fun HomeStage(
                     onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, p.id))
                 },
                 onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onQuickResumeGame = { g -> deps.launchOrDownload(g) },
+                onQuickResumeGame = { g -> deps.launchOrDownload(g, defaultClient) },
                 onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
-                onFocusGame = deps.launcherViewModel::updateFocusedGame,
-                onFocusHero = deps.launcherViewModel::updateFocusedHero,
+                onFocusGame = { g -> deps.launcherViewModel.updateFocusedGame(g) },
+                onFocusHero = { url -> deps.launcherViewModel.updateFocusedGame(null, url) },
                 onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
                 onOpenAppsCategory = { cat -> onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.APPS, cat)) },
                 onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.DOWNLOADS)) },
                 onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+                onOpenStats = { onUpdateNav(ConsoleNavReducer.openStatsDashboard(navState)) },
+                onSelectCollection = { colId ->
+                    val current = deps.launcherViewModel.filterState.value
+                    deps.launcherViewModel.updateFilter(current.copy(collectionId = colId))
+                    onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.ALL_GAMES))
+                },
                 onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
                 onWakePc = deps.launcherViewModel::wakePcHost,
             ),
@@ -720,6 +767,7 @@ private fun AllGamesStage(
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val games by deps.launcherViewModel.allFilteredGames.collectAsStateWithLifecycle()
     val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     SystemLibraryScreen(
         platform = null,
         games = games,
@@ -728,12 +776,14 @@ private fun AllGamesStage(
         onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
         onFilterChange = deps.launcherViewModel::updateFilter,
         onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-        onFocusGame = deps.launcherViewModel::updateFocusedGame,
+        onFocusGame = { g -> deps.launcherViewModel.updateFocusedGame(g) },
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
         showBackButton = false,
         gridColumns = prefs.gridColumns,
         libraryLayoutMode = prefs.libraryLayoutMode,
+        collections = collections,
+        onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
@@ -760,12 +810,15 @@ private fun SystemsStage(
         onPickSystemIcon = { p -> deps.onPickSystemIcon(p.id, p.fsSlug.ifBlank { p.slug }) },
         onResetSystemIcon = deps.launcherViewModel::resetCustomSystemIcon,
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
-        gridColumns = prefs.gridColumns.coerceIn(4, 6),
+        gridColumns = prefs.gridColumns,
+        libraryLayoutMode = prefs.libraryLayoutMode,
         onScrapeSystemArtwork = { p ->
-            deps.launcherViewModel.scrapePlatformArtwork(
-                platformSlug = p.fsSlug.ifBlank { p.slug },
-                platformName = p.name,
-                enabledScraperIds = prefs.enabledScraperIds,
+            deps.launcherViewModel.dispatchScrape(
+                ScrapeCommand.Platform(
+                    platformSlug = p.fsSlug.ifBlank { p.slug },
+                    platformName = p.name,
+                    enabledScraperIds = prefs.enabledScraperIds,
+                ),
             )
         },
         onFocusPlatform = onFocusPlatform,
@@ -793,6 +846,7 @@ private fun SystemCatalogStage(
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val games by deps.launcherViewModel.filteredPlatformGames.collectAsStateWithLifecycle()
     val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val activePlatform = platforms.firstOrNull { it.id == platformId }
     SystemLibraryScreen(
         platform = activePlatform,
@@ -802,19 +856,23 @@ private fun SystemCatalogStage(
         onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
         onFilterChange = deps.launcherViewModel::updateFilter,
         onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-        onFocusGame = deps.launcherViewModel::updateFocusedGame,
+        onFocusGame = { g -> deps.launcherViewModel.updateFocusedGame(g) },
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
         showBackButton = true,
         gridColumns = prefs.gridColumns,
         libraryLayoutMode = prefs.libraryLayoutMode,
+        collections = collections,
+        onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
         onScrapeSystemArtwork =
             activePlatform?.let { p ->
                 {
-                    deps.launcherViewModel.scrapePlatformArtwork(
-                        platformSlug = p.fsSlug.ifBlank { p.slug },
-                        platformName = p.name,
-                        enabledScraperIds = prefs.enabledScraperIds,
+                    deps.launcherViewModel.dispatchScrape(
+                        ScrapeCommand.Platform(
+                            platformSlug = p.fsSlug.ifBlank { p.slug },
+                            platformName = p.name,
+                            enabledScraperIds = prefs.enabledScraperIds,
+                        ),
                     )
                 }
             },
@@ -846,6 +904,7 @@ private fun StreamingStage(
         isPcConfigured = isPcConfigured,
         streamingServices = visibleServices,
         tailscaleConnected = tailscaleStatus.isConnected,
+        gridColumns = prefs.gridColumns,
         actions =
             StreamingActions(
                 onWakePc = deps.launcherViewModel::wakePcHost,
@@ -875,10 +934,12 @@ private fun AppsStage(
     onFocusApp: (InstalledAppItem?) -> Unit,
     onBack: () -> Unit,
 ) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
     AndroidAppsScreen(
         apps = apps,
         initialCategory = navState.appsInitialCategory,
+        gridColumns = prefs.gridColumns,
         actions =
             AppsDrawerActions(
                 onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
@@ -944,6 +1005,7 @@ private fun DownloadsStage(deps: HostDeps) {
 private fun GameDetailStage(
     gameId: String,
     deps: HostDeps,
+    onUpdateModal: (HostModalState) -> Unit,
     onBack: () -> Unit,
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -952,6 +1014,12 @@ private fun GameDetailStage(
         .observeAchievements(game?.raGameId)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val artworkCandidates by deps.launcherViewModel.artworkCandidates.collectAsStateWithLifecycle()
+    val defaultClient =
+        if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
+            ArtemisLauncher.PcStreamClient.STEAM_LINK
+        } else {
+            ArtemisLauncher.PcStreamClient.ARTEMIS
+        }
     game?.let { current ->
         val emulatorState by
             remember(current.platformSlug, current.id) {
@@ -964,21 +1032,32 @@ private fun GameDetailStage(
             emulatorState = emulatorState,
             actions =
                 GameDetailActions(
-                    onPrimaryAction = { deps.launchOrDownload(current) },
-                    onDeleteLocalRom = { deps.launcherViewModel.deleteLocalRom(current.id) },
+                    onPrimaryAction = { deps.launchOrDownload(current, defaultClient) },
+                    isSteamLinkInstalled = deps.launcherViewModel.isSteamLinkInstalled,
+                    onLaunchViaArtemis = { deps.launchOrDownload(current, ArtemisLauncher.PcStreamClient.ARTEMIS) },
+                    onLaunchViaSteamLink = { deps.launchOrDownload(current, ArtemisLauncher.PcStreamClient.STEAM_LINK) },
+                    onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
+                    onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
+                    onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
                     onToggleFavorite = { deps.launcherViewModel.updateGameFlag(current, toggleFavorite = true) },
                     onToggleHidden = { deps.launcherViewModel.updateGameFlag(current, toggleHidden = true) },
                     onSearchArtwork = { kind ->
-                        deps.launcherViewModel.searchArtwork(current, kind, prefs.enabledScraperIds)
+                        deps.launcherViewModel.performArtwork(ArtworkCommand.Search(current, kind, prefs.enabledScraperIds))
                     },
-                    onSelectArtwork = { cand -> deps.launcherViewModel.applyArtwork(current.id, cand) },
-                    onAutoScrape = { deps.launcherViewModel.autoScrapeGame(current, prefs.enabledScraperIds) },
+                    onSelectArtwork = { cand ->
+                        deps.launcherViewModel.performArtwork(ArtworkCommand.Apply(current.id, cand))
+                    },
+                    onAutoScrape = {
+                        deps.launcherViewModel.performArtwork(ArtworkCommand.AutoScrape(current, prefs.enabledScraperIds))
+                    },
                     onScrapeSystem = {
                         val (displayName, _) = PlatformCanonicalizer.displayNameAndAbbreviation(current.platformSlug)
-                        deps.launcherViewModel.scrapePlatformArtwork(
-                            platformSlug = current.platformSlug,
-                            platformName = displayName,
-                            enabledScraperIds = prefs.enabledScraperIds,
+                        deps.launcherViewModel.dispatchScrape(
+                            ScrapeCommand.Platform(
+                                platformSlug = current.platformSlug,
+                                platformName = displayName,
+                                enabledScraperIds = prefs.enabledScraperIds,
+                            ),
                         )
                     },
                     onRefreshRa = { deps.launcherViewModel.refreshRaForGame(current) },
@@ -988,6 +1067,23 @@ private fun GameDetailStage(
                 ),
         )
     }
+}
+
+@Composable
+private fun StatsDashboardStage(
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onBack: () -> Unit,
+) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val snapshot by deps.launcherViewModel.statsSnapshot.collectAsStateWithLifecycle()
+    StatsDashboardScreen(
+        snapshot = snapshot,
+        onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+        onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        onBack = onBack,
+    )
 }
 
 @Composable
@@ -1008,6 +1104,7 @@ private fun SettingsStage(
     val scraperState by deps.settingsViewModel.scraperState.collectAsStateWithLifecycle()
     val raState by deps.settingsViewModel.raState.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
+    val storageBreakdown by deps.launcherViewModel.storageBreakdown.collectAsStateWithLifecycle()
     val scraperConnectionStates by deps.settingsViewModel.scraperConnectionStates.collectAsStateWithLifecycle()
     val libraryScrapeProgress by deps.launcherViewModel.libraryScrapeProgress.collectAsStateWithLifecycle()
     SettingsScreen(
@@ -1021,6 +1118,7 @@ private fun SettingsStage(
         scraperState = scraperState,
         raState = raState,
         tailscaleStatus = tailscaleStatus,
+        storageBreakdown = storageBreakdown,
         scraperConnectionStates = scraperConnectionStates,
         libraryScrapeProgress = libraryScrapeProgress,
         initialSection = navState.settingsSection,
@@ -1060,17 +1158,18 @@ private fun SettingsStage(
                 onSaveRa = deps.settingsViewModel::saveRaConfig,
                 onTestScraperConnections = deps.settingsViewModel::testScraperAndRaConnections,
                 onStartLibraryScrape = { forceAll ->
-                    deps.launcherViewModel.startLibraryScrape(forceAll, prefs.enabledScraperIds)
+                    deps.launcherViewModel.dispatchScrape(ScrapeCommand.Library(forceAll, prefs.enabledScraperIds))
                 },
-                onCancelLibraryScrape = deps.launcherViewModel::cancelLibraryScrape,
+                onCancelLibraryScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
                 onSelectTheme = deps.settingsViewModel::selectTheme,
                 onUpdatePrefs = deps.settingsViewModel::updatePreferences,
                 onRequestHomeRole = deps.onRequestHomeRole,
                 onOpenDeviceSettings = deps.onOpenDeviceSettings,
+                onOffloadSystemRoms = deps.launcherViewModel::offloadSystemRoms,
                 onPickRomFolder = deps.onPickRomFolder,
                 onPickBiosFolder = deps.onPickBiosFolder,
                 onPickThemesFolder = deps.onPickThemesFolder,
-                onScanLocalRoms = deps.launcherViewModel::scanLocalRoms,
+                onScanLocalRoms = { deps.launcherViewModel.syncAllLibraries(localOnly = true) },
                 onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.BIOS)) },
                 onBack = onBack,
             ),
@@ -1107,8 +1206,16 @@ private fun ShellOverlays(
     prefs: LauncherPreferences,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
     onDismissModal: () -> Unit,
 ) {
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
+    val defaultClient =
+        if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
+            ArtemisLauncher.PcStreamClient.STEAM_LINK
+        } else {
+            ArtemisLauncher.PcStreamClient.ARTEMIS
+        }
     Box(modifier = Modifier.fillMaxSize()) {
         state.activeBanner?.let { banner ->
             ConsoleSnackbarOverlay(
@@ -1140,17 +1247,82 @@ private fun ShellOverlays(
                 game = target,
                 callbacks =
                     QuickActionsCallbacks(
-                        onLaunchOrDownload = { g -> deps.launchOrDownload(g) },
+                        onLaunchOrDownload = { g -> deps.launchOrDownload(g, defaultClient) },
                         onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
                         onSyncSavesNow = {
                             deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves)
                         },
                         onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
-                        onDeleteLocalRom = { g -> deps.launcherViewModel.deleteLocalRom(g.id) },
+                        onCycleCompletionStatus = { g ->
+                            deps.launcherViewModel.setCompletionStatus(g.id, g.completionStatus.next())
+                        },
+                        onOpenCollections = { g -> onUpdateModal(HostModalState(assignCollectionsGame = g)) },
+                        onDeleteLocalRom = { g -> deps.launcherViewModel.offloadLocalRom(g.id) },
                         onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
                         onDismiss = onDismissModal,
                     ),
             )
         }
+
+        state.modalState.assignCollectionsGame?.let { target ->
+            AssignGameCollectionsDialog(
+                game = target,
+                collections = collections,
+                onToggleGameInCollection = deps.launcherViewModel::toggleGameInCollection,
+                onCreateCollection = { name, gameId -> deps.launcherViewModel.createCollection(name, gameId) },
+                onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
+                onDismiss = onDismissModal,
+            )
+        }
+
+        if (state.modalState.showManageCollections) {
+            ManageCollectionsDialog(
+                collections = collections,
+                onCreateCollection = { name -> deps.launcherViewModel.createCollection(name) },
+                onRenameCollection = deps.launcherViewModel::renameCollection,
+                onDeleteCollection = deps.launcherViewModel::deleteCollection,
+                onDismiss = onDismissModal,
+            )
+        }
+
+        if (state.modalState.showQuickDrawer) {
+            HostQuickDrawerOverlay(
+                state = state,
+                deps = deps,
+                onUpdateNav = onUpdateNav,
+                onDismissModal = onDismissModal,
+            )
+        }
     }
+}
+
+@Composable
+private fun HostQuickDrawerOverlay(
+    state: ShellUiState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onDismissModal: () -> Unit,
+) {
+    QuickConsoleDrawer(
+        tailscaleConnected = state.tailscaleConnected,
+        scrapeProgress = state.scrapeProgress,
+        activeDownloadCount = state.activeDownloadCount,
+        freeStorageBytes = state.freeStorageBytes,
+        callbacks =
+            QuickConsoleDrawerCallbacks(
+                onToggleTailscale = { connect ->
+                    deps.settingsViewModel.manageTailscale(
+                        action = if (connect) "connect" else "disconnect",
+                        onLaunchIntent = deps.onLaunchIntent,
+                    )
+                },
+                onWakePc = deps.launcherViewModel::wakePcHost,
+                onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
+                onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(state.navState, ConsoleTab.DOWNLOADS)) },
+                onOpenStats = { onUpdateNav(ConsoleNavReducer.openStatsDashboard(state.navState)) },
+                onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(state.navState)) },
+                onOpenDeviceSettings = deps.onOpenDeviceSettings,
+                onDismiss = onDismissModal,
+            ),
+    )
 }

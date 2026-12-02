@@ -2,6 +2,8 @@ package dev.odindeck.launcher.data.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -12,8 +14,10 @@ import androidx.room.RoomDatabase
         EmulatorOverrideEntity::class,
         ServerConfigEntity::class,
         RetroAchievementEntity::class,
+        CollectionEntity::class,
+        CollectionGameCrossRef::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class OdinDeckDatabase : RoomDatabase() {
@@ -30,4 +34,39 @@ abstract class OdinDeckDatabase : RoomDatabase() {
     abstract fun serverConfigDao(): ServerConfigDao
 
     abstract fun retroAchievementDao(): RetroAchievementDao
+
+    abstract fun collectionDao(): CollectionDao
+
+    companion object {
+        val MIGRATION_1_2: Migration =
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE games ADD COLUMN completionStatus TEXT NOT NULL DEFAULT 'NONE'")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `collections` (
+                            `id` TEXT NOT NULL,
+                            `name` TEXT NOT NULL,
+                            `createdAt` INTEGER NOT NULL,
+                            `updatedAt` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `collection_games` (
+                            `collectionId` TEXT NOT NULL,
+                            `gameId` TEXT NOT NULL,
+                            `addedAt` INTEGER NOT NULL,
+                            PRIMARY KEY(`collectionId`, `gameId`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_collection_games_gameId` ON `collection_games` (`gameId`)",
+                    )
+                }
+            }
+    }
 }

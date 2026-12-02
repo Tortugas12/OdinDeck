@@ -77,12 +77,51 @@ fun buildDynamicConsoleColorScheme(palette: ConsolePalette): ColorScheme {
     )
 }
 
+private fun buildOledColorScheme(themePack: ThemePack): ColorScheme {
+    val accent = parseHexColor(themePack.accentHex, Color(0xFF38BDF8))
+    val secondary = parseHexColor(themePack.secondaryAccentHex, Color(0xFFA78BFA))
+    return darkColorScheme(
+        primary = accent,
+        onPrimary = Color(0xFF041320),
+        primaryContainer = Color(0xFF0F2538),
+        onPrimaryContainer = Color(0xFFEAF7FF),
+        secondary = secondary,
+        onSecondary = Color(0xFF140B29),
+        secondaryContainer = Color(0xFF1E1736),
+        onSecondaryContainer = Color(0xFFF3EEFF),
+        tertiary = OdinAmberAccent,
+        onTertiary = Color(0xFF261800),
+        tertiaryContainer = Color(0xFF3B2806),
+        onTertiaryContainer = Color(0xFFFFE5B4),
+        background = Color.Black,
+        onBackground = Color.White,
+        surface = Color(0xFF06080C),
+        onSurface = Color.White,
+        surfaceVariant = Color(0xFF10151F),
+        onSurfaceVariant = Color(0xFF94A3B8),
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF05070B),
+        surfaceContainer = Color(0xFF0A0D14),
+        surfaceContainerHigh = Color(0xFF111622),
+        surfaceContainerHighest = Color(0xFF182032),
+        outline = accent.copy(alpha = 0.72f),
+        outlineVariant = Color(0xFF1F2937),
+        error = Color(0xFFFF6B7A),
+        onError = Color(0xFF2B0007),
+        errorContainer = Color(0xFF5C1520),
+        onErrorContainer = Color(0xFFFFDAD9),
+    )
+}
+
 fun buildOdinDeckColorScheme(
     themePack: ThemePack,
     activeConsoleSlug: String? = null,
 ): ColorScheme {
     if (themePack.id == LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID) {
         return buildDynamicConsoleColorScheme(ConsoleColorPalettes.resolve(activeConsoleSlug))
+    }
+    if (themePack.id == LauncherPreferences.BUILTIN_OLED_ID) {
+        return buildOledColorScheme(themePack)
     }
     val accent = parseHexColor(themePack.accentHex, Color(0xFF5CA8FF))
     val secondary = parseHexColor(themePack.secondaryAccentHex, Color(0xFF7CE8FF))

@@ -71,15 +71,18 @@ data class LauncherPreferences(
     val gridColumns: Int = DEFAULT_GRID_COLUMNS,
     val libraryLayoutMode: String = LIBRARY_LAYOUT_GRID,
     val systemIconPack: String = DEFAULT_SYSTEM_ICON_PACK,
+    val defaultPcStreamClient: String = DEFAULT_PC_STREAM_CLIENT,
     val enabledStreamingServiceIds: Set<String> = DEFAULT_ENABLED_STREAMING_SERVICES,
     val enabledScraperIds: Set<String> = DEFAULT_ENABLED_SCRAPERS,
 ) {
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
+        const val BUILTIN_OLED_ID = "odindeck_oled"
         const val BUILTIN_LIGHT_ID = "odindeck_light"
         const val BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"
         const val DEFAULT_STARTUP_TAB = "HOME"
         const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
+        const val DEFAULT_PC_STREAM_CLIENT = "ARTEMIS"
         const val MIN_GRID_COLUMNS = 4
         const val MAX_GRID_COLUMNS = 8
         const val DEFAULT_GRID_COLUMNS = 6
@@ -87,7 +90,8 @@ data class LauncherPreferences(
         const val LIBRARY_LAYOUT_SINGLE_ROW = "SINGLE_ROW"
         const val DEFAULT_SYSTEM_ICON_PACK = "SILHOUETTE"
         val ALLOWED_LIBRARY_LAYOUTS: Set<String> = setOf(LIBRARY_LAYOUT_GRID, LIBRARY_LAYOUT_SINGLE_ROW)
-        val ALLOWED_SYSTEM_ICON_PACKS: Set<String> = setOf("SILHOUETTE", "EMBLEMS", "BLUEPRINT")
+        val ALLOWED_SYSTEM_ICON_PACKS: Set<String> = setOf("SILHOUETTE", "EMBLEMS", "BLUEPRINT", "OLED_NEON")
+        val ALLOWED_PC_STREAM_CLIENTS: Set<String> = setOf("ARTEMIS", "STEAM_LINK")
         val DEFAULT_ENABLED_STREAMING_SERVICES: Set<String> =
             setOf(
                 dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS,
@@ -151,6 +155,7 @@ class ThemePackRepository {
     private val keyGridColumns = intPreferencesKey("grid_columns")
     private val keyLibraryLayoutMode = stringPreferencesKey("library_layout_mode")
     private val keySystemIconPack = stringPreferencesKey("system_icon_pack")
+    private val keyDefaultPcStreamClient = stringPreferencesKey("default_pc_stream_client")
     private val keyEnabledStreamingServices = stringSetPreferencesKey("enabled_streaming_services")
     private val keyArtemisDefaultMigrated = booleanPreferencesKey("artemis_default_migrated")
     private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
@@ -169,6 +174,22 @@ class ThemePackRepository {
             mutedTextHex = "#C5D2E8",
             surfaceOpacity = 0.90f,
             heroScrimAlpha = 0.72f,
+        )
+
+    val builtinOled =
+        ThemePack(
+            id = LauncherPreferences.BUILTIN_OLED_ID,
+            name = "${BrandConfig.appName} OLED Black",
+            isDark = true,
+            accentHex = "#38BDF8",
+            secondaryAccentHex = "#A78BFA",
+            backgroundHex = "#000000",
+            surfaceHex = "#06080C",
+            surfaceVariantHex = "#10151F",
+            onSurfaceHex = "#FFFFFF",
+            mutedTextHex = "#94A3B8",
+            surfaceOpacity = 0.96f,
+            heroScrimAlpha = 0.88f,
         )
 
     val builtinLight =
@@ -213,6 +234,7 @@ class ThemePackRepository {
             when (prefs.activeThemeId) {
                 LauncherPreferences.BUILTIN_LIGHT_ID -> builtinLight
                 LauncherPreferences.BUILTIN_DARK_ID -> builtinDark
+                LauncherPreferences.BUILTIN_OLED_ID -> builtinOled
                 LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID -> builtinDynamicConsole
                 else -> prefs.customThemeJson?.let { parseThemePackJson(it).getOrNull() } ?: builtinDark
             }
@@ -237,7 +259,7 @@ class ThemePackRepository {
         }
 
     fun scanExternalThemePacks(themesTreeUri: String? = null): List<ThemePack> {
-        val builtins = listOf(builtinDark, builtinLight, builtinDynamicConsole)
+        val builtins = listOf(builtinDark, builtinOled, builtinDynamicConsole, builtinLight)
         val helper = safHelper ?: return builtins
         if (themesTreeUri.isNullOrBlank()) return builtins
 
@@ -274,12 +296,16 @@ class ThemePackRepository {
         }.getOrNull()
 
     suspend fun selectTheme(pack: ThemePack) {
+        val builtinIds =
+            setOf(
+                LauncherPreferences.BUILTIN_DARK_ID,
+                LauncherPreferences.BUILTIN_OLED_ID,
+                LauncherPreferences.BUILTIN_LIGHT_ID,
+                LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID,
+            )
         context.themeDataStore.edit { p ->
             p[keyThemeId] = pack.id
-            if (pack.id != LauncherPreferences.BUILTIN_DARK_ID &&
-                pack.id != LauncherPreferences.BUILTIN_LIGHT_ID &&
-                pack.id != LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID
-            ) {
+            if (pack.id !in builtinIds) {
                 p[keyCustomThemeJson] = json.encodeToString(ThemePack.serializer(), pack)
             }
         }
@@ -322,6 +348,10 @@ class ThemePackRepository {
                 updated.systemIconPack
                     .takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
                     ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
+            p[keyDefaultPcStreamClient] =
+                updated.defaultPcStreamClient
+                    .takeIf { it in LauncherPreferences.ALLOWED_PC_STREAM_CLIENTS }
+                    ?: LauncherPreferences.DEFAULT_PC_STREAM_CLIENT
             p[keyEnabledStreamingServices] = updated.enabledStreamingServiceIds
             if (updated.enabledStreamingServiceIds != previous.enabledStreamingServiceIds ||
                 dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS !in updated.enabledStreamingServiceIds
@@ -364,6 +394,10 @@ class ThemePackRepository {
             p[keySystemIconPack]
                 ?.takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
                 ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
+        val streamClient =
+            p[keyDefaultPcStreamClient]
+                ?.takeIf { it in LauncherPreferences.ALLOWED_PC_STREAM_CLIENTS }
+                ?: LauncherPreferences.DEFAULT_PC_STREAM_CLIENT
         return LauncherPreferences(
             activeThemeId = p.orDefault(keyThemeId, LauncherPreferences.BUILTIN_DARK_ID),
             customThemeJson = p[keyCustomThemeJson],
@@ -389,6 +423,7 @@ class ThemePackRepository {
             gridColumns = gridColumns,
             libraryLayoutMode = layoutMode,
             systemIconPack = iconPack,
+            defaultPcStreamClient = streamClient,
             enabledStreamingServiceIds = resolvedStreaming,
             enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
         )

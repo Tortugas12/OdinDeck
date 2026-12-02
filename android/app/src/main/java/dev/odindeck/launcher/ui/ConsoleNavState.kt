@@ -14,6 +14,8 @@ sealed interface TabDestination {
     data class GameDetail(
         val gameId: String,
     ) : TabDestination
+
+    data object StatsDashboard : TabDestination
 }
 
 enum class BackEffect {
@@ -48,7 +50,11 @@ data class ConsoleNavState(
         get() = !showOnboarding && settingsSection != null
 
     val isHudVisible: Boolean
-        get() = !showOnboarding && settingsSection == null && currentDestination !is TabDestination.GameDetail
+        get() =
+            !showOnboarding &&
+                settingsSection == null &&
+                currentDestination !is TabDestination.GameDetail &&
+                currentDestination !is TabDestination.StatsDashboard
 
     val supportsFilterBar: Boolean
         get() =
@@ -58,6 +64,7 @@ data class ConsoleNavState(
                     is TabDestination.Root -> dest.tab == ConsoleTab.ALL_GAMES
                     is TabDestination.SystemCatalog -> true
                     is TabDestination.GameDetail -> false
+                    TabDestination.StatsDashboard -> false
                 }
 
     val screenKey: String
@@ -70,6 +77,7 @@ data class ConsoleNavState(
                         is TabDestination.Root -> "tab:${dest.tab.name}"
                         is TabDestination.SystemCatalog -> "system:${dest.platformId}"
                         is TabDestination.GameDetail -> "detail:${dest.gameId}"
+                        TabDestination.StatsDashboard -> "stats_dashboard"
                     }
             }
 
@@ -198,6 +206,18 @@ object ConsoleNavReducer {
     ): ConsoleNavState {
         val existing = state.currentTabStack
         val target = TabDestination.GameDetail(gameId)
+        val updatedStack = if (existing.lastOrNull() == target) existing else existing + target
+        return state.copy(
+            tabStacks = state.tabStacks + (state.activeTab to updatedStack),
+            showFilterBar = false,
+            settingsSection = null,
+            lastTransitionForward = true,
+        )
+    }
+
+    fun openStatsDashboard(state: ConsoleNavState): ConsoleNavState {
+        val existing = state.currentTabStack
+        val target = TabDestination.StatsDashboard
         val updatedStack = if (existing.lastOrNull() == target) existing else existing + target
         return state.copy(
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),

@@ -1,7 +1,9 @@
 package dev.odindeck.launcher.ui.systems
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -44,6 +46,7 @@ enum class SystemIconPack(
     SILHOUETTE("SILHOUETTE", "Hardware Silhouettes"),
     EMBLEMS("EMBLEMS", "Modern Console Emblems"),
     BLUEPRINT("BLUEPRINT", "Technical Blueprint"),
+    OLED_NEON("OLED_NEON", "OLED Pure Neon"),
     ;
 
     companion object {
@@ -207,19 +210,26 @@ fun SystemIconBadge(
     iconPack: SystemIconPack = LocalSystemIconPack.current,
 ) {
     val spec = SystemIconCatalog.resolveSpec(slug)
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
+    val consolePalette = ConsoleColorPalettes.resolve(spec.canonicalSlug)
+    val primary = if (iconPack == SystemIconPack.OLED_NEON) consolePalette.primary else MaterialTheme.colorScheme.primary
+    val secondary = if (iconPack == SystemIconPack.OLED_NEON) consolePalette.secondary else MaterialTheme.colorScheme.secondary
     val onSurface = MaterialTheme.colorScheme.onSurface
     val customFile =
         remember(customIconPath) {
             customIconPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
         }
-
-    Box(
-        modifier =
+    val shape = RoundedCornerShape(12.dp)
+    val badgeModifier =
+        if (iconPack == SystemIconPack.OLED_NEON) {
             modifier
                 .size(size)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(shape)
+                .background(Color.Black)
+                .border(BorderStroke(1.dp, consolePalette.primary.copy(alpha = 0.45f)), shape)
+        } else {
+            modifier
+                .size(size)
+                .clip(shape)
                 .background(
                     Brush.linearGradient(
                         listOf(
@@ -227,7 +237,11 @@ fun SystemIconBadge(
                             secondary.copy(alpha = 0.14f),
                         ),
                     ),
-                ),
+                )
+        }
+
+    Box(
+        modifier = badgeModifier,
         contentAlignment = Alignment.Center,
     ) {
         if (customFile != null) {

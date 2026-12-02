@@ -165,6 +165,7 @@ private fun RommStatusBanner(rommState: RommConnectionUiState) {
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.pcStreamingSettingsItems(
+    prefs: LauncherPreferences,
     pcState: PcStreamingUiState,
     form: PcStreamingFormState,
     activeEditingFieldKey: String?,
@@ -179,6 +180,38 @@ internal fun LazyListScope.pcStreamingSettingsItems(
         )
     }
     pcQuickSetupItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, firstControlFocus, actions)
+    item(key = "pc_default_client") {
+        val currentClient =
+            if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
+                "STEAM_LINK"
+            } else {
+                LauncherPreferences.DEFAULT_PC_STREAM_CLIENT
+            }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Default PC Stream Client",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ConsoleSelectableButton(
+                    selected = currentClient == LauncherPreferences.DEFAULT_PC_STREAM_CLIENT,
+                    onClick = {
+                        actions.onUpdatePrefs { it.copy(defaultPcStreamClient = LauncherPreferences.DEFAULT_PC_STREAM_CLIENT) }
+                    },
+                ) { Text("Artemis / Moonlight") }
+                ConsoleSelectableButton(
+                    selected = currentClient == "STEAM_LINK",
+                    onClick = {
+                        actions.onUpdatePrefs { it.copy(defaultPcStreamClient = "STEAM_LINK") }
+                    },
+                ) { Text("Steam Link") }
+            }
+        }
+    }
     pcManualConfigItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, actions)
 }
 

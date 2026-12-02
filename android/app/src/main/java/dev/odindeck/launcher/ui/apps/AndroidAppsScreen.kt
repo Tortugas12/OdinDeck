@@ -2,7 +2,6 @@ package dev.odindeck.launcher.ui.apps
 
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,19 +21,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +57,7 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.AppsDrawerActions
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
@@ -68,13 +67,13 @@ import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
-import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 private const val APPS_SCREEN_KEY = "tab:APPS"
 
@@ -84,6 +83,7 @@ fun AndroidAppsScreen(
     initialCategory: AppCategory?,
     actions: AppsDrawerActions,
     modifier: Modifier = Modifier,
+    gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     onFocusApp: (InstalledAppItem?) -> Unit = {},
     externalMenuApp: InstalledAppItem? = null,
     onRequestAppOptions: ((InstalledAppItem) -> Unit)? = null,
@@ -133,14 +133,14 @@ fun AndroidAppsScreen(
                 )
             },
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         CategoryFilterBar(
             apps = apps,
             selectedCategory = selectedCategory,
             showHidden = showHidden,
             onSelectCategory = { selectedCategory = it },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         if (visibleApps.isEmpty()) {
             ConsoleEmptyStateCard(
@@ -153,6 +153,7 @@ fun AndroidAppsScreen(
         } else {
             AppsGrid(
                 apps = visibleApps,
+                gridColumns = resolveEffectiveGridColumns(gridColumns),
                 onLaunchApp = actions.onLaunchApp,
                 onOpenOptions = openOptions,
                 onFocusApp = onFocusApp,
@@ -183,11 +184,11 @@ fun AndroidAppsScreen(
 @Composable
 private fun AppsGrid(
     apps: List<InstalledAppItem>,
+    gridColumns: Int,
     onLaunchApp: (String) -> Unit,
     onOpenOptions: (InstalledAppItem) -> Unit,
     onFocusApp: (InstalledAppItem?) -> Unit,
 ) {
-    val pack = LocalThemePack.current
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember { focusMemory.get(APPS_SCREEN_KEY) }
     val gridState =
@@ -204,13 +205,14 @@ private fun AppsGrid(
             )
         }
     }
-    val targetIndex = remember(apps) { focusMemory.resolveTargetIndex(APPS_SCREEN_KEY, apps.map { it.packageName }) }
+    val appKeys = remember(apps) { apps.map { it.packageName } }
+    val targetIndex = remember(appKeys) { focusMemory.resolveTargetIndex(APPS_SCREEN_KEY, appKeys) }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = apps.size, enabled = apps.isNotEmpty())
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(pack.gridColumns),
+        columns = GridCells.Fixed(gridColumns),
         contentPadding = ConsoleScreenChrome.GridContentPadding,
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
@@ -239,7 +241,16 @@ private fun CategoryFilterBar(
     showHidden: Boolean,
     onSelectCategory: (AppCategory?) -> Unit,
 ) {
-    val allCount = InstalledAppsRepository.filterApps(apps, null, showHidden).size
+    val allCount =
+        remember(apps, showHidden) {
+            InstalledAppsRepository.filterApps(apps, null, showHidden).size
+        }
+    val categoryCounts =
+        remember(apps, showHidden) {
+            AppCategory.entries.associateWith { category ->
+                InstalledAppsRepository.filterApps(apps, category, showHidden).size
+            }
+        }
     LazyRow(
         contentPadding = ConsoleScreenChrome.RowContentPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -252,7 +263,7 @@ private fun CategoryFilterBar(
             )
         }
         AppCategory.entries.forEach { category ->
-            val count = InstalledAppsRepository.filterApps(apps, category, showHidden).size
+            val count = categoryCounts[category] ?: 0
             item(key = category.name) {
                 ConsoleFilterChip(
                     selected = selectedCategory == category,
@@ -273,23 +284,24 @@ private fun CleanAppTile(
     onFocused: () -> Unit = {},
     focusRequester: FocusRequester? = null,
 ) {
-    val pack = LocalThemePack.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     LaunchedEffect(focused) {
         if (focused) onFocused()
     }
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.055f else 1f,
+        targetValue = if (focused) 1.06f else 1f,
         animationSpec = OdinDeckMotion.focusScaleSpring,
         label = "app_tile_scale",
     )
-    val cornerRadius = ConsoleScreenChrome.CardCornerRadius
+    val squircleShape = RoundedCornerShape(percent = 26)
 
-    Box(
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             modifier
                 .fillMaxWidth()
+                .padding(vertical = 4.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -300,58 +312,52 @@ private fun CleanAppTile(
                     focusRequester = focusRequester,
                 ),
     ) {
-        Surface(
-            shape = RoundedCornerShape(cornerRadius),
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
-            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .consoleFocusRing(
+        Box(
+            modifier = Modifier.size(64.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIconBadge(
+                icon = app.icon,
+                label = app.label,
+                size = 64.dp,
+                clipShape = squircleShape,
+                modifier =
+                    Modifier.consoleFocusRing(
                         isFocused = focused,
-                        cornerRadius = cornerRadius,
+                        cornerRadius = 17.dp,
                         primaryColor = MaterialTheme.colorScheme.primary,
                         secondaryColor = MaterialTheme.colorScheme.secondary,
                     ),
-        ) {
-            Box(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                if (app.isPinned) {
+            )
+            if (app.isPinned) {
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.PushPin,
                         contentDescription = "Pinned",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.align(Alignment.TopStart).size(15.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onOpenOptions,
-                    modifier = Modifier.align(Alignment.TopEnd).size(26.dp).focusProperties { canFocus = false },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = "App Options",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppIconBadge(icon = app.icon, label = app.label, size = 48.dp)
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(9.dp),
                     )
                 }
             }
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -361,23 +367,24 @@ fun AppIconBadge(
     label: String,
     size: Dp,
     modifier: Modifier = Modifier,
+    clipShape: Shape = RoundedCornerShape(percent = 26),
 ) {
     val bitmap =
         remember(icon) {
-            icon?.let { runCatching { it.toBitmap(width = 96, height = 96).asImageBitmap() }.getOrNull() }
+            icon?.let { runCatching { it.toBitmap(width = 128, height = 128).asImageBitmap() }.getOrNull() }
         }
     if (bitmap != null) {
         Image(
             bitmap = bitmap,
             contentDescription = label,
-            modifier = modifier.size(size).clip(RoundedCornerShape(12.dp)),
+            modifier = modifier.size(size).clip(clipShape),
         )
     } else {
         Box(
             modifier =
                 modifier
                     .size(size)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(clipShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {

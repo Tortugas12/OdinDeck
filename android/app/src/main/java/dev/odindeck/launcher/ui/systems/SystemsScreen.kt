@@ -1,16 +1,20 @@
 package dev.odindeck.launcher.ui.systems
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.ImageSearch
@@ -27,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +53,7 @@ import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 
 private const val SYSTEMS_SCREEN_KEY = "tab:SYSTEMS"
 
@@ -59,7 +65,8 @@ fun SystemsScreen(
     onResetSystemIcon: (PlatformItem) -> Unit,
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier,
-    gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS.coerceAtMost(6),
+    gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
+    libraryLayoutMode: String = LauncherPreferences.LIBRARY_LAYOUT_GRID,
     onScrapeSystemArtwork: (PlatformItem) -> Unit = {},
     onFocusPlatform: (PlatformItem?) -> Unit = {},
     externalEditingPlatform: PlatformItem? = null,
@@ -104,10 +111,17 @@ fun SystemsScreen(
                 primaryActionLabel = "Sync Libraries",
                 onPrimaryAction = onSyncNow,
             )
+        } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
+            SystemsSingleRowCarousel(
+                platforms = platforms,
+                onOpenPlatform = onOpenPlatform,
+                onFocusPlatform = onFocusPlatform,
+                onEditPlatform = openEdit,
+            )
         } else {
             SystemsGrid(
                 platforms = platforms,
-                gridColumns = resolveEffectiveGridColumns(gridColumns, isSystemsScreen = true),
+                gridColumns = resolveEffectiveGridColumns(gridColumns),
                 onOpenPlatform = onOpenPlatform,
                 onFocusPlatform = onFocusPlatform,
                 onEditPlatform = openEdit,
@@ -184,6 +198,57 @@ private fun SystemsGrid(
                 focusRequester = if (index == targetIndex) initialItemFocus else null,
                 modifier = Modifier.animateItem(),
             )
+        }
+    }
+}
+
+@Composable
+private fun SystemsSingleRowCarousel(
+    platforms: List<PlatformItem>,
+    onOpenPlatform: (PlatformItem) -> Unit,
+    onFocusPlatform: (PlatformItem?) -> Unit,
+    onEditPlatform: (PlatformItem) -> Unit,
+) {
+    val focusMemory = LocalFocusMemoryStore.current
+    val saved = remember { focusMemory.get(SYSTEMS_SCREEN_KEY) }
+    val rowState =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
+    DisposableEffect(rowState) {
+        onDispose {
+            focusMemory.recordScroll(
+                SYSTEMS_SCREEN_KEY,
+                rowState.firstVisibleItemIndex,
+                rowState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+    val platformIds = remember(platforms) { platforms.map { it.id } }
+    val targetIndex = remember(platformIds) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
+    val initialItemFocus = remember { FocusRequester() }
+    RequestInitialFocus(focusRequester = initialItemFocus, key = platforms.size, enabled = platforms.isNotEmpty())
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+        LazyRow(
+            state = rowState,
+            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            rowItemsIndexed(platforms, key = { _, p -> p.id }) { index, platform ->
+                SystemIconTile(
+                    platform = platform,
+                    onClick = { onOpenPlatform(platform) },
+                    onFocused = {
+                        focusMemory.recordFocus(SYSTEMS_SCREEN_KEY, platform.id)
+                        onFocusPlatform(platform)
+                    },
+                    onEditIcon = { onEditPlatform(platform) },
+                    focusRequester = if (index == targetIndex) initialItemFocus else null,
+                    modifier = Modifier.width(172.dp).animateItem(),
+                )
+            }
         }
     }
 }

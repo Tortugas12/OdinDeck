@@ -66,6 +66,17 @@ internal fun DrawScope.resolveHardwareStyle(
                 strokeWidthPx = size.minDimension * 0.036f,
                 isBlueprint = true,
             )
+        SystemIconPack.OLED_NEON ->
+            HardwareIconStyle(
+                pack = pack,
+                bodyFill = Color.Black,
+                accentFill = primary,
+                detailColor = Color.Black,
+                highlightColor = primary.copy(alpha = 0.28f),
+                strokeColor = primary,
+                strokeWidthPx = size.minDimension * 0.040f,
+                isBlueprint = false,
+            )
     }
 
 internal fun DrawScope.drawHardwarePath(
@@ -73,23 +84,35 @@ internal fun DrawScope.drawHardwarePath(
     style: HardwareIconStyle,
     useAccent: Boolean = false,
 ) {
-    if (style.isBlueprint) {
-        drawPath(
-            path = path,
-            color = if (useAccent) style.accentFill else style.strokeColor,
-            style = Stroke(width = style.strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    } else {
-        drawPath(
-            path = path,
-            color = if (useAccent) style.accentFill else style.bodyFill,
-            style = Fill,
-        )
-        drawPath(
-            path = path,
-            color = style.highlightColor,
-            style = Stroke(width = style.strokeWidthPx * 0.45f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
+    val lineColor = if (useAccent) style.accentFill else style.strokeColor
+    when {
+        style.pack == SystemIconPack.OLED_NEON -> {
+            drawPath(path = path, color = Color.Black, style = Fill)
+            drawPath(
+                path = path,
+                color = lineColor.copy(alpha = 0.28f),
+                style = Stroke(width = style.strokeWidthPx * 2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = Stroke(width = style.strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+        style.isBlueprint ->
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = Stroke(width = style.strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        else -> {
+            drawPath(path = path, color = if (useAccent) style.accentFill else style.bodyFill, style = Fill)
+            drawPath(
+                path = path,
+                color = style.highlightColor,
+                style = Stroke(width = style.strokeWidthPx * 0.45f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
     }
 }
 
@@ -100,28 +123,48 @@ internal fun DrawScope.drawHardwareRoundRect(
     style: HardwareIconStyle,
     useAccent: Boolean = false,
 ) {
-    if (style.isBlueprint) {
-        drawRoundRect(
-            color = if (useAccent) style.accentFill else style.strokeColor,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = cornerRadius,
-            style = Stroke(width = style.strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    } else {
-        drawRoundRect(
-            color = if (useAccent) style.accentFill else style.bodyFill,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = cornerRadius,
-        )
-        drawRoundRect(
-            color = style.highlightColor,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = cornerRadius,
-            style = Stroke(width = style.strokeWidthPx * 0.4f),
-        )
+    val lineColor = if (useAccent) style.accentFill else style.strokeColor
+    when {
+        style.pack == SystemIconPack.OLED_NEON -> {
+            drawRoundRect(color = Color.Black, topLeft = topLeft, size = rectSize, cornerRadius = cornerRadius)
+            drawRoundRect(
+                color = lineColor.copy(alpha = 0.28f),
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = style.strokeWidthPx * 2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            drawRoundRect(
+                color = lineColor,
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = style.strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+        style.isBlueprint ->
+            drawRoundRect(
+                color = lineColor,
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = style.strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        else -> {
+            drawRoundRect(
+                color = if (useAccent) style.accentFill else style.bodyFill,
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+            )
+            drawRoundRect(
+                color = style.highlightColor,
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = style.strokeWidthPx * 0.4f),
+            )
+        }
     }
 }
 
@@ -131,28 +174,35 @@ internal fun DrawScope.drawHardwareScreen(
     cornerRadius: CornerRadius,
     style: HardwareIconStyle,
 ) {
-    if (style.isBlueprint) {
-        drawRoundRect(
-            color = style.accentFill,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = cornerRadius,
-            style = Stroke(width = style.strokeWidthPx * 0.85f),
-        )
-    } else {
-        drawRoundRect(
-            color = style.detailColor,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = cornerRadius,
-        )
-        drawRoundRect(
-            color = style.accentFill.copy(alpha = 0.38f),
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = cornerRadius,
-            style = Stroke(width = style.strokeWidthPx * 0.45f),
-        )
+    when {
+        style.pack == SystemIconPack.OLED_NEON -> {
+            drawRoundRect(color = Color.Black, topLeft = topLeft, size = rectSize, cornerRadius = cornerRadius)
+            drawRoundRect(
+                color = style.accentFill,
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = style.strokeWidthPx * 0.85f),
+            )
+        }
+        style.isBlueprint ->
+            drawRoundRect(
+                color = style.accentFill,
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = style.strokeWidthPx * 0.85f),
+            )
+        else -> {
+            drawRoundRect(color = style.detailColor, topLeft = topLeft, size = rectSize, cornerRadius = cornerRadius)
+            drawRoundRect(
+                color = style.accentFill.copy(alpha = 0.38f),
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = cornerRadius,
+                style = Stroke(width = style.strokeWidthPx * 0.45f),
+            )
+        }
     }
 }
 
@@ -160,7 +210,7 @@ internal fun DrawScope.drawHardwareCross(
     center: Offset,
     arm: Float,
     style: HardwareIconStyle,
-    color: Color = if (style.isBlueprint) style.accentFill else style.detailColor,
+    color: Color = if (style.isBlueprint || style.pack == SystemIconPack.OLED_NEON) style.accentFill else style.detailColor,
 ) {
     val w = style.strokeWidthPx * 1.05f
     drawLine(color, Offset(center.x - arm, center.y), Offset(center.x + arm, center.y), w, StrokeCap.Round)
@@ -171,9 +221,12 @@ internal fun DrawScope.drawHardwareDot(
     center: Offset,
     radius: Float,
     style: HardwareIconStyle,
-    color: Color = if (style.isBlueprint) style.accentFill else style.detailColor,
+    color: Color = if (style.isBlueprint || style.pack == SystemIconPack.OLED_NEON) style.accentFill else style.detailColor,
 ) {
-    if (style.isBlueprint) {
+    if (style.pack == SystemIconPack.OLED_NEON) {
+        drawCircle(Color.Black, radius = radius, center = center)
+        drawCircle(color, radius = radius, center = center, style = Stroke(width = style.strokeWidthPx * 0.85f))
+    } else if (style.isBlueprint) {
         drawCircle(color, radius = radius, center = center, style = Stroke(width = style.strokeWidthPx * 0.8f))
     } else {
         drawCircle(color, radius = radius, center = center)
