@@ -752,7 +752,7 @@ private fun OdinDeckShell(
                 if (!navState.showOnboarding) {
                     GamepadHintBar(
                         swapNintendoButtons = state.swapNintendoButtons,
-                        hints = resolveHintsForState(navState, state.settingsFocusState, state.filterEditingFieldKey),
+                        layout = resolveHintBarLayout(navState, state.settingsFocusState, state.filterEditingFieldKey),
                         onHintAction = onGamepadAction,
                     )
                 }
@@ -877,6 +877,7 @@ private fun HomeStage(
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val recentGames by deps.launcherViewModel.recentGames.collectAsStateWithLifecycle()
     val favoriteGames by deps.launcherViewModel.favoriteGames.collectAsStateWithLifecycle()
+    val favoritePlatforms by deps.launcherViewModel.favoritePlatforms.collectAsStateWithLifecycle()
     val homeStats by deps.launcherViewModel.homeStats.collectAsStateWithLifecycle()
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
@@ -888,6 +889,7 @@ private fun HomeStage(
         homeStats = homeStats,
         isSyncing = isSyncing,
         collections = collections,
+        favoritePlatforms = favoritePlatforms,
         actions =
             HomeActions(
                 onOpenPlatform = { p ->
@@ -970,6 +972,8 @@ private fun SystemsStage(
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+    val liveEditingPlatform =
+        modalState.editingPlatform?.let { target -> platforms.firstOrNull { it.id == target.id } ?: target }
     SystemsScreen(
         platforms = platforms,
         onOpenPlatform = { p ->
@@ -990,8 +994,9 @@ private fun SystemsStage(
                 ),
             )
         },
+        onToggleFavoritePlatform = deps.launcherViewModel::togglePlatformFavorite,
         onFocusPlatform = onFocusPlatform,
-        externalEditingPlatform = modalState.editingPlatform,
+        externalEditingPlatform = liveEditingPlatform,
         onRequestEditPlatform = { p -> onUpdateModal(HostModalState(editingPlatform = p)) },
         onDismissExternalEdit = { onUpdateModal(HostModalState()) },
     )
@@ -1045,6 +1050,7 @@ private fun SystemCatalogStage(
                     )
                 }
             },
+        onToggleFavoritePlatform = activePlatform?.let { p -> { deps.launcherViewModel.togglePlatformFavorite(p) } },
         onWakePc = if (activePlatform?.sourceType == SourceType.PLAYNITE_PC) deps.launcherViewModel::wakePcHost else null,
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
@@ -1297,7 +1303,7 @@ private fun SettingsStage(
                 onUpdatePrefs = deps.settingsViewModel::updatePreferences,
                 onRequestHomeRole = deps.onRequestHomeRole,
                 onOpenDeviceSettings = deps.onOpenDeviceSettings,
-                onOffloadSystemRoms = deps.launcherViewModel::offloadSystemRoms,
+                onOffloadSystemRoms = { slug -> deps.launcherViewModel.offloadLocalRom(canonicalSlug = slug) },
                 onPickRomFolder = deps.onPickRomFolder,
                 onPickBiosFolder = deps.onPickBiosFolder,
                 onPickThemesFolder = deps.onPickThemesFolder,
@@ -1396,9 +1402,11 @@ private fun HostDialogOverlays(
     onUpdateModal: (HostModalState) -> Unit,
     onDismissModal: () -> Unit,
 ) {
+    val allGames by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
     state.modalState.quickActionsGame?.let { target ->
+        val liveGame = allGames.firstOrNull { it.id == target.id } ?: target
         QuickActionsModal(
-            game = target,
+            game = liveGame,
             callbacks =
                 QuickActionsCallbacks(
                     onLaunchOrDownload = { g -> deps.launchOrDownload(g) },

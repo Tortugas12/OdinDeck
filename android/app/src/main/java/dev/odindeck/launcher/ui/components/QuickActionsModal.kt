@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -48,7 +53,12 @@ fun QuickActionsModal(
     val primaryFocus = rememberDialogInitialFocusRequester(game.id)
     AlertDialog(
         onDismissRequest = callbacks.onDismiss,
-        modifier = Modifier.consoleDialogKeys(swapNintendo, callbacks.onDismiss),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier =
+            Modifier
+                .fillMaxWidth(0.62f)
+                .widthIn(min = 420.dp, max = 520.dp)
+                .consoleDialogKeys(swapNintendo, callbacks.onDismiss),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurface,
@@ -88,7 +98,10 @@ private fun QuickActionsBody(
     callbacks: QuickActionsCallbacks,
     primaryFocusRequester: FocusRequester,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+    ) {
         ConsoleButton(
             onClick = {
                 callbacks.onDismiss()
@@ -99,7 +112,12 @@ private fun QuickActionsBody(
         ) {
             Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
             Spacer(Modifier.width(8.dp))
-            Text(if (game.isInstalled) "Quick Resume / Launch" else "Download / Install")
+            Text(
+                text = if (game.isInstalled) "Quick Resume / Launch" else "Download / Install",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         ConsoleTonalButton(
             onClick = {
@@ -110,7 +128,12 @@ private fun QuickActionsBody(
         ) {
             Icon(Icons.Rounded.Info, null)
             Spacer(Modifier.width(8.dp))
-            Text("Game Details & Artwork")
+            Text(
+                text = "Game Details & Artwork",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (game.isInstalled && game.sourceType == SourceType.ROMM) {
             ConsoleTonalButton(
@@ -122,7 +145,12 @@ private fun QuickActionsBody(
             ) {
                 Icon(Icons.Rounded.Sync, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Sync Saves Now")
+                Text(
+                    text = "Sync Saves Now",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         QuickActionsSecondaryButtons(game = game, callbacks = callbacks)
@@ -144,7 +172,12 @@ private fun QuickActionsSecondaryButtons(
         ) {
             Icon(Icons.Rounded.Flag, null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Status: ${game.completionStatus.next().label}")
+            Text(
+                text = "Status: ${game.completionStatus.next().label}",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         ConsoleTonalButton(
             onClick = {
@@ -155,33 +188,15 @@ private fun QuickActionsSecondaryButtons(
         ) {
             Icon(Icons.Rounded.Bookmarks, null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Collections...")
+            Text(
+                text = "Collections",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        ConsoleOutlinedButton(
-            onClick = {
-                callbacks.onToggleFavorite(game)
-                callbacks.onDismiss()
-            },
-            modifier = Modifier.weight(1f),
-        ) {
-            Icon(Icons.Rounded.Favorite, null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (game.isFavorite) "Unfavorite" else "Favorite")
-        }
-        ConsoleOutlinedButton(
-            onClick = {
-                callbacks.onToggleHidden(game)
-                callbacks.onDismiss()
-            },
-            modifier = Modifier.weight(1f),
-        ) {
-            Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (game.isHidden) "Unhide" else "Hide")
-        }
-    }
+    QuickActionsFlagRow(game = game, callbacks = callbacks)
     if (game.isInstalled && game.sourceType == SourceType.ROMM) {
         ConsoleOutlinedButton(
             onClick = {
@@ -192,7 +207,59 @@ private fun QuickActionsSecondaryButtons(
         ) {
             Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
             Spacer(Modifier.width(8.dp))
-            Text("Delete Local ROM", color = MaterialTheme.colorScheme.error)
+            Text(
+                text = "Delete Local ROM",
+                color = MaterialTheme.colorScheme.error,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsFlagRow(
+    game: GameItem,
+    callbacks: QuickActionsCallbacks,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        ConsoleOutlinedButton(
+            onClick = {
+                callbacks.onToggleFavorite(game)
+                callbacks.onDismiss()
+            },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = null,
+                tint = if (game.isFavorite) FavoriteHeartColor else LocalContentColor.current,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (game.isFavorite) "Favorited" else "Favorite",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ConsoleOutlinedButton(
+            onClick = {
+                callbacks.onToggleHidden(game)
+                callbacks.onDismiss()
+            },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (game.isHidden) "Unhide" else "Hide",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

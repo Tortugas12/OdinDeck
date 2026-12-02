@@ -4,11 +4,17 @@
 
 ---
 
-## Highlights (`v0.9.0-dev`)
+## Highlights (`v1.0.0`)
 
-- **True Fullscreen Immersive Mode & 6-Tab Console HUD:**
+- **True Fullscreen Immersive Mode, 6-Tab HUD & Anchored Touchscreen Bottom Bar:**
   - Runs edge-to-edge in full immersive mode (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`), hiding both the Android status bar and bottom gesture pill so the HUD sits flush at the top edge; swipe from the top or bottom edge anytime to transiently peek at system bars.
-  - Streamlined **6-tab** top HUD (`Home` | `All Games` | `Systems` | `Streaming` | `BIOS` | `Downloads`) with pinned `L1`/`R1` indicators, live **Battery % + Charging**, **Wi-Fi**, emerald **`TS` (Tailscale)** badge, **Clock**, and unified activity pill (`DL` / `Scraping X/Y` / `Syncing`).
+  - Streamlined **6-tab** top HUD (`Home` | `All Games` | `Systems` | `Streaming` | `BIOS` | `Downloads`) with pinned `L1`/`R1` touch chips, live **Battery % + Charging**, **Wi-Fi**, emerald **`TS` (Tailscale)** badge, **Clock**, and unified activity pill (`DL` / `Scraping X/Y` / `Syncing`).
+  - **Anchored 3-Zone Bottom Hint Bar:** Pins `L1 / R1` (Tabs) on the far-left and `Select` (Apps) · `Start` (Quick Menu) · `Home` on the far-right with comfortable touch targets so navigation controls never shift horizontally while stepping through tabs, while contextual hints (`A`, `B`, `X`, `Y`) sit cleanly in the center.
+- **Unified Game & System Folder Favorites + Wider Landscape Popups:**
+  - Favorite both **games** and **system folders** (including **PC Streaming**) from **Quick Actions** (`X` / long-press), **Game Details**, **System Options**, or the 1-tap header heart inside any **System Catalog**.
+  - Favorited buttons turn the heart icon **red** and switch text from **Favorite** → **Favorited**; favorited game tiles and system folders display a crisp dark-backed red heart badge on their square cover art matching the system mini-badge style.
+  - Favorited system folders automatically pin to the top of the **Systems** tab, appear in **Home → Favorites**, and count toward your Home Favorites overview stat; filter any library down to favorites in one tap via the **Favorites** chip in the Unified Filter Bar.
+  - Wide, non-wrapping landscape action popups fit cleanly on 16:9 screens without mid-word button wrapping (with vertical scroll retained as a landscape safety net).
 - **Console Hardware Controls & Simultaneous Floating Side Drawers:**
   - **Top-Left (`Select`)** → Slides out the floating **Left App Drawer** (`56%` width, `16.dp` top/bottom margins) with category filters, native Android squircle app icons, and `X` / long-press options (**Pin to Home**, Move Category, Hide/Unhide).
   - **Top-Right (`Start`)** → Slides out the floating **Right Quick Console Drawer** (`316.dp` width, matching `16.dp` top/bottom margins) with 1-tap **Tailscale VPN**, **Wake Gaming PC**, optional **USBAnywhere** shortcut, live scrape cancel, active downloads, free storage readout, **Stats & Achievements**, **OdinDeck Settings**, and **Android Device Settings**.
@@ -18,12 +24,12 @@
 - **4 Bundled High-Res Icon Packs (`144` WebP Assets) & OLED True Black Theme:**
   - Switch live in **Settings → Appearance & Audio** between **Hardware Silhouettes**, **Modern Console Emblems**, **Technical Blueprint**, and **OLED Pure Neon** — all bundled as crisp `256×256` WebP assets covering all **29 canonical systems** plus all **6 streaming services**, alongside **OdinDeck OLED Black** (`#000000` AMOLED) and **OdinDeck Dynamic Console** themes.
 - **Home 2-Column Hero, Backlog, Custom Collections & Stats Dashboard:**
-  - Compact 2-column Hero Row (**Quick Resume** spotlight + **Library Overview** stats & Sync), **Favorites**, **Continue Playing**, and **Collections** shelves.
+  - Compact 2-column Hero Row (**Quick Resume** spotlight + **Library Overview** stats & Sync), **Favorites** (games, systems & pinned apps), **Continue Playing**, and **Collections** shelves.
   - 6-state **Backlog & Completion Tracker** (`Playing`, `Backlog`, `Beaten`, `100%`, `Dropped`), 5 dynamic **Smart Collections**, custom collections, and a unified **Playtime & RetroAchievements Dashboard**.
   - Configurable **Grid (`4–8` columns, default `6`)** and **Single-Row** carousel layouts across game libraries and Systems.
 - **PC Streaming (Artemis / Apollo / Playnite) + Optional USBAnywhere USB/IP Companion:**
   - Synced PC games live in **Systems → PC Streaming** and launch cleanly via **Artemis / Moonlight** (`ShortcutTrampoline`), while the **Streaming** tab is a dedicated launcher hub for **Artemis**, **PXPlay**, **XBXPlay**, **Xbox Cloud**, **Steam Link**, and optional **USBAnywhere**.
-  - **Optional USBAnywhere Integration (LAN + Tailscale):** Pairs with the sideloaded [USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases) companion app (USB-C OTG / wireless dongle passthrough for native Steam Input / DualSense haptics), exposing live LAN + Tailscale USB/IP endpoints (port `3240`) and optional non-blocking local auto-handoff (port `3242` `/do` & `/undo`) on Artemis launch/return.
+  - **Optional USBAnywhere Integration (LAN + Tailscale):** Pairs with the sideloaded [USBAnywhere Android](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Foscarlosu-lab%2FUSBAnywhere-Android%2Freleases) companion app (USB-C OTG / wireless dongle passthrough for native Steam Input / DualSense haptics), exposing live LAN + Tailscale USB/IP endpoints (port `3240`) and optional non-blocking local auto-handoff (port `3242` `/do` & `/undo`) on Artemis launch/return.
   - **1-Click Playnite Bridge `.pext` Installer**, **UDP LAN Auto-Discovery** (port `47996`), **6-Digit Pairing Code**, and **1-Click Windows Firewall (`-Profile Any`)** for Home Wi-Fi + Tailscale.
 - **Tailscale VPN, Dual-Endpoint Failover, SAF Storage & 1-Tap ROM Offload:**
   - Automatic Home LAN ↔ Tailscale (`100.64.0.0/10` / `*.ts.net`) failover across RomM, Apollo, Playnite Bridge, and USBAnywhere (`Auto`, `Prefer LAN`, `Force Tailscale`).
@@ -33,13 +39,11 @@
 
 ## Downloads (Prebuilt Releases)
 
-| Component | Latest (`v0.9.0-dev`) | Location |
+| Component | Latest (`v1.0.0`) | Location |
 |---|---|---|
-| **OdinDeck Android Launcher (Debug APK)** | `OdinDeck-v0.9.0-dev-debug.apk` | [releases/debug/OdinDeck-v0.9.0-dev-debug.apk](releases/debug/OdinDeck-v0.9.0-dev-debug.apk) |
-| **OdinDeck Playnite Bridge (Playnite 10 `.pext`)** | `OdinDeckPlayniteBridge-v0.7.0.pext` | [releases/OdinDeckPlayniteBridge-v0.7.0.pext](releases/OdinDeckPlayniteBridge-v0.7.0.pext) |
-| **OdinDeck Playnite Bridge (Raw DLL + YAML)** | `v0.7.0` | [releases/playnite-bridge/](releases/playnite-bridge/) |
-
-*(Previous known-good fallback APK: [releases/debug/OdinDeck-v0.8.0-dev-debug.apk](releases/debug/OdinDeck-v0.8.0-dev-debug.apk).)*
+| **OdinDeck Android Launcher (Release APK)** | `OdinDeck-v1.0.0-release.apk` | [releases/OdinDeck-v1.0.0-release.apk](https://www.google.com/search?q=releases%2FOdinDeck-v1.0.0-release.apk) |
+| **OdinDeck Playnite Bridge (Playnite 10 `.pext`)** | `OdinDeckPlayniteBridge-v0.7.0.pext` | [releases/OdinDeckPlayniteBridge-v0.7.0.pext](https://www.google.com/search?q=releases%2FOdinDeckPlayniteBridge-v0.7.0.pext) |
+| **OdinDeck Playnite Bridge (Raw DLL + YAML)** | `v0.7.0` | [releases/playnite-bridge/](https://www.google.com/search?q=releases%2Fplaynite-bridge%2F) |
 
 ---
 
@@ -47,20 +51,19 @@
 
 ### 1. Install OdinDeck on Your Android Handheld
 
-#### Option A — Install Prebuilt APK (Recommended)
-1. Download [releases/debug/OdinDeck-v0.9.0-dev-debug.apk](releases/debug/OdinDeck-v0.9.0-dev-debug.apk) onto your Odin 3 Pro (or sideload via ADB):
+#### Option A — Install Prebuilt Release APK (Recommended)
+1. Download [releases/OdinDeck-v1.0.0-release.apk](https://www.google.com/search?q=releases%2FOdinDeck-v1.0.0-release.apk) onto your Odin 3 Pro (or sideload via ADB):
    ```bash
-   adb install -r releases/debug/OdinDeck-v0.9.0-dev-debug.apk
+   adb install -r releases/OdinDeck-v1.0.0-release.apk
    ```
-   *(The debug build installs side-by-side as `OdinDeck Debug` / `dev.odindeck.launcher.debug`.)*
 
 #### Option B — Build from Source
 Requirements: JDK 21, Android SDK (Platform 37.1 / Build-Tools 37.0.0).
 ```bash
-./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest :app:assembleDebug
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest :app:assembleRelease
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
-For signed release builds, copy `keystore.properties.example` to `keystore.properties` (gitignored) and run `./gradlew :app:assembleRelease`.
+For signed release builds, copy `keystore.properties.example` to `keystore.properties` (gitignored) with your keystore credentials before running `:app:assembleRelease`. For side-by-side debug installs (`OdinDeck Debug` / `dev.odindeck.launcher.debug`), run `./gradlew :app:assembleDebug`.
 
 #### First Launch
 Follow the **Onboarding Wizard** to:
@@ -76,8 +79,8 @@ Follow the **Onboarding Wizard** to:
 |---|---|
 | **`A` / `B`** *(swappable in Appearance)* | Confirm / Back (closes inner dialogs & drawers cleanly; 3-level Back inside Settings) |
 | **`L1` / `R1`** | Cycle the 6 top HUD tabs (`Home` → `Downloads`) or Settings categories |
-| **`X`** | Context Quick Actions (Game actions, System options, or Pin/Move/Hide inside App Drawer) |
-| **`Y` / `L2`** | Toggle Unified Search, Backlog & Collections Filter Bar (`All Games` & System Catalogs) |
+| **`X`** | Context Quick Actions (Game actions & Favorite, System options & Favorite, or Pin/Move/Hide inside App Drawer) |
+| **`Y` / `L2`** | Toggle Unified Search, Favorites, Backlog & Collections Filter Bar (`All Games` & System Catalogs) |
 | **`Select` (Top-Left)** | Toggle floating **Left App Drawer** (can stay open alongside Quick Console) |
 | **`Start` (Top-Right)** | Toggle floating **Right Quick Console Drawer** (Tailscale, Wake PC, Downloads, Settings) |
 | **`Home` (Bottom-Left)** | Close any open drawer/modal/settings and jump straight to **Home** |
@@ -86,12 +89,12 @@ Follow the **Onboarding Wizard** to:
 
 ### 3. Install `OdinDeckPlayniteBridge` on Windows (Playnite 10) & Pair PC Streaming
 
-See [playnite-bridge/README.md](playnite-bridge/README.md) for full plugin details.
+See [playnite-bridge/README.md](https://www.google.com/search?q=playnite-bridge%2FREADME.md) for full plugin details.
 
 #### Quick Install (`.pext` — Recommended)
-1. Download [releases/OdinDeckPlayniteBridge-v0.7.0.pext](releases/OdinDeckPlayniteBridge-v0.7.0.pext) on your Windows gaming PC.
+1. Download [releases/OdinDeckPlayniteBridge-v0.7.0.pext](https://www.google.com/search?q=releases%2FOdinDeckPlayniteBridge-v0.7.0.pext) on your Windows gaming PC.
 2. **Double-click** the `.pext` file (or drag-and-drop it into Playnite) and restart Playnite 10 when prompted.
-   - *Manual alternative:* Copy `OdinDeckPlayniteBridge.dll` and `extension.yaml` from [releases/playnite-bridge/](releases/playnite-bridge/) into `%APPDATA%\Playnite\Extensions\OdinDeckPlayniteBridge\` and restart Playnite.
+   - *Manual alternative:* Copy `OdinDeckPlayniteBridge.dll` and `extension.yaml` from [releases/playnite-bridge/](https://www.google.com/search?q=releases%2Fplaynite-bridge%2F) into `%APPDATA%\Playnite\Extensions\OdinDeckPlayniteBridge\` and restart Playnite.
 
 #### Configure Firewall & Pair with OdinDeck (6-Digit Code)
 1. In Playnite 10, open **Add-ons → Extension Settings → Generic → OdinDeck Playnite Bridge**.
@@ -115,7 +118,7 @@ See [playnite-bridge/README.md](playnite-bridge/README.md) for full plugin detai
 
 If you use a USB-C wired controller, Steam Controller wireless dongle, or USB dock/hub and want native PC **Steam Input** / DualSense haptics alongside **Artemis**:
 
-1. Install the standalone [USBAnywhere Android APK](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases) on your Odin 3 Pro and the [USBAnywhere Windows Client](https://github.com/oscarlosu-lab/USBAnywhere/releases) on your gaming PC.
+1. Install the standalone [USBAnywhere Android APK](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Foscarlosu-lab%2FUSBAnywhere-Android%2Freleases) on your Odin 3 Pro and the [USBAnywhere Windows Client](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Foscarlosu-lab%2FUSBAnywhere%2Freleases) on your gaming PC.
 2. In OdinDeck, open **Settings → PC Streaming** and enable **USBAnywhere USB/IP Companion**.
    - OdinDeck displays your handheld's live **LAN IP (`:3240`)** and **Tailscale IP (`100.x.x.x:3240`)** so you can connect from Windows both at home on Wi-Fi and remotely over Tailscale.
    - Optionally enable **Auto-Handoff on Artemis Launch** so OdinDeck triggers USBAnywhere's local port `3242` `/do` webhook before launching Artemis and `/undo` when you return to OdinDeck (non-blocking — Artemis still launches normally if USBAnywhere isn't running).
@@ -136,17 +139,17 @@ If you use a USB-C wired controller, Steam Controller wireless dongle, or USB do
 
 - **Built-In Themes & 4 Icon Packs (`Settings → Appearance & Audio`)**: Choose **OdinDeck Dark**, **OdinDeck OLED Black**, **OdinDeck Light**, or **OdinDeck Dynamic Console**, and switch live between **Hardware Silhouettes**, **Modern Console Emblems**, **Technical Blueprint**, and **OLED Pure Neon**.
 - **Custom Theme Packs**: Grant a **Themes Folder** in **Settings → Storage & Library** containing `<packId>/theme.json`.
-- **Centralized Rebranding**: Edit [gradle.properties](gradle.properties) (`APP_NAME`, `APP_ID`, `BRIDGE_NAME`, `GITHUB_OWNER`), exposed via `BrandConfig.kt`.
+- **Centralized Rebranding**: Edit [gradle.properties](https://www.google.com/search?q=gradle.properties) (`APP_NAME`, `APP_ID`, `BRIDGE_NAME`, `GITHUB_OWNER`), exposed via `BrandConfig.kt`.
 
 ---
 
 ## Documentation & Architecture
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Architectural invariants, navigation/focus state machines, immersive mode, side drawers, Tailscale/LAN dual-endpoint routing, PC streaming, and scraper pipeline contracts.
-- [playnite-bridge/README.md](playnite-bridge/README.md) — Playnite Bridge installation, 6-digit pairing, firewall setup, and `.NET` build instructions.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Architectural invariants, navigation/focus state machines, anchored bottom bar, unified favorites, immersive mode, side drawers, Tailscale/LAN dual-endpoint routing, PC streaming, and scraper pipeline contracts.
+- [playnite-bridge/README.md](https://www.google.com/search?q=playnite-bridge%2FREADME.md) — Playnite Bridge installation, 6-digit pairing, firewall setup, and `.NET` build instructions.
 
 ---
 
 ## License
 
-MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
+MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](https://www.google.com/search?q=LICENSE).

@@ -87,17 +87,22 @@ object ParsingUtils {
                 InstallFilter.INSTALLED -> game.isInstalled
                 InstallFilter.NOT_INSTALLED -> !game.isInstalled
             }
-        val controllerMatch =
-            when (filter.controllerFilter) {
-                ControllerFilter.ANY -> true
-                ControllerFilter.FULL_ONLY -> game.controllerSupport == ControllerSupport.FULL
-                ControllerFilter.PARTIAL_OR_FULL ->
-                    game.controllerSupport == ControllerSupport.FULL ||
-                        game.controllerSupport == ControllerSupport.PARTIAL
-            }
+        val controllerMatch = matchesControllerFilter(game.controllerSupport, filter.controllerFilter)
         val completionMatch = filter.completionFilter == null || game.completionStatus == filter.completionFilter
-        return visibleMatch && queryMatch && installMatch && controllerMatch && completionMatch
+        val favoriteMatch = !filter.favoritesOnly || game.isFavorite
+        return visibleMatch && queryMatch && installMatch && controllerMatch && completionMatch && favoriteMatch
     }
+
+    private fun matchesControllerFilter(
+        support: ControllerSupport,
+        filter: ControllerFilter,
+    ): Boolean =
+        when (filter) {
+            ControllerFilter.ANY -> true
+            ControllerFilter.FULL_ONLY -> support == ControllerSupport.FULL
+            ControllerFilter.PARTIAL_OR_FULL ->
+                support == ControllerSupport.FULL || support == ControllerSupport.PARTIAL
+        }
 
     private fun sortGames(
         games: List<GameItem>,

@@ -180,7 +180,9 @@ object PlatformCanonicalizer {
     fun mergePlatforms(
         platforms: List<PlatformItem>,
         games: List<GameItem>,
+        favoriteSlugs: Set<String> = emptySet(),
     ): List<PlatformItem> {
+        val normalizedFavorites = favoriteSlugs.map(::canonicalSlug).toSet()
         val visiblePcGames = games.filter { it.sourceType == SourceType.PLAYNITE_PC && !it.isHidden }
         val pcPlatforms =
             platforms
@@ -193,11 +195,13 @@ object PlatformCanonicalizer {
                         } else {
                             platform.installedCount
                         }
+                    val pcSlug = canonicalSlug(platform.fsSlug.ifBlank { platform.slug })
                     platform.copy(
                         name = "PC Streaming",
                         abbreviation = "STR",
                         romCount = romCount,
                         installedCount = installedCount,
+                        isFavorite = pcSlug in normalizedFavorites,
                     )
                 }
         val consolePlatforms = platforms.filter { it.sourceType != SourceType.PLAYNITE_PC }
@@ -237,10 +241,15 @@ object PlatformCanonicalizer {
                         raPlatformId = group.firstNotNullOfOrNull { it.raPlatformId },
                         customIconPath = group.firstNotNullOfOrNull { it.customIconPath?.takeIf(String::isNotBlank) },
                         isPcHostOnline = group.any { it.isPcHostOnline },
+                        isFavorite = slug in normalizedFavorites,
                     )
-                }.sortedBy { it.name.lowercase() }
+                }
 
-        return pcPlatforms + mergedConsole
+        return (pcPlatforms + mergedConsole).sortedWith(
+            compareByDescending<PlatformItem> { it.isFavorite }
+                .thenBy { if (it.sourceType == SourceType.PLAYNITE_PC) 0 else 1 }
+                .thenBy { it.name.lowercase() },
+        )
     }
 
     /**

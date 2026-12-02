@@ -82,12 +82,19 @@ class LauncherViewModel
             combine(
                 platformDao.observeAll(),
                 gameDao.observeAllVisible(),
-            ) { rawPlatforms, rawGames ->
+                themeRepository.observePreferences().map { it.favoritePlatformSlugs }.distinctUntilChanged(),
+            ) { rawPlatforms, rawGames, favoriteSlugs ->
                 PlatformCanonicalizer.mergePlatforms(
                     platforms = rawPlatforms.map { it.toDomain() },
                     games = rawGames.map { it.toDomain() },
+                    favoriteSlugs = favoriteSlugs,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        val favoritePlatforms: StateFlow<List<PlatformItem>> =
+            platforms
+                .map { list -> list.filter { it.isFavorite } }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val recentGames: StateFlow<List<GameItem>> =
             gameDao
@@ -135,9 +142,9 @@ class LauncherViewModel
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsDashboardSnapshot())
 
         val homeStats: StateFlow<HomeLibraryStats> =
-            allGames
-                .map { games -> HomeLibraryStats.aggregate(games) }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLibraryStats())
+            combine(allGames, favoritePlatforms) { games, favPlatforms ->
+                HomeLibraryStats.aggregate(games = games, favoritePlatformsCount = favPlatforms.size)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLibraryStats())
 
         val downloads: StateFlow<List<DownloadTaskEntity>> =
             downloadTaskDao
@@ -303,37 +310,38 @@ class LauncherViewModel
             }
         }
 
-        fun offloadLocalRom(gameId: String) {
+        fun offloadLocalRom(
+            gameId: String? = null,
+            canonicalSlug: String? = null,
+        ) {
             viewModelScope.launch(Dispatchers.IO) {
-                val ok = rommSyncRepository.deleteLocalRom(gameId, preserveSaves = true)
-                postBanner(
-                    if (ok) "Offloaded ROM (saves, playtime & metadata kept)." else "No local ROM found to offload.",
-                    isError = !ok,
-                )
-            }
-        }
-
-        fun offloadSystemRoms(canonicalSlug: String) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val targets =
-                    allGames.value.filter {
-                        it.isInstalled &&
-                            PlatformCanonicalizer.canonicalSlug(it.platformSlug) == canonicalSlug &&
-                            it.sourceType != dev.odindeck.launcher.core.model.SourceType.ANDROID_APP
+                when {
+                    gameId != null -> {
+                        val ok = rommSyncRepository.deleteLocalRom(gameId, preserveSaves = true)
+                        postBanner(
+                            if (ok) "Offloaded ROM (saves, playtime & metadata kept)." else "No local ROM found to offload.",
+                            isError = !ok,
+                        )
                     }
-                var count = 0
-                targets.forEach { game ->
-                    if (rommSyncRepository.deleteLocalRom(game.id, preserveSaves = true)) count++
+                    canonicalSlug != null -> {
+                        val targets =
+                            allGames.value.filter {
+                                it.isInstalled &&
+                                    PlatformCanonicalizer.canonicalSlug(it.platformSlug) == canonicalSlug &&
+                                    it.sourceType != dev.odindeck.launcher.core.model.SourceType.ANDROID_APP
+                            }
+                        val count = targets.count { rommSyncRepository.deleteLocalRom(it.id, preserveSaves = true) }
+                        val (displayName, _) = PlatformCanonicalizer.displayNameAndAbbreviation(canonicalSlug)
+                        postBanner(
+                            if (count > 0) {
+                                "Offloaded $count $displayName ROM${if (count == 1) "" else "s"} (saves kept)."
+                            } else {
+                                "No local $displayName ROMs found."
+                            },
+                            isError = count == 0,
+                        )
+                    }
                 }
-                val (displayName, _) = PlatformCanonicalizer.displayNameAndAbbreviation(canonicalSlug)
-                postBanner(
-                    if (count > 0) {
-                        "Offloaded $count $displayName ROM${if (count == 1) "" else "s"} (saves kept)."
-                    } else {
-                        "No local $displayName ROMs found."
-                    },
-                    isError = count == 0,
-                )
             }
         }
 
@@ -364,6 +372,21 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 if (toggleFavorite) gameDao.setFavorite(game.id, !game.isFavorite)
                 if (toggleHidden) gameDao.setHidden(game.id, !game.isHidden)
+            }
+        }
+
+        fun togglePlatformFavorite(platform: PlatformItem) {
+            val slug = PlatformCanonicalizer.canonicalSlug(platform.fsSlug.ifBlank { platform.slug })
+            viewModelScope.launch(Dispatchers.IO) {
+                themeRepository.updatePreferences { prefs ->
+                    val next =
+                        if (slug in prefs.favoritePlatformSlugs) {
+                            prefs.favoritePlatformSlugs - slug
+                        } else {
+                            prefs.favoritePlatformSlugs + slug
+                        }
+                    prefs.copy(favoritePlatformSlugs = next)
+                }
             }
         }
 

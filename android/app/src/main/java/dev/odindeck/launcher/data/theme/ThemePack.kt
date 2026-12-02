@@ -76,6 +76,7 @@ data class LauncherPreferences(
     val usbAnywherePort: Int = DEFAULT_USB_ANYWHERE_PORT,
     val enabledStreamingServiceIds: Set<String> = DEFAULT_ENABLED_STREAMING_SERVICES,
     val enabledScraperIds: Set<String> = DEFAULT_ENABLED_SCRAPERS,
+    val favoritePlatformSlugs: Set<String> = emptySet(),
 ) {
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
@@ -162,6 +163,7 @@ class ThemePackRepository {
     private val keyEnabledStreamingServices = stringSetPreferencesKey("enabled_streaming_services")
     private val keyArtemisDefaultMigrated = booleanPreferencesKey("artemis_default_migrated")
     private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
+    private val keyFavoritePlatforms = stringSetPreferencesKey("favorite_platform_slugs")
 
     val builtinDark =
         ThemePack(
@@ -363,6 +365,7 @@ class ThemePackRepository {
                 p[keyArtemisDefaultMigrated] = true
             }
             p[keyEnabledScrapers] = updated.enabledScraperIds
+            p[keyFavoritePlatforms] = updated.favoritePlatformSlugs
         }
     }
 
@@ -439,6 +442,7 @@ class ThemePackRepository {
             usbAnywherePort = usbAnywherePort,
             enabledStreamingServiceIds = resolvedStreaming,
             enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
+            favoritePlatformSlugs = p.orDefault(keyFavoritePlatforms, emptySet()),
         )
     }
 }

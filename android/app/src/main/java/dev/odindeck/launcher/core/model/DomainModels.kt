@@ -47,6 +47,7 @@ data class FilterState(
     val sortMode: SortMode = SortMode.RECENT,
     val controllerFilter: ControllerFilter = ControllerFilter.ANY,
     val showHidden: Boolean = false,
+    val favoritesOnly: Boolean = false,
     val completionFilter: CompletionStatus? = null,
     val collectionId: String? = null,
 )
@@ -64,6 +65,7 @@ data class PlatformItem(
     val raPlatformId: Int? = null,
     val customIconPath: String? = null,
     val isPcHostOnline: Boolean = false,
+    val isFavorite: Boolean = false,
 )
 
 data class GameItem(

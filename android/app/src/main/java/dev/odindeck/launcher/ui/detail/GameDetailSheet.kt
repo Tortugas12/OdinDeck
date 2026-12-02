@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,6 +71,7 @@ import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
@@ -231,9 +233,13 @@ private fun GameDetailActionRow(
             }
         }
         ConsoleTonalButton(onClick = actions.onToggleFavorite) {
-            Icon(Icons.Rounded.Favorite, null)
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = null,
+                tint = if (game.isFavorite) FavoriteHeartColor else LocalContentColor.current,
+            )
             Spacer(Modifier.width(6.dp))
-            Text(if (game.isFavorite) "Favorited" else "Favorite")
+            Text(if (game.isFavorite) "Favorited" else "Favorite", maxLines = 1, softWrap = false)
         }
         ConsoleTonalButton(onClick = actions.onOpenCollections) {
             Icon(Icons.Rounded.Bookmarks, null)

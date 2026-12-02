@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -23,6 +27,7 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -46,6 +53,7 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SystemIconTile
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
@@ -68,6 +76,7 @@ fun SystemsScreen(
     gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     libraryLayoutMode: String = LauncherPreferences.LIBRARY_LAYOUT_GRID,
     onScrapeSystemArtwork: (PlatformItem) -> Unit = {},
+    onToggleFavoritePlatform: (PlatformItem) -> Unit = {},
     onFocusPlatform: (PlatformItem?) -> Unit = {},
     externalEditingPlatform: PlatformItem? = null,
     onRequestEditPlatform: ((PlatformItem) -> Unit)? = null,
@@ -92,7 +101,7 @@ fun SystemsScreen(
     ) {
         ConsoleTabHeader(
             title = "Systems",
-            subtitle = "${platforms.size} platforms • Press X or long-press a system for icon & artwork options",
+            subtitle = "${platforms.size} platforms • Press X or long-press a system for favorite, icon & artwork options",
             trailingContent = {
                 ConsoleHeaderIconButton(
                     icon = Icons.Rounded.Sync,
@@ -132,6 +141,10 @@ fun SystemsScreen(
     activeEditingPlatform?.let { target ->
         SystemIconActionDialog(
             platform = target,
+            onToggleFavorite = {
+                closeEdit()
+                onToggleFavoritePlatform(target)
+            },
             onPickCustom = {
                 closeEdit()
                 onPickSystemIcon(target)
@@ -256,6 +269,7 @@ private fun SystemsSingleRowCarousel(
 @Composable
 private fun SystemIconActionDialog(
     platform: PlatformItem,
+    onToggleFavorite: () -> Unit,
     onPickCustom: () -> Unit,
     onScrapeArtwork: () -> Unit,
     onResetDefault: () -> Unit,
@@ -265,12 +279,20 @@ private fun SystemIconActionDialog(
     val primaryFocus = rememberDialogInitialFocusRequester(platform.id)
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("${platform.name} Options", fontWeight = FontWeight.Bold) },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier =
+            Modifier
+                .fillMaxWidth(0.60f)
+                .widthIn(min = 420.dp, max = 500.dp)
+                .consoleDialogKeys(swapNintendo, onDismiss),
+        title = { Text("${platform.name} Options", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
                 Text(
-                    text = "Scrape missing cover and hero artwork for ${platform.name} games, or customize the system icon.",
+                    text = "Favorite ${platform.name}, scrape missing artwork, or customize the system icon.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -280,19 +302,39 @@ private fun SystemIconActionDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.ImageSearch, contentDescription = null)
-                    Text("  Scrape System Artwork")
+                    Spacer(Modifier.width(8.dp))
+                    Text("Scrape System Artwork", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                ConsoleTonalButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = if (platform.isFavorite) FavoriteHeartColor else LocalContentColor.current,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (platform.isFavorite) "Favorited" else "Favorite",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 ConsoleTonalButton(
                     onClick = onPickCustom,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null)
-                    Text("  Pick Custom Icon Image")
+                    Spacer(Modifier.width(8.dp))
+                    Text("Pick Custom Icon Image", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 if (!platform.customIconPath.isNullOrBlank()) {
                     ConsoleOutlinedButton(onClick = onResetDefault, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null)
-                        Text("  Reset to Default Icon")
+                        Spacer(Modifier.width(8.dp))
+                        Text("Reset to Default Icon", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

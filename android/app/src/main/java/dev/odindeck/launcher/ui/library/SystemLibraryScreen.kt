@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameCollection
@@ -38,6 +40,7 @@ import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
@@ -65,6 +68,7 @@ fun SystemLibraryScreen(
     collections: List<GameCollection> = emptyList(),
     onManageCollections: (() -> Unit)? = null,
     onScrapeSystemArtwork: (() -> Unit)? = null,
+    onToggleFavoritePlatform: (() -> Unit)? = null,
     onWakePc: (() -> Unit)? = null,
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
     activeFilterEditingFieldKey: String? = null,
@@ -105,6 +109,7 @@ fun SystemLibraryScreen(
             trailingContent = {
                 LibraryHeaderActions(
                     platform = platform,
+                    onToggleFavoritePlatform = onToggleFavoritePlatform,
                     onWakePc = onWakePc,
                     onScrapeSystemArtwork = onScrapeSystemArtwork,
                     onToggleFilterBar = onToggleFilterBar,
@@ -161,11 +166,20 @@ fun SystemLibraryScreen(
 @Composable
 private fun LibraryHeaderActions(
     platform: PlatformItem?,
+    onToggleFavoritePlatform: (() -> Unit)?,
     onWakePc: (() -> Unit)?,
     onScrapeSystemArtwork: (() -> Unit)?,
     onToggleFilterBar: () -> Unit,
     onSyncNow: () -> Unit,
 ) {
+    if (platform != null && onToggleFavoritePlatform != null) {
+        ConsoleHeaderIconButton(
+            icon = Icons.Rounded.Favorite,
+            contentDescription = if (platform.isFavorite) "Favorited System" else "Favorite System",
+            tint = if (platform.isFavorite) FavoriteHeartColor else Color.Unspecified,
+            onClick = onToggleFavoritePlatform,
+        )
+    }
     if (platform?.sourceType == SourceType.PLAYNITE_PC && onWakePc != null) {
         ConsoleHeaderIconButton(
             icon = Icons.Rounded.PowerSettingsNew,

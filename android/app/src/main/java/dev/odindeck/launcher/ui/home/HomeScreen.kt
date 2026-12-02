@@ -59,6 +59,7 @@ import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SmartCollectionType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
@@ -71,12 +72,14 @@ import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import kotlinx.coroutines.launch
 
 private const val HOME_SCREEN_KEY = "tab:HOME"
@@ -114,6 +117,7 @@ fun HomeScreen(
     actions: HomeActions,
     modifier: Modifier = Modifier,
     collections: List<GameCollection> = emptyList(),
+    favoritePlatforms: List<PlatformItem> = emptyList(),
 ) {
     val visibleApps = remember(installedApps) { InstalledAppsRepository.filterApps(installedApps, null) }
     val pinnedApps = remember(visibleApps) { visibleApps.filter { it.isPinned } }
@@ -126,8 +130,8 @@ fun HomeScreen(
     val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
     val savedFocusId = remember { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
     val restoredTargetId =
-        remember(savedFocusId, activeSpotlight?.id, favoriteGames, pinnedApps, recentGames) {
-            resolveHomeFocusTarget(savedFocusId, activeSpotlight != null, favoriteGames, pinnedApps, recentGames)
+        remember(savedFocusId, activeSpotlight?.id, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
+            resolveHomeFocusTarget(savedFocusId, activeSpotlight != null, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
         }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(
@@ -172,14 +176,14 @@ fun HomeScreen(
         item(key = "favorites_section") {
             FavoritesHubSection(
                 favoriteGames = favoriteGames,
+                favoritePlatforms = favoritePlatforms,
                 pinnedApps = pinnedApps,
                 restoredFocusId = restoredTargetId,
                 initialFocusRequester = initialFocus,
-                onOpenGame = actions.onOpenGame,
-                onOpenQuickActions = actions.onOpenQuickActions,
+                actions = actions,
                 onFocusGame = { g -> handleGameFocused("fav:${g.id}", g) },
+                onFocusPlatform = { p -> focusMemory.recordFocus(HOME_SCREEN_KEY, "fav_sys:${p.id}") },
                 onFocusApp = { app -> focusMemory.recordFocus(HOME_SCREEN_KEY, "app:${app.packageName}") },
-                onLaunchApp = actions.onLaunchApp,
             )
         }
         if (recentGames.size > 1) {
@@ -307,6 +311,7 @@ private fun resolveHomeFocusTarget(
     savedId: String?,
     hasSpotlight: Boolean,
     favoriteGames: List<GameItem>,
+    favoritePlatforms: List<PlatformItem>,
     pinnedApps: List<InstalledAppItem>,
     recentGames: List<GameItem>,
 ): String? {
@@ -318,6 +323,7 @@ private fun resolveHomeFocusTarget(
             }
             add(FOCUS_SYNC_LIBRARIES)
             favoriteGames.forEach { add("fav:${it.id}") }
+            favoritePlatforms.forEach { add("fav_sys:${it.id}") }
             pinnedApps.forEach { add("app:${it.packageName}") }
             if (recentGames.size > 1) {
                 recentGames.forEach { add("recent:${it.id}") }
@@ -399,7 +405,7 @@ private fun CompactLibraryOverviewPanel(
                 label = "Favorites",
                 value = stats.totalFavoritesCount.toString(),
                 icon = Icons.Rounded.Favorite,
-                accent = Color(0xFFFF5C8A),
+                accent = FavoriteHeartColor,
                 compact = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -467,7 +473,7 @@ private fun ConsoleStatsBar(
                 label = "Favorites",
                 value = stats.totalFavoritesCount.toString(),
                 icon = Icons.Rounded.Favorite,
-                accent = Color(0xFFFF5C8A),
+                accent = FavoriteHeartColor,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -526,18 +532,18 @@ private fun StatTile(
 @Composable
 private fun FavoritesHubSection(
     favoriteGames: List<GameItem>,
+    favoritePlatforms: List<PlatformItem>,
     pinnedApps: List<InstalledAppItem>,
     restoredFocusId: String?,
     initialFocusRequester: FocusRequester,
-    onOpenGame: (GameItem) -> Unit,
-    onOpenQuickActions: (GameItem) -> Unit,
+    actions: HomeActions,
     onFocusGame: (GameItem) -> Unit,
+    onFocusPlatform: (PlatformItem) -> Unit,
     onFocusApp: (InstalledAppItem) -> Unit,
-    onLaunchApp: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("Favorites")
-        if (favoriteGames.isEmpty() && pinnedApps.isEmpty()) {
+        if (favoriteGames.isEmpty() && favoritePlatforms.isEmpty() && pinnedApps.isEmpty()) {
             Surface(
                 shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -545,7 +551,7 @@ private fun FavoritesHubSection(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Star any game (X → Favorite) or pin any app in Apps to keep it here.",
+                    text = "Favorite any game or system (X → Favorite) or pin any app in Apps to keep it here.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
@@ -560,11 +566,26 @@ private fun FavoritesHubSection(
                     items(favoriteGames, key = { it.id }) { game ->
                         SquareGameTile(
                             game = game,
-                            onClick = { onOpenGame(game) },
-                            onLongClick = { onOpenQuickActions(game) },
+                            onClick = { actions.onOpenGame(game) },
+                            onLongClick = { actions.onOpenQuickActions(game) },
                             onFocused = { onFocusGame(game) },
                             focusRequester = if (restoredFocusId == "fav:${game.id}") initialFocusRequester else null,
                             modifier = Modifier.width(142.dp),
+                        )
+                    }
+                }
+            }
+            if (favoritePlatforms.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = ConsoleScreenChrome.RowContentPadding,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(favoritePlatforms, key = { it.id }) { platform ->
+                        FavoriteSystemChip(
+                            platform = platform,
+                            onClick = { actions.onOpenPlatform(platform) },
+                            onFocused = { onFocusPlatform(platform) },
+                            focusRequester = if (restoredFocusId == "fav_sys:${platform.id}") initialFocusRequester else null,
                         )
                     }
                 }
@@ -577,12 +598,67 @@ private fun FavoritesHubSection(
                     items(pinnedApps, key = { it.packageName }) { app ->
                         PinnedAppChip(
                             app = app,
-                            onClick = { onLaunchApp(app.packageName) },
+                            onClick = { actions.onLaunchApp(app.packageName) },
                             onFocused = { onFocusApp(app) },
                             focusRequester = if (restoredFocusId == "app:${app.packageName}") initialFocusRequester else null,
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteSystemChip(
+    platform: PlatformItem,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    focusRequester: FocusRequester?,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) onFocused()
+    }
+    Box(
+        modifier =
+            Modifier.consoleClickable(
+                interactionSource = interactionSource,
+                onClick = onClick,
+                focusRequester = focusRequester,
+            ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier.consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = ConsoleScreenChrome.CardCornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SystemIconBadge(
+                    slug = platform.fsSlug.ifBlank { platform.slug },
+                    customIconPath = platform.customIconPath,
+                    size = 26.dp,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(platform.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = FavoriteHeartColor,
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
     }

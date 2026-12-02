@@ -16,21 +16,24 @@ data class HomeLibraryStats(
     val installedCount: Int = 0,
     val totalGamesCount: Int = 0,
     val favoriteGamesCount: Int = 0,
+    val favoritePlatformsCount: Int = 0,
     val pinnedAppsCount: Int = 0,
     val raEarnedCount: Int = 0,
 ) {
-    val totalFavoritesCount: Int get() = favoriteGamesCount + pinnedAppsCount
+    val totalFavoritesCount: Int get() = favoriteGamesCount + favoritePlatformsCount + pinnedAppsCount
 
     companion object {
         fun aggregate(
             games: List<GameItem>,
             pinnedAppsCount: Int = 0,
+            favoritePlatformsCount: Int = 0,
         ): HomeLibraryStats =
             HomeLibraryStats(
                 totalPlaytimeSeconds = games.sumOf { it.playtimeSeconds.coerceAtLeast(0L) },
                 installedCount = games.count { it.isInstalled },
                 totalGamesCount = games.size,
                 favoriteGamesCount = games.count { it.isFavorite },
+                favoritePlatformsCount = favoritePlatformsCount.coerceAtLeast(0),
                 pinnedAppsCount = pinnedAppsCount.coerceAtLeast(0),
                 raEarnedCount = games.sumOf { it.raEarnedCount.coerceAtLeast(0) },
             )

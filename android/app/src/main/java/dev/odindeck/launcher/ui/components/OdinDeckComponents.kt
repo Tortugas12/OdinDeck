@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,7 @@ import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SmartCollectionType
 import dev.odindeck.launcher.core.model.SortMode
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.ui.GamepadHintBarLayout
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
@@ -375,6 +377,27 @@ private fun TileOverlayBadges(
     }
 }
 
+val FavoriteHeartColor = Color(0xFFEF4444)
+
+@Composable
+fun FavoriteMiniBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier =
+            modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color.Black.copy(alpha = 0.74f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Favorite,
+            contentDescription = "Favorited",
+            tint = FavoriteHeartColor,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
 @Composable
 private fun TileTopStartBadges(
     game: GameItem,
@@ -387,12 +410,7 @@ private fun TileTopStartBadges(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (game.isFavorite) {
-            Icon(
-                imageVector = Icons.Rounded.Favorite,
-                contentDescription = "Favorite",
-                tint = Color(0xFFFF5C8A),
-                modifier = Modifier.size(18.dp),
-            )
+            FavoriteMiniBadge()
         }
         if (game.completionStatus != CompletionStatus.NONE) {
             val statusTint =
@@ -528,6 +546,11 @@ private fun SystemIconTileArt(
                 modifier = Modifier.align(Alignment.Center),
             )
         }
+        if (platform.isFavorite) {
+            FavoriteMiniBadge(
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            )
+        }
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
@@ -628,6 +651,19 @@ private fun FilterPrimaryChipRow(
                 },
             )
         }
+        ConsoleFilterChip(
+            selected = filter.favoritesOnly,
+            onClick = { onFilterChange(filter.copy(favoritesOnly = !filter.favoritesOnly)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = if (filter.favoritesOnly) FavoriteHeartColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            },
+            label = { Text("Favorites", maxLines = 1, softWrap = false) },
+        )
         SortMode.entries.forEach { sort ->
             ConsoleFilterChip(
                 selected = filter.sortMode == sort,
@@ -722,25 +758,61 @@ fun GamepadHintBar(
     onHintAction: (GamepadAction) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    GamepadHintBar(
+        swapNintendoButtons = swapNintendoButtons,
+        layout = GamepadHintBarLayout(contextual = hints),
+        onHintAction = onHintAction,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun GamepadHintBar(
+    swapNintendoButtons: Boolean,
+    layout: GamepadHintBarLayout,
+    onHintAction: (GamepadAction) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
         modifier = modifier.fillMaxWidth().focusProperties { canFocus = false },
     ) {
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            hints.forEach { hint ->
-                GamepadHintItem(
-                    hint = hint,
-                    swapNintendoButtons = swapNintendoButtons,
-                    onHintAction = onHintAction,
-                )
+            if (layout.leftPinned.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    layout.leftPinned.forEach { hint ->
+                        GamepadHintItem(hint, swapNintendoButtons, onHintAction)
+                    }
+                }
+            }
+            Row(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                layout.contextual.forEach { hint ->
+                    GamepadHintItem(hint, swapNintendoButtons, onHintAction)
+                }
+            }
+            if (layout.rightPinned.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    layout.rightPinned.forEach { hint ->
+                        GamepadHintItem(hint, swapNintendoButtons, onHintAction)
+                    }
+                }
             }
         }
     }
@@ -761,7 +833,7 @@ private fun GamepadHintItem(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.focusProperties { canFocus = false },
+            modifier = Modifier.heightIn(min = 32.dp).focusProperties { canFocus = false },
         ) {
             GamepadKeycapBadge(
                 label = primaryLabel,
@@ -782,22 +854,25 @@ private fun GamepadHintItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                     Modifier
+                        .heightIn(min = 32.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .focusProperties { canFocus = false }
                         .clickable { onHintAction(secondaryAction) }
-                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
             )
         }
     } else {
         val itemModifier =
             if (primaryAction != null) {
                 Modifier
+                    .heightIn(min = 32.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .focusProperties { canFocus = false }
                     .clickable { onHintAction(primaryAction) }
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             } else {
                 Modifier
+                    .heightIn(min = 32.dp)
                     .focusProperties { canFocus = false }
                     .padding(horizontal = 4.dp, vertical = 3.dp)
             }
@@ -824,6 +899,7 @@ private fun GamepadKeycapBadge(
     val badgeModifier =
         if (onClick != null) {
             Modifier
+                .heightIn(min = 32.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
@@ -840,7 +916,7 @@ private fun GamepadKeycapBadge(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
         )
     }
 }
