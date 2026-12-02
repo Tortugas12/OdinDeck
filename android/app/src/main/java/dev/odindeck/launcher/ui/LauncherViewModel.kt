@@ -15,6 +15,8 @@ import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SmartCollectionEvaluator
 import dev.odindeck.launcher.core.model.StatsDashboardSnapshot
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
 import dev.odindeck.launcher.data.db.CollectionEntity
 import dev.odindeck.launcher.data.db.CollectionGameCrossRef
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -78,15 +81,38 @@ class LauncherViewModel
 
         val usbAnywhereInstalled: Boolean get() = usbAnywhereClient.findInstalledPackage() != null
 
-        val platforms: StateFlow<List<PlatformItem>> =
+        private val enabledPluginIdsFlow: Flow<Set<String>> =
+            themeRepository.observePreferences().map { it.enabledPluginIds }.distinctUntilChanged()
+
+        private val visibleRawPlatformsFlow: Flow<List<PlatformItem>> =
             combine(
                 platformDao.observeAll(),
+                enabledPluginIdsFlow,
+            ) { rawPlatforms, enabledPlugins ->
+                rawPlatforms
+                    .map { it.toDomain() }
+                    .filter { PluginRegistry.isPlatformVisible(it, enabledPlugins) }
+            }
+
+        private val visibleGamesFlow: Flow<List<GameItem>> =
+            combine(
                 gameDao.observeAllVisible(),
+                enabledPluginIdsFlow,
+            ) { rawGames, enabledPlugins ->
+                rawGames
+                    .map { it.toDomain() }
+                    .filter { PluginRegistry.isGameVisible(it, enabledPlugins) }
+            }
+
+        val platforms: StateFlow<List<PlatformItem>> =
+            combine(
+                visibleRawPlatformsFlow,
+                visibleGamesFlow,
                 themeRepository.observePreferences().map { it.favoritePlatformSlugs }.distinctUntilChanged(),
-            ) { rawPlatforms, rawGames, favoriteSlugs ->
+            ) { rawPlatforms, visibleGames, favoriteSlugs ->
                 PlatformCanonicalizer.mergePlatforms(
-                    platforms = rawPlatforms.map { it.toDomain() },
-                    games = rawGames.map { it.toDomain() },
+                    platforms = rawPlatforms,
+                    games = visibleGames,
                     favoriteSlugs = favoriteSlugs,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -97,22 +123,28 @@ class LauncherViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val recentGames: StateFlow<List<GameItem>> =
-            gameDao
-                .observeRecent(12)
-                .map { list -> list.map { it.toDomain() } }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            combine(
+                gameDao.observeRecent(12),
+                enabledPluginIdsFlow,
+            ) { list, enabledPlugins ->
+                list
+                    .map { it.toDomain() }
+                    .filter { PluginRegistry.isGameVisible(it, enabledPlugins) }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val allGames: StateFlow<List<GameItem>> =
-            gameDao
-                .observeAllVisible()
-                .map { list -> list.map { it.toDomain() } }
+            visibleGamesFlow
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val favoriteGames: StateFlow<List<GameItem>> =
-            gameDao
-                .observeFavorites()
-                .map { list -> list.map { it.toDomain() } }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            combine(
+                gameDao.observeFavorites(),
+                enabledPluginIdsFlow,
+            ) { list, enabledPlugins ->
+                list
+                    .map { it.toDomain() }
+                    .filter { PluginRegistry.isGameVisible(it, enabledPlugins) }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val collections: StateFlow<List<GameCollection>> =
             combine(
@@ -163,12 +195,11 @@ class LauncherViewModel
         val filteredPlatformGames: StateFlow<List<GameItem>> =
             combine(
                 _selectedPlatformId,
-                platformDao.observeAll(),
-                gameDao.observeAllVisible(),
+                visibleRawPlatformsFlow,
+                visibleGamesFlow,
                 _filterState,
                 collections,
-            ) { selectedId, rawPlatforms, rawGames, filter, cols ->
-                val domainGames = rawGames.map { it.toDomain() }
+            ) { selectedId, domainPlatforms, domainGames, filter, cols ->
                 val scoped =
                     when {
                         selectedId.isNullOrBlank() -> domainGames
@@ -178,7 +209,7 @@ class LauncherViewModel
                             val canonicalSlug =
                                 PlatformCanonicalizer.resolveCanonicalSlugForPlatformId(
                                     platformId = selectedId,
-                                    platforms = rawPlatforms.map { it.toDomain() },
+                                    platforms = domainPlatforms,
                                 )
                             PlatformCanonicalizer.mergeGamesForCanonicalPlatform(canonicalSlug, domainGames)
                         }
@@ -189,14 +220,14 @@ class LauncherViewModel
 
         val allFilteredGames: StateFlow<List<GameItem>> =
             combine(
-                gameDao.observeAllVisible(),
+                visibleGamesFlow,
                 _filterState,
                 collections,
-            ) { entities, filter, cols ->
+            ) { domainGames, filter, cols ->
                 val resolved =
                     SmartCollectionEvaluator.resolveCollectionGames(
                         collectionId = filter.collectionId,
-                        games = entities.map { it.toDomain() },
+                        games = domainGames,
                         customCollections = cols,
                     )
                 ParsingUtils.applyFilterAndSort(resolved, filter)
@@ -277,12 +308,14 @@ class LauncherViewModel
         ) {
             viewModelScope.launch(Dispatchers.IO) {
                 _isSyncing.value = true
+                val enabledPlugins = themeRepository.observePreferences().first().enabledPluginIds
                 val (msg, isError) =
                     runSyncWork(
                         allowRoot = allowRoot,
                         allowShizuku = allowShizuku,
                         pcOnly = pcOnly,
                         localOnly = localOnly,
+                        enabledPluginIds = enabledPlugins,
                         rommSyncRepository = rommSyncRepository,
                         localRomScanner = localRomScanner,
                         launchCoordinator = launchCoordinator,
@@ -534,8 +567,15 @@ class LauncherViewModel
         }
 
         fun refreshRaForGame(game: GameItem) {
-            val raId = game.raGameId ?: return
-            viewModelScope.launch(Dispatchers.IO) { raRepository.refreshGameProgress(raId, game.raHashMatched) }
+            viewModelScope.launch(Dispatchers.IO) {
+                val enabledPlugins = themeRepository.observePreferences().first().enabledPluginIds
+                if (PluginId.RETROACHIEVEMENTS !in enabledPlugins) {
+                    postBanner("RetroAchievements is disabled in Plugins.")
+                    return@launch
+                }
+                val raId = game.raGameId ?: return@launch
+                raRepository.refreshGameProgress(raId, game.raHashMatched)
+            }
         }
 
         val freeStorageBytes: StateFlow<Long> =

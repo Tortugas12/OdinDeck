@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.ConsoleTab
 import kotlinx.coroutines.delay
@@ -85,7 +87,9 @@ fun ConsoleHudBar(
     onSelectTab: (ConsoleTab) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    visibleTabs: List<ConsoleTab> = PluginRegistry.visibleTabs(PluginId.DEFAULT_UPGRADE_ENABLED),
     tailscaleConnected: Boolean = false,
+    showTailscaleBadge: Boolean = true,
     scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     onPrevTab: () -> Unit = {},
     onNextTab: () -> Unit = {},
@@ -115,6 +119,7 @@ fun ConsoleHudBar(
         ) {
             TabStrip(
                 activeTab = activeTab,
+                visibleTabs = visibleTabs,
                 onSelectTab = onSelectTab,
                 onPrevTab = onPrevTab,
                 onNextTab = onNextTab,
@@ -125,7 +130,7 @@ fun ConsoleHudBar(
                 isSyncing = isSyncing,
                 activeDownloadCount = activeDownloadCount,
                 scrapeProgress = scrapeProgress,
-                tailscaleConnected = tailscaleConnected,
+                tailscaleConnected = tailscaleConnected && showTailscaleBadge,
                 wifiConnected = wifiConnected,
                 batteryPercent = batteryState.first,
                 isCharging = batteryState.second,
@@ -139,6 +144,7 @@ fun ConsoleHudBar(
 @Composable
 private fun TabStrip(
     activeTab: ConsoleTab,
+    visibleTabs: List<ConsoleTab>,
     onSelectTab: (ConsoleTab) -> Unit,
     onPrevTab: () -> Unit,
     onNextTab: () -> Unit,
@@ -155,7 +161,7 @@ private fun TabStrip(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
         ) {
-            ConsoleTab.entries.forEach { tab ->
+            visibleTabs.forEach { tab ->
                 val selected = tab == activeTab
                 val textColor by animateColorAsState(
                     targetValue =

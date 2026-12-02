@@ -79,6 +79,7 @@ data class ConsoleNavState(
             }
 
     companion object {
+        const val SECTION_PLUGINS = "PLUGINS"
         const val SECTION_ROMM = "ROMM"
         const val SECTION_STORAGE = "STORAGE"
         const val SECTION_PC_STREAMING = "PC_STREAMING"
@@ -92,6 +93,7 @@ data class ConsoleNavState(
 
         val SETTINGS_SECTIONS: List<String> =
             listOf(
+                SECTION_PLUGINS,
                 SECTION_ROMM,
                 SECTION_STORAGE,
                 SECTION_PC_STREAMING,
@@ -117,8 +119,9 @@ object ConsoleNavReducer {
     fun initial(
         onboardingCompleted: Boolean,
         defaultStartupTab: String,
+        visibleTabs: List<ConsoleTab> = ConsoleTab.entries,
     ): ConsoleNavState {
-        val startupTab = resolveTab(defaultStartupTab)
+        val startupTab = resolveTab(defaultStartupTab, visibleTabs)
         return ConsoleNavState(
             showOnboarding = !onboardingCompleted,
             activeTab = startupTab,
@@ -126,15 +129,22 @@ object ConsoleNavReducer {
         )
     }
 
-    fun resolveTab(rawName: String): ConsoleTab =
-        ConsoleTab.entries.firstOrNull { it.name.equals(rawName, ignoreCase = true) }
+    fun resolveTab(
+        rawName: String,
+        visibleTabs: List<ConsoleTab> = ConsoleTab.entries,
+    ): ConsoleTab {
+        val candidates = visibleTabs.ifEmpty { ConsoleTab.entries }
+        return candidates.firstOrNull { it.name.equals(rawName, ignoreCase = true) }
+            ?: candidates.firstOrNull()
             ?: ConsoleTab.HOME
+    }
 
     fun finishOnboarding(
         state: ConsoleNavState,
         defaultStartupTab: String,
+        visibleTabs: List<ConsoleTab> = ConsoleTab.entries,
     ): ConsoleNavState {
-        val targetTab = resolveTab(defaultStartupTab)
+        val targetTab = resolveTab(defaultStartupTab, visibleTabs)
         return state.copy(
             showOnboarding = false,
             activeTab = targetTab,
@@ -171,15 +181,36 @@ object ConsoleNavReducer {
     fun cycleTab(
         state: ConsoleNavState,
         forward: Boolean,
+        visibleTabs: List<ConsoleTab> = ConsoleTab.entries,
     ): ConsoleNavState {
-        val tabs = ConsoleTab.entries
-        val delta = if (forward) 1 else -1
-        val next = tabs[(state.activeTab.ordinal + delta + tabs.size) % tabs.size]
+        val tabs = visibleTabs.ifEmpty { ConsoleTab.entries }
+        val currentIdx = tabs.indexOf(state.activeTab)
+        val next =
+            if (currentIdx == -1) {
+                tabs.first()
+            } else {
+                val delta = if (forward) 1 else -1
+                tabs[(currentIdx + delta + tabs.size) % tabs.size]
+            }
         return state.copy(
             activeTab = next,
             showFilterBar = false,
             settingsSection = null,
             lastTransitionForward = forward,
+        )
+    }
+
+    fun sanitizeActiveTab(
+        state: ConsoleNavState,
+        visibleTabs: List<ConsoleTab>,
+    ): ConsoleNavState {
+        val candidates = visibleTabs.ifEmpty { ConsoleTab.entries }
+        if (state.activeTab in candidates) {
+            return state
+        }
+        return state.copy(
+            activeTab = candidates.firstOrNull() ?: ConsoleTab.HOME,
+            showFilterBar = false,
         )
     }
 
@@ -234,7 +265,7 @@ object ConsoleNavReducer {
 
     fun openSettings(
         state: ConsoleNavState,
-        section: String = ConsoleNavState.SECTION_ROMM,
+        section: String = ConsoleNavState.SECTION_PLUGINS,
     ): ConsoleNavState =
         state.copy(
             settingsSection =
@@ -257,12 +288,13 @@ object ConsoleNavReducer {
     fun cycleSettingsSection(
         state: ConsoleNavState,
         forward: Boolean,
+        visibleSections: List<String> = ConsoleNavState.SETTINGS_SECTIONS,
     ): ConsoleNavState {
         val rawCurrent = state.settingsSection ?: return state
         val current =
             dev.odindeck.launcher.ui.settings.SettingsFocusReducer
                 .normalizeCategory(rawCurrent)
-        val sections = ConsoleNavState.SETTINGS_SECTIONS
+        val sections = visibleSections.ifEmpty { ConsoleNavState.SETTINGS_SECTIONS }
         val idx = sections.indexOfFirst { it.equals(current, ignoreCase = true) }.coerceAtLeast(0)
         val delta = if (forward) 1 else -1
         val next = sections[(idx + delta + sections.size) % sections.size]

@@ -7,6 +7,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.network.TailscaleManager
 import dev.odindeck.launcher.core.network.TailscaleStatus
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.core.storage.SaveStorageRouter
 import dev.odindeck.launcher.core.storage.SecretStore
@@ -481,6 +483,10 @@ class SettingsViewModel
             action: String,
             onLaunchIntent: ((Intent) -> Unit)? = null,
         ) {
+            if (!preferences.value.isPluginEnabled(PluginId.TAILSCALE)) {
+                emitBanner("Tailscale VPN is disabled in Plugins.")
+                return
+            }
             if (!tailscaleManager.isInstalled()) {
                 emitBanner("Tailscale app (com.tailscale.ipn) is not installed.", isError = true)
                 return
@@ -621,6 +627,41 @@ class SettingsViewModel
 
         fun updatePreferences(transform: (LauncherPreferences) -> LauncherPreferences) {
             viewModelScope.launch(Dispatchers.IO) { themeRepository.updatePreferences(transform) }
+        }
+
+        fun togglePlugin(
+            pluginId: String,
+            enabled: Boolean,
+        ) {
+            if (pluginId !in PluginId.ALL_BUILTIN) return
+            val pluginName = PluginRegistry.builtinPlugins.firstOrNull { it.id == pluginId }?.name ?: pluginId
+            viewModelScope.launch(Dispatchers.IO) {
+                themeRepository.updatePreferences { prefs ->
+                    val nextPlugins =
+                        if (enabled) {
+                            prefs.enabledPluginIds + pluginId
+                        } else {
+                            prefs.enabledPluginIds - pluginId
+                        }
+                    prefs.copy(
+                        enabledPluginIds = nextPlugins,
+                        usbAnywhereEnabled = PluginId.USB_ANYWHERE in nextPlugins,
+                    )
+                }
+                emitBanner("$pluginName ${if (enabled) "enabled" else "disabled"}.")
+            }
+        }
+
+        fun resetPluginsToDefault() {
+            viewModelScope.launch(Dispatchers.IO) {
+                themeRepository.updatePreferences { prefs ->
+                    prefs.copy(
+                        enabledPluginIds = PluginId.DEFAULT_UPGRADE_ENABLED,
+                        usbAnywhereEnabled = false,
+                    )
+                }
+                emitBanner("Restored default plugins.")
+            }
         }
 
         fun updateAppMetadata(

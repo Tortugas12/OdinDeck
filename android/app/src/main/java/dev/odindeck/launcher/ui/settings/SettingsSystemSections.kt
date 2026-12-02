@@ -32,7 +32,6 @@ import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
-import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
@@ -424,12 +423,14 @@ internal fun LazyListScope.systemSettingsItems(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ConsoleTab.entries.forEach { tab ->
-                ConsoleSelectableButton(
-                    selected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true),
-                    onClick = { actions.onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } },
-                ) { Text(tab.label) }
-            }
+            dev.odindeck.launcher.core.plugin.PluginRegistry
+                .visibleTabs(prefs.enabledPluginIds)
+                .forEach { tab ->
+                    ConsoleSelectableButton(
+                        selected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true),
+                        onClick = { actions.onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } },
+                    ) { Text(tab.label) }
+                }
         }
     }
     item(key = "sys_device_actions") {

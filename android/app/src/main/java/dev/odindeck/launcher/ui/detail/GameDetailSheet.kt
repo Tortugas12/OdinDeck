@@ -85,6 +85,7 @@ fun GameDetailScreen(
     achievements: List<RetroAchievementEntity>,
     artworkCandidates: List<ArtworkCandidate>,
     emulatorState: GameEmulatorUiState? = null,
+    showRetroAchievements: Boolean = true,
     actions: GameDetailActions,
     modifier: Modifier = Modifier,
 ) {
@@ -92,8 +93,8 @@ fun GameDetailScreen(
     val primaryFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = primaryFocus, key = "detail:${game.id}")
 
-    LaunchedEffect(game.id) {
-        if (game.raGameId != null) actions.onRefreshRa()
+    LaunchedEffect(game.id, showRetroAchievements) {
+        if (showRetroAchievements && game.raGameId != null) actions.onRefreshRa()
     }
 
     LazyColumn(
@@ -124,7 +125,7 @@ fun GameDetailScreen(
         if (artworkCandidates.isNotEmpty()) {
             item { ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork) }
         }
-        if (achievements.isNotEmpty()) {
+        if (showRetroAchievements && achievements.isNotEmpty()) {
             item {
                 Text(
                     text = "RetroAchievements (${game.raEarnedCount}/${game.raTotalCount})",

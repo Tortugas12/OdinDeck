@@ -204,8 +204,15 @@ private fun LazyListScope.usbAnywhereSettingsItems(
                             current.enabledStreamingServiceIds -
                                 dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_USBANYWHERE
                         }
+                    val nextPlugins =
+                        if (enabled) {
+                            current.enabledPluginIds + dev.odindeck.launcher.core.plugin.PluginId.USB_ANYWHERE
+                        } else {
+                            current.enabledPluginIds - dev.odindeck.launcher.core.plugin.PluginId.USB_ANYWHERE
+                        }
                     current.copy(
                         usbAnywhereEnabled = enabled,
+                        enabledPluginIds = nextPlugins,
                         enabledStreamingServiceIds = nextServices,
                     )
                 }

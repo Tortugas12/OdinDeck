@@ -12,7 +12,7 @@ data class SettingsFocusState(
     val focusFirstDetailControl: Boolean = false,
 ) {
     companion object {
-        const val DEFAULT_CATEGORY = "ROMM"
+        const val DEFAULT_CATEGORY = "PLUGINS"
     }
 }
 
@@ -36,10 +36,21 @@ data class SettingsBackResult(
 object SettingsFocusReducer {
     fun normalizeCategory(raw: String?): String =
         when (val normalized = raw?.trim()?.uppercase()) {
-            null, "", "ROMM_BIOS", "ROMM" -> SettingsFocusState.DEFAULT_CATEGORY
+            null, "" -> SettingsFocusState.DEFAULT_CATEGORY
+            "ROMM_BIOS", "ROMM" -> "ROMM"
             "SCRAPERS_RA", "SCRAPERS" -> "SCRAPERS"
             else -> normalized
         }
+
+    fun sanitizeCategory(
+        raw: String?,
+        visibleSections: List<String>,
+    ): String {
+        val normalized = normalizeCategory(raw)
+        if (visibleSections.isEmpty()) return SettingsFocusState.DEFAULT_CATEGORY
+        return visibleSections.firstOrNull { it.equals(normalized, ignoreCase = true) }
+            ?: visibleSections.first()
+    }
 
     fun initial(initialSection: String? = null): SettingsFocusState =
         SettingsFocusState(

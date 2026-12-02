@@ -108,26 +108,34 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `L1 and R1 cycle all 10 settings categories cleanly with wrap-around and legacy alias support`() {
-        assertEquals(10, ConsoleNavState.SETTINGS_SECTIONS.size)
+    fun `L1 and R1 cycle all 11 settings categories cleanly with wrap-around and legacy alias support`() {
+        assertEquals(11, ConsoleNavState.SETTINGS_SECTIONS.size)
+        assertEquals(ConsoleNavState.SECTION_PLUGINS, ConsoleNavState.SETTINGS_SECTIONS.first())
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         state = ConsoleNavReducer.openSettings(state, "ROMM_BIOS")
         assertEquals("ROMM", state.settingsSection)
 
+        val rommStartIndex = ConsoleNavState.SETTINGS_SECTIONS.indexOf("ROMM")
+        val expectedOrder =
+            ConsoleNavState.SETTINGS_SECTIONS.drop(rommStartIndex) +
+                ConsoleNavState.SETTINGS_SECTIONS.take(rommStartIndex) +
+                "ROMM"
         val visited = mutableListOf(state.settingsSection)
         repeat(ConsoleNavState.SETTINGS_SECTIONS.size) {
             state = ConsoleNavReducer.cycleSettingsSection(state, forward = true)
             visited.add(state.settingsSection)
         }
-        assertEquals(ConsoleNavState.SETTINGS_SECTIONS + "ROMM", visited)
+        assertEquals(expectedOrder, visited)
 
-        // Wrap backwards from first category to last
+        // Wrap backwards from first category (PLUGINS) to last (SYSTEM)
+        state = ConsoleNavReducer.openSettings(state)
+        assertEquals(ConsoleNavState.SECTION_PLUGINS, state.settingsSection)
         state = ConsoleNavReducer.cycleSettingsSection(state, forward = false)
         assertEquals("SYSTEM", state.settingsSection)
 
-        // Wrap forwards from last category to first
+        // Wrap forwards from last category (SYSTEM) to first (PLUGINS)
         state = ConsoleNavReducer.cycleSettingsSection(state, forward = true)
-        assertEquals("ROMM", state.settingsSection)
+        assertEquals(ConsoleNavState.SECTION_PLUGINS, state.settingsSection)
 
         // Legacy SCRAPERS_RA alias resolves to SCRAPERS
         val legacyScrapers = ConsoleNavReducer.openSettings(state, "SCRAPERS_RA")
