@@ -346,7 +346,7 @@ class PcEasySetupAndApolloAutoDetectTest {
                     apolloAppId = "42",
                 )
 
-            val launcher = ArtemisLauncher(context, apolloClient, playniteClient)
+            val launcher = ArtemisLauncher(context, apolloClient, playniteClient, mockk(relaxed = true))
             val resolvedLaunch = launcher.preparePcGameLaunch(game)
             assertTrue(resolvedLaunch is ArtemisLauncher.PcLaunchResult.LaunchedIntent)
             coVerify(exactly = 1) { apolloClient.fetchServerInfo() }

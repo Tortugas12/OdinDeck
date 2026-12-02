@@ -71,7 +71,9 @@ data class LauncherPreferences(
     val gridColumns: Int = DEFAULT_GRID_COLUMNS,
     val libraryLayoutMode: String = LIBRARY_LAYOUT_GRID,
     val systemIconPack: String = DEFAULT_SYSTEM_ICON_PACK,
-    val defaultPcStreamClient: String = DEFAULT_PC_STREAM_CLIENT,
+    val usbAnywhereEnabled: Boolean = false,
+    val usbAnywhereAutoHandoff: Boolean = false,
+    val usbAnywherePort: Int = DEFAULT_USB_ANYWHERE_PORT,
     val enabledStreamingServiceIds: Set<String> = DEFAULT_ENABLED_STREAMING_SERVICES,
     val enabledScraperIds: Set<String> = DEFAULT_ENABLED_SCRAPERS,
 ) {
@@ -82,7 +84,7 @@ data class LauncherPreferences(
         const val BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"
         const val DEFAULT_STARTUP_TAB = "HOME"
         const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
-        const val DEFAULT_PC_STREAM_CLIENT = "ARTEMIS"
+        const val DEFAULT_USB_ANYWHERE_PORT = 3242
         const val MIN_GRID_COLUMNS = 4
         const val MAX_GRID_COLUMNS = 8
         const val DEFAULT_GRID_COLUMNS = 6
@@ -91,7 +93,6 @@ data class LauncherPreferences(
         const val DEFAULT_SYSTEM_ICON_PACK = "SILHOUETTE"
         val ALLOWED_LIBRARY_LAYOUTS: Set<String> = setOf(LIBRARY_LAYOUT_GRID, LIBRARY_LAYOUT_SINGLE_ROW)
         val ALLOWED_SYSTEM_ICON_PACKS: Set<String> = setOf("SILHOUETTE", "EMBLEMS", "BLUEPRINT", "OLED_NEON")
-        val ALLOWED_PC_STREAM_CLIENTS: Set<String> = setOf("ARTEMIS", "STEAM_LINK")
         val DEFAULT_ENABLED_STREAMING_SERVICES: Set<String> =
             setOf(
                 dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS,
@@ -155,7 +156,9 @@ class ThemePackRepository {
     private val keyGridColumns = intPreferencesKey("grid_columns")
     private val keyLibraryLayoutMode = stringPreferencesKey("library_layout_mode")
     private val keySystemIconPack = stringPreferencesKey("system_icon_pack")
-    private val keyDefaultPcStreamClient = stringPreferencesKey("default_pc_stream_client")
+    private val keyUsbAnywhereEnabled = booleanPreferencesKey("usb_anywhere_enabled")
+    private val keyUsbAnywhereAutoHandoff = booleanPreferencesKey("usb_anywhere_auto_handoff")
+    private val keyUsbAnywherePort = intPreferencesKey("usb_anywhere_port")
     private val keyEnabledStreamingServices = stringSetPreferencesKey("enabled_streaming_services")
     private val keyArtemisDefaultMigrated = booleanPreferencesKey("artemis_default_migrated")
     private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
@@ -348,10 +351,11 @@ class ThemePackRepository {
                 updated.systemIconPack
                     .takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
                     ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
-            p[keyDefaultPcStreamClient] =
-                updated.defaultPcStreamClient
-                    .takeIf { it in LauncherPreferences.ALLOWED_PC_STREAM_CLIENTS }
-                    ?: LauncherPreferences.DEFAULT_PC_STREAM_CLIENT
+            p[keyUsbAnywhereEnabled] = updated.usbAnywhereEnabled
+            p[keyUsbAnywhereAutoHandoff] = updated.usbAnywhereAutoHandoff
+            p[keyUsbAnywherePort] =
+                dev.odindeck.launcher.data.pc.UsbAnywhereClient
+                    .sanitizePort(updated.usbAnywherePort)
             p[keyEnabledStreamingServices] = updated.enabledStreamingServiceIds
             if (updated.enabledStreamingServiceIds != previous.enabledStreamingServiceIds ||
                 dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS !in updated.enabledStreamingServiceIds
@@ -394,10 +398,17 @@ class ThemePackRepository {
             p[keySystemIconPack]
                 ?.takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
                 ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
-        val streamClient =
-            p[keyDefaultPcStreamClient]
-                ?.takeIf { it in LauncherPreferences.ALLOWED_PC_STREAM_CLIENTS }
-                ?: LauncherPreferences.DEFAULT_PC_STREAM_CLIENT
+        val rawStartupTab = p.orDefault(keyDefaultStartupTab, LauncherPreferences.DEFAULT_STARTUP_TAB)
+        val sanitizedStartupTab =
+            if (rawStartupTab.equals("APPS", ignoreCase = true)) {
+                LauncherPreferences.DEFAULT_STARTUP_TAB
+            } else {
+                rawStartupTab
+            }
+        val usbAnywherePort =
+            dev.odindeck.launcher.data.pc.UsbAnywhereClient.sanitizePort(
+                p.orDefault(keyUsbAnywherePort, LauncherPreferences.DEFAULT_USB_ANYWHERE_PORT),
+            )
         return LauncherPreferences(
             activeThemeId = p.orDefault(keyThemeId, LauncherPreferences.BUILTIN_DARK_ID),
             customThemeJson = p[keyCustomThemeJson],
@@ -417,13 +428,15 @@ class ThemePackRepository {
             baseBiosDisplayName = p.orDefault(keyBaseBiosDisplayName, ""),
             biosFlatLayout = p.orDefault(keyBiosFlatLayout, false),
             themesTreeUri = p[keyThemesTreeUri],
-            defaultStartupTab = p.orDefault(keyDefaultStartupTab, LauncherPreferences.DEFAULT_STARTUP_TAB),
+            defaultStartupTab = sanitizedStartupTab,
             tailscaleRoutingMode = p.orDefault(keyTailscaleRoutingMode, LauncherPreferences.DEFAULT_TAILSCALE_ROUTING_MODE),
             showSystemBadgeOnTiles = p.orDefault(keyShowSystemBadgeOnTiles, true),
             gridColumns = gridColumns,
             libraryLayoutMode = layoutMode,
             systemIconPack = iconPack,
-            defaultPcStreamClient = streamClient,
+            usbAnywhereEnabled = p.orDefault(keyUsbAnywhereEnabled, false),
+            usbAnywhereAutoHandoff = p.orDefault(keyUsbAnywhereAutoHandoff, false),
+            usbAnywherePort = usbAnywherePort,
             enabledStreamingServiceIds = resolvedStreaming,
             enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
         )

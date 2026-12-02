@@ -76,6 +76,9 @@ data class PcStreamingUiState(
     val playniteStatus: String? = null,
     val apolloConnected: Boolean = false,
     val apolloStatus: String? = null,
+    val usbAnywhereInstalled: Boolean = false,
+    val usbAnywhereLanIp: String? = null,
+    val usbAnywhereTailscaleIp: String? = null,
 )
 
 data class ScraperUiState(
@@ -123,6 +126,7 @@ class SettingsViewModel
         private val appsRepository: InstalledAppsRepository,
         private val themeRepository: ThemePackRepository,
         private val tailscaleManager: TailscaleManager,
+        private val usbAnywhereClient: dev.odindeck.launcher.data.pc.UsbAnywhereClient,
     ) : ViewModel() {
         private val loadedPreferences: StateFlow<LauncherPreferences?> =
             themeRepository
@@ -180,9 +184,11 @@ class SettingsViewModel
                 serverConfigDao.observeByKey(PlayniteBridgeClient.CONFIG_KEY_PLAYNITE),
                 serverConfigDao.observeByKey(ApolloAdminClient.CONFIG_KEY_APOLLO),
                 pcDiagnosticsFlow,
-            ) { playnite, apollo, diag ->
+                tailscaleStatus,
+            ) { playnite, apollo, diag, tsStatus ->
                 val apolloExtra = pcStreaming.apollo.decodeExtra(apollo?.extraJson)
                 val tsHost = apolloExtra.tailscaleHost.ifBlank { pcStreaming.playnite.getTailscaleHost(playnite) }
+                val usbEndpoints = usbAnywhereClient.resolveDeviceEndpoints()
                 PcStreamingUiState(
                     hostIp = apollo?.hostIp.orEmpty().ifBlank { playnite?.hostIp.orEmpty() },
                     tailscaleHost = tsHost,
@@ -198,6 +204,9 @@ class SettingsViewModel
                     playniteStatus = diag.playniteStatus,
                     apolloConnected = diag.apolloConnected,
                     apolloStatus = diag.apolloStatus,
+                    usbAnywhereInstalled = usbAnywhereClient.findInstalledPackage() != null,
+                    usbAnywhereLanIp = usbEndpoints.lanIp,
+                    usbAnywhereTailscaleIp = tsStatus.tailscaleIp ?: usbEndpoints.tailscaleIp,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PcStreamingUiState())
 

@@ -38,5 +38,7 @@ playnite-bridge/.vs/
 *_Antigravity_Plan.md
 *_modifications_rev_*.md
 *_Modifications_Rev_*.md
+odindeck_icon_packs_part*.zip
+.env*
 *.log
 *.tmp
