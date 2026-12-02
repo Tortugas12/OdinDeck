@@ -57,11 +57,13 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.AppsDrawerActions
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
@@ -73,15 +75,15 @@ import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
-private const val APPS_DRAWER_KEY = "drawer:APPS"
+private const val APPS_SCREEN_KEY = "tab:APPS"
 
 @Composable
-fun AppDrawerContent(
+fun AndroidAppsScreen(
     apps: List<InstalledAppItem>,
     initialCategory: AppCategory?,
     actions: AppsDrawerActions,
     modifier: Modifier = Modifier,
-    gridColumns: Int = 4,
+    gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     onFocusApp: (InstalledAppItem?) -> Unit = {},
     externalMenuApp: InstalledAppItem? = null,
     onRequestAppOptions: ((InstalledAppItem) -> Unit)? = null,
@@ -109,15 +111,29 @@ fun AppDrawerContent(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
-        AppDrawerHeader(
-            heading = heading,
-            count = visibleApps.size,
-            showHidden = showHidden,
-            onToggleShowHidden = { showHidden = !showHidden },
+        ConsoleTabHeader(
+            title = "$heading (${visibleApps.size})",
+            subtitle = "Press A to launch, or X / long-press to move folders or pin to Home.",
+            trailingContent = {
+                FilterChip(
+                    selected = showHidden,
+                    onClick = { showHidden = !showHidden },
+                    label = { Text(if (showHidden) "Showing Hidden" else "Show Hidden") },
+                    leadingIcon = {
+                        Icon(
+                            if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier.focusProperties { canFocus = false },
+                )
+            },
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         CategoryFilterBar(
             apps = apps,
             selectedCategory = selectedCategory,
@@ -137,7 +153,7 @@ fun AppDrawerContent(
         } else {
             AppsGrid(
                 apps = visibleApps,
-                gridColumns = resolveEffectiveGridColumns(gridColumns).coerceAtMost(4),
+                gridColumns = resolveEffectiveGridColumns(gridColumns),
                 onLaunchApp = actions.onLaunchApp,
                 onOpenOptions = openOptions,
                 onFocusApp = onFocusApp,
@@ -166,50 +182,6 @@ fun AppDrawerContent(
 }
 
 @Composable
-private fun AppDrawerHeader(
-    heading: String,
-    count: Int,
-    showHidden: Boolean,
-    onToggleShowHidden: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "$heading ($count)",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "A Launch • X / Hold Options • Select Close",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        FilterChip(
-            selected = showHidden,
-            onClick = onToggleShowHidden,
-            label = { Text(if (showHidden) "Showing Hidden" else "Show Hidden") },
-            leadingIcon = {
-                Icon(
-                    if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-            },
-            modifier = Modifier.focusProperties { canFocus = false },
-        )
-    }
-}
-
-@Composable
 private fun AppsGrid(
     apps: List<InstalledAppItem>,
     gridColumns: Int,
@@ -218,7 +190,7 @@ private fun AppsGrid(
     onFocusApp: (InstalledAppItem?) -> Unit,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
-    val saved = remember { focusMemory.get(APPS_DRAWER_KEY) }
+    val saved = remember { focusMemory.get(APPS_SCREEN_KEY) }
     val gridState =
         rememberLazyGridState(
             initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
@@ -227,14 +199,14 @@ private fun AppsGrid(
     DisposableEffect(gridState) {
         onDispose {
             focusMemory.recordScroll(
-                APPS_DRAWER_KEY,
+                APPS_SCREEN_KEY,
                 gridState.firstVisibleItemIndex,
                 gridState.firstVisibleItemScrollOffset,
             )
         }
     }
     val appKeys = remember(apps) { apps.map { it.packageName } }
-    val targetIndex = remember(appKeys) { focusMemory.resolveTargetIndex(APPS_DRAWER_KEY, appKeys) }
+    val targetIndex = remember(appKeys) { focusMemory.resolveTargetIndex(APPS_SCREEN_KEY, appKeys) }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = apps.size, enabled = apps.isNotEmpty())
 
@@ -252,7 +224,7 @@ private fun AppsGrid(
                 onLaunch = { onLaunchApp(app.packageName) },
                 onOpenOptions = { onOpenOptions(app) },
                 onFocused = {
-                    focusMemory.recordFocus(APPS_DRAWER_KEY, app.packageName)
+                    focusMemory.recordFocus(APPS_SCREEN_KEY, app.packageName)
                     onFocusApp(app)
                 },
                 focusRequester = if (index == targetIndex) initialFocus else null,

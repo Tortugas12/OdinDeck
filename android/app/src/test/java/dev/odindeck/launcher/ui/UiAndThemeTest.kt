@@ -76,9 +76,7 @@ class UiAndThemeTest {
         assertEquals(GamepadAction.BACK, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_A, true))
         assertEquals(GamepadAction.CONFIRM, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_B, true))
         assertEquals(GamepadAction.FILTER_BAR, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_Y, false))
-        assertEquals(GamepadAction.APP_DRAWER, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_SELECT, false))
-        assertEquals(GamepadAction.QUICK_MENU, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_START, false))
-        assertEquals(GamepadAction.GO_HOME, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_MODE, false))
+        assertEquals(GamepadAction.QUICK_SETTINGS, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_START, false))
     }
 
     @Test

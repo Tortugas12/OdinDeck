@@ -72,7 +72,9 @@ data class AppsDrawerActions(
 
 data class GameDetailActions(
     val onPrimaryAction: () -> Unit,
+    val isSteamLinkInstalled: Boolean = false,
     val onLaunchViaArtemis: () -> Unit = onPrimaryAction,
+    val onLaunchViaSteamLink: () -> Unit = {},
     val onSetCompletionStatus: (CompletionStatus) -> Unit = {},
     val onOpenCollections: () -> Unit = {},
     val onDeleteLocalRom: () -> Unit,
@@ -107,7 +109,6 @@ data class SettingsActions(
     val onPairPcCode: (hostIpOrTailscale: String, code: String) -> Unit = { _, _ -> },
     val onTestPcConnection: () -> Unit = {},
     val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
-    val onOpenUsbAnywhere: () -> Unit = {},
     val onConnectTailscale: () -> Unit = {},
     val onDisconnectTailscale: () -> Unit = {},
     val onOpenTailscaleApp: () -> Unit = {},
@@ -153,6 +154,7 @@ enum class ConsoleTab(
     ALL_GAMES("All Games"),
     SYSTEMS("Systems"),
     STREAMING("Streaming"),
+    APPS("Apps"),
     BIOS("BIOS"),
     DOWNLOADS("Downloads"),
 }
@@ -179,7 +181,6 @@ data class StreamingActions(
 data class QuickConsoleDrawerCallbacks(
     val onToggleTailscale: (connect: Boolean) -> Unit,
     val onWakePc: () -> Unit,
-    val onOpenUsbAnywhere: () -> Unit = {},
     val onCancelScrape: () -> Unit,
     val onOpenDownloads: () -> Unit,
     val onOpenStats: () -> Unit,

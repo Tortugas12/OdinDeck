@@ -3,18 +3,13 @@ package dev.odindeck.launcher.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -26,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -35,14 +29,14 @@ import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
-import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.db.DownloadStatus
+import dev.odindeck.launcher.data.pc.ArtemisLauncher
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.apps.AndroidAppsScreen
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
-import dev.odindeck.launcher.ui.components.AppDrawerOverlay
 import dev.odindeck.launcher.ui.components.AssignGameCollectionsDialog
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
@@ -76,11 +70,6 @@ import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 
-private enum class ActiveDrawer {
-    APPS,
-    QUICK_CONSOLE,
-}
-
 private data class HostDeps(
     val onLaunchIntent: (Intent) -> Unit,
     val onRequestHomeRole: () -> Unit,
@@ -90,19 +79,18 @@ private data class HostDeps(
     val onPickThemesFolder: () -> Unit,
     val onEnsureNotificationPermission: () -> Unit,
     val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
-    val onMarkPcStreamLaunch: () -> Unit = {},
     val launcherViewModel: LauncherViewModel,
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
 ) {
-    fun launchOrDownload(game: GameItem) {
+    fun launchOrDownload(
+        game: GameItem,
+        preferredClient: ArtemisLauncher.PcStreamClient = ArtemisLauncher.PcStreamClient.ARTEMIS,
+    ) {
         if (!game.isInstalled && game.sourceType != SourceType.PLAYNITE_PC) {
             onEnsureNotificationPermission()
         }
-        if (game.sourceType == SourceType.PLAYNITE_PC) {
-            onMarkPcStreamLaunch()
-        }
-        launcherViewModel.launchGame(game, onLaunchIntent)
+        launcherViewModel.launchGameWithClient(game, preferredClient, onLaunchIntent)
     }
 }
 
@@ -110,26 +98,18 @@ private data class HostModalState(
     val quickActionsGame: GameItem? = null,
     val assignCollectionsGame: GameItem? = null,
     val showManageCollections: Boolean = false,
-    val showAppDrawer: Boolean = false,
-    val appDrawerCategory: AppCategory? = null,
     val showQuickDrawer: Boolean = false,
-    val lastOpenedDrawer: ActiveDrawer? = null,
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
 ) {
-    val hasBlockingDialog: Boolean
+    val hasAnyOpen: Boolean
         get() =
             quickActionsGame != null ||
                 assignCollectionsGame != null ||
                 showManageCollections ||
+                showQuickDrawer ||
                 editingPlatform != null ||
                 menuApp != null
-
-    val hasDrawerOpen: Boolean
-        get() = showAppDrawer || showQuickDrawer
-
-    val hasAnyOpen: Boolean
-        get() = hasBlockingDialog || hasDrawerOpen
 }
 
 private data class HostFocusState(
@@ -221,149 +201,6 @@ private object HostNavCoordinator {
             }
         return candidate?.takeIf(String::isNotBlank)?.let(PlatformCanonicalizer::canonicalSlug) ?: lastResolved
     }
-
-    fun dismissTopModalLayer(modal: HostModalState): HostModalState =
-        when {
-            modal.menuApp != null -> modal.copy(menuApp = null)
-            modal.hasBlockingDialog ->
-                modal.copy(
-                    quickActionsGame = null,
-                    assignCollectionsGame = null,
-                    showManageCollections = false,
-                    editingPlatform = null,
-                    menuApp = null,
-                )
-            modal.showAppDrawer && modal.showQuickDrawer ->
-                if (modal.lastOpenedDrawer == ActiveDrawer.APPS) {
-                    modal.copy(
-                        showAppDrawer = false,
-                        appDrawerCategory = null,
-                        lastOpenedDrawer = ActiveDrawer.QUICK_CONSOLE,
-                    )
-                } else {
-                    modal.copy(showQuickDrawer = false, lastOpenedDrawer = ActiveDrawer.APPS)
-                }
-            modal.showAppDrawer -> modal.copy(showAppDrawer = false, appDrawerCategory = null, lastOpenedDrawer = null)
-            modal.showQuickDrawer -> modal.copy(showQuickDrawer = false, lastOpenedDrawer = null)
-            else -> HostModalState()
-        }
-
-    fun toggleAppDrawerModal(modal: HostModalState): HostModalState {
-        val opening = !modal.showAppDrawer
-        return modal.copy(
-            showAppDrawer = opening,
-            appDrawerCategory = if (opening) modal.appDrawerCategory else null,
-            lastOpenedDrawer =
-                when {
-                    opening -> ActiveDrawer.APPS
-                    modal.showQuickDrawer -> ActiveDrawer.QUICK_CONSOLE
-                    else -> null
-                },
-        )
-    }
-
-    fun toggleQuickDrawerModal(modal: HostModalState): HostModalState {
-        val opening = !modal.showQuickDrawer
-        return modal.copy(
-            showQuickDrawer = opening,
-            lastOpenedDrawer =
-                when {
-                    opening -> ActiveDrawer.QUICK_CONSOLE
-                    modal.showAppDrawer -> ActiveDrawer.APPS
-                    else -> null
-                },
-        )
-    }
-
-    fun handleGlobalGamepadAction(
-        action: GamepadAction,
-        navState: ConsoleNavState,
-        focusState: HostFocusState,
-        modalState: HostModalState,
-        onUpdateNav: (ConsoleNavState) -> Unit,
-        onUpdateModal: (HostModalState) -> Unit,
-        onResetSettingsFocus: () -> Unit,
-        onBack: () -> Unit,
-        onTabFeedback: () -> Unit,
-        onConfirmFeedback: () -> Unit,
-    ) {
-        if (navState.showOnboarding) return
-        when (action) {
-            GamepadAction.GO_HOME -> {
-                onConfirmFeedback()
-                onUpdateModal(HostModalState())
-                onResetSettingsFocus()
-                onUpdateNav(ConsoleNavReducer.goHome(navState))
-            }
-            GamepadAction.APP_DRAWER ->
-                if (!modalState.hasBlockingDialog) {
-                    onConfirmFeedback()
-                    onUpdateModal(toggleAppDrawerModal(modalState))
-                }
-            GamepadAction.QUICK_MENU ->
-                if (!modalState.hasBlockingDialog) {
-                    onConfirmFeedback()
-                    onUpdateModal(toggleQuickDrawerModal(modalState))
-                }
-            GamepadAction.QUICK_ACTIONS ->
-                triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
-            GamepadAction.BACK -> onBack()
-            GamepadAction.FILTER_BAR ->
-                if (!modalState.hasAnyOpen && navState.supportsFilterBar) {
-                    onConfirmFeedback()
-                    onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
-                }
-            GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB ->
-                if (!modalState.hasAnyOpen) {
-                    handleTabCycle(navState, action == GamepadAction.NEXT_TAB, onTabFeedback, onUpdateNav)
-                }
-            GamepadAction.CONFIRM -> Unit
-        }
-    }
-
-    private fun handleTabCycle(
-        navState: ConsoleNavState,
-        forward: Boolean,
-        onTabFeedback: () -> Unit,
-        onUpdateNav: (ConsoleNavState) -> Unit,
-    ) {
-        when {
-            navState.isSettingsOpen -> {
-                onTabFeedback()
-                onUpdateNav(ConsoleNavReducer.cycleSettingsSection(navState, forward))
-            }
-            navState.isHudVisible -> {
-                onTabFeedback()
-                onUpdateNav(ConsoleNavReducer.cycleTab(navState, forward))
-            }
-        }
-    }
-
-    private fun triggerContextAction(
-        navState: ConsoleNavState,
-        focusState: HostFocusState,
-        modalState: HostModalState,
-        onConfirmFeedback: () -> Unit,
-        onUpdateModal: (HostModalState) -> Unit,
-    ) {
-        if (modalState.showAppDrawer && !modalState.hasBlockingDialog && focusState.focusedApp != null) {
-            onConfirmFeedback()
-            onUpdateModal(modalState.copy(menuApp = focusState.focusedApp))
-            return
-        }
-        if (modalState.hasAnyOpen || navState.isSettingsOpen || navState.currentDestination is TabDestination.GameDetail) return
-        val dest = navState.currentDestination
-        when {
-            dest == TabDestination.Root(ConsoleTab.SYSTEMS) && focusState.focusedPlatform != null -> {
-                onConfirmFeedback()
-                onUpdateModal(HostModalState(editingPlatform = focusState.focusedPlatform))
-            }
-            focusState.focusedGame != null -> {
-                onConfirmFeedback()
-                onUpdateModal(HostModalState(quickActionsGame = focusState.focusedGame))
-            }
-        }
-    }
 }
 
 @Composable
@@ -431,16 +268,14 @@ private fun OdinDeckLoadedHost(
         mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab))
     }
     var modalState by remember { mutableStateOf(HostModalState()) }
-    var lastLaunchWasPcStream by remember { mutableStateOf(false) }
     var focusedPlatform by remember { mutableStateOf<PlatformItem?>(null) }
     var focusedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
     var settingsFocusState by remember { mutableStateOf(SettingsFocusReducer.initial()) }
     var filterEditingFieldKey by remember { mutableStateOf<String?>(null) }
-    val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { lastLaunchWasPcStream = true }) }
 
     val applyNav: (ConsoleNavState) -> Unit = { updated ->
         if (updated.activeTab != navState.activeTab) {
-            trackedDeps.launcherViewModel.updateFocusedGame(null)
+            deps.launcherViewModel.updateFocusedGame(null)
             focusedPlatform = null
             focusedApp = null
         }
@@ -450,38 +285,30 @@ private fun OdinDeckLoadedHost(
     }
     val focusState = HostFocusState(focusedGame, focusedPlatform, focusedApp)
     val shellState =
-        collectShellUiState(navState, prefs, modalState, settingsFocusState, filterEditingFieldKey, focusState, trackedDeps)
+        collectShellUiState(navState, prefs, modalState, settingsFocusState, filterEditingFieldKey, focusState, deps)
     val performBack: () -> Unit = {
         HostNavCoordinator.dispatchBack(
             state = shellState,
             onClearFilterEdit = { filterEditingFieldKey = null },
             onUpdateSettingsFocus = { settingsFocusState = it },
-            onDismissModal = { modalState = HostNavCoordinator.dismissTopModalLayer(modalState) },
+            onDismissModal = { modalState = HostModalState() },
             onApplyNav = applyNav,
             onBackFeedback = { feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
         )
     }
 
-    val sideEffectCallbacks =
-        HostSideEffectCallbacks(
-            onClearPcStreamLaunch = { lastLaunchWasPcStream = false },
-            onUpdateNav = applyNav,
-            onUpdateModal = { modalState = it },
-            onResetSettingsFocus = { settingsFocusState = SettingsFocusReducer.initial() },
-            onBack = performBack,
-        )
-
     BackHandler(enabled = !navState.showOnboarding) { performBack() }
     OdinDeckSideEffects(
-        deps = trackedDeps,
+        deps = deps,
         shellState = shellState,
         focusState = focusState,
-        lastLaunchWasPcStream = lastLaunchWasPcStream,
         resumeEvents = resumeEvents,
         gamepadActions = gamepadActions,
         prefs = prefs,
         feedback = feedback,
-        callbacks = sideEffectCallbacks,
+        onUpdateNav = applyNav,
+        onUpdateModal = { modalState = it },
+        onBack = performBack,
     )
 
     OdinDeckTheme(themePack = themePack, activeConsoleSlug = shellState.activeConsoleSlug) {
@@ -492,7 +319,7 @@ private fun OdinDeckLoadedHost(
             LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
         ) {
             OdinDeckShell(
-                deps = trackedDeps,
+                deps = deps,
                 state = shellState,
                 onUpdateNav = applyNav,
                 onUpdateModal = { modalState = it },
@@ -506,14 +333,6 @@ private fun OdinDeckLoadedHost(
         }
     }
 }
-
-private data class HostSideEffectCallbacks(
-    val onClearPcStreamLaunch: () -> Unit,
-    val onUpdateNav: (ConsoleNavState) -> Unit,
-    val onUpdateModal: (HostModalState) -> Unit,
-    val onResetSettingsFocus: () -> Unit,
-    val onBack: () -> Unit,
-)
 
 @Composable
 private fun collectShellUiState(
@@ -570,19 +389,21 @@ private fun OdinDeckSideEffects(
     deps: HostDeps,
     shellState: ShellUiState,
     focusState: HostFocusState,
-    lastLaunchWasPcStream: Boolean,
     resumeEvents: SharedFlow<Long>,
     gamepadActions: SharedFlow<GamepadAction>,
     prefs: LauncherPreferences,
     feedback: ConsoleFeedbackManager,
-    callbacks: HostSideEffectCallbacks,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onBack: () -> Unit,
 ) {
     val rootView = LocalView.current
     val latestShellState by androidx.compose.runtime.rememberUpdatedState(shellState)
     val latestFocusState by androidx.compose.runtime.rememberUpdatedState(focusState)
-    val latestLastLaunchWasPcStream by androidx.compose.runtime.rememberUpdatedState(lastLaunchWasPcStream)
     val latestPrefs by androidx.compose.runtime.rememberUpdatedState(prefs)
-    val latestCallbacks by androidx.compose.runtime.rememberUpdatedState(callbacks)
+    val latestOnUpdateNav by androidx.compose.runtime.rememberUpdatedState(onUpdateNav)
+    val latestOnUpdateModal by androidx.compose.runtime.rememberUpdatedState(onUpdateModal)
+    val latestOnBack by androidx.compose.runtime.rememberUpdatedState(onBack)
     LaunchedEffect(shellState.activeBanner?.id) {
         val banner = shellState.activeBanner ?: return@LaunchedEffect
         if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
@@ -593,10 +414,6 @@ private fun OdinDeckSideEffects(
     LaunchedEffect(resumeEvents) {
         resumeEvents.collect { nowMs ->
             deps.streamingServicesViewModel.refresh()
-            if (latestLastLaunchWasPcStream) {
-                latestCallbacks.onClearPcStreamLaunch()
-                deps.launcherViewModel.triggerUsbAnywhereUndoIfNeeded()
-            }
             deps.launcherViewModel.onAppResumedFromGame(
                 nowMs = nowMs,
                 allowRoot = latestPrefs.allowRootSaves,
@@ -607,18 +424,100 @@ private fun OdinDeckSideEffects(
     }
     LaunchedEffect(gamepadActions) {
         gamepadActions.collect { action ->
-            HostNavCoordinator.handleGlobalGamepadAction(
+            handleGlobalGamepadAction(
                 action = action,
                 navState = latestShellState.navState,
                 focusState = latestFocusState,
                 modalState = latestShellState.modalState,
-                onUpdateNav = latestCallbacks.onUpdateNav,
-                onUpdateModal = latestCallbacks.onUpdateModal,
-                onResetSettingsFocus = latestCallbacks.onResetSettingsFocus,
-                onBack = latestCallbacks.onBack,
+                onUpdateNav = latestOnUpdateNav,
+                onUpdateModal = latestOnUpdateModal,
+                onBack = latestOnBack,
                 onTabFeedback = { feedback.onTabSwitch(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
                 onConfirmFeedback = { feedback.onConfirm(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
             )
+        }
+    }
+}
+
+private fun handleGlobalGamepadAction(
+    action: GamepadAction,
+    navState: ConsoleNavState,
+    focusState: HostFocusState,
+    modalState: HostModalState,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onBack: () -> Unit,
+    onTabFeedback: () -> Unit,
+    onConfirmFeedback: () -> Unit,
+) {
+    if (navState.showOnboarding) return
+    if (action == GamepadAction.QUICK_MENU && (!modalState.hasAnyOpen || modalState.showQuickDrawer)) {
+        onConfirmFeedback()
+        onUpdateModal(if (modalState.showQuickDrawer) HostModalState() else HostModalState(showQuickDrawer = true))
+        return
+    }
+    if (modalState.hasAnyOpen && action != GamepadAction.BACK) return
+
+    when (action) {
+        GamepadAction.BACK -> onBack()
+        GamepadAction.FILTER_BAR -> {
+            if (navState.supportsFilterBar) {
+                onConfirmFeedback()
+                onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
+            }
+        }
+        GamepadAction.QUICK_SETTINGS -> {
+            onConfirmFeedback()
+            if (!navState.isSettingsOpen) onUpdateNav(ConsoleNavReducer.openSettings(navState))
+        }
+        GamepadAction.QUICK_MENU -> Unit
+        GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB ->
+            handleTabCycle(navState, action == GamepadAction.NEXT_TAB, onTabFeedback, onUpdateNav)
+        GamepadAction.QUICK_ACTIONS -> {
+            triggerContextAction(navState, focusState, onConfirmFeedback, onUpdateModal)
+        }
+        GamepadAction.CONFIRM -> Unit
+    }
+}
+
+private fun handleTabCycle(
+    navState: ConsoleNavState,
+    forward: Boolean,
+    onTabFeedback: () -> Unit,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    when {
+        navState.isSettingsOpen -> {
+            onTabFeedback()
+            onUpdateNav(ConsoleNavReducer.cycleSettingsSection(navState, forward))
+        }
+        navState.isHudVisible -> {
+            onTabFeedback()
+            onUpdateNav(ConsoleNavReducer.cycleTab(navState, forward))
+        }
+    }
+}
+
+private fun triggerContextAction(
+    navState: ConsoleNavState,
+    focusState: HostFocusState,
+    onConfirmFeedback: () -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+) {
+    if (navState.isSettingsOpen || navState.currentDestination is TabDestination.GameDetail) return
+    val dest = navState.currentDestination
+    when {
+        dest == TabDestination.Root(ConsoleTab.SYSTEMS) && focusState.focusedPlatform != null -> {
+            onConfirmFeedback()
+            onUpdateModal(HostModalState(editingPlatform = focusState.focusedPlatform))
+        }
+        dest == TabDestination.Root(ConsoleTab.APPS) && focusState.focusedApp != null -> {
+            onConfirmFeedback()
+            onUpdateModal(HostModalState(menuApp = focusState.focusedApp))
+        }
+        focusState.focusedGame != null -> {
+            onConfirmFeedback()
+            onUpdateModal(HostModalState(quickActionsGame = focusState.focusedGame))
         }
     }
 }
@@ -646,7 +545,7 @@ private fun OdinDeckShell(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             HeroBackdrop(heroUrl = state.heroUrl)
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 if (navState.isHudVisible) {
                     ConsoleHudBar(
                         activeTab = navState.activeTab,
@@ -688,6 +587,7 @@ private fun OdinDeckShell(
                         onUpdateSettingsFocus = onUpdateSettingsFocus,
                         onUpdateFilterEditing = onUpdateFilterEditing,
                         onFocusPlatform = onFocusPlatform,
+                        onFocusApp = onFocusApp,
                         onBack = onBack,
                     )
                 }
@@ -706,19 +606,7 @@ private fun OdinDeckShell(
                 deps = deps,
                 onUpdateNav = onUpdateNav,
                 onUpdateModal = onUpdateModal,
-                onFocusApp = onFocusApp,
-                onDismissModal = { onUpdateModal(HostNavCoordinator.dismissTopModalLayer(state.modalState)) },
-                onDismissDrawers = {
-                    onUpdateModal(
-                        state.modalState.copy(
-                            showAppDrawer = false,
-                            appDrawerCategory = null,
-                            showQuickDrawer = false,
-                            lastOpenedDrawer = null,
-                            menuApp = null,
-                        ),
-                    )
-                },
+                onDismissModal = { onUpdateModal(HostModalState()) },
             )
         }
     }
@@ -733,6 +621,7 @@ private fun ConsoleScreenStage(
     onUpdateSettingsFocus: (SettingsFocusState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onFocusPlatform: (PlatformItem?) -> Unit,
+    onFocusApp: (InstalledAppItem?) -> Unit,
     onBack: () -> Unit,
 ) {
     val navState = state.navState
@@ -771,6 +660,7 @@ private fun ConsoleScreenStage(
                         onUpdateModal = onUpdateModal,
                         onUpdateFilterEditing = onUpdateFilterEditing,
                         onFocusPlatform = onFocusPlatform,
+                        onFocusApp = onFocusApp,
                         onBack = onBack,
                     )
             }
@@ -786,6 +676,7 @@ private fun TabRootStage(
     onUpdateModal: (HostModalState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onFocusPlatform: (PlatformItem?) -> Unit,
+    onFocusApp: (InstalledAppItem?) -> Unit,
     onBack: () -> Unit,
 ) {
     val navState = state.navState
@@ -803,6 +694,7 @@ private fun TabRootStage(
             )
         ConsoleTab.SYSTEMS -> SystemsStage(navState, state.modalState, deps, onUpdateNav, onUpdateModal, onFocusPlatform)
         ConsoleTab.STREAMING -> StreamingStage(navState = navState, deps = deps, onUpdateNav = onUpdateNav)
+        ConsoleTab.APPS -> AppsStage(navState, state.modalState, deps, onUpdateModal, onFocusApp, onBack)
         ConsoleTab.BIOS -> BiosStage(deps, onBack)
         ConsoleTab.DOWNLOADS -> DownloadsStage(deps)
     }
@@ -822,6 +714,12 @@ private fun HomeStage(
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
+    val defaultClient =
+        if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
+            ArtemisLauncher.PcStreamClient.STEAM_LINK
+        } else {
+            ArtemisLauncher.PcStreamClient.ARTEMIS
+        }
     HomeScreen(
         recentGames = recentGames,
         favoriteGames = favoriteGames,
@@ -836,20 +734,12 @@ private fun HomeStage(
                     onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, p.id))
                 },
                 onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onQuickResumeGame = { g -> deps.launchOrDownload(g) },
+                onQuickResumeGame = { g -> deps.launchOrDownload(g, defaultClient) },
                 onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
                 onFocusGame = { g -> deps.launcherViewModel.updateFocusedGame(g) },
                 onFocusHero = { url -> deps.launcherViewModel.updateFocusedGame(null, url) },
                 onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
-                onOpenAppsCategory = { cat ->
-                    onUpdateModal(
-                        HostModalState(
-                            showAppDrawer = true,
-                            appDrawerCategory = cat,
-                            lastOpenedDrawer = ActiveDrawer.APPS,
-                        ),
-                    )
-                },
+                onOpenAppsCategory = { cat -> onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.APPS, cat)) },
                 onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.DOWNLOADS)) },
                 onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
                 onOpenStats = { onUpdateNav(ConsoleNavReducer.openStatsDashboard(navState)) },
@@ -1036,6 +926,36 @@ private fun StreamingStage(
 }
 
 @Composable
+private fun AppsStage(
+    navState: ConsoleNavState,
+    modalState: HostModalState,
+    deps: HostDeps,
+    onUpdateModal: (HostModalState) -> Unit,
+    onFocusApp: (InstalledAppItem?) -> Unit,
+    onBack: () -> Unit,
+) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
+    AndroidAppsScreen(
+        apps = apps,
+        initialCategory = navState.appsInitialCategory,
+        gridColumns = prefs.gridColumns,
+        actions =
+            AppsDrawerActions(
+                onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
+                onTogglePin = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, togglePin = true) },
+                onToggleHidden = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, toggleHidden = true) },
+                onSetCategory = { pkg, cat -> deps.settingsViewModel.updateAppMetadata(pkg, category = cat) },
+                onBack = onBack,
+            ),
+        onFocusApp = onFocusApp,
+        externalMenuApp = modalState.menuApp,
+        onRequestAppOptions = { app -> onUpdateModal(HostModalState(menuApp = app)) },
+        onDismissExternalMenu = { onUpdateModal(HostModalState()) },
+    )
+}
+
+@Composable
 private fun BiosStage(
     deps: HostDeps,
     onBack: () -> Unit,
@@ -1094,6 +1014,12 @@ private fun GameDetailStage(
         .observeAchievements(game?.raGameId)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val artworkCandidates by deps.launcherViewModel.artworkCandidates.collectAsStateWithLifecycle()
+    val defaultClient =
+        if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
+            ArtemisLauncher.PcStreamClient.STEAM_LINK
+        } else {
+            ArtemisLauncher.PcStreamClient.ARTEMIS
+        }
     game?.let { current ->
         val emulatorState by
             remember(current.platformSlug, current.id) {
@@ -1106,8 +1032,10 @@ private fun GameDetailStage(
             emulatorState = emulatorState,
             actions =
                 GameDetailActions(
-                    onPrimaryAction = { deps.launchOrDownload(current) },
-                    onLaunchViaArtemis = { deps.launchOrDownload(current) },
+                    onPrimaryAction = { deps.launchOrDownload(current, defaultClient) },
+                    isSteamLinkInstalled = deps.launcherViewModel.isSteamLinkInstalled,
+                    onLaunchViaArtemis = { deps.launchOrDownload(current, ArtemisLauncher.PcStreamClient.ARTEMIS) },
+                    onLaunchViaSteamLink = { deps.launchOrDownload(current, ArtemisLauncher.PcStreamClient.STEAM_LINK) },
                     onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
                     onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
                     onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
@@ -1223,7 +1151,6 @@ private fun SettingsStage(
                         onBanner = { msg, err -> deps.settingsViewModel.emitBanner(msg, err) },
                     )
                 },
-                onOpenUsbAnywhere = { deps.launcherViewModel.launchUsbAnywhere(deps.onLaunchIntent) },
                 onConnectTailscale = { deps.settingsViewModel.manageTailscale("connect", deps.onLaunchIntent) },
                 onDisconnectTailscale = { deps.settingsViewModel.manageTailscale("disconnect") },
                 onOpenTailscaleApp = { deps.settingsViewModel.manageTailscale("open", deps.onLaunchIntent) },
@@ -1280,11 +1207,15 @@ private fun ShellOverlays(
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
-    onFocusApp: (InstalledAppItem?) -> Unit,
     onDismissModal: () -> Unit,
-    onDismissDrawers: () -> Unit,
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
+    val defaultClient =
+        if (prefs.defaultPcStreamClient.equals("STEAM_LINK", ignoreCase = true)) {
+            ArtemisLauncher.PcStreamClient.STEAM_LINK
+        } else {
+            ArtemisLauncher.PcStreamClient.ARTEMIS
+        }
     Box(modifier = Modifier.fillMaxSize()) {
         state.activeBanner?.let { banner ->
             ConsoleSnackbarOverlay(
@@ -1296,136 +1227,84 @@ private fun ShellOverlays(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
             )
         }
+
         state.activeConflict?.let { conflict ->
             SaveConflictDialog(
                 conflict = conflict,
                 onResolve = { res ->
-                    deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves, conflict, res)
-                },
-            )
-        }
-        HostDialogOverlays(state, prefs, collections, deps, onUpdateNav, onUpdateModal, onDismissModal)
-        AnimatedVisibility(
-            visible = state.modalState.hasDrawerOpen,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(150)),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.48f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onDismissDrawers,
-                        ),
-            )
-        }
-        HostAppDrawerOverlay(state, deps, onUpdateModal, onFocusApp)
-        HostQuickDrawerOverlay(state, prefs, deps, onUpdateNav, onUpdateModal, onDismissDrawers)
-    }
-}
-
-@Composable
-private fun HostDialogOverlays(
-    state: ShellUiState,
-    prefs: LauncherPreferences,
-    collections: List<dev.odindeck.launcher.core.model.GameCollection>,
-    deps: HostDeps,
-    onUpdateNav: (ConsoleNavState) -> Unit,
-    onUpdateModal: (HostModalState) -> Unit,
-    onDismissModal: () -> Unit,
-) {
-    state.modalState.quickActionsGame?.let { target ->
-        QuickActionsModal(
-            game = target,
-            callbacks =
-                QuickActionsCallbacks(
-                    onLaunchOrDownload = { g -> deps.launchOrDownload(g) },
-                    onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
-                    onSyncSavesNow = { deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves) },
-                    onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
-                    onCycleCompletionStatus = { g ->
-                        deps.launcherViewModel.setCompletionStatus(g.id, g.completionStatus.next())
-                    },
-                    onOpenCollections = { g -> onUpdateModal(HostModalState(assignCollectionsGame = g)) },
-                    onDeleteLocalRom = { g -> deps.launcherViewModel.offloadLocalRom(g.id) },
-                    onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
-                    onDismiss = onDismissModal,
-                ),
-        )
-    }
-    state.modalState.assignCollectionsGame?.let { target ->
-        AssignGameCollectionsDialog(
-            game = target,
-            collections = collections,
-            onToggleGameInCollection = deps.launcherViewModel::toggleGameInCollection,
-            onCreateCollection = { name, gameId -> deps.launcherViewModel.createCollection(name, gameId) },
-            onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
-            onDismiss = onDismissModal,
-        )
-    }
-    if (state.modalState.showManageCollections) {
-        ManageCollectionsDialog(
-            collections = collections,
-            onCreateCollection = { name -> deps.launcherViewModel.createCollection(name) },
-            onRenameCollection = deps.launcherViewModel::renameCollection,
-            onDeleteCollection = deps.launcherViewModel::deleteCollection,
-            onDismiss = onDismissModal,
-        )
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.BoxScope.HostAppDrawerOverlay(
-    state: ShellUiState,
-    deps: HostDeps,
-    onUpdateModal: (HostModalState) -> Unit,
-    onFocusApp: (InstalledAppItem?) -> Unit,
-) {
-    val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
-    AppDrawerOverlay(
-        visible = state.modalState.showAppDrawer,
-        apps = apps,
-        initialCategory = state.modalState.appDrawerCategory,
-        actions =
-            AppsDrawerActions(
-                onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
-                onTogglePin = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, togglePin = true) },
-                onToggleHidden = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, toggleHidden = true) },
-                onSetCategory = { pkg, cat -> deps.settingsViewModel.updateAppMetadata(pkg, category = cat) },
-                onBack = {
-                    onUpdateModal(
-                        state.modalState.copy(
-                            showAppDrawer = false,
-                            appDrawerCategory = null,
-                            lastOpenedDrawer =
-                                if (state.modalState.showQuickDrawer) ActiveDrawer.QUICK_CONSOLE else null,
-                        ),
+                    deps.launcherViewModel.syncSaves(
+                        allowRoot = prefs.allowRootSaves,
+                        allowShizuku = prefs.allowShizukuSaves,
+                        conflict = conflict,
+                        resolution = res,
                     )
                 },
-            ),
-        onFocusApp = onFocusApp,
-        externalMenuApp = state.modalState.menuApp,
-        onRequestAppOptions = { app -> onUpdateModal(state.modalState.copy(menuApp = app)) },
-        onDismissExternalMenu = { onUpdateModal(state.modalState.copy(menuApp = null)) },
-    )
+            )
+        }
+
+        state.modalState.quickActionsGame?.let { target ->
+            QuickActionsModal(
+                game = target,
+                callbacks =
+                    QuickActionsCallbacks(
+                        onLaunchOrDownload = { g -> deps.launchOrDownload(g, defaultClient) },
+                        onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
+                        onSyncSavesNow = {
+                            deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves)
+                        },
+                        onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
+                        onCycleCompletionStatus = { g ->
+                            deps.launcherViewModel.setCompletionStatus(g.id, g.completionStatus.next())
+                        },
+                        onOpenCollections = { g -> onUpdateModal(HostModalState(assignCollectionsGame = g)) },
+                        onDeleteLocalRom = { g -> deps.launcherViewModel.offloadLocalRom(g.id) },
+                        onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
+                        onDismiss = onDismissModal,
+                    ),
+            )
+        }
+
+        state.modalState.assignCollectionsGame?.let { target ->
+            AssignGameCollectionsDialog(
+                game = target,
+                collections = collections,
+                onToggleGameInCollection = deps.launcherViewModel::toggleGameInCollection,
+                onCreateCollection = { name, gameId -> deps.launcherViewModel.createCollection(name, gameId) },
+                onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
+                onDismiss = onDismissModal,
+            )
+        }
+
+        if (state.modalState.showManageCollections) {
+            ManageCollectionsDialog(
+                collections = collections,
+                onCreateCollection = { name -> deps.launcherViewModel.createCollection(name) },
+                onRenameCollection = deps.launcherViewModel::renameCollection,
+                onDeleteCollection = deps.launcherViewModel::deleteCollection,
+                onDismiss = onDismissModal,
+            )
+        }
+
+        if (state.modalState.showQuickDrawer) {
+            HostQuickDrawerOverlay(
+                state = state,
+                deps = deps,
+                onUpdateNav = onUpdateNav,
+                onDismissModal = onDismissModal,
+            )
+        }
+    }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
+private fun HostQuickDrawerOverlay(
     state: ShellUiState,
-    prefs: LauncherPreferences,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
-    onUpdateModal: (HostModalState) -> Unit,
-    onDismissDrawers: () -> Unit,
+    onDismissModal: () -> Unit,
 ) {
     QuickConsoleDrawer(
-        visible = state.modalState.showQuickDrawer,
         tailscaleConnected = state.tailscaleConnected,
-        usbAnywhereEnabled = prefs.usbAnywhereEnabled,
         scrapeProgress = state.scrapeProgress,
         activeDownloadCount = state.activeDownloadCount,
         freeStorageBytes = state.freeStorageBytes,
@@ -1438,29 +1317,12 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
                     )
                 },
                 onWakePc = deps.launcherViewModel::wakePcHost,
-                onOpenUsbAnywhere = { deps.launcherViewModel.launchUsbAnywhere(deps.onLaunchIntent) },
                 onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
-                onOpenDownloads = {
-                    onDismissDrawers()
-                    onUpdateNav(ConsoleNavReducer.selectTab(state.navState, ConsoleTab.DOWNLOADS))
-                },
-                onOpenStats = {
-                    onDismissDrawers()
-                    onUpdateNav(ConsoleNavReducer.openStatsDashboard(state.navState))
-                },
-                onOpenSettings = {
-                    onDismissDrawers()
-                    onUpdateNav(ConsoleNavReducer.openSettings(state.navState))
-                },
+                onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(state.navState, ConsoleTab.DOWNLOADS)) },
+                onOpenStats = { onUpdateNav(ConsoleNavReducer.openStatsDashboard(state.navState)) },
+                onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(state.navState)) },
                 onOpenDeviceSettings = deps.onOpenDeviceSettings,
-                onDismiss = {
-                    onUpdateModal(
-                        state.modalState.copy(
-                            showQuickDrawer = false,
-                            lastOpenedDrawer = if (state.modalState.showAppDrawer) ActiveDrawer.APPS else null,
-                        ),
-                    )
-                },
+                onDismiss = onDismissModal,
             ),
     )
 }

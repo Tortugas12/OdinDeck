@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,23 +42,17 @@ enum class SystemFamily {
 enum class SystemIconPack(
     val id: String,
     val label: String,
-    val assetDir: String,
 ) {
-    SILHOUETTE("SILHOUETTE", "Hardware Silhouettes", "silhouette"),
-    EMBLEMS("EMBLEMS", "Modern Console Emblems", "emblems"),
-    BLUEPRINT("BLUEPRINT", "Technical Blueprint", "blueprint"),
-    OLED_NEON("OLED_NEON", "OLED Pure Neon", "oled_neon"),
+    SILHOUETTE("SILHOUETTE", "Hardware Silhouettes"),
+    EMBLEMS("EMBLEMS", "Modern Console Emblems"),
+    BLUEPRINT("BLUEPRINT", "Technical Blueprint"),
+    OLED_NEON("OLED_NEON", "OLED Pure Neon"),
     ;
 
     companion object {
         fun fromId(raw: String?): SystemIconPack = entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: SILHOUETTE
     }
 }
-
-fun resolveBundledIconAssetUri(
-    pack: SystemIconPack,
-    canonicalSlug: String,
-): String = "file:///android_asset/icon_packs/${pack.assetDir}/$canonicalSlug.webp"
 
 enum class SystemIconGlyph {
     // Nintendo (12 unique controller/handheld/console icons)
@@ -227,60 +218,43 @@ fun SystemIconBadge(
         remember(customIconPath) {
             customIconPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
         }
-    var assetFailed by remember(iconPack, spec.canonicalSlug) { mutableStateOf(false) }
-    val useBundledWebP = customFile == null && !assetFailed
     val shape = RoundedCornerShape(12.dp)
     val badgeModifier =
-        when {
-            iconPack == SystemIconPack.OLED_NEON ->
-                modifier
-                    .size(size)
-                    .clip(shape)
-                    .background(Color.Black)
-                    .border(BorderStroke(1.dp, consolePalette.primary.copy(alpha = 0.45f)), shape)
-            useBundledWebP ->
-                modifier
-                    .size(size)
-                    .clip(shape)
-                    .background(Color.Transparent)
-            else ->
-                modifier
-                    .size(size)
-                    .clip(shape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                primary.copy(alpha = 0.22f),
-                                secondary.copy(alpha = 0.14f),
-                            ),
+        if (iconPack == SystemIconPack.OLED_NEON) {
+            modifier
+                .size(size)
+                .clip(shape)
+                .background(Color.Black)
+                .border(BorderStroke(1.dp, consolePalette.primary.copy(alpha = 0.45f)), shape)
+        } else {
+            modifier
+                .size(size)
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            primary.copy(alpha = 0.22f),
+                            secondary.copy(alpha = 0.14f),
                         ),
-                    )
+                    ),
+                )
         }
 
     Box(
         modifier = badgeModifier,
         contentAlignment = Alignment.Center,
     ) {
-        when {
-            customFile != null ->
-                AsyncImage(
-                    model = customFile,
-                    contentDescription = spec.badgeLabel,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            !assetFailed ->
-                AsyncImage(
-                    model = resolveBundledIconAssetUri(iconPack, spec.canonicalSlug),
-                    contentDescription = spec.badgeLabel,
-                    contentScale = ContentScale.Crop,
-                    onError = { assetFailed = true },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            else ->
-                Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                    drawSystemGlyph(spec, iconPack, primary, secondary, onSurface)
-                }
+        if (customFile != null) {
+            AsyncImage(
+                model = customFile,
+                contentDescription = spec.badgeLabel,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                drawSystemGlyph(spec, iconPack, primary, secondary, onSurface)
+            }
         }
     }
 }
