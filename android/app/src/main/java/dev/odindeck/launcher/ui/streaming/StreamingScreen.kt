@@ -10,16 +10,20 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -44,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +66,7 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
 import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
@@ -77,6 +83,7 @@ import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+import kotlinx.coroutines.launch
 
 private const val STREAMING_SCREEN_KEY = "tab:STREAMING"
 private const val SERVICE_FOCUS_PREFIX = "svc:"
@@ -97,6 +104,28 @@ private fun resolveStreamingInitialFocusKey(
     }
 }
 
+private data class PcConnectionBadge(
+    val label: String,
+    val isPositive: Boolean,
+    val isWarning: Boolean = false,
+)
+
+private fun resolvePcConnectionBadge(
+    isConnected: Boolean,
+    pcPlatform: PlatformItem?,
+    games: List<GameItem>,
+): PcConnectionBadge {
+    val isApolloOnly =
+        games.isNotEmpty() &&
+            games.all { it.pcSourceStore.equals(PlayniteBridgeClient.APOLLO_FALLBACK_STORE, ignoreCase = true) }
+    return when {
+        !isConnected -> PcConnectionBadge(label = "Not Configured", isPositive = false)
+        isApolloOnly -> PcConnectionBadge(label = "Apollo Only", isPositive = false, isWarning = true)
+        pcPlatform?.isPcHostOnline == true -> PcConnectionBadge(label = "Host Online", isPositive = true)
+        else -> PcConnectionBadge(label = "Offline", isPositive = false)
+    }
+}
+
 @Composable
 fun StreamingScreen(
     isConfigured: Boolean,
@@ -113,17 +142,32 @@ fun StreamingScreen(
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
 ) {
     val isConnected = isConfigured || pcPlatform != null || games.isNotEmpty()
-    val hostOnline = pcPlatform?.isPcHostOnline == true
+    val badge = resolvePcConnectionBadge(isConnected, pcPlatform, games)
     val routeBadge = if (tailscaleConnected) "Tailscale Active" else "LAN"
     val subtitle =
         if (isConnected) {
-            val statusText = if (hostOnline) "Host Online" else "Ready"
-            "$statusText • $routeBadge • ${games.count { it.isInstalled }} installed • ${games.size} shown"
+            "${badge.label} • $routeBadge • ${games.count { it.isInstalled }} installed • ${games.size} shown"
         } else {
             "$routeBadge • Cloud & Remote Play Services • Configure PC Streaming in Settings"
         }
 
     val focusMemory = LocalFocusMemoryStore.current
+    val saved = remember { focusMemory.get(STREAMING_SCREEN_KEY) }
+    val gridState =
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
+    DisposableEffect(gridState) {
+        onDispose {
+            focusMemory.recordScroll(
+                STREAMING_SCREEN_KEY,
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+
     val initialFocusKey =
         remember(streamingServices, games) {
             resolveStreamingInitialFocusKey(focusMemory.lastFocusedId(STREAMING_SCREEN_KEY), streamingServices, games)
@@ -142,60 +186,236 @@ fun StreamingScreen(
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
-        ConsoleTabHeader(
-            title = "Streaming",
+        StreamingTabHeader(
+            isConnected = isConnected,
             subtitle = subtitle,
-            trailingContent = {
-                if (isConnected) {
-                    FilledTonalButton(
-                        onClick = actions.onWakePc,
-                        modifier = Modifier.focusProperties { canFocus = false },
-                    ) {
-                        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Wake PC")
-                    }
-                    ConsoleHeaderIconButton(Icons.Rounded.FilterList, "Filter & Sort", actions.onToggleFilterBar)
-                    ConsoleHeaderIconButton(Icons.Rounded.Sync, "Sync PC Library", actions.onSyncNow)
-                }
-                ConsoleHeaderIconButton(Icons.Rounded.Settings, "Streaming Settings", actions.onOpenStreamingSettings)
-            },
+            showFilterBar = showFilterBar,
+            filter = filter,
+            actions = actions,
+            activeFilterEditingFieldKey = activeFilterEditingFieldKey,
+            onFilterEditingFieldChange = onFilterEditingFieldChange,
         )
 
-        if (isConnected) {
-            AnimatedVisibility(visible = showFilterBar) {
-                Column {
-                    Spacer(Modifier.height(10.dp))
-                    UnifiedFilterBar(
-                        filter = filter,
-                        onFilterChange = actions.onFilterChange,
-                        activeEditingFieldKey = activeFilterEditingFieldKey,
-                        onRequestEditField = onFilterEditingFieldChange,
-                    )
-                }
-            }
-        }
-
-        if (streamingServices.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            StreamingServicesShelf(
-                services = streamingServices,
-                initialFocusKey = initialFocusKey,
-                initialFocusRequester = initialFocus,
-                onFocused = { svc -> focusMemory.recordFocus(STREAMING_SCREEN_KEY, "$SERVICE_FOCUS_PREFIX${svc.spec.id}") },
-                onLaunchService = actions.onLaunchStreamingService,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        StreamingPcLibraryStage(
+        Spacer(Modifier.height(8.dp))
+        UnifiedStreamingGrid(
+            gridState = gridState,
             isConnected = isConnected,
-            streamingServicesEmpty = streamingServices.isEmpty(),
+            badge = badge,
+            routeBadge = routeBadge,
+            streamingServices = streamingServices,
             games = games,
             initialFocusKey = initialFocusKey,
             initialFocusRequester = initialFocus,
             actions = actions,
             onOpenQuickActions = onOpenQuickActions,
+            modifier = Modifier.weight(1f).fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun StreamingTabHeader(
+    isConnected: Boolean,
+    subtitle: String,
+    showFilterBar: Boolean,
+    filter: FilterState,
+    actions: StreamingActions,
+    activeFilterEditingFieldKey: String?,
+    onFilterEditingFieldChange: ((String?) -> Unit)?,
+) {
+    ConsoleTabHeader(
+        title = "Streaming",
+        subtitle = subtitle,
+        trailingContent = {
+            if (isConnected) {
+                FilledTonalButton(
+                    onClick = actions.onWakePc,
+                    modifier = Modifier.focusProperties { canFocus = false },
+                ) {
+                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Wake PC")
+                }
+                ConsoleHeaderIconButton(Icons.Rounded.FilterList, "Filter & Sort", actions.onToggleFilterBar)
+                ConsoleHeaderIconButton(Icons.Rounded.Sync, "Sync PC Library", actions.onSyncNow)
+            }
+            ConsoleHeaderIconButton(Icons.Rounded.Settings, "Streaming Settings", actions.onOpenStreamingSettings)
+        },
+    )
+
+    if (isConnected) {
+        AnimatedVisibility(visible = showFilterBar) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                UnifiedFilterBar(
+                    filter = filter,
+                    onFilterChange = actions.onFilterChange,
+                    activeEditingFieldKey = activeFilterEditingFieldKey,
+                    onRequestEditField = onFilterEditingFieldChange,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedStreamingGrid(
+    gridState: LazyGridState,
+    isConnected: Boolean,
+    badge: PcConnectionBadge,
+    routeBadge: String,
+    streamingServices: List<ResolvedStreamingService>,
+    games: List<GameItem>,
+    initialFocusKey: String?,
+    initialFocusRequester: FocusRequester,
+    actions: StreamingActions,
+    onOpenQuickActions: ((GameItem) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val pack = LocalThemePack.current
+    val focusMemory = LocalFocusMemoryStore.current
+    val scope = rememberCoroutineScope()
+
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Fixed(pack.gridColumns),
+        contentPadding = ConsoleScreenChrome.GridContentPadding,
+        horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
+        verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
+        modifier = modifier,
+    ) {
+        if (streamingServices.isNotEmpty()) {
+            item(key = "streaming_services", span = { GridItemSpan(maxLineSpan) }) {
+                StreamingServicesShelf(
+                    services = streamingServices,
+                    initialFocusKey = initialFocusKey,
+                    initialFocusRequester = initialFocusRequester,
+                    onFocused = { svc ->
+                        focusMemory.recordFocus(STREAMING_SCREEN_KEY, "$SERVICE_FOCUS_PREFIX${svc.spec.id}")
+                        scope.launch { gridState.animateScrollToItem(0, 0) }
+                    },
+                    onLaunchService = actions.onLaunchStreamingService,
+                )
+            }
+        }
+
+        item(key = "pc_streaming_header", span = { GridItemSpan(maxLineSpan) }) {
+            PcStreamingSectionHeader(
+                badge = badge,
+                routeBadge = routeBadge,
+                gameCount = games.size,
+                installedCount = games.count { it.isInstalled },
+            )
+        }
+
+        if (games.isNotEmpty()) {
+            itemsIndexed(games, key = { _, g -> g.id }) { _, game ->
+                SquareGameTile(
+                    game = game,
+                    onClick = { actions.onOpenGame(game) },
+                    onFocused = {
+                        focusMemory.recordFocus(STREAMING_SCREEN_KEY, game.id)
+                        actions.onFocusGame(game)
+                    },
+                    onLongClick = onOpenQuickActions?.let { cb -> { cb(game) } },
+                    focusRequester = if (initialFocusKey == game.id) initialFocusRequester else null,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        } else {
+            item(key = "pc_empty_state", span = { GridItemSpan(maxLineSpan) }) {
+                PcStreamingEmptyCard(
+                    isConnected = isConnected,
+                    streamingServicesEmpty = streamingServices.isEmpty(),
+                    actions = actions,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PcStreamingSectionHeader(
+    badge: PcConnectionBadge,
+    routeBadge: String,
+    gameCount: Int,
+    installedCount: Int,
+) {
+    val badgeColor =
+        when {
+            badge.isPositive -> Color(0xFF34D399)
+            badge.isWarning -> Color(0xFFFBBF24)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "PC Streaming (Apollo + Playnite)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = badgeColor.copy(alpha = 0.18f),
+            ) {
+                Text(
+                    text = badge.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+        Text(
+            text = "$routeBadge • $installedCount installed • $gameCount total",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PcStreamingEmptyCard(
+    isConnected: Boolean,
+    streamingServicesEmpty: Boolean,
+    actions: StreamingActions,
+) {
+    if (!isConnected) {
+        ConsoleEmptyStateCard(
+            icon = Icons.Rounded.Computer,
+            title = "Connect PC Streaming",
+            message =
+                "Stream your PC library over LAN or Tailscale with Apollo, Artemis, and Playnite Bridge. " +
+                    "Use Discover PC or 6-Digit Pairing in Settings to set up automatically.",
+            primaryActionLabel = "Open Streaming Settings",
+            onPrimaryAction = actions.onOpenStreamingSettings,
+            autoFocusPrimary = streamingServicesEmpty,
+            scrollable = false,
+            fillViewport = false,
+            modifier = Modifier.heightIn(min = 200.dp),
+        )
+    } else {
+        ConsoleEmptyStateCard(
+            icon = Icons.Rounded.Computer,
+            title = "No PC Streaming Games",
+            message = "Your PC streaming host is configured, but no games have been synced yet.",
+            primaryActionLabel = "Sync PC Library",
+            onPrimaryAction = actions.onSyncNow,
+            secondaryActionLabel = "Streaming Settings",
+            onSecondaryAction = actions.onOpenStreamingSettings,
+            autoFocusPrimary = streamingServicesEmpty,
+            scrollable = false,
+            fillViewport = false,
+            modifier = Modifier.heightIn(min = 200.dp),
         )
     }
 }
@@ -217,7 +437,7 @@ private fun StreamingServicesShelf(
         )
         LazyRow(
             contentPadding = ConsoleScreenChrome.RowContentPadding,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(services, key = { it.spec.id }) { service ->
                 val focusKey = "$SERVICE_FOCUS_PREFIX${service.spec.id}"
@@ -265,7 +485,7 @@ private fun StreamingServiceTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             modifier
-                .width(128.dp)
+                .width(108.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -301,22 +521,22 @@ private fun StreamingServiceTile(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = badgeColor.copy(alpha = 0.22f),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                 ) {
                     Text(
                         text = service.statusLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = service.spec.displayName,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
@@ -331,28 +551,28 @@ private fun StreamingServiceTileIcon(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
-    val iconShape = RoundedCornerShape(16.dp)
+    val iconShape = RoundedCornerShape(14.dp)
     val bitmap =
         remember(service.installedPackage, service.icon) {
-            service.icon?.let { runCatching { it.toBitmap(width = 160, height = 160).asImageBitmap() }.getOrNull() }
+            service.icon?.let { runCatching { it.toBitmap(width = 144, height = 144).asImageBitmap() }.getOrNull() }
         }
     if (bitmap != null) {
         Image(
             bitmap = bitmap,
             contentDescription = service.spec.displayName,
             contentScale = ContentScale.Crop,
-            modifier = modifier.size(68.dp).clip(iconShape),
+            modifier = modifier.size(56.dp).clip(iconShape),
         )
     } else {
         Box(
-            modifier = modifier.size(68.dp).clip(iconShape).background(accent.copy(alpha = 0.22f)),
+            modifier = modifier.size(56.dp).clip(iconShape).background(accent.copy(alpha = 0.22f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = fallbackServiceVector(service.spec.id),
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.size(32.dp),
             )
         }
     }
@@ -365,99 +585,3 @@ private fun fallbackServiceVector(serviceId: String): ImageVector =
         StreamingServicesRegistry.SERVICE_XBOX_CLOUD -> Icons.Rounded.Cloud
         else -> Icons.Rounded.Computer
     }
-
-@Composable
-private fun StreamingPcLibraryStage(
-    isConnected: Boolean,
-    streamingServicesEmpty: Boolean,
-    games: List<GameItem>,
-    initialFocusKey: String?,
-    initialFocusRequester: FocusRequester,
-    actions: StreamingActions,
-    onOpenQuickActions: ((GameItem) -> Unit)?,
-) {
-    when {
-        !isConnected ->
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.Computer,
-                title = "Connect PC Streaming",
-                message =
-                    "Stream your PC library over LAN or Tailscale with Apollo, Artemis, and Playnite Bridge. " +
-                        "Configure your PC IP, Tailscale host, Wake-on-LAN MAC, and Playnite Bridge token in Settings.",
-                primaryActionLabel = "Open Streaming Settings",
-                onPrimaryAction = actions.onOpenStreamingSettings,
-                autoFocusPrimary = streamingServicesEmpty,
-            )
-        games.isEmpty() ->
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.Computer,
-                title = "No PC Streaming Games",
-                message = "Your PC streaming host is configured, but no games have been synced yet.",
-                primaryActionLabel = "Sync PC Library",
-                onPrimaryAction = actions.onSyncNow,
-                secondaryActionLabel = "Streaming Settings",
-                onSecondaryAction = actions.onOpenStreamingSettings,
-                autoFocusPrimary = streamingServicesEmpty,
-            )
-        else ->
-            StreamingGamesGrid(
-                games = games,
-                initialFocusKey = initialFocusKey,
-                initialFocusRequester = initialFocusRequester,
-                onOpenGame = actions.onOpenGame,
-                onFocusGame = actions.onFocusGame,
-                onOpenQuickActions = onOpenQuickActions,
-            )
-    }
-}
-
-@Composable
-private fun StreamingGamesGrid(
-    games: List<GameItem>,
-    initialFocusKey: String?,
-    initialFocusRequester: FocusRequester,
-    onOpenGame: (GameItem) -> Unit,
-    onFocusGame: (GameItem) -> Unit,
-    onOpenQuickActions: ((GameItem) -> Unit)?,
-) {
-    val pack = LocalThemePack.current
-    val focusMemory = LocalFocusMemoryStore.current
-    val saved = remember { focusMemory.get(STREAMING_SCREEN_KEY) }
-    val gridState =
-        rememberLazyGridState(
-            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
-            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
-        )
-    DisposableEffect(gridState) {
-        onDispose {
-            focusMemory.recordScroll(
-                STREAMING_SCREEN_KEY,
-                gridState.firstVisibleItemIndex,
-                gridState.firstVisibleItemScrollOffset,
-            )
-        }
-    }
-
-    LazyVerticalGrid(
-        state = gridState,
-        columns = GridCells.Fixed(pack.gridColumns),
-        contentPadding = ConsoleScreenChrome.GridContentPadding,
-        horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
-        verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        itemsIndexed(games, key = { _, g -> g.id }) { _, game ->
-            SquareGameTile(
-                game = game,
-                onClick = { onOpenGame(game) },
-                onFocused = {
-                    focusMemory.recordFocus(STREAMING_SCREEN_KEY, game.id)
-                    onFocusGame(game)
-                },
-                onLongClick = onOpenQuickActions?.let { cb -> { cb(game) } },
-                focusRequester = if (initialFocusKey == game.id) initialFocusRequester else null,
-                modifier = Modifier.animateItem(),
-            )
-        }
-    }
-}

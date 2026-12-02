@@ -25,11 +25,14 @@ import dev.odindeck.launcher.data.saves.SaveSyncEngine
 import dev.odindeck.launcher.data.scraper.ArtworkCandidate
 import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.data.scraper.ArtworkScraperRepository
+import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.session.GameLaunchCoordinator
 import dev.odindeck.launcher.data.session.LaunchActionResult
 import dev.odindeck.launcher.data.session.PlaySessionTracker
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -165,6 +168,11 @@ class LauncherViewModel
         private val _artworkCandidates = MutableStateFlow<List<ArtworkCandidate>>(emptyList())
         val artworkCandidates: StateFlow<List<ArtworkCandidate>> = _artworkCandidates.asStateFlow()
 
+        private val _libraryScrapeProgress = MutableStateFlow(LibraryScrapeProgress())
+        val libraryScrapeProgress: StateFlow<LibraryScrapeProgress> = _libraryScrapeProgress.asStateFlow()
+
+        private var libraryScrapeJob: Job? = null
+
         fun observeGame(gameId: String): Flow<GameItem?> = gameDao.observeById(gameId).map { it?.toDomain() }
 
         fun observeAchievements(raGameId: Int?): Flow<List<RetroAchievementEntity>> =
@@ -229,11 +237,22 @@ class LauncherViewModel
         }
 
         fun syncAllLibraries(
-            allowRoot: Boolean,
-            allowShizuku: Boolean,
+            allowRoot: Boolean = false,
+            allowShizuku: Boolean = false,
+            pcOnly: Boolean = false,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
                 _isSyncing.value = true
+                if (pcOnly) {
+                    launchCoordinator
+                        .syncPcLibrary()
+                        .onSuccess { summary -> postBanner(summary.message, isError = false) }
+                        .onFailure { err ->
+                            postBanner("PC sync failed: ${err.message ?: "Unable to reach PC host."}", isError = true)
+                        }
+                    _isSyncing.value = false
+                    return@launch
+                }
                 val messages = mutableListOf<String>()
                 var hadError = false
                 rommSyncRepository
@@ -246,11 +265,18 @@ class LauncherViewModel
                 localRomScanner
                     .scanBaseRomFolder()
                     .onSuccess { if (it.scannedFiles > 0) messages.add("Local: ${it.scannedFiles} ROMs") }
+                val pcConfigured = launchCoordinator.isPcStreamingConfigured()
                 launchCoordinator
                     .syncPcLibrary()
-                    .onSuccess { messages.add("PC: $it games") }
+                    .onSuccess { summary -> messages.add(summary.message) }
+                    .onFailure { err ->
+                        if (pcConfigured) {
+                            hadError = true
+                            messages.add("PC: ${err.message ?: "Sync failed"}")
+                        }
+                    }
                 saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
-                postBanner(messages.joinToString(" • ").ifBlank { "Sync complete" }, isError = hadError && messages.size == 1)
+                postBanner(messages.joinToString(" • ").ifBlank { "Sync complete" }, isError = hadError)
                 _isSyncing.value = false
             }
         }
@@ -322,25 +348,20 @@ class LauncherViewModel
             }
         }
 
-        fun resolveSaveConflict(
-            conflict: SaveConflict,
-            resolution: ConflictResolution,
+        fun syncSaves(
             allowRoot: Boolean,
             allowShizuku: Boolean,
+            conflict: SaveConflict? = null,
+            resolution: ConflictResolution? = null,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
-                postBanner("Save conflict resolved ($resolution).")
-            }
-        }
-
-        fun flushSavesNow(
-            allowRoot: Boolean,
-            allowShizuku: Boolean,
-        ) {
-            viewModelScope.launch(Dispatchers.IO) {
-                saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
-                postBanner("Synced pending cloud saves.")
+                if (conflict != null && resolution != null) {
+                    saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
+                    postBanner("Save conflict resolved ($resolution).")
+                } else {
+                    saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
+                    postBanner("Synced pending cloud saves.")
+                }
             }
         }
 
@@ -436,12 +457,53 @@ class LauncherViewModel
             }
         }
 
+        fun startLibraryScrape(
+            forceAll: Boolean,
+            enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
+        ) {
+            libraryScrapeJob?.cancel()
+            libraryScrapeJob =
+                viewModelScope.launch(Dispatchers.IO) {
+                    val gamesSnapshot = allGames.value
+                    _libraryScrapeProgress.value =
+                        LibraryScrapeProgress(isRunning = true, current = 0, total = gamesSnapshot.size)
+                    try {
+                        val summary =
+                            scraperRepository.scrapeLibrary(
+                                games = gamesSnapshot,
+                                forceAll = forceAll,
+                                enabledScraperIds = enabledScraperIds,
+                                onProgress = { progress -> _libraryScrapeProgress.value = progress },
+                            )
+                        val msg =
+                            if (summary.totalChecked == 0) {
+                                "All games already have artwork."
+                            } else {
+                                "Library scrape complete: ${summary.updatedCount} updated, ${summary.failedCount} skipped/failed"
+                            }
+                        postBanner(msg)
+                    } catch (ce: CancellationException) {
+                        postBanner("Library scrape cancelled.")
+                        throw ce
+                    } finally {
+                        _libraryScrapeProgress.value = LibraryScrapeProgress(isRunning = false)
+                    }
+                }
+        }
+
+        fun cancelLibraryScrape() {
+            libraryScrapeJob?.cancel()
+            libraryScrapeJob = null
+            _libraryScrapeProgress.value = LibraryScrapeProgress(isRunning = false)
+        }
+
         fun refreshRaForGame(game: GameItem) {
             val raId = game.raGameId ?: return
             viewModelScope.launch(Dispatchers.IO) { raRepository.refreshGameProgress(raId, game.raHashMatched) }
         }
 
-        fun freeStorageBytes(): Long = diskSpaceGuard.availableBytes(rommSyncRepository.romsRootDir())
+        val freeStorageBytes: Long
+            get() = diskSpaceGuard.availableBytes(rommSyncRepository.romsRootDir())
 
         fun postBanner(
             message: String? = null,

@@ -233,6 +233,72 @@ class PlayniteBridgeClient {
         }
     }
 
+    suspend fun isConfigured(): Boolean {
+        val config = serverConfigDao.getByKey(CONFIG_KEY_PLAYNITE) ?: return false
+        return config.baseUrl.isNotBlank() || config.hostIp.isNotBlank() || getTailscaleHost(config).isNotBlank()
+    }
+
+    suspend fun syncApolloFallbackApps(apolloResponse: ApolloAppsResponse): Int {
+        val existing = gameDao.getBySourceType(SourceType.PLAYNITE_PC.name).associateBy { it.id }
+        val now = System.currentTimeMillis()
+        val entities =
+            apolloResponse.apps
+                .filter { it.name.isNotBlank() || it.uuid.isNotBlank() }
+                .map { app ->
+                    val fallbackId = app.id?.trim().orEmpty()
+                    val stableKey = app.uuid.trim().ifBlank { fallbackId.ifBlank { app.name.hashCode().toString() } }
+                    val entityId = "pc_apollo_$stableKey"
+                    val prev = existing[entityId]
+                    val displayName = app.name.trim().ifBlank { "Apollo App" }
+                    GameEntity(
+                        id = entityId,
+                        remoteId = stableKey,
+                        platformId = PC_PLATFORM_ID,
+                        platformSlug = PC_PLATFORM_SLUG,
+                        sourceType = SourceType.PLAYNITE_PC.name,
+                        title = displayName,
+                        sortTitle = displayName,
+                        isInstalled = true,
+                        isInstalling = false,
+                        coverUrl = prev?.coverUrl,
+                        heroUrl = prev?.heroUrl,
+                        customCoverPath = prev?.customCoverPath,
+                        customHeroPath = prev?.customHeroPath,
+                        lastPlayedAt = prev?.lastPlayedAt,
+                        addedAt = prev?.addedAt ?: now,
+                        playCount = prev?.playCount ?: 0,
+                        playtimeSeconds = prev?.playtimeSeconds ?: 0L,
+                        controllerSupport = prev?.controllerSupport ?: ControllerSupport.UNKNOWN.name,
+                        apolloAppUuid = app.uuid.trim().takeIf { it.isNotBlank() },
+                        apolloAppId = app.id?.trim()?.takeIf { it.isNotBlank() },
+                        pcSourceStore = APOLLO_FALLBACK_STORE,
+                        isFavorite = prev?.isFavorite ?: false,
+                        isHidden = prev?.isHidden ?: false,
+                        updatedAt = now,
+                    )
+                }
+        platformDao.upsert(
+            PlatformEntity(
+                id = PC_PLATFORM_ID,
+                slug = PC_PLATFORM_SLUG,
+                fsSlug = PC_PLATFORM_SLUG,
+                name = "PC / Artemis",
+                abbreviation = "PC",
+                sourceType = SourceType.PLAYNITE_PC.name,
+                romCount = entities.size,
+                installedCount = entities.size,
+                totalSizeBytes = 0L,
+                isPcHostOnline = true,
+                updatedAt = now,
+            ),
+        )
+        if (entities.isNotEmpty()) {
+            gameDao.upsertAll(entities)
+            gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
+        }
+        return entities.size
+    }
+
     suspend fun triggerRemoteLaunch(playniteGameId: String): Result<PlayniteActionResponse> {
         val (candidates, token) =
             resolveCandidatesAndToken(null)
@@ -397,5 +463,6 @@ class PlayniteBridgeClient {
         const val DEFAULT_BRIDGE_PORT = 47995
         const val PC_PLATFORM_ID = "pc_artemis"
         const val PC_PLATFORM_SLUG = "pc_artemis"
+        const val APOLLO_FALLBACK_STORE = "Apollo"
     }
 }

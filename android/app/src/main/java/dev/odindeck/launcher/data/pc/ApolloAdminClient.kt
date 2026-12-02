@@ -197,6 +197,12 @@ class ApolloAdminClient {
             }
         }
 
+    suspend fun isConfigured(): Boolean {
+        val config = serverConfigDao.getByKey(CONFIG_KEY_APOLLO) ?: return false
+        val extra = decodeExtra(config.extraJson)
+        return config.baseUrl.isNotBlank() || config.hostIp.isNotBlank() || extra.tailscaleHost.isNotBlank()
+    }
+
     suspend fun fetchApps(baseUrlOverride: String? = null): Result<ApolloAppsResponse> {
         val config = serverConfigDao.getByKey(CONFIG_KEY_APOLLO)
         val candidates =
@@ -212,7 +218,11 @@ class ApolloAdminClient {
             var lastError: Throwable? = null
             for (candidate in candidates) {
                 val attempt = fetchAppsFromEndpoint(candidate, config)
-                if (attempt.isSuccess) return@runCatching attempt.getOrThrow()
+                if (attempt.isSuccess) {
+                    val response = attempt.getOrThrow()
+                    persistAutoDetectedMetadata(response, config)
+                    return@runCatching response
+                }
                 lastError = attempt.exceptionOrNull()
             }
             if (lastError != null) throw lastError else error("Unable to reach Apollo host.")
@@ -255,6 +265,28 @@ class ApolloAdminClient {
             .getOrDefault(ApolloExtraConfig())
     }
 
+    private suspend fun persistAutoDetectedMetadata(
+        response: ApolloAppsResponse,
+        existing: ServerConfigEntity?,
+    ) {
+        val config = existing ?: serverConfigDao.getByKey(CONFIG_KEY_APOLLO) ?: return
+        val currentExtra = decodeExtra(config.extraJson)
+        val detected = autoDetectUuids(response.apps)
+        val updatedExtra =
+            currentExtra.copy(
+                hostUuid = response.hostUuid.trim().ifBlank { currentExtra.hostUuid },
+                hostName = response.hostName.trim().ifBlank { currentExtra.hostName },
+                steamBigPictureAppUuid =
+                    currentExtra.steamBigPictureAppUuid.ifBlank { detected.steamBigPictureAppUuid },
+                playniteFullscreenAppUuid =
+                    currentExtra.playniteFullscreenAppUuid.ifBlank { detected.playniteFullscreenAppUuid },
+            )
+        if (updatedExtra != currentExtra) {
+            val encoded = json.encodeToString(ApolloExtraConfig.serializer(), updatedExtra)
+            serverConfigDao.upsert(config.copy(extraJson = encoded, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
     private suspend fun fetchAppsFromEndpoint(
         baseUrl: String,
         config: ServerConfigEntity?,
@@ -292,6 +324,11 @@ class ApolloAdminClient {
             }
         }
 
+    data class ApolloDetectedUuids(
+        val steamBigPictureAppUuid: String = "",
+        val playniteFullscreenAppUuid: String = "",
+    )
+
     @Serializable
     data class ApolloExtraConfig(
         val hostUuid: String = "",
@@ -307,5 +344,19 @@ class ApolloAdminClient {
         const val CONFIG_KEY_APOLLO = "apollo"
         const val DEFAULT_APOLLO_PORT = 47990
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        fun autoDetectUuids(apps: List<ApolloAppDto>): ApolloDetectedUuids {
+            val steamBp =
+                apps.firstOrNull { app ->
+                    val name = app.name.lowercase()
+                    name.contains("steam") && name.contains("big picture")
+                } ?: apps.firstOrNull { it.name.contains("steam", ignoreCase = true) }
+            val playnite =
+                apps.firstOrNull { it.name.contains("playnite", ignoreCase = true) }
+            return ApolloDetectedUuids(
+                steamBigPictureAppUuid = steamBp?.let { it.uuid.trim().ifBlank { it.id.orEmpty().trim() } }.orEmpty(),
+                playniteFullscreenAppUuid = playnite?.let { it.uuid.trim().ifBlank { it.id.orEmpty().trim() } }.orEmpty(),
+            )
+        }
     }
 }

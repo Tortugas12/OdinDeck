@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.network.TailscaleManager
 import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
@@ -17,11 +18,14 @@ import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.pc.ApolloAdminClient
+import dev.odindeck.launcher.data.pc.DiscoveredPcHost
+import dev.odindeck.launcher.data.pc.PcStreamingFacade
 import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.ra.RetroAchievementsRepository
 import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.scraper.ArtworkScraperRepository
+import dev.odindeck.launcher.data.scraper.ScraperConnectionStatus
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.ThemePackRepository
@@ -47,6 +51,15 @@ data class RommConnectionUiState(
     val statusError: String? = null,
 )
 
+data class PcStreamingDiagnostics(
+    val isBusy: Boolean = false,
+    val discoveredHosts: List<DiscoveredPcHost> = emptyList(),
+    val playniteConnected: Boolean = false,
+    val playniteStatus: String? = null,
+    val apolloConnected: Boolean = false,
+    val apolloStatus: String? = null,
+)
+
 data class PcStreamingUiState(
     val hostIp: String = "",
     val tailscaleHost: String = "",
@@ -56,6 +69,12 @@ data class PcStreamingUiState(
     val playniteFullscreenUuid: String = "",
     val hasApolloPassword: Boolean = false,
     val hasPlayniteToken: Boolean = false,
+    val isBusy: Boolean = false,
+    val discoveredHosts: List<DiscoveredPcHost> = emptyList(),
+    val playniteConnected: Boolean = false,
+    val playniteStatus: String? = null,
+    val apolloConnected: Boolean = false,
+    val apolloStatus: String? = null,
 )
 
 data class ScraperUiState(
@@ -97,8 +116,7 @@ class SettingsViewModel
         private val rommSyncRepository: RommSyncRepository,
         private val storageRouter: SaveStorageRouter,
         private val raRepository: RetroAchievementsRepository,
-        private val apolloClient: ApolloAdminClient,
-        private val playniteClient: PlayniteBridgeClient,
+        private val pcStreaming: PcStreamingFacade,
         private val emulatorRegistry: EmulatorRegistryRepository,
         private val scraperRepository: ArtworkScraperRepository,
         private val appsRepository: InstalledAppsRepository,
@@ -132,6 +150,7 @@ class SettingsViewModel
 
         private val rommCheckingFlow = MutableStateFlow(false)
         private val rommErrorFlow = MutableStateFlow<String?>(null)
+        private val pcDiagnosticsFlow = MutableStateFlow(PcStreamingDiagnostics())
 
         val rommConnectionState: StateFlow<RommConnectionUiState> =
             combine(
@@ -159,9 +178,10 @@ class SettingsViewModel
             combine(
                 serverConfigDao.observeByKey(PlayniteBridgeClient.CONFIG_KEY_PLAYNITE),
                 serverConfigDao.observeByKey(ApolloAdminClient.CONFIG_KEY_APOLLO),
-            ) { playnite, apollo ->
-                val apolloExtra = apolloClient.decodeExtra(apollo?.extraJson)
-                val tsHost = apolloExtra.tailscaleHost.ifBlank { playniteClient.getTailscaleHost(playnite) }
+                pcDiagnosticsFlow,
+            ) { playnite, apollo, diag ->
+                val apolloExtra = pcStreaming.apollo.decodeExtra(apollo?.extraJson)
+                val tsHost = apolloExtra.tailscaleHost.ifBlank { pcStreaming.playnite.getTailscaleHost(playnite) }
                 PcStreamingUiState(
                     hostIp = apollo?.hostIp.orEmpty().ifBlank { playnite?.hostIp.orEmpty() },
                     tailscaleHost = tsHost,
@@ -171,6 +191,12 @@ class SettingsViewModel
                     playniteFullscreenUuid = apolloExtra.playniteFullscreenAppUuid,
                     hasApolloPassword = !secretStore.get(SecretStore.KEY_APOLLO_PASSWORD).isNullOrBlank(),
                     hasPlayniteToken = !secretStore.get(SecretStore.KEY_PLAYNITE_TOKEN).isNullOrBlank(),
+                    isBusy = diag.isBusy,
+                    discoveredHosts = diag.discoveredHosts,
+                    playniteConnected = diag.playniteConnected,
+                    playniteStatus = diag.playniteStatus,
+                    apolloConnected = diag.apolloConnected,
+                    apolloStatus = diag.apolloStatus,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PcStreamingUiState())
 
@@ -218,12 +244,17 @@ class SettingsViewModel
         private val _statusBanner = MutableStateFlow<StatusBanner?>(null)
         val statusBanner: StateFlow<StatusBanner?> = _statusBanner.asStateFlow()
 
+        private val _scraperConnectionStates = MutableStateFlow<Map<String, ScraperConnectionStatus>>(emptyMap())
+        val scraperConnectionStates: StateFlow<Map<String, ScraperConnectionStatus>> = _scraperConnectionStates.asStateFlow()
+
+        val storageDiagnostics: SaveStorageDiagnostics
+            get() {
+                val prefs = preferences.value
+                return storageRouter.diagnostics(prefs.allowRootSaves, prefs.allowShizukuSaves)
+            }
+
         init {
             refreshRegistries()
-        }
-
-        fun clearMessage() {
-            _statusBanner.value = null
         }
 
         fun saveRommConfig(
@@ -337,7 +368,7 @@ class SettingsViewModel
             steamBigPictureUuid: String,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                apolloClient.saveConfig(
+                pcStreaming.apollo.saveConfig(
                     hostIp = hostIp,
                     username = apolloUser,
                     password = apolloPass,
@@ -345,7 +376,7 @@ class SettingsViewModel
                     steamBigPictureUuid = steamBigPictureUuid,
                     tailscaleHost = tailscaleHost,
                 )
-                playniteClient.saveConfig(
+                pcStreaming.playnite.saveConfig(
                     hostIp = hostIp,
                     lanToken = playniteToken,
                     tailscaleHost = tailscaleHost,
@@ -354,38 +385,120 @@ class SettingsViewModel
             }
         }
 
-        fun connectTailscale(onLaunchIntent: (Intent) -> Unit) {
+        fun discoverPcOnLan() {
+            viewModelScope.launch(Dispatchers.IO) {
+                pcDiagnosticsFlow.value = pcDiagnosticsFlow.value.copy(isBusy = true)
+                val hosts = pcStreaming.discovery.discoverHostsOnLan()
+                pcDiagnosticsFlow.value =
+                    pcDiagnosticsFlow.value.copy(
+                        isBusy = false,
+                        discoveredHosts = hosts,
+                    )
+                if (hosts.isEmpty()) {
+                    emitBanner(
+                        "No Playnite Bridge found on LAN. Open Playnite and click 'Add Windows Firewall Rule' in Bridge settings.",
+                        isError = true,
+                    )
+                } else {
+                    val primary = hosts.first()
+                    val tsSuffix = if (primary.tailscaleIp.isNotBlank()) " • TS ${primary.tailscaleIp}" else ""
+                    emitBanner("Found ${primary.hostName} (${primary.lanIp}$tsSuffix). Enter the 6-digit code to pair.")
+                }
+            }
+        }
+
+        fun pairPcWithCode(
+            hostIpOrTailscale: String,
+            sixDigitCode: String,
+        ) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val discovered = pcDiagnosticsFlow.value.discoveredHosts.firstOrNull()
+                val targetHost =
+                    hostIpOrTailscale
+                        .trim()
+                        .ifBlank { discovered?.lanIp?.ifBlank { discovered.tailscaleIp }.orEmpty() }
+                val targetPort = discovered?.port ?: PlayniteBridgeClient.DEFAULT_BRIDGE_PORT
+                val existing = pcStreamingState.value
+                pcDiagnosticsFlow.value = pcDiagnosticsFlow.value.copy(isBusy = true)
+                pcStreaming
+                    .pairAndSync(
+                        targetHost = targetHost,
+                        targetPort = targetPort,
+                        sixDigitCode = sixDigitCode,
+                        existingApolloUser = existing.apolloUser,
+                        existingTailscaleHost = existing.tailscaleHost,
+                        existingMac = existing.macAddress,
+                        existingSteamBpUuid = existing.steamBigPictureUuid,
+                        existingPlayniteFsUuid = existing.playniteFullscreenUuid,
+                    ).onSuccess { outcome ->
+                        pcDiagnosticsFlow.value =
+                            pcDiagnosticsFlow.value.copy(
+                                isBusy = false,
+                                playniteConnected = true,
+                                playniteStatus = "Playnite: Paired (${outcome.hostLabel})",
+                            )
+                        emitBanner("Paired with ${outcome.hostLabel} • ${outcome.syncMessage}")
+                    }.onFailure { err ->
+                        val reason = ErrorUnwrapper.unwrap(err).message
+                        pcDiagnosticsFlow.value =
+                            pcDiagnosticsFlow.value.copy(
+                                isBusy = false,
+                                playniteConnected = false,
+                                playniteStatus = "Playnite: $reason",
+                            )
+                        emitBanner("Pairing failed: $reason", isError = true)
+                    }
+            }
+        }
+
+        fun testPcStreamingConnection() {
+            viewModelScope.launch(Dispatchers.IO) {
+                pcDiagnosticsFlow.value = pcDiagnosticsFlow.value.copy(isBusy = true)
+                val report = pcStreaming.testConnections()
+                pcDiagnosticsFlow.value =
+                    pcDiagnosticsFlow.value.copy(
+                        isBusy = false,
+                        playniteConnected = report.playniteConnected,
+                        playniteStatus = report.playniteStatus,
+                        apolloConnected = report.apolloConnected,
+                        apolloStatus = report.apolloStatus,
+                    )
+                emitBanner(report.bannerMessage, isError = report.isError)
+            }
+        }
+
+        fun manageTailscale(
+            action: String,
+            onLaunchIntent: ((Intent) -> Unit)? = null,
+        ) {
             if (!tailscaleManager.isInstalled()) {
                 emitBanner("Tailscale app (com.tailscale.ipn) is not installed.", isError = true)
                 return
             }
-            val sent = tailscaleManager.connect()
-            if (sent) {
-                emitBanner("Sent connect request to Tailscale VPN.")
-            } else {
-                tailscaleManager.buildOpenAppIntent()?.let(onLaunchIntent)
-                    ?: emitBanner("Could not launch Tailscale.", isError = true)
-            }
-        }
-
-        fun disconnectTailscale() {
-            if (!tailscaleManager.isInstalled()) {
-                emitBanner("Tailscale app is not installed.", isError = true)
-                return
-            }
-            if (tailscaleManager.disconnect()) {
-                emitBanner("Sent disconnect request to Tailscale VPN.")
-            } else {
-                emitBanner("Could not disconnect Tailscale VPN.", isError = true)
-            }
-        }
-
-        fun openTailscaleApp(onLaunchIntent: (Intent) -> Unit) {
-            val intent = tailscaleManager.buildOpenAppIntent()
-            if (intent != null) {
-                onLaunchIntent(intent)
-            } else {
-                emitBanner("Tailscale app is not installed.", isError = true)
+            when (action) {
+                "connect" -> {
+                    if (tailscaleManager.connect()) {
+                        emitBanner("Sent connect request to Tailscale VPN.")
+                    } else {
+                        tailscaleManager.buildOpenAppIntent()?.let { onLaunchIntent?.invoke(it) }
+                            ?: emitBanner("Could not launch Tailscale.", isError = true)
+                    }
+                }
+                "disconnect" -> {
+                    val ok = tailscaleManager.disconnect()
+                    emitBanner(
+                        if (ok) "Sent disconnect request to Tailscale VPN." else "Could not disconnect Tailscale VPN.",
+                        isError = !ok,
+                    )
+                }
+                "open" -> {
+                    val intent = tailscaleManager.buildOpenAppIntent()
+                    if (intent != null && onLaunchIntent != null) {
+                        onLaunchIntent(intent)
+                    } else {
+                        emitBanner("Tailscale app is not installed.", isError = true)
+                    }
+                }
             }
         }
 
@@ -403,7 +516,7 @@ class SettingsViewModel
                 scraperRepository.saveScreenScraperCredentials(ssUser, ssPass, ssDevId, ssDevPass)
                 scraperRepository.saveIgdbCredentials(igdbClientId, igdbClientSecret)
                 secretRevisionFlow.value += 1
-                emitBanner("Saved artwork scraper credentials.")
+                verifyProviders(includeScrapers = true, includeRa = false)
             }
         }
 
@@ -412,13 +525,44 @@ class SettingsViewModel
             raKey: String,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (raUser.isNotBlank() || raKey.isNotBlank()) {
-                    raRepository.saveCredentials(raUser, raKey)
+                val effectiveKey = raKey.trim().ifBlank { secretStore.get(SecretStore.KEY_RA_API_KEY).orEmpty() }
+                if (raUser.isNotBlank() || effectiveKey.isNotBlank()) {
+                    raRepository.saveCredentials(raUser, effectiveKey)
                     secretRevisionFlow.value += 1
-                    emitBanner("Saved RetroAchievements credentials.")
+                    verifyProviders(includeScrapers = false, includeRa = true)
                 } else {
                     emitBanner("Enter a RetroAchievements username or API key.", isError = true)
                 }
+            }
+        }
+
+        fun testScraperAndRaConnections() {
+            viewModelScope.launch(Dispatchers.IO) {
+                verifyProviders(includeScrapers = true, includeRa = true)
+            }
+        }
+
+        private suspend fun verifyProviders(
+            includeScrapers: Boolean,
+            includeRa: Boolean,
+        ) {
+            val (updated, tested) =
+                verifyConfiguredScraperAndRaProviders(
+                    current = _scraperConnectionStates.value,
+                    includeScrapers = includeScrapers,
+                    includeRa = includeRa,
+                    scraperRepository = scraperRepository,
+                    raRepository = raRepository,
+                    secretStore = secretStore,
+                    serverConfigDao = serverConfigDao,
+                    fallbackRaUser = raState.value.raUsername,
+                )
+            _scraperConnectionStates.value = updated
+            if (tested.isEmpty()) {
+                emitBanner("No API keys configured yet. Libretro Thumbnails works without a key.")
+            } else {
+                val summary = tested.joinToString(" • ") { "${it.provider}: ${it.detail}" }
+                emitBanner(summary, isError = tested.any { !it.isConnected })
             }
         }
 
@@ -461,14 +605,6 @@ class SettingsViewModel
             }
         }
 
-        fun saveEmulatorOverride(override: EmulatorOverrideEntity) {
-            viewModelScope.launch(Dispatchers.IO) {
-                emulatorRegistry.saveOverride(override)
-                _detectedEmulators.value = emulatorRegistry.detectInstalledEmulators()
-                emitBanner("Saved emulator override for ${override.key}.")
-            }
-        }
-
         fun selectTheme(pack: ThemePack) {
             viewModelScope.launch(Dispatchers.IO) { themeRepository.selectTheme(pack) }
         }
@@ -477,30 +613,23 @@ class SettingsViewModel
             viewModelScope.launch(Dispatchers.IO) { themeRepository.updatePreferences(transform) }
         }
 
-        fun togglePinnedApp(packageName: String) {
-            viewModelScope.launch(Dispatchers.IO) { appsRepository.togglePinned(packageName) }
-        }
-
-        fun toggleHiddenApp(packageName: String) {
-            viewModelScope.launch(Dispatchers.IO) { appsRepository.toggleHidden(packageName) }
-        }
-
-        fun setAppCategory(
+        fun updateAppMetadata(
             packageName: String,
-            category: AppCategory,
+            togglePin: Boolean = false,
+            toggleHidden: Boolean = false,
+            category: AppCategory? = null,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                appsRepository.setCategoryOverride(packageName, category)
-                emitBanner("Moved app to ${category.displayName}.")
+                if (togglePin) appsRepository.togglePinned(packageName)
+                if (toggleHidden) appsRepository.toggleHidden(packageName)
+                if (category != null) {
+                    appsRepository.setCategoryOverride(packageName, category)
+                    emitBanner("Moved app to ${category.displayName}.")
+                }
             }
         }
 
         fun buildAppLaunchIntent(packageName: String) = appsRepository.buildLaunchIntent(packageName)
-
-        fun storageDiagnostics(): SaveStorageDiagnostics {
-            val prefs = preferences.value
-            return storageRouter.diagnostics(prefs.allowRootSaves, prefs.allowShizukuSaves)
-        }
 
         private suspend fun completeRommConnectionFlow(resolvedUrl: String) {
             val check = rommAuthManager.verifyCurrentConnection()
@@ -524,10 +653,10 @@ class SettingsViewModel
         }
 
         fun emitBanner(
-            message: String,
+            message: String? = null,
             isError: Boolean = false,
         ) {
-            _statusBanner.value = StatusBanner(id = System.nanoTime(), message = message, isError = isError)
+            _statusBanner.value = message?.let { StatusBanner(id = System.nanoTime(), message = it, isError = isError) }
         }
 
         private fun refreshRegistries() {
@@ -548,3 +677,59 @@ class SettingsViewModel
             }
         }
     }
+
+private suspend fun verifyConfiguredScraperAndRaProviders(
+    current: Map<String, ScraperConnectionStatus>,
+    includeScrapers: Boolean,
+    includeRa: Boolean,
+    scraperRepository: ArtworkScraperRepository,
+    raRepository: RetroAchievementsRepository,
+    secretStore: SecretStore,
+    serverConfigDao: ServerConfigDao,
+    fallbackRaUser: String,
+): Pair<Map<String, ScraperConnectionStatus>, List<ScraperConnectionStatus>> {
+    val updated = current.toMutableMap()
+    val tested = mutableListOf<ScraperConnectionStatus>()
+    if (includeScrapers) {
+        val sgdb = scraperRepository.verifySteamGridDb()
+        updated[ArtworkScraperRepository.SCRAPER_STEAMGRIDDB] = sgdb
+        if (sgdb.isConfigured) tested.add(sgdb)
+
+        val ss = scraperRepository.verifyScreenScraper()
+        updated[ArtworkScraperRepository.SCRAPER_SCREENSCRAPER] = ss
+        if (ss.isConfigured) tested.add(ss)
+
+        val igdb = scraperRepository.verifyIgdb()
+        updated[ArtworkScraperRepository.SCRAPER_IGDB] = igdb
+        if (igdb.isConfigured) tested.add(igdb)
+    }
+    if (includeRa) {
+        val raConfigured =
+            !secretStore.get(SecretStore.KEY_RA_API_KEY).isNullOrBlank() &&
+                !serverConfigDao.getByKey(RetroAchievementsRepository.CONFIG_KEY_RA)?.username.isNullOrBlank()
+        val raStatus =
+            if (!raConfigured) {
+                ScraperConnectionStatus("RetroAchievements", isConfigured = false, isConnected = false, detail = "Not configured")
+            } else {
+                raRepository.fetchUserProfile().fold(
+                    onSuccess = { profile ->
+                        val name = profile.user.ifBlank { fallbackRaUser }
+                        ScraperConnectionStatus("RetroAchievements", true, true, "Connected as $name (${profile.totalPoints} pts)")
+                    },
+                    onFailure = { err ->
+                        val rawMsg = err.message.orEmpty()
+                        val detail =
+                            if (rawMsg.contains("401") || rawMsg.contains("403")) {
+                                "Invalid RA username or API key"
+                            } else {
+                                ErrorUnwrapper.unwrap(err).message
+                            }
+                        ScraperConnectionStatus("RetroAchievements", true, false, detail)
+                    },
+                )
+            }
+        updated["retroachievements"] = raStatus
+        if (raStatus.isConfigured) tested.add(raStatus)
+    }
+    return updated to tested
+}

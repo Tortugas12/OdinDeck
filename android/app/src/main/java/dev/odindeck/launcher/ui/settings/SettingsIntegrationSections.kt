@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,9 +26,10 @@ import dev.odindeck.launcher.core.network.TailscaleRoutingMode
 import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
+import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
+import dev.odindeck.launcher.data.scraper.ScraperConnectionStatus
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.PcStreamingUiState
-import dev.odindeck.launcher.ui.RaUiState
 import dev.odindeck.launcher.ui.RommConnectionUiState
 import dev.odindeck.launcher.ui.ScraperUiState
 import dev.odindeck.launcher.ui.SettingsActions
@@ -161,6 +163,7 @@ private fun RommStatusBanner(rommState: RommConnectionUiState) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.pcStreamingSettingsItems(
     pcState: PcStreamingUiState,
     form: PcStreamingFormState,
@@ -169,16 +172,107 @@ internal fun LazyListScope.pcStreamingSettingsItems(
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
+    item(key = "pc_header") {
+        SettingsSectionHeader(
+            title = "PC Streaming",
+            subtitle = "Auto-discover your PC, pair with a 6-digit Playnite code, or configure Apollo & Tailscale manually.",
+        )
+    }
+    pcQuickSetupItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, firstControlFocus, actions)
+    pcManualConfigItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, actions)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.pcQuickSetupItems(
+    pcState: PcStreamingUiState,
+    form: PcStreamingFormState,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
+    actions: SettingsActions,
+) {
+    if (!pcState.playniteStatus.isNullOrBlank() || !pcState.apolloStatus.isNullOrBlank()) {
+        item(key = "pc_diag_badges") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                pcState.playniteStatus?.let { status ->
+                    SettingsStatusPill(text = status, active = pcState.playniteConnected)
+                }
+                pcState.apolloStatus?.let { status ->
+                    SettingsStatusPill(text = status, active = pcState.apolloConnected)
+                }
+            }
+        }
+    }
+    item(key = "pc_quick_actions") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleButton(
+                onClick = actions.onDiscoverPc,
+                enabled = !pcState.isBusy,
+                focusRequester = firstControlFocus,
+            ) { Text(if (pcState.isBusy) "Working..." else "Discover PC on LAN") }
+            ConsoleTonalButton(
+                onClick = actions.onTestPcConnection,
+                enabled = !pcState.isBusy,
+            ) { Text("Test PC Connection") }
+        }
+    }
+    if (pcState.discoveredHosts.isNotEmpty()) {
+        item(key = "pc_discovered_hosts") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pcState.discoveredHosts.forEach { host ->
+                    ConsoleTonalButton(
+                        onClick = {
+                            if (host.lanIp.isNotBlank()) form.hostIp = host.lanIp
+                            if (host.tailscaleIp.isNotBlank()) form.tailscaleHost = host.tailscaleIp
+                        },
+                    ) { Text("Use ${host.hostName} (${host.lanIp})") }
+                }
+            }
+        }
+    }
+    item(key = "pc_pair_row") {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            ConsoleTextField(
+                fieldKey = "pc_pairing_code",
+                value = form.pairingCode,
+                onValueChange = { form.pairingCode = it },
+                label = "6-Digit Playnite Pairing Code",
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestTextEdit,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleTonalButton(
+                onClick = {
+                    val targetHost = form.hostIp.ifBlank { form.tailscaleHost }
+                    actions.onPairPcCode(targetHost, form.pairingCode)
+                },
+                enabled = !pcState.isBusy,
+            ) { Text("Pair PC") }
+        }
+    }
+}
+
+private fun LazyListScope.pcManualConfigItems(
+    pcState: PcStreamingUiState,
+    form: PcStreamingFormState,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    actions: SettingsActions,
+) {
     val apolloPassLabel = if (pcState.hasApolloPassword) "Apollo Password (saved)" else "Apollo Password"
     val bridgeTokenLabel =
         if (pcState.hasPlayniteToken) "Playnite Bridge Token (saved)" else "Playnite Bridge Token"
 
-    item(key = "pc_header") {
-        SettingsSectionHeader(
-            title = "PC Streaming",
-            subtitle = "Connect Apollo, Artemis, and Playnite Bridge to stream PC games over LAN or Tailscale.",
-        )
-    }
     item(key = "pc_host_ip") {
         ConsoleTextField(
             fieldKey = "pc_host_ip",
@@ -187,7 +281,6 @@ internal fun LazyListScope.pcStreamingSettingsItems(
             label = "PC LAN IP Address",
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
-            focusRequester = firstControlFocus,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -236,7 +329,7 @@ internal fun LazyListScope.pcStreamingSettingsItems(
             rightKey = "pc_steam_bp_uuid",
             rightValue = form.steamBpUuid,
             onRightChange = { form.steamBpUuid = it },
-            rightLabel = "Steam Big Picture App ID",
+            rightLabel = "Steam Big Picture UUID (auto-detected)",
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestTextEdit = onRequestTextEdit,
         )
@@ -439,15 +532,17 @@ internal fun LazyListScope.tailscaleSettingsItems(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.scrapersSettingsItems(
-    prefs: LauncherPreferences,
-    scraperState: ScraperUiState,
+    data: SettingsScreenData,
     form: ScraperFormState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
+    val prefs = data.prefs
+    val scraperState = data.scraperState
     val toggleScraper: (String, Boolean) -> Unit = { id, enabled ->
         actions.onUpdatePrefs { current ->
             val next = if (enabled) current.enabledScraperIds + id else current.enabledScraperIds - id
@@ -458,8 +553,13 @@ internal fun LazyListScope.scrapersSettingsItems(
     item(key = "scr_header") {
         SettingsSectionHeader(
             title = "Artwork Scrapers",
-            subtitle = "Enable artwork sources and add optional API keys for covers and hero banners.",
+            subtitle = "Enable artwork sources, verify API keys live, and scrape covers/heroes across your library.",
         )
+    }
+    if (data.scraperConnectionStates.isNotEmpty()) {
+        item(key = "scr_conn_badges") {
+            ScraperConnectionBadgesRow(data.scraperConnectionStates)
+        }
     }
     item(key = "scr_toggle_sgdb") {
         ConsoleToggleRow(
@@ -482,6 +582,25 @@ internal fun LazyListScope.scrapersSettingsItems(
     }
     screenScraperCredentialItems(prefs, scraperState, form, activeEditingFieldKey, onRequestTextEdit, toggleScraper)
     igdbAndLibretroItems(prefs, scraperState, form, activeEditingFieldKey, onRequestTextEdit, toggleScraper, actions)
+    libraryScrapeItems(data.libraryScrapeProgress, actions)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScraperConnectionBadgesRow(states: Map<String, ScraperConnectionStatus>) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        states.values
+            .filter { it.isConfigured }
+            .forEach { st ->
+                SettingsStatusPill(
+                    text = "${st.provider}: ${st.detail}",
+                    active = st.isConnected,
+                )
+            }
+    }
 }
 
 private fun LazyListScope.screenScraperCredentialItems(
@@ -529,6 +648,7 @@ private fun LazyListScope.screenScraperCredentialItems(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.igdbAndLibretroItems(
     prefs: LauncherPreferences,
     scraperState: ScraperUiState,
@@ -567,31 +687,112 @@ private fun LazyListScope.igdbAndLibretroItems(
         )
     }
     item(key = "scr_save") {
-        ConsoleButton(
-            onClick = {
-                actions.onSaveScrapers(
-                    form.sgdbKey,
-                    form.ssUser,
-                    form.ssPass,
-                    form.ssDevId,
-                    form.ssDevPass,
-                    form.igdbClientId,
-                    form.igdbClientSecret,
-                )
-            },
-        ) { Text("Save Scraper Keys") }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleButton(
+                onClick = {
+                    actions.onSaveScrapers(
+                        form.sgdbKey,
+                        form.ssUser,
+                        form.ssPass,
+                        form.ssDevId,
+                        form.ssDevPass,
+                        form.igdbClientId,
+                        form.igdbClientSecret,
+                    )
+                },
+            ) { Text("Save & Verify Keys") }
+            ConsoleTonalButton(onClick = actions.onTestScraperConnections) {
+                Text("Test Connections")
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.libraryScrapeItems(
+    progress: LibraryScrapeProgress,
+    actions: SettingsActions,
+) {
+    item(key = "scr_library_header") {
+        SettingsSectionHeader(
+            title = "Library Artwork Scraper",
+            subtitle = "Fetch missing covers and heroes for your entire library, or force a full re-scrape.",
+        )
+    }
+    if (progress.isRunning) {
+        item(key = "scr_library_progress") {
+            val fraction =
+                if (progress.total > 0) {
+                    (progress.current.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                ) {
+                    Text(
+                        text = "Scraping ${progress.current} / ${progress.total} — ${progress.currentTitle}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${progress.updatedCount} updated • ${progress.failedCount} skipped/failed",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+    item(key = "scr_library_actions") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleButton(
+                onClick = { actions.onStartLibraryScrape(false) },
+                enabled = !progress.isRunning,
+            ) { Text("Scrape Missing Artwork") }
+            ConsoleOutlinedButton(
+                onClick = { actions.onStartLibraryScrape(true) },
+                enabled = !progress.isRunning,
+            ) { Text("Re-Scrape Entire Library") }
+            if (progress.isRunning) {
+                ConsoleOutlinedButton(onClick = actions.onCancelLibraryScrape) {
+                    Text("Cancel Scrape")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.retroAchievementsSettingsItems(
-    prefs: LauncherPreferences,
-    raState: RaUiState,
+    data: SettingsScreenData,
     form: RaFormState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
+    val prefs = data.prefs
+    val raState = data.raState
+    val liveRa = data.scraperConnectionStates["retroachievements"]
+
     item(key = "ra_header") {
         SettingsSectionHeader(
             title = "RetroAchievements",
@@ -599,10 +800,14 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
         )
     }
     item(key = "ra_status") {
-        SettingsStatusPill(
-            text = if (raState.isConfigured) "Connected as ${raState.raUsername}" else "Not Configured",
-            active = raState.isConfigured,
-        )
+        val label =
+            when {
+                liveRa != null && liveRa.isConfigured -> liveRa.detail
+                raState.isConfigured -> "Configured as ${raState.raUsername}"
+                else -> "Not Configured"
+            }
+        val active = liveRa?.isConnected ?: raState.isConfigured
+        SettingsStatusPill(text = label, active = active)
     }
     item(key = "ra_user") {
         ConsoleTextField(
@@ -633,8 +838,16 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
         }
     }
     item(key = "ra_save") {
-        ConsoleButton(onClick = { actions.onSaveRa(form.raUser, form.raKey) }) {
-            Text("Save RetroAchievements")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleButton(onClick = { actions.onSaveRa(form.raUser, form.raKey) }) {
+                Text("Save & Verify Keys")
+            }
+            ConsoleTonalButton(onClick = actions.onTestScraperConnections) {
+                Text("Test Connections")
+            }
         }
     }
 }

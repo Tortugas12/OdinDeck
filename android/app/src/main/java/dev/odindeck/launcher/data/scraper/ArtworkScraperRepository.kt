@@ -4,18 +4,26 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
 
 @Serializable
 data class SgdbSearchItem(
@@ -61,6 +69,22 @@ data class BatchScrapeSummary(
     val totalChecked: Int,
     val updatedCount: Int,
     val failedCount: Int,
+)
+
+data class ScraperConnectionStatus(
+    val provider: String,
+    val isConfigured: Boolean,
+    val isConnected: Boolean,
+    val detail: String,
+)
+
+data class LibraryScrapeProgress(
+    val isRunning: Boolean = false,
+    val current: Int = 0,
+    val total: Int = 0,
+    val currentTitle: String = "",
+    val updatedCount: Int = 0,
+    val failedCount: Int = 0,
 )
 
 /**
@@ -198,6 +222,193 @@ class ArtworkScraperRepository
             val coverOk = applyFirstValidCandidate(game, ArtworkKind.SQUARE_COVER, enabledScraperIds, endpoints)
             val heroOk = applyFirstValidCandidate(game, ArtworkKind.HERO_BANNER, enabledScraperIds, endpoints)
             return coverOk to heroOk
+        }
+
+        suspend fun verifySteamGridDb(
+            apiKey: String? = null,
+            baseUrl: String = SGDB_BASE_URL,
+        ): ScraperConnectionStatus {
+            val key = (apiKey ?: secretStore.get(SecretStore.KEY_SGDB_API_KEY)).orEmpty().trim()
+            if (key.isBlank()) {
+                return ScraperConnectionStatus("SteamGridDB", isConfigured = false, isConnected = false, detail = "Not configured")
+            }
+            val request =
+                Request
+                    .Builder()
+                    .url("${baseUrl.trimEnd('/')}/search/autocomplete/zelda")
+                    .header("Authorization", "Bearer $key")
+                    .get()
+                    .build()
+            return runCatching {
+                okHttpClient.newCall(request).execute().use { resp ->
+                    when {
+                        resp.isSuccessful -> {
+                            val parsed =
+                                runCatching {
+                                    json.decodeFromString(SgdbSearchResponse.serializer(), resp.body.string())
+                                }.getOrNull()
+                            if (parsed?.success == true) {
+                                ScraperConnectionStatus("SteamGridDB", true, true, "Connected")
+                            } else {
+                                ScraperConnectionStatus("SteamGridDB", true, false, "Unexpected SteamGridDB response")
+                            }
+                        }
+                        resp.code == 401 || resp.code == 403 ->
+                            ScraperConnectionStatus("SteamGridDB", true, false, "Invalid SteamGridDB API key")
+                        else ->
+                            ScraperConnectionStatus("SteamGridDB", true, false, ErrorUnwrapper.mapHttpCode(resp.code).message)
+                    }
+                }
+            }.getOrElse { err ->
+                ScraperConnectionStatus("SteamGridDB", true, false, ErrorUnwrapper.unwrap(err).message)
+            }
+        }
+
+        suspend fun verifyScreenScraper(
+            creds: ScreenScraperCredentials? = null,
+            baseUrl: String = ScraperEndpoints.SCREENSCRAPER_BASE_URL,
+        ): ScraperConnectionStatus {
+            val effective = creds ?: loadScreenScraperCredentials()
+            if (!effective.isComplete) {
+                return ScraperConnectionStatus("ScreenScraper", isConfigured = false, isConnected = false, detail = "Not configured")
+            }
+            val query =
+                listOf(
+                    "devid" to effective.devId,
+                    "devpassword" to effective.devPassword,
+                    "softname" to "OdinDeck",
+                    "output" to "json",
+                    "ssid" to effective.user,
+                    "sspassword" to effective.password,
+                ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
+            val request =
+                Request
+                    .Builder()
+                    .url("${baseUrl.trimEnd('/')}/ssuserInfos.php?$query")
+                    .get()
+                    .build()
+            return runCatching {
+                okHttpClient.newCall(request).execute().use { resp ->
+                    when {
+                        resp.isSuccessful ->
+                            ScraperConnectionStatus("ScreenScraper", true, true, "Connected (${effective.user})")
+                        resp.code == 401 || resp.code == 403 ->
+                            ScraperConnectionStatus("ScreenScraper", true, false, "Invalid ScreenScraper credentials")
+                        else ->
+                            ScraperConnectionStatus("ScreenScraper", true, false, ErrorUnwrapper.mapHttpCode(resp.code).message)
+                    }
+                }
+            }.getOrElse { err ->
+                ScraperConnectionStatus("ScreenScraper", true, false, ErrorUnwrapper.unwrap(err).message)
+            }
+        }
+
+        suspend fun verifyIgdb(
+            creds: IgdbCredentials? = null,
+            twitchTokenUrl: String = ScraperEndpoints.TWITCH_TOKEN_URL,
+        ): ScraperConnectionStatus {
+            val effective = creds ?: loadIgdbCredentials()
+            if (!effective.isComplete) {
+                return ScraperConnectionStatus("IGDB", isConfigured = false, isConnected = false, detail = "Not configured")
+            }
+            val query =
+                "client_id=${URLEncoder.encode(effective.clientId, "UTF-8")}" +
+                    "&client_secret=${URLEncoder.encode(effective.clientSecret, "UTF-8")}" +
+                    "&grant_type=client_credentials"
+            val request =
+                Request
+                    .Builder()
+                    .url("$twitchTokenUrl?$query")
+                    .post("".toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+                    .build()
+            return runCatching {
+                okHttpClient.newCall(request).execute().use { resp ->
+                    when {
+                        resp.isSuccessful -> {
+                            val obj = runCatching { json.parseToJsonElement(resp.body.string()).jsonObject }.getOrNull()
+                            val tokenVal = obj?.get("access_token")?.jsonPrimitive?.contentOrNull
+                            val hasToken = !tokenVal.isNullOrBlank()
+                            if (hasToken) {
+                                ScraperConnectionStatus("IGDB", true, true, "Connected")
+                            } else {
+                                ScraperConnectionStatus("IGDB", true, false, "Invalid IGDB / Twitch credentials")
+                            }
+                        }
+                        resp.code == 400 || resp.code == 401 || resp.code == 403 ->
+                            ScraperConnectionStatus("IGDB", true, false, "Invalid IGDB / Twitch credentials")
+                        else ->
+                            ScraperConnectionStatus("IGDB", true, false, ErrorUnwrapper.mapHttpCode(resp.code).message)
+                    }
+                }
+            }.getOrElse { err ->
+                ScraperConnectionStatus("IGDB", true, false, ErrorUnwrapper.unwrap(err).message)
+            }
+        }
+
+        suspend fun scrapeLibrary(
+            games: List<GameItem>,
+            forceAll: Boolean,
+            enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
+            onProgress: (LibraryScrapeProgress) -> Unit = {},
+            endpoints: ScraperEndpoints = ScraperEndpoints(),
+            paceDelayMs: Long = BATCH_PACE_DELAY_MS,
+        ): BatchScrapeSummary {
+            val visible = games.filter { !it.isHidden }
+            val targets =
+                if (forceAll) {
+                    visible
+                } else {
+                    visible.filter { g ->
+                        g.customCoverPath.isNullOrBlank() || g.effectiveCover.isNullOrBlank() || g.effectiveHero.isNullOrBlank()
+                    }
+                }
+            var updatedCount = 0
+            var failedCount = 0
+            targets.forEachIndexed { index, game ->
+                coroutineContext.ensureActive()
+                onProgress(
+                    LibraryScrapeProgress(
+                        isRunning = true,
+                        current = index + 1,
+                        total = targets.size,
+                        currentTitle = game.title,
+                        updatedCount = updatedCount,
+                        failedCount = failedCount,
+                    ),
+                )
+                if (index > 0 && paceDelayMs > 0L) delay(paceDelayMs)
+                coroutineContext.ensureActive()
+                val needCover = forceAll || game.customCoverPath.isNullOrBlank() || game.effectiveCover.isNullOrBlank()
+                val needHero = forceAll || game.effectiveHero.isNullOrBlank()
+                val coverOk =
+                    if (needCover) {
+                        applyFirstValidCandidate(game, ArtworkKind.SQUARE_COVER, enabledScraperIds, endpoints)
+                    } else {
+                        false
+                    }
+                val heroOk =
+                    if (needHero) {
+                        applyFirstValidCandidate(game, ArtworkKind.HERO_BANNER, enabledScraperIds, endpoints)
+                    } else {
+                        false
+                    }
+                if (coverOk || heroOk) updatedCount += 1 else failedCount += 1
+            }
+            onProgress(
+                LibraryScrapeProgress(
+                    isRunning = false,
+                    current = targets.size,
+                    total = targets.size,
+                    currentTitle = "",
+                    updatedCount = updatedCount,
+                    failedCount = failedCount,
+                ),
+            )
+            return BatchScrapeSummary(
+                totalChecked = targets.size,
+                updatedCount = updatedCount,
+                failedCount = failedCount,
+            )
         }
 
         suspend fun scrapeMissingForPlatform(

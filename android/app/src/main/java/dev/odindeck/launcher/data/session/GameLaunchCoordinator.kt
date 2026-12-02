@@ -3,6 +3,7 @@ package dev.odindeck.launcher.data.session
 import android.content.Intent
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.download.DownloadQueueManager
@@ -14,6 +15,12 @@ import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.pc.WakeOnLanSender
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class PcSyncSummary(
+    val gameCount: Int,
+    val message: String,
+    val isApolloOnlyFallback: Boolean = false,
+)
 
 sealed interface LaunchActionResult {
     data class LaunchIntent(
@@ -42,6 +49,7 @@ class GameLaunchCoordinator
         private val serverConfigDao: ServerConfigDao,
         private val downloadQueueManager: DownloadQueueManager,
         private val artemisLauncher: ArtemisLauncher,
+        private val apolloClient: ApolloAdminClient,
         private val playniteClient: PlayniteBridgeClient,
         private val wolSender: WakeOnLanSender,
         private val emulatorRegistry: EmulatorRegistryRepository,
@@ -63,7 +71,41 @@ class GameLaunchCoordinator
             return LaunchActionResult.Info(if (online) "PC is awake and online!" else "WoL sent; waiting for PC...")
         }
 
-        suspend fun syncPcLibrary(): Result<Int> = playniteClient.syncPcLibrary()
+        suspend fun isPcStreamingConfigured(): Boolean = playniteClient.isConfigured() || apolloClient.isConfigured()
+
+        suspend fun syncPcLibrary(): Result<PcSyncSummary> {
+            val playniteResult = playniteClient.syncPcLibrary()
+            if (playniteResult.isSuccess) {
+                val count = playniteResult.getOrThrow()
+                return Result.success(PcSyncSummary(gameCount = count, message = "PC: $count games"))
+            }
+            val playniteErr = playniteResult.exceptionOrNull()
+            val playniteReason = playniteErr?.let { ErrorUnwrapper.unwrap(it).message } ?: "Playnite Bridge unreachable."
+
+            if (apolloClient.isConfigured()) {
+                val apolloResult = apolloClient.fetchApps()
+                if (apolloResult.isSuccess) {
+                    val count = playniteClient.syncApolloFallbackApps(apolloResult.getOrThrow())
+                    return Result.success(
+                        PcSyncSummary(
+                            gameCount = count,
+                            message = "Apollo: $count apps synced (Playnite Bridge unreachable: $playniteReason)",
+                            isApolloOnlyFallback = true,
+                        ),
+                    )
+                }
+                val apolloErr = apolloResult.exceptionOrNull()
+                val apolloReason = apolloErr?.let { ErrorUnwrapper.unwrap(it).message } ?: "Apollo unreachable."
+                val combined =
+                    if (playniteClient.isConfigured()) {
+                        "Playnite: $playniteReason • Apollo: $apolloReason"
+                    } else {
+                        "Apollo: $apolloReason"
+                    }
+                return Result.failure(IllegalStateException(combined))
+            }
+            return Result.failure(IllegalStateException(playniteReason))
+        }
 
         suspend fun pauseDownload(taskId: String) = downloadQueueManager.pauseTask(taskId)
 

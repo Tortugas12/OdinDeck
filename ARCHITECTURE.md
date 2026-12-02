@@ -1,4 +1,4 @@
-# OdinDeck Architecture & Invariants (`rev_07` / v0.6.2-debug)
+# OdinDeck Architecture & Invariants (`rev_06` / v0.7.0)
 
 `OdinDeck` (`dev.odindeck.launcher`, debug app ID `dev.odindeck.launcher.debug` labeled `"OdinDeck Debug"`) is an Android 15 handheld gaming launcher designed for the AYN Odin 3 Pro (16:9 landscape, 120Hz) with gamepad-first navigation, least-privilege SAF storage, RomM + Local ROM + Playnite/Apollo PC streaming libraries, Tailscale dual-endpoint routing, built-in streaming service launchers, a 4-source artwork scraper pipeline, and deterministic UI state machines.
 
@@ -108,33 +108,40 @@
 
 ---
 
-## 5. Streaming Services Integration (`StreamingServicesRegistry`)
+## 5. Unified Scrollable Streaming Tab, PC Easy Setup & Apollo Auto-Detection
 
-- Located in `data/pc/StreamingServicesRegistry.kt` and wired via `ui/streaming/StreamingServicesViewModel.kt` into `ui/streaming/StreamingScreen.kt` and **Settings → Streaming Services**.
-- Built-in services:
-  1. **PXPlay** (`psplay.grill.com`, `com.grill.pxplay`)
-  2. **XBXPlay** (`com.grill.xbxplay`)
-  3. **Xbox Cloud** (`com.redphx.betterxcloud`, `io.github.redphx.betterxcloud`, `com.gamepass`, `com.gamepass.beta`, `com.microsoft.xboxone.smartglass`, with web fallback `https://www.xbox.com/play`)
-  4. **Steam Link** (`com.valvesoftware.steamlink`)
-- **Visibility Filtering (`filterVisibleForStreamingTab`)**:
-  - Enabled service IDs are persisted in `LauncherPreferences.enabledStreamingServiceIds` (configurable in **Settings → Streaming Services** alongside Install/Open buttons).
-  - The **Streaming** tab displays only enabled services that are either installed locally (`INSTALLED_APP`) or support a web fallback (`WEB_FALLBACK`, i.e., Xbox Cloud when enabled; completely hidden when disabled).
-  - `OdinDeckSideEffects` calls `streamingServicesViewModel.refresh()` on every app resume event so newly installed apps from Google Play appear immediately.
-- **Square Vertical Tile Design (`StreamingServiceTile`)**:
-  - Rendered inside a `LazyRow` (`RowContentPadding`, `16.dp` spacing) as `128.dp` `SystemIconTile`-style square vertical tiles (outer `Column.consoleClickable` + inner `1:1` visual `Surface` + `68.dp` app icon or fallback vector + `Installed`/`Web` pill + full untruncated `displayName` below).
+- **Unified Scrollable `StreamingScreen.kt`**:
+  - Renders a compact `ConsoleTabHeader` (and optional `UnifiedFilterBar`) above **one** vertically scrollable `LazyVerticalGrid` (`Modifier.weight(1f).fillMaxSize()`, `ConsoleScreenChrome.GridContentPadding`, `FocusMemoryStore("tab:STREAMING")`):
+    1. `item(key = "streaming_services", span = { GridItemSpan(maxLineSpan) })`: `StreamingServicesShelf` rendered as sleek `108.dp` square vertical tiles (`RowContentPadding`); focusing any tile triggers `gridState.animateScrollToItem(0, 0)` so scrolling back up always reveals the top shelf.
+    2. `item(key = "pc_streaming_header", span = { GridItemSpan(maxLineSpan) })`: **"PC Streaming (Apollo + Playnite)"** section header with live connection badge (`Host Online`, `Apollo Only`, `Not Configured`, or `Offline`), active route (`Tailscale Active` / `LAN`), and installed/total game count.
+    3. PC game tiles (`itemsIndexed` directly inside the same `LazyVerticalGrid`, zero nested scrolling) or full-width `ConsoleEmptyStateCard` (`scrollable = false, fillViewport = false, heightIn(min = 200.dp)`).
+- **Streaming Services (`StreamingServicesRegistry`)**:
+  - Built-in services: **PXPlay**, **XBXPlay**, **Xbox Cloud** (with web fallback `https://www.xbox.com/play`), and **Steam Link**, filtered via `filterVisibleForStreamingTab` and refreshed on app resume.
+- **Playnite Bridge Easy Setup (`playnite-bridge/` + `data/pc/PcDiscoveryClient.kt`)**:
+  - **UDP LAN Discovery (`LanDiscoveryResponder.cs`, port `47996`)**: responds to `"ODINDECK_DISCOVER_V1"` with `{hostName, lanIp, tailscaleIp, port}` (never broadcasts tokens/secrets).
+  - **6-Digit Pairing (`POST /api/v1/pair`)**: time-limited (10 min) and rate-limited (5 failed attempts) endpoint returning `SharedLanToken`, LAN IP, Tailscale CGNAT IP (`100.64.0.0/10`), MAC address, port, and host name.
+  - **1-Click Windows Firewall Helper (`SettingsView.xaml`)**: opens inbound TCP `47995` & UDP `47996` with **`-Profile Any`** so both Home LAN and Tailscale virtual adapters work without manual rule edits.
+  - **Android `PcDiscoveryClient` & `PcStreamingFacade`**: wired into **Settings → PC Streaming** with **Discover PC on LAN**, **6-Digit Pairing Code** + **Pair PC**, and **Test PC Connection** (live Playnite + Apollo status pills).
+- **Apollo Auto-Detection & Apollo-Only Fallback (`ApolloAdminClient.kt` + `GameLaunchCoordinator.kt`)**:
+  - `ApolloAdminClient.autoDetectUuids(apps)` automatically detects `steamBigPictureAppUuid` and `playniteFullscreenAppUuid` plus `hostUuid`/`hostName` whenever `fetchApps()` succeeds, persisting them into `ApolloExtraConfig` while preserving explicit non-blank overrides.
+  - `GameLaunchCoordinator.syncPcLibrary()` tries Playnite Bridge first, falls back to upserting Apollo apps (`pcSourceStore = "Apollo"`) with diagnostic context if Playnite Bridge is unreachable while Apollo is configured, and surfaces unwrapped errors via `LauncherViewModel.syncAllLibraries()` and `syncAllLibraries(pcOnly = true)` whenever PC Streaming is configured.
 
 ---
 
-## 6. 4-Source Artwork Scraper Pipeline (`ArtworkScraperRepository` & `ScraperProviders`)
+## 6. 4-Source Artwork Scraper Pipeline, Live Key Verification & Full-Library Scrape
 
-- Located in `data/scraper/ArtworkScraperRepository.kt` and `data/scraper/ScraperProviders.kt`, configured in **Settings → Artwork Scrapers**, and gated per-source by `LauncherPreferences.enabledScraperIds`:
+- Located in `data/scraper/ArtworkScraperRepository.kt` and `data/scraper/ScraperProviders.kt`, configured in **Settings → Artwork Scrapers** and **Settings → RetroAchievements**, and gated per-source by `LauncherPreferences.enabledScraperIds`:
   1. **SteamGridDB API v2**: 1:1 square covers (`512x512`/`1024x1024`) + widescreen heroes (`250ms` pacing, `429`/`5xx` exponential backoff).
-  2. **ScreenScraper API v2**: queries `jeuInfos.php` when all 4 credentials (`KEY_SS_USER`, `KEY_SS_PASSWORD`, `KEY_SS_DEV_ID`, `KEY_SS_DEV_PASSWORD`) are saved; extracts region-prioritized `box-2D`/`box-2D-front`/`ss` covers and `fanart`/`screenmarquee`/`ss` heroes; marks candidates `isCredentialedVolatile = true`, downloads bytes directly to `filesDir/custom_art/`, and persists only local file paths (never raw credentialed URLs).
-  3. **IGDB API v4 via Twitch OAuth2**: exchanges `KEY_IGDB_CLIENT_ID` + `KEY_IGDB_CLIENT_SECRET` at `id.twitch.tv/oauth2/token` (cached in memory until expiry), queries `/v4/games`, and maps `cover.image_id` (`t_cover_big`) and `artworks`/`screenshots` (`t_screenshot_big`).
-  4. **Libretro Thumbnails (28 Canonical Systems)**: zero-key fallback covering all 28 canonical platforms (`Named_Boxarts` for covers; `Named_Titles` and `Named_Snaps` for heroes).
-- **UI Entry Points**:
-  - **Game Detail (`GameDetailSheet.kt`)**: **Scrape Cover**, **Scrape Hero**, **Auto-Scrape**, and **Scrape `<Platform>` System**, plus source-badged (`SGDB`, `ScreenScraper`, `IGDB`, `Libretro`, `Native`) cover/hero candidate picker.
-  - **Whole-Console Batch Scrape (`scrapeMissingForPlatform`)**: triggered from Game Detail, **System Catalog** header (`ImageSearch` button), or **Systems** `X` options dialog (`SystemIconActionDialog`), pacing `300ms` per game with live progress status banners.
+  2. **ScreenScraper API v2**: queries `jeuInfos.php` when all 4 credentials (`KEY_SS_USER`, `KEY_SS_PASSWORD`, `KEY_SS_DEV_ID`, `KEY_SS_DEV_PASSWORD`) are saved; downloads volatile credentialed media directly to `filesDir/custom_art/` and persists only local file paths.
+  3. **IGDB API v4 via Twitch OAuth2**: exchanges `KEY_IGDB_CLIENT_ID` + `KEY_IGDB_CLIENT_SECRET` at `id.twitch.tv/oauth2/token` (cached until expiry), queries `/v4/games`.
+  4. **Libretro Thumbnails (28 Canonical Systems)**: zero-key fallback covering all 28 canonical platforms.
+- **Live Key Verification (`SettingsViewModel`)**:
+  - `verifySteamGridDb`, `verifyScreenScraper`, `verifyIgdb`, and `RetroAchievementsRepository.fetchUserProfile()` run automatically upon saving keys and via **`Test Connections`**, populating `scraperConnectionStates` status badges and notification banners.
+- **Cancellable Full-Library Artwork Scrape (`ArtworkScraperRepository.scrapeLibrary` + `LauncherViewModel`)**:
+  - Exposed in **Settings → Artwork Scrapers** via **`Scrape Missing Artwork`**, **`Re-Scrape Entire Library`**, live `LinearProgressIndicator` (`LibraryScrapeProgress`), and **`Cancel Scrape`** (cooperative `ensureActive()` cancellation + `300ms` pacing).
+- **Game & System Entry Points**:
+  - **Game Detail (`GameDetailSheet.kt`)**: **Scrape Cover**, **Scrape Hero**, **Auto-Scrape**, and **Scrape `<Platform>` System**, plus source-badged candidate picker.
+  - **Whole-Console Batch Scrape (`scrapeMissingForPlatform`)**: triggered from Game Detail, **System Catalog** header, or **Systems** `X` options dialog.
 
 ---
 

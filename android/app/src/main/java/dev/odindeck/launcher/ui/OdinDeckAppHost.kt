@@ -363,7 +363,7 @@ private fun OdinDeckSideEffects(
         if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
         delay(4_000L)
         deps.launcherViewModel.postBanner(null)
-        deps.settingsViewModel.clearMessage()
+        deps.settingsViewModel.emitBanner(null)
     }
     LaunchedEffect(resumeEvents) {
         resumeEvents.collect { nowMs ->
@@ -841,7 +841,7 @@ private fun StreamingStage(
                 onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
                 onFocusGame = deps.launcherViewModel::updateFocusedGame,
                 onWakePc = deps.launcherViewModel::wakePcHost,
-                onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+                onSyncNow = { deps.launcherViewModel.syncAllLibraries(pcOnly = true) },
                 onOpenStreamingSettings = {
                     onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleRoutes.SECTION_PC_STREAMING))
                 },
@@ -875,9 +875,9 @@ private fun AppsStage(
         actions =
             AppsDrawerActions(
                 onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
-                onTogglePin = deps.settingsViewModel::togglePinnedApp,
-                onToggleHidden = deps.settingsViewModel::toggleHiddenApp,
-                onSetCategory = deps.settingsViewModel::setAppCategory,
+                onTogglePin = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, togglePin = true) },
+                onToggleHidden = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, toggleHidden = true) },
+                onSetCategory = { pkg, cat -> deps.settingsViewModel.updateAppMetadata(pkg, category = cat) },
                 onBack = onBack,
             ),
         onFocusApp = onFocusApp,
@@ -928,7 +928,7 @@ private fun DownloadsStage(
     DownloadQueueScreen(
         tasks = downloads,
         liveProgress = liveProgress,
-        freeStorageBytes = deps.launcherViewModel.freeStorageBytes(),
+        freeStorageBytes = deps.launcherViewModel.freeStorageBytes,
         onPause = { deps.launcherViewModel.manageDownload(it, "pause") },
         onResume = { deps.launcherViewModel.manageDownload(it, "resume") },
         onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
@@ -1004,17 +1004,21 @@ private fun SettingsStage(
     val scraperState by deps.settingsViewModel.scraperState.collectAsStateWithLifecycle()
     val raState by deps.settingsViewModel.raState.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
+    val scraperConnectionStates by deps.settingsViewModel.scraperConnectionStates.collectAsStateWithLifecycle()
+    val libraryScrapeProgress by deps.launcherViewModel.libraryScrapeProgress.collectAsStateWithLifecycle()
     SettingsScreen(
         prefs = prefs,
         availableThemes = themes,
         emulators = emulators,
-        diagnostics = deps.settingsViewModel.storageDiagnostics(),
+        diagnostics = deps.settingsViewModel.storageDiagnostics,
         streamingServices = streamingServices,
         rommState = rommState,
         pcStreamingState = pcStreamingState,
         scraperState = scraperState,
         raState = raState,
         tailscaleStatus = tailscaleStatus,
+        scraperConnectionStates = scraperConnectionStates,
+        libraryScrapeProgress = libraryScrapeProgress,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,
@@ -1035,18 +1039,26 @@ private fun SettingsStage(
                 },
                 onDisconnectRomm = deps.settingsViewModel::disconnectRomm,
                 onSavePcStreaming = deps.settingsViewModel::savePcStreamingConfig,
+                onDiscoverPc = deps.settingsViewModel::discoverPcOnLan,
+                onPairPcCode = deps.settingsViewModel::pairPcWithCode,
+                onTestPcConnection = deps.settingsViewModel::testPcStreamingConnection,
                 onLaunchStreamingService = { service ->
                     deps.streamingServicesViewModel.launchService(
                         service = service,
                         onLaunchIntent = deps.onLaunchIntent,
-                        onBanner = deps.settingsViewModel::emitBanner,
+                        onBanner = { msg, err -> deps.settingsViewModel.emitBanner(msg, err) },
                     )
                 },
-                onConnectTailscale = { deps.settingsViewModel.connectTailscale(deps.onLaunchIntent) },
-                onDisconnectTailscale = deps.settingsViewModel::disconnectTailscale,
-                onOpenTailscaleApp = { deps.settingsViewModel.openTailscaleApp(deps.onLaunchIntent) },
+                onConnectTailscale = { deps.settingsViewModel.manageTailscale("connect", deps.onLaunchIntent) },
+                onDisconnectTailscale = { deps.settingsViewModel.manageTailscale("disconnect") },
+                onOpenTailscaleApp = { deps.settingsViewModel.manageTailscale("open", deps.onLaunchIntent) },
                 onSaveScrapers = deps.settingsViewModel::saveScraperConfig,
                 onSaveRa = deps.settingsViewModel::saveRaConfig,
+                onTestScraperConnections = deps.settingsViewModel::testScraperAndRaConnections,
+                onStartLibraryScrape = { forceAll ->
+                    deps.launcherViewModel.startLibraryScrape(forceAll, prefs.enabledScraperIds)
+                },
+                onCancelLibraryScrape = deps.launcherViewModel::cancelLibraryScrape,
                 onSelectTheme = deps.settingsViewModel::selectTheme,
                 onUpdatePrefs = deps.settingsViewModel::updatePreferences,
                 onRequestHomeRole = deps.onRequestHomeRole,
@@ -1099,7 +1111,7 @@ private fun ShellOverlays(
                 banner = banner,
                 onDismiss = {
                     deps.launcherViewModel.postBanner(null)
-                    deps.settingsViewModel.clearMessage()
+                    deps.settingsViewModel.emitBanner(null)
                 },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
             )
@@ -1109,7 +1121,12 @@ private fun ShellOverlays(
             SaveConflictDialog(
                 conflict = conflict,
                 onResolve = { res ->
-                    deps.launcherViewModel.resolveSaveConflict(conflict, res, prefs.allowRootSaves, prefs.allowShizukuSaves)
+                    deps.launcherViewModel.syncSaves(
+                        allowRoot = prefs.allowRootSaves,
+                        allowShizuku = prefs.allowShizukuSaves,
+                        conflict = conflict,
+                        resolution = res,
+                    )
                 },
             )
         }
@@ -1122,7 +1139,7 @@ private fun ShellOverlays(
                         onLaunchOrDownload = { g -> deps.launcherViewModel.launchOrDownloadGame(g, deps.onLaunchIntent) },
                         onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
                         onSyncSavesNow = {
-                            deps.launcherViewModel.flushSavesNow(prefs.allowRootSaves, prefs.allowShizukuSaves)
+                            deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves)
                         },
                         onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
                         onDeleteLocalRom = { g -> deps.launcherViewModel.deleteLocalRom(g.id) },

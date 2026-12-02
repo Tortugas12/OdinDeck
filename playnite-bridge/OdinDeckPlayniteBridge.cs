@@ -12,9 +12,11 @@ namespace OdinDeckPlayniteBridge
     {
         private static readonly ILogger Logger = LogManager.GetLogger();
         private readonly object cacheLock = new object();
+        private readonly PairingSessionManager pairingSession = new PairingSessionManager();
 
         private BridgeSettingsViewModel settingsViewModel;
         private LanHttpServer httpServer;
+        private LanDiscoveryResponder discoveryResponder;
         private string cachedGamesJson = "[]";
         private int cachedGameCount;
 
@@ -47,12 +49,22 @@ namespace OdinDeckPlayniteBridge
             httpServer?.Stop();
             httpServer?.Dispose();
             httpServer = null;
+
+            discoveryResponder?.Stop();
+            discoveryResponder?.Dispose();
+            discoveryResponder = null;
         }
 
         public void RestartServer()
         {
             StartServer();
         }
+
+        public string RegeneratePairingCode() => pairingSession.Regenerate();
+
+        public string GetFormattedPairingCode() => pairingSession.FormattedCode;
+
+        public DateTime GetPairingExpiryUtc() => pairingSession.ExpiresAtUtc;
 
         public override ISettings GetSettings(bool firstRunSettings) => settingsViewModel;
 
@@ -61,6 +73,7 @@ namespace OdinDeckPlayniteBridge
         private void StartServer()
         {
             httpServer?.Stop();
+            httpServer?.Dispose();
             httpServer = new LanHttpServer(
                 settingsProvider: () => settingsViewModel.Settings,
                 cachedGamesJsonProvider: GetCachedGamesJson,
@@ -68,8 +81,15 @@ namespace OdinDeckPlayniteBridge
                 coverBytesProvider: ReadCoverBytes,
                 installHandler: TriggerInstallOnUiThread,
                 launchHandler: TriggerLaunchOnUiThread,
+                pairCodeValidator: pairingSession.ValidateCode,
+                networkInfoProvider: LanDiscoveryResponder.DetectLocalNetworkInfo,
                 playniteVersion: PlayniteApi.ApplicationInfo.ApplicationVersion.ToString());
             httpServer.Start();
+
+            discoveryResponder?.Stop();
+            discoveryResponder?.Dispose();
+            discoveryResponder = new LanDiscoveryResponder(() => settingsViewModel.Settings.Port);
+            discoveryResponder.Start();
         }
 
         private void RefreshCatalogCache()

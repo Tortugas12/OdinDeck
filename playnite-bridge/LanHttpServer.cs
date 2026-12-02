@@ -23,12 +23,18 @@ namespace OdinDeckPlayniteBridge
         public string Message { get; }
     }
 
+    internal sealed class PairRequestPayload
+    {
+        public string code { get; set; }
+    }
+
     /// <summary>
     /// Lightweight pure TcpListener HTTP/1.1 LAN server.
     /// Avoids Windows HTTP.sys / admin netsh urlacl requirements; only requires a standard Windows Firewall rule.
     /// </summary>
     public class LanHttpServer : IDisposable
     {
+        private const int MaxBodyBytes = 4096;
         private static readonly ILogger Logger = LogManager.GetLogger();
 
         private readonly Func<BridgeSettings> settingsProvider;
@@ -37,6 +43,8 @@ namespace OdinDeckPlayniteBridge
         private readonly Func<Guid, byte[]> coverBytesProvider;
         private readonly Func<Guid, BridgeActionResult> installHandler;
         private readonly Func<Guid, BridgeActionResult> launchHandler;
+        private readonly Func<string, BridgeActionResult> pairCodeValidator;
+        private readonly Func<LocalNetworkInfo> networkInfoProvider;
         private readonly string playniteVersion;
 
         private TcpListener listener;
@@ -49,6 +57,8 @@ namespace OdinDeckPlayniteBridge
             Func<Guid, byte[]> coverBytesProvider,
             Func<Guid, BridgeActionResult> installHandler,
             Func<Guid, BridgeActionResult> launchHandler,
+            Func<string, BridgeActionResult> pairCodeValidator,
+            Func<LocalNetworkInfo> networkInfoProvider,
             string playniteVersion)
         {
             this.settingsProvider = settingsProvider;
@@ -57,6 +67,8 @@ namespace OdinDeckPlayniteBridge
             this.coverBytesProvider = coverBytesProvider;
             this.installHandler = installHandler;
             this.launchHandler = launchHandler;
+            this.pairCodeValidator = pairCodeValidator;
+            this.networkInfoProvider = networkInfoProvider;
             this.playniteVersion = playniteVersion;
         }
 
@@ -120,6 +132,7 @@ namespace OdinDeckPlayniteBridge
             {
                 try
                 {
+                    client.ReceiveTimeout = 5000;
                     var requestLine = await reader.ReadLineAsync().ConfigureAwait(false);
                     if (string.IsNullOrWhiteSpace(requestLine))
                     {
@@ -148,6 +161,15 @@ namespace OdinDeckPlayniteBridge
                     }
 
                     var settings = settingsProvider();
+
+                    // Unauthenticated 6-digit pairing endpoint (rate-limited + time-limited)
+                    if (method == "POST" && string.Equals(path, "/api/v1/pair", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var body = await ReadRequestBodyAsync(reader, headers).ConfigureAwait(false);
+                        await HandlePairRequestAsync(stream, body, settings).ConfigureAwait(false);
+                        return;
+                    }
+
                     if (!IsAuthorized(headers, settings.SharedLanToken))
                     {
                         await WriteJsonAsync(stream, 401, "{\"error\":\"Unauthorized\"}").ConfigureAwait(false);
@@ -161,6 +183,67 @@ namespace OdinDeckPlayniteBridge
                     Logger.Error(ex, "Unhandled error serving HTTP request");
                 }
             }
+        }
+
+        private static async Task<string> ReadRequestBodyAsync(StreamReader reader, IDictionary<string, string> headers)
+        {
+            if (!headers.TryGetValue("Content-Length", out var lengthStr) ||
+                !int.TryParse(lengthStr, out var contentLength) ||
+                contentLength <= 0)
+            {
+                return string.Empty;
+            }
+            var toRead = Math.Min(contentLength, MaxBodyBytes);
+            var buffer = new char[toRead];
+            var totalRead = 0;
+            while (totalRead < toRead)
+            {
+                var read = await reader.ReadAsync(buffer, totalRead, toRead - totalRead).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    break;
+                }
+                totalRead += read;
+            }
+            return new string(buffer, 0, totalRead);
+        }
+
+        private async Task HandlePairRequestAsync(NetworkStream stream, string body, BridgeSettings settings)
+        {
+            PairRequestPayload payload = null;
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                try
+                {
+                    payload = Serialization.FromJson<PairRequestPayload>(body);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn(ex, "Malformed JSON in POST /api/v1/pair");
+                }
+            }
+
+            var validation = pairCodeValidator(payload?.code ?? string.Empty);
+            if (!validation.Ok)
+            {
+                var errJson = Serialization.ToJson(new { ok = false, error = validation.Message });
+                await WriteJsonAsync(stream, 401, errJson).ConfigureAwait(false);
+                return;
+            }
+
+            var net = networkInfoProvider();
+            var responseJson = Serialization.ToJson(new
+            {
+                ok = true,
+                token = settings.SharedLanToken ?? string.Empty,
+                port = settings.Port,
+                lanIp = net.LanIp ?? string.Empty,
+                tailscaleIp = net.TailscaleIp ?? string.Empty,
+                macAddress = net.MacAddress ?? string.Empty,
+                hostName = net.HostName ?? string.Empty,
+                steamBigPictureAppUuid = settings.SteamBigPictureAppUuid ?? string.Empty,
+            });
+            await WriteJsonAsync(stream, 200, responseJson).ConfigureAwait(false);
         }
 
         private async Task RouteRequestAsync(NetworkStream stream, string method, string path, BridgeSettings settings)

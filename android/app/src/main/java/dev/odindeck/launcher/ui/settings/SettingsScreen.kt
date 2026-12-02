@@ -60,6 +60,8 @@ import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
+import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
+import dev.odindeck.launcher.data.scraper.ScraperConnectionStatus
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.ui.PcStreamingUiState
@@ -99,6 +101,8 @@ internal data class SettingsScreenData(
     val scraperState: ScraperUiState,
     val raState: RaUiState,
     val tailscaleStatus: TailscaleStatus,
+    val scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
+    val libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
 )
 
 internal class RommFormState(
@@ -123,6 +127,7 @@ internal class PcStreamingFormState(
     var mac by mutableStateOf(initial.macAddress)
     var playniteToken by mutableStateOf("")
     var steamBpUuid by mutableStateOf(initial.steamBigPictureUuid)
+    var pairingCode by mutableStateOf("")
 }
 
 internal class ScraperFormState(
@@ -189,6 +194,8 @@ fun SettingsScreen(
     scraperState: ScraperUiState = ScraperUiState(),
     raState: RaUiState = RaUiState(),
     tailscaleStatus: TailscaleStatus = TailscaleStatus(),
+    scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
+    libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -224,6 +231,8 @@ fun SettingsScreen(
             scraperState = scraperState,
             raState = raState,
             tailscaleStatus = tailscaleStatus,
+            scraperConnectionStates = scraperConnectionStates,
+            libraryScrapeProgress = libraryScrapeProgress,
         )
 
     Column(
@@ -379,23 +388,21 @@ private fun LazyListScope.settingsDetailItems(
             emulatorsSettingsItems(data.emulators, detailFirstFocus)
         SettingsCategory.SCRAPERS ->
             scrapersSettingsItems(
-                data.prefs,
-                data.scraperState,
-                forms.scraper,
-                activeEditingFieldKey,
-                onRequestTextEdit,
-                detailFirstFocus,
-                actions,
+                data = data,
+                form = forms.scraper,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
             )
         SettingsCategory.RETROACHIEVEMENTS ->
             retroAchievementsSettingsItems(
-                data.prefs,
-                data.raState,
-                forms.ra,
-                activeEditingFieldKey,
-                onRequestTextEdit,
-                detailFirstFocus,
-                actions,
+                data = data,
+                form = forms.ra,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
             )
         SettingsCategory.APPEARANCE ->
             appearanceSettingsItems(data.prefs, data.availableThemes, detailFirstFocus, actions)

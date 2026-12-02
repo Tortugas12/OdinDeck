@@ -31,6 +31,7 @@ playnite-bridge/.vs/
 *.user
 *.suo
 *.pext
+!releases/*.pext
 
 # Temporary / planning / audit files
 *-antigravity-plan.md
