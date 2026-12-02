@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.ui
 
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,6 +31,7 @@ import dev.odindeck.launcher.data.session.GameLaunchCoordinator
 import dev.odindeck.launcher.data.session.LaunchActionResult
 import dev.odindeck.launcher.data.session.PlaySessionTracker
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,7 +41,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -59,6 +63,7 @@ class LauncherViewModel
         private val diskSpaceGuard: DiskSpaceGuard,
         private val raRepository: RetroAchievementsRepository,
         private val scraperRepository: ArtworkScraperRepository,
+        private val themeRepository: ThemePackRepository,
     ) : ViewModel() {
         private val platformDao = db.platformDao()
         private val gameDao = db.gameDao()
@@ -140,14 +145,6 @@ class LauncherViewModel
         val allFilteredGames: StateFlow<List<GameItem>> =
             combine(
                 gameDao.observeAllVisible(),
-                _filterState,
-            ) { entities, filter ->
-                ParsingUtils.applyFilterAndSort(entities.map { it.toDomain() }, filter)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-        val streamingGames: StateFlow<List<GameItem>> =
-            combine(
-                gameDao.observeByPlatform(PlayniteBridgeClient.PC_PLATFORM_ID),
                 _filterState,
             ) { entities, filter ->
                 ParsingUtils.applyFilterAndSort(entities.map { it.toDomain() }, filter)
@@ -502,8 +499,19 @@ class LauncherViewModel
             viewModelScope.launch(Dispatchers.IO) { raRepository.refreshGameProgress(raId, game.raHashMatched) }
         }
 
-        val freeStorageBytes: Long
-            get() = diskSpaceGuard.availableBytes(rommSyncRepository.romsRootDir())
+        val freeStorageBytes: StateFlow<Long> =
+            combine(
+                themeRepository.observePreferences().map { it.baseRomTreeUri }.distinctUntilChanged(),
+                downloads,
+            ) { treeUriStr, _ ->
+                val fallbackDir = rommSyncRepository.romsRootDir()
+                if (!treeUriStr.isNullOrBlank()) {
+                    diskSpaceGuard.availableBytesForSafTree(Uri.parse(treeUriStr), fallbackDir)
+                } else {
+                    diskSpaceGuard.availableBytes(fallbackDir)
+                }
+            }.flowOn(Dispatchers.IO)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
         fun postBanner(
             message: String? = null,

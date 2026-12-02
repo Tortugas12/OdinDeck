@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,53 +50,68 @@ class RomDownloadJobService : JobService() {
     lateinit var authManager: RommAuthManager
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var activeJob: Job? = null
+    private val activeJobs = ConcurrentHashMap<String, Job>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val taskId = params.extras.getString(EXTRA_TASK_ID) ?: return false
-        activeJob =
+        if (activeJobs[taskId]?.isActive == true) {
+            return true
+        }
+        val job =
             serviceScope.launch {
-                val task = downloadTaskDao.getById(taskId)
-                if (task == null) {
-                    jobFinished(params, false)
-                    return@launch
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    setNotification(
-                        params,
-                        NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
-                        buildProgressNotification(task.gameTitle, 0, true),
-                        JOB_END_NOTIFICATION_POLICY_DETACH,
-                    )
-                }
-                val token = authManager.getStoredToken()
-                val authHeader = token?.let { authManager.buildBearerHeader(it) }
-                val result =
-                    downloadEngine.executeTask(task, authHeader) { progress ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                            val pct = (progress.fraction * 100).toInt()
-                            setNotification(
-                                params,
-                                NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
-                                buildProgressNotification(task.gameTitle, pct, false),
-                                JOB_END_NOTIFICATION_POLICY_DETACH,
-                            )
-                        }
+                try {
+                    val task = downloadTaskDao.getById(taskId)
+                    if (task == null) {
+                        jobFinished(params, false)
+                        return@launch
                     }
-                val shouldReschedule =
-                    result.isFailure &&
-                        downloadTaskDao.getById(taskId)?.status == DownloadStatus.PAUSED.name
-                jobFinished(params, shouldReschedule)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        setNotification(
+                            params,
+                            NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
+                            buildProgressNotification(task.gameTitle, 0, true),
+                            JOB_END_NOTIFICATION_POLICY_DETACH,
+                        )
+                    }
+                    val token = authManager.getStoredToken()
+                    val authHeader = token?.let { authManager.buildBearerHeader(it) }
+                    val result =
+                        downloadEngine.executeTask(task, authHeader) { progress ->
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                val pct = (progress.fraction * 100).toInt()
+                                setNotification(
+                                    params,
+                                    NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
+                                    buildProgressNotification(task.gameTitle, pct, false),
+                                    JOB_END_NOTIFICATION_POLICY_DETACH,
+                                )
+                            }
+                        }
+                    val shouldReschedule =
+                        result.isFailure &&
+                            downloadTaskDao.getById(taskId)?.status == DownloadStatus.PAUSED.name
+                    jobFinished(params, shouldReschedule)
+                } finally {
+                    activeJobs.remove(taskId)
+                }
             }
+        activeJobs[taskId] = job
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        activeJob?.cancel()
+        val taskId = params.extras.getString(EXTRA_TASK_ID)
+        if (taskId != null) {
+            activeJobs.remove(taskId)?.cancel()
+        } else {
+            activeJobs.values.forEach { it.cancel() }
+            activeJobs.clear()
+        }
         return true
     }
 
     override fun onDestroy() {
+        activeJobs.clear()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -128,9 +144,13 @@ class DownloadQueueManager
         @param:ApplicationContext private val context: Context,
         private val downloadTaskDao: DownloadTaskDao,
         private val serverConfigDao: ServerConfigDao,
+        private val authManager: RommAuthManager,
         private val safHelper: dev.odindeck.launcher.core.storage.SafDirectoryHelper,
         private val downloadEngine: RomDownloadEngine,
     ) {
+        private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val activeFallbackJobs = ConcurrentHashMap<String, Job>()
+
         suspend fun enqueueRomDownload(
             game: GameEntity,
             extractArchive: Boolean = true,
@@ -138,11 +158,15 @@ class DownloadQueueManager
             val config =
                 serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
                     ?: return Result.failure(IllegalStateException("RomM server is not configured."))
+            val candidates = authManager.resolveCandidateBaseUrls(config)
+            if (candidates.isEmpty()) {
+                return Result.failure(IllegalStateException("RomM server URL is blank."))
+            }
             val romId =
                 game.remoteId.toLongOrNull()
                     ?: return Result.failure(IllegalArgumentException("Invalid RomM ID for ${game.title}"))
             val fileName = game.fileName.ifBlank { "${game.title}.rom" }
-            val url = buildRomDownloadUrl(config.baseUrl, romId, fileName)
+            val url = buildRomDownloadUrl(candidates.first(), romId, fileName)
 
             val taskId = UUID.randomUUID().toString()
             val stagingDir = safHelper.stagingDirForTask(taskId)
@@ -189,6 +213,7 @@ class DownloadQueueManager
         suspend fun pauseTask(taskId: String) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
+            activeFallbackJobs.remove(taskId)?.cancel()
             downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
         }
 
@@ -201,11 +226,12 @@ class DownloadQueueManager
         suspend fun cancelTask(taskId: String) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
+            activeFallbackJobs.remove(taskId)?.cancel()
             downloadEngine.cancelAndCleanup(taskId)
         }
 
         private fun scheduleUidtJob(task: DownloadTaskEntity) {
-            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
+            val scheduler = context.getSystemService(JobScheduler::class.java)
             val component = ComponentName(context, RomDownloadJobService::class.java)
             val extras =
                 PersistableBundle().apply {
@@ -215,6 +241,7 @@ class DownloadQueueManager
                 NetworkRequest
                     .Builder()
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     .build()
             val builder =
                 JobInfo
@@ -228,7 +255,26 @@ class DownloadQueueManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 builder.setUserInitiated(true)
             }
-            scheduler.schedule(builder.build())
+            val scheduled = runCatching { scheduler?.schedule(builder.build()) }.getOrNull() ?: JobScheduler.RESULT_FAILURE
+            if (scheduled != JobScheduler.RESULT_SUCCESS) {
+                launchFallbackDownload(task.taskId)
+            }
+        }
+
+        private fun launchFallbackDownload(taskId: String) {
+            if (activeFallbackJobs[taskId]?.isActive == true) return
+            val job =
+                fallbackScope.launch {
+                    try {
+                        val task = downloadTaskDao.getById(taskId) ?: return@launch
+                        val token = authManager.getStoredToken()
+                        val authHeader = token?.let { authManager.buildBearerHeader(it) }
+                        downloadEngine.executeTask(task, authHeader)
+                    } finally {
+                        activeFallbackJobs.remove(taskId)
+                    }
+                }
+            activeFallbackJobs[taskId] = job
         }
 
         private fun jobIdFor(taskId: String): Int = 10_000 + (taskId.hashCode() and 0x7FFF)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
@@ -51,6 +53,7 @@ fun SystemLibraryScreen(
     modifier: Modifier = Modifier,
     showBackButton: Boolean = platform != null,
     onScrapeSystemArtwork: (() -> Unit)? = null,
+    onWakePc: (() -> Unit)? = null,
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
     activeFilterEditingFieldKey: String? = null,
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
@@ -87,6 +90,13 @@ fun SystemLibraryScreen(
                     null
                 },
             trailingContent = {
+                if (platform?.sourceType == SourceType.PLAYNITE_PC && onWakePc != null) {
+                    ConsoleHeaderIconButton(
+                        icon = Icons.Rounded.PowerSettingsNew,
+                        contentDescription = "Wake PC",
+                        onClick = onWakePc,
+                    )
+                }
                 if (platform != null && onScrapeSystemArtwork != null) {
                     ConsoleHeaderIconButton(
                         icon = Icons.Rounded.ImageSearch,

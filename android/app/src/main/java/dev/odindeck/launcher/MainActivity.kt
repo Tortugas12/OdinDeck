@@ -1,7 +1,10 @@
 package dev.odindeck.launcher
 
+import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
@@ -9,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -47,6 +51,9 @@ class MainActivity : ComponentActivity() {
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var pendingSystemIconTarget: Pair<String, String>? = null
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* OS state updated */ }
 
     private val roleLauncher =
         registerForActivityResult(
@@ -122,6 +129,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ensureNotificationPermission()
 
         lifecycleScope.launch {
             themePackRepository.observePreferences().collect { prefs ->
@@ -139,11 +147,20 @@ class MainActivity : ComponentActivity() {
                 onPickRomFolder = { pickRomFolderLauncher.launch(null) },
                 onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
                 onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                onEnsureNotificationPermission = ::ensureNotificationPermission,
                 onPickSystemIcon = { platformId, slug ->
                     pendingSystemIconTarget = platformId to slug
                     pickSystemIconLauncher.launch(arrayOf("image/*"))
                 },
             )
+        }
+    }
+
+    private fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

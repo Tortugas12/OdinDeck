@@ -49,24 +49,20 @@ class BiosRepository
             val token =
                 authManager.getStoredToken()
                     ?: return Result.failure(IllegalStateException("RomM API token is missing."))
-            if (config.baseUrl.isBlank()) {
+            val candidates = authManager.resolveCandidateBaseUrls(config)
+            if (candidates.isEmpty()) {
                 return Result.failure(IllegalStateException("RomM server URL is blank."))
             }
 
             return runCatching {
-                val service = authManager.createService(config.baseUrl, config.trustSelfSignedCerts)
-                val resp = service.getFirmware(authManager.buildBearerHeader(token), platformId)
-                if (!resp.isSuccessful || resp.body() == null) {
-                    authManager.verifyAuthAfterHttpError(config.baseUrl, resp.code(), config.trustSelfSignedCerts)
-                    error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-                }
+                val authHeader = authManager.buildBearerHeader(token)
+                val firmware = fetchFirmwareWithFallback(candidates, authHeader, platformId, config.trustSelfSignedCerts)
 
                 val prefs = themeRepository.observePreferences().first()
                 val platformsById = platformDao.getAll().associateBy { it.id.removePrefix("romm_").toLongOrNull() }
                 val localIndex = indexLocalBiosFiles(prefs.baseBiosTreeUri, prefs.biosFlatLayout)
 
-                resp
-                    .body()!!
+                firmware
                     .map { dto ->
                         val plat = dto.platformId?.let { platformsById[it] }
                         val slug = dto.platformSlug.ifBlank { plat?.fsSlug ?: plat?.slug ?: "bios" }
@@ -105,21 +101,20 @@ class BiosRepository
                             "RomM server is not configured."
                         }
                     val token = checkNotNull(authManager.getStoredToken()) { "RomM API token is missing." }
+                    val candidates = authManager.resolveCandidateBaseUrls(config)
+                    check(candidates.isNotEmpty()) { "RomM server URL is blank." }
 
-                    val service = authManager.createService(config.baseUrl, config.trustSelfSignedCerts)
+                    val authHeader = authManager.buildBearerHeader(token)
                     val encodedName = SafDirectoryHelper.encodeUrlPathSegment(item.fileName)
-                    val resp = service.downloadFirmwareContent(authManager.buildBearerHeader(token), item.id, encodedName)
-                    check(resp.code() != 500) {
-                        "Server reported file missing on disk (HTTP 500) for ${item.fileName}."
-                    }
-                    val body =
-                        checkNotNull(resp.body()?.takeIf { resp.isSuccessful }) {
-                            ErrorUnwrapper.mapHttpCode(resp.code()).message
-                        }
                     val stagedFile = File(stagingDir, item.fileName)
-                    body.byteStream().use { input ->
-                        FileOutputStream(stagedFile).use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
-                    }
+                    downloadFirmwareWithFallback(
+                        candidates = candidates,
+                        authHeader = authHeader,
+                        item = item,
+                        encodedName = encodedName,
+                        trustSelfSigned = config.trustSelfSignedCerts,
+                        stagedFile = stagedFile,
+                    )
                     val subfolder = if (prefs.biosFlatLayout) null else item.platformSlug
                     safHelper
                         .copyFileToSaf(
@@ -132,6 +127,62 @@ class BiosRepository
             } finally {
                 stagingDir.deleteRecursively()
             }
+        }
+
+        private suspend fun fetchFirmwareWithFallback(
+            candidates: List<String>,
+            authHeader: String,
+            platformId: Long?,
+            trustSelfSigned: Boolean,
+        ): List<RommFirmwareDto> {
+            var lastError: Throwable? = null
+            for (candidate in candidates) {
+                val attempt =
+                    runCatching {
+                        val service = authManager.createService(candidate, trustSelfSigned)
+                        val resp = service.getFirmware(authHeader, platformId)
+                        if (!resp.isSuccessful || resp.body() == null) {
+                            authManager.verifyAuthAfterHttpError(candidate, resp.code(), trustSelfSigned)
+                            error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+                        }
+                        resp.body()!!
+                    }
+                if (attempt.isSuccess) return attempt.getOrThrow()
+                lastError = attempt.exceptionOrNull()
+            }
+            if (lastError != null) throw lastError else error("Could not reach RomM server.")
+        }
+
+        private suspend fun downloadFirmwareWithFallback(
+            candidates: List<String>,
+            authHeader: String,
+            item: BiosFileItem,
+            encodedName: String,
+            trustSelfSigned: Boolean,
+            stagedFile: File,
+        ) {
+            var lastError: Throwable? = null
+            for (candidate in candidates) {
+                val attempt =
+                    runCatching {
+                        val service = authManager.createService(candidate, trustSelfSigned)
+                        val resp = service.downloadFirmwareContent(authHeader, item.id, encodedName)
+                        check(resp.code() != 500) {
+                            "Server reported file missing on disk (HTTP 500) for ${item.fileName}."
+                        }
+                        val body =
+                            checkNotNull(resp.body()?.takeIf { resp.isSuccessful }) {
+                                authManager.verifyAuthAfterHttpError(candidate, resp.code(), trustSelfSigned)
+                                ErrorUnwrapper.mapHttpCode(resp.code()).message
+                            }
+                        body.byteStream().use { input ->
+                            FileOutputStream(stagedFile).use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
+                        }
+                    }
+                if (attempt.isSuccess) return
+                lastError = attempt.exceptionOrNull()
+            }
+            if (lastError != null) throw lastError else error("Could not download BIOS from RomM server.")
         }
 
         fun deleteLocalBiosFile(item: BiosFileItem): Boolean {

@@ -9,7 +9,9 @@ import dev.odindeck.launcher.data.db.DownloadTaskDao
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.PlatformDao
+import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.romm.MultiDiscManager
+import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,7 +24,9 @@ import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import javax.inject.Inject
 import javax.inject.Named
@@ -40,325 +44,583 @@ data class DownloadProgress(
 }
 
 @Singleton
-class RomDownloadEngine
+class RomDownloadEngine {
+    private val httpClient: OkHttpClient
+    private val downloadTaskDao: DownloadTaskDao
+    private val gameDao: GameDao
+    private val platformDao: PlatformDao
+    private val archiveExtractor: ArchiveExtractor
+    private val multiDiscManager: MultiDiscManager
+    private val diskSpaceGuard: DiskSpaceGuard
+    private val safHelper: SafDirectoryHelper
+    private val themeRepository: ThemePackRepository
+    private val authManager: RommAuthManager?
+    private val serverConfigDao: ServerConfigDao?
+
     @Inject
     constructor(
-        @param:Named("lan") private val httpClient: OkHttpClient,
-        private val downloadTaskDao: DownloadTaskDao,
-        private val gameDao: GameDao,
-        private val platformDao: PlatformDao,
-        private val archiveExtractor: ArchiveExtractor,
-        private val multiDiscManager: MultiDiscManager,
-        private val diskSpaceGuard: DiskSpaceGuard,
-        private val safHelper: SafDirectoryHelper,
-        private val themeRepository: ThemePackRepository,
+        @Named("lan") httpClient: OkHttpClient,
+        downloadTaskDao: DownloadTaskDao,
+        gameDao: GameDao,
+        platformDao: PlatformDao,
+        archiveExtractor: ArchiveExtractor,
+        multiDiscManager: MultiDiscManager,
+        diskSpaceGuard: DiskSpaceGuard,
+        safHelper: SafDirectoryHelper,
+        themeRepository: ThemePackRepository,
+        authManager: RommAuthManager,
+        serverConfigDao: ServerConfigDao,
     ) {
-        private val _liveProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
-        val liveProgress: StateFlow<Map<String, DownloadProgress>> = _liveProgress.asStateFlow()
+        this.httpClient = httpClient
+        this.downloadTaskDao = downloadTaskDao
+        this.gameDao = gameDao
+        this.platformDao = platformDao
+        this.archiveExtractor = archiveExtractor
+        this.multiDiscManager = multiDiscManager
+        this.diskSpaceGuard = diskSpaceGuard
+        this.safHelper = safHelper
+        this.themeRepository = themeRepository
+        this.authManager = authManager
+        this.serverConfigDao = serverConfigDao
+    }
 
-        suspend fun executeTask(
-            task: DownloadTaskEntity,
-            authHeader: String?,
-            onProgressNotification: (DownloadProgress) -> Unit = {},
-        ): Result<File> {
-            val partFile = File(task.partFilePath)
-            val targetFile = File(task.targetPath)
-            partFile.parentFile?.mkdirs()
-            targetFile.parentFile?.mkdirs()
+    constructor(
+        httpClient: OkHttpClient,
+        downloadTaskDao: DownloadTaskDao,
+        gameDao: GameDao,
+        platformDao: PlatformDao,
+        archiveExtractor: ArchiveExtractor,
+        multiDiscManager: MultiDiscManager,
+        diskSpaceGuard: DiskSpaceGuard,
+        safHelper: SafDirectoryHelper,
+        themeRepository: ThemePackRepository,
+    ) {
+        this.httpClient = httpClient
+        this.downloadTaskDao = downloadTaskDao
+        this.gameDao = gameDao
+        this.platformDao = platformDao
+        this.archiveExtractor = archiveExtractor
+        this.multiDiscManager = multiDiscManager
+        this.diskSpaceGuard = diskSpaceGuard
+        this.safHelper = safHelper
+        this.themeRepository = themeRepository
+        this.authManager = null
+        this.serverConfigDao = null
+    }
 
-            if (!hasEnoughStorage(task, partFile, targetFile)) {
-                val msg = "Insufficient storage space for ${task.gameTitle}."
-                downloadTaskDao.updateStatus(task.taskId, DownloadStatus.FAILED.name, msg, System.currentTimeMillis())
-                return Result.failure(IllegalStateException(msg))
-            }
+    private data class StagedOutcome(
+        val primaryFile: File,
+        val extractDir: File?,
+        val extractedFileCount: Int,
+    )
 
-            return try {
-                val downloadedFile = downloadWithResume(task, partFile, targetFile, authHeader, onProgressNotification)
-                val stagedPlayableFile = finalizeDownloadedFile(task, downloadedFile)
-                val finalSize = stagedPlayableFile.length().coerceAtLeast(task.totalBytes)
-                val persistedPathOrUri = commitToSafIfConfigured(task, stagedPlayableFile)
-                markCompleted(task, persistedPathOrUri, finalSize, onProgressNotification)
-                Result.success(stagedPlayableFile)
-            } catch (ce: CancellationException) {
-                downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
-                throw ce
-            } catch (err: Exception) {
-                val friendly = ErrorUnwrapper.unwrap(err)
-                if (!friendly.isRetryable) {
-                    cleanupStaging(partFile)
+    private val _liveProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
+    val liveProgress: StateFlow<Map<String, DownloadProgress>> = _liveProgress.asStateFlow()
+
+    suspend fun executeTask(
+        task: DownloadTaskEntity,
+        authHeader: String?,
+        onProgressNotification: (DownloadProgress) -> Unit = {},
+    ): Result<File> {
+        val baseRomTreeUriStr =
+            runCatching { themeRepository.observePreferences().first().baseRomTreeUri }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+        val isArchiveToExtract = task.extractArchive && archiveExtractor.isSupportedArchive(task.fileName)
+        val candidateUrls = resolveCandidateDownloadUrls(task)
+
+        return if (baseRomTreeUriStr != null && !isArchiveToExtract) {
+            executeDirectToSaf(task, Uri.parse(baseRomTreeUriStr), candidateUrls, authHeader, onProgressNotification)
+        } else {
+            executeStagedTask(task, baseRomTreeUriStr, isArchiveToExtract, candidateUrls, authHeader, onProgressNotification)
+        }
+    }
+
+    suspend fun cancelAndCleanup(taskId: String) {
+        val task = downloadTaskDao.getById(taskId) ?: return
+        cleanupStaging(File(task.partFilePath))
+        downloadTaskDao.updateStatus(taskId, DownloadStatus.CANCELLED.name, null, System.currentTimeMillis())
+        _liveProgress.update { it - taskId }
+    }
+
+    private suspend fun executeDirectToSaf(
+        task: DownloadTaskEntity,
+        treeUri: Uri,
+        candidateUrls: List<String>,
+        authHeader: String?,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ): Result<File> =
+        try {
+            val platformDocId =
+                safHelper.findOrCreateCanonicalSubfolder(treeUri, task.platformSlug)
+                    ?: error("Could not resolve platform subfolder '${task.platformSlug}' in SAF ROM folder.")
+            val safEntry =
+                safHelper.openOrCreateChildDocument(
+                    treeUri = treeUri,
+                    parentDocumentId = platformDocId,
+                    fileName = task.fileName,
+                    reuseExisting = true,
+                ) ?: error("Could not open or create '${task.fileName}' in SAF ROM folder.")
+
+            val existingOffset = safEntry.sizeBytes.coerceAtLeast(0L)
+            if (task.totalBytes > 0L) {
+                val remainingBytes = (task.totalBytes - existingOffset).coerceAtLeast(0L)
+                val spaceCheck = diskSpaceGuard.checkSpaceForSafTree(treeUri, remainingBytes, willExtractArchive = false)
+                if (!spaceCheck.hasEnoughSpace) {
+                    return failInsufficientSpace(task)
                 }
-                downloadTaskDao.updateStatus(
-                    taskId = task.taskId,
-                    status = DownloadStatus.FAILED.name,
-                    errorMessage = friendly.message,
-                    updatedAt = System.currentTimeMillis(),
-                )
-                Result.failure(err)
             }
-        }
 
-        suspend fun cancelAndCleanup(taskId: String) {
-            val task = downloadTaskDao.getById(taskId) ?: return
-            cleanupStaging(File(task.partFilePath))
-            downloadTaskDao.updateStatus(taskId, DownloadStatus.CANCELLED.name, null, System.currentTimeMillis())
-            _liveProgress.update { it - taskId }
-        }
-
-        private suspend fun commitToSafIfConfigured(
-            task: DownloadTaskEntity,
-            stagedFile: File,
-        ): String {
-            val baseRomTreeUriStr =
-                runCatching {
-                    themeRepository.observePreferences().first().baseRomTreeUri
-                }.getOrNull()
-            if (baseRomTreeUriStr.isNullOrBlank()) {
-                return stagedFile.absolutePath
-            }
-            val treeUri = Uri.parse(baseRomTreeUriStr)
-            val copiedUri =
-                safHelper
-                    .copyFileToSaf(
-                        treeUri = treeUri,
-                        subfolderName = task.platformSlug,
-                        sourceFile = stagedFile,
-                        targetFileName = stagedFile.name,
-                    ).getOrThrow()
-
-            // Delete staging directory immediately once safely streamed into SAF
-            cleanupStaging(File(task.partFilePath))
-            return copiedUri
-        }
-
-        private fun cleanupStaging(partFile: File) {
-            partFile.delete()
-            val parent = partFile.parentFile
-            if (parent != null && parent.parentFile?.name == "download_staging") {
-                parent.deleteRecursively()
-            }
-        }
-
-        private fun hasEnoughStorage(
-            task: DownloadTaskEntity,
-            partFile: File,
-            targetFile: File,
-        ): Boolean {
-            if (task.totalBytes <= 0L) return true
-            val existingOffset = if (partFile.exists()) partFile.length() else 0L
-            val remainingBytes = (task.totalBytes - existingOffset).coerceAtLeast(0L)
-            val check =
-                diskSpaceGuard.checkSpace(
-                    directory = targetFile.parentFile ?: targetFile,
-                    expectedFileSizeBytes = remainingBytes,
-                    willExtractArchive = task.extractArchive && archiveExtractor.isSupportedArchive(task.fileName),
-                )
-            return check.hasEnoughSpace
-        }
-
-        private suspend fun markCompleted(
-            task: DownloadTaskEntity,
-            persistedPathOrUri: String,
-            finalSize: Long,
-            onProgressNotification: (DownloadProgress) -> Unit,
-        ) {
-            val now = System.currentTimeMillis()
-            downloadTaskDao.updateProgress(
+            val finalBytes =
+                executeWithUrlFailover(candidateUrls) { url ->
+                    streamDirectToSafDocument(task, url, safEntry.uri, existingOffset, authHeader, onProgressNotification)
+                }
+            val finalSize = finalBytes.coerceAtLeast(task.totalBytes)
+            markCompleted(task, safEntry.uri, finalSize, onProgressNotification)
+            Result.success(File(task.targetPath))
+        } catch (ce: CancellationException) {
+            downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            throw ce
+        } catch (err: Exception) {
+            val friendly = ErrorUnwrapper.unwrap(err)
+            downloadTaskDao.updateStatus(
                 taskId = task.taskId,
-                bytesDownloaded = finalSize,
-                totalBytes = finalSize,
-                etag = task.etag,
-                status = DownloadStatus.COMPLETED.name,
-                updatedAt = now,
+                status = DownloadStatus.FAILED.name,
+                errorMessage = friendly.message,
+                updatedAt = System.currentTimeMillis(),
             )
-            gameDao.updateInstallState(
-                gameId = task.gameId,
-                isInstalled = true,
-                localPath = persistedPathOrUri,
-                updatedAt = now,
-            )
-            platformDao.refreshInstalledCounts()
-            emitProgress(
-                DownloadProgress(
-                    taskId = task.taskId,
-                    gameId = task.gameId,
-                    bytesDownloaded = finalSize.coerceAtLeast(1L),
-                    totalBytes = finalSize.coerceAtLeast(1L),
-                    status = DownloadStatus.COMPLETED,
-                ),
-                onProgressNotification,
-            )
+            Result.failure(err)
         }
 
-        private suspend fun downloadWithResume(
-            task: DownloadTaskEntity,
-            partFile: File,
-            targetFile: File,
-            authHeader: String?,
-            onProgressNotification: (DownloadProgress) -> Unit,
-        ): File {
-            var offset = if (partFile.exists()) partFile.length() else 0L
-            val request = buildDownloadRequest(task, offset, authHeader)
+    private suspend fun executeStagedTask(
+        task: DownloadTaskEntity,
+        baseRomTreeUriStr: String?,
+        isArchiveToExtract: Boolean,
+        candidateUrls: List<String>,
+        authHeader: String?,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ): Result<File> {
+        val partFile = File(task.partFilePath)
+        val targetFile = File(task.targetPath)
+        partFile.parentFile?.mkdirs()
+        targetFile.parentFile?.mkdirs()
 
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful && response.code != 206) {
-                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
-                }
-                val isPartial = response.code == 206
-                if (!isPartial && offset > 0L) {
-                    offset = 0L
-                    partFile.delete()
-                }
-                val body = response.body
-                val contentLength = body.contentLength()
-                val totalBytes = resolveTotalBytes(isPartial, offset, contentLength, task.totalBytes)
-                val etag = response.header("ETag") ?: task.etag
+        if (!hasEnoughStorageForStaged(task, partFile, targetFile, baseRomTreeUriStr, isArchiveToExtract)) {
+            return failInsufficientSpace(task)
+        }
 
-                streamToPartFile(
+        var cleanupStagingOnExit = false
+        return try {
+            val downloadedFile =
+                executeWithUrlFailover(candidateUrls) { url ->
+                    downloadWithResume(task, url, partFile, targetFile, authHeader, onProgressNotification)
+                }
+            val stagedOutcome = finalizeDownloadedFile(task, downloadedFile)
+            val finalSize = stagedOutcome.primaryFile.length().coerceAtLeast(task.totalBytes)
+            val persistedPathOrUri = commitToSafIfConfigured(task, stagedOutcome, baseRomTreeUriStr)
+            cleanupStagingOnExit = baseRomTreeUriStr != null
+            markCompleted(task, persistedPathOrUri, finalSize, onProgressNotification)
+            Result.success(stagedOutcome.primaryFile)
+        } catch (ce: CancellationException) {
+            downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            throw ce
+        } catch (err: Exception) {
+            val friendly = ErrorUnwrapper.unwrap(err)
+            if (!friendly.isRetryable) {
+                cleanupStagingOnExit = true
+            }
+            downloadTaskDao.updateStatus(
+                taskId = task.taskId,
+                status = DownloadStatus.FAILED.name,
+                errorMessage = friendly.message,
+                updatedAt = System.currentTimeMillis(),
+            )
+            Result.failure(err)
+        } finally {
+            if (cleanupStagingOnExit) {
+                cleanupStaging(partFile)
+            }
+        }
+    }
+
+    private suspend fun failInsufficientSpace(task: DownloadTaskEntity): Result<File> {
+        val msg = "Insufficient storage space for ${task.gameTitle}."
+        downloadTaskDao.updateStatus(task.taskId, DownloadStatus.FAILED.name, msg, System.currentTimeMillis())
+        return Result.failure(IllegalStateException(msg))
+    }
+
+    private suspend fun resolveCandidateDownloadUrls(task: DownloadTaskEntity): List<String> {
+        val config = serverConfigDao?.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
+        val baseCandidates =
+            if (config != null && authManager != null && task.romId > 0L) {
+                authManager.resolveCandidateBaseUrls(config)
+            } else {
+                emptyList()
+            }
+        val fromCandidates =
+            baseCandidates.map { base ->
+                DownloadQueueManager.buildRomDownloadUrl(base, task.romId, task.fileName)
+            }
+        return (fromCandidates + task.downloadUrl).filter { it.isNotBlank() }.distinct()
+    }
+
+    private suspend fun <T> executeWithUrlFailover(
+        candidateUrls: List<String>,
+        block: suspend (String) -> T,
+    ): T {
+        var lastError: IOException? = null
+        for (url in candidateUrls) {
+            try {
+                return block(url)
+            } catch (err: IOException) {
+                lastError = err
+            }
+        }
+        if (lastError != null) throw lastError else error("No download URL candidates available.")
+    }
+
+    private suspend fun streamDirectToSafDocument(
+        task: DownloadTaskEntity,
+        url: String,
+        documentUriString: String,
+        existingOffset: Long,
+        authHeader: String?,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ): Long {
+        val request = buildDownloadRequest(url, task.etag, existingOffset, authHeader)
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful && response.code != 206) {
+                error(ErrorUnwrapper.mapHttpCode(response.code).message)
+            }
+            val isPartial = response.code == 206 && existingOffset > 0L
+            val startOffset = if (isPartial) existingOffset else 0L
+            val openMode = if (isPartial) "wa" else "w"
+            val body = response.body
+            val totalBytes = resolveTotalBytes(isPartial, startOffset, body.contentLength(), task.totalBytes)
+            val etag = response.header("ETag") ?: task.etag
+
+            val output =
+                safHelper.openOutputStream(Uri.parse(documentUriString), openMode)
+                    ?: error("Failed opening SAF output stream for '${task.fileName}'.")
+            return output.use { stream ->
+                streamToOutputStream(
                     input = body.byteStream(),
-                    partFile = partFile,
-                    offset = offset,
+                    output = stream,
+                    offset = startOffset,
                     totalBytes = totalBytes,
                     etag = etag,
                     task = task,
                     onProgressNotification = onProgressNotification,
                 )
             }
-
-            return promotePartFile(partFile, targetFile)
-        }
-
-        private fun buildDownloadRequest(
-            task: DownloadTaskEntity,
-            offset: Long,
-            authHeader: String?,
-        ): Request {
-            val builder = Request.Builder().url(task.downloadUrl)
-            if (!authHeader.isNullOrBlank()) {
-                builder.header("Authorization", authHeader)
-            }
-            if (offset > 0L) {
-                builder.header("Range", "bytes=$offset-")
-                if (!task.etag.isNullOrBlank()) {
-                    builder.header("If-Range", task.etag)
-                }
-            }
-            return builder.build()
-        }
-
-        private fun resolveTotalBytes(
-            isPartial: Boolean,
-            offset: Long,
-            contentLength: Long,
-            fallbackTotal: Long,
-        ): Long =
-            when {
-                isPartial && contentLength > 0L -> offset + contentLength
-                contentLength > 0L -> contentLength
-                else -> fallbackTotal
-            }
-
-        private suspend fun streamToPartFile(
-            input: InputStream,
-            partFile: File,
-            offset: Long,
-            totalBytes: Long,
-            etag: String?,
-            task: DownloadTaskEntity,
-            onProgressNotification: (DownloadProgress) -> Unit,
-        ) {
-            RandomAccessFile(partFile, "rw").use { raf ->
-                raf.seek(offset)
-                val buffer = ByteArray(STREAM_BUFFER_SIZE)
-                var bytesWritten = offset
-                var lastPersistTime = 0L
-
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val read = input.read(buffer)
-                    if (read == -1) break
-                    raf.write(buffer, 0, read)
-                    bytesWritten += read
-
-                    val now = System.currentTimeMillis()
-                    if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
-                        lastPersistTime = now
-                        persistProgress(task, bytesWritten, totalBytes, etag, now, onProgressNotification)
-                    }
-                }
-            }
-        }
-
-        private suspend fun persistProgress(
-            task: DownloadTaskEntity,
-            bytesWritten: Long,
-            totalBytes: Long,
-            etag: String?,
-            now: Long,
-            onProgressNotification: (DownloadProgress) -> Unit,
-        ) {
-            downloadTaskDao.updateProgress(
-                taskId = task.taskId,
-                bytesDownloaded = bytesWritten,
-                totalBytes = totalBytes,
-                etag = etag,
-                status = DownloadStatus.DOWNLOADING.name,
-                updatedAt = now,
-            )
-            emitProgress(
-                DownloadProgress(
-                    taskId = task.taskId,
-                    gameId = task.gameId,
-                    bytesDownloaded = bytesWritten,
-                    totalBytes = totalBytes,
-                    status = DownloadStatus.DOWNLOADING,
-                ),
-                onProgressNotification,
-            )
-        }
-
-        private fun promotePartFile(
-            partFile: File,
-            targetFile: File,
-        ): File {
-            if (targetFile.exists()) targetFile.delete()
-            if (!partFile.renameTo(targetFile)) {
-                partFile.copyTo(targetFile, overwrite = true)
-                partFile.delete()
-            }
-            return targetFile
-        }
-
-        private suspend fun finalizeDownloadedFile(
-            task: DownloadTaskEntity,
-            downloadedFile: File,
-        ): File {
-            if (!task.extractArchive || !archiveExtractor.isSupportedArchive(downloadedFile.name)) {
-                return downloadedFile
-            }
-            downloadTaskDao.updateStatus(
-                taskId = task.taskId,
-                status = DownloadStatus.EXTRACTING.name,
-                errorMessage = null,
-                updatedAt = System.currentTimeMillis(),
-            )
-            val extractDir = File(downloadedFile.parentFile, downloadedFile.nameWithoutExtension)
-            val extractedFiles = archiveExtractor.extract(downloadedFile, extractDir)
-            downloadedFile.delete()
-
-            val m3u = multiDiscManager.generateM3uIfMultiDisc(extractDir, task.gameTitle)
-            return m3u ?: extractedFiles.maxByOrNull { it.length() } ?: extractDir
-        }
-
-        private fun emitProgress(
-            progress: DownloadProgress,
-            callback: (DownloadProgress) -> Unit,
-        ) {
-            _liveProgress.update { it + (progress.taskId to progress) }
-            callback(progress)
-        }
-
-        companion object {
-            private const val STREAM_BUFFER_SIZE = 64 * 1024
-            private const val PROGRESS_INTERVAL_MS = 400L
         }
     }
+
+    private fun commitToSafIfConfigured(
+        task: DownloadTaskEntity,
+        staged: StagedOutcome,
+        baseRomTreeUriStr: String?,
+    ): String {
+        if (baseRomTreeUriStr.isNullOrBlank()) {
+            return staged.primaryFile.absolutePath
+        }
+        val treeUri = Uri.parse(baseRomTreeUriStr)
+        return if (staged.extractDir != null && staged.extractedFileCount > 1) {
+            safHelper
+                .copyDirectoryToSaf(
+                    treeUri = treeUri,
+                    platformSlug = task.platformSlug,
+                    gameFolderName = staged.extractDir.name,
+                    sourceDir = staged.extractDir,
+                    primaryFileName = staged.primaryFile.name,
+                ).getOrThrow()
+        } else {
+            safHelper
+                .copyFileToSaf(
+                    treeUri = treeUri,
+                    subfolderName = task.platformSlug,
+                    sourceFile = staged.primaryFile,
+                    targetFileName = staged.primaryFile.name,
+                ).getOrThrow()
+        }
+    }
+
+    private fun cleanupStaging(partFile: File) {
+        partFile.delete()
+        val parent = partFile.parentFile
+        if (parent != null && parent.parentFile?.name == "download_staging") {
+            parent.deleteRecursively()
+        }
+    }
+
+    private fun hasEnoughStorageForStaged(
+        task: DownloadTaskEntity,
+        partFile: File,
+        targetFile: File,
+        baseRomTreeUriStr: String?,
+        isArchiveToExtract: Boolean,
+    ): Boolean {
+        if (task.totalBytes <= 0L) return true
+        val existingOffset = if (partFile.exists()) partFile.length() else 0L
+        val remainingBytes = (task.totalBytes - existingOffset).coerceAtLeast(0L)
+        val stagingCheck =
+            diskSpaceGuard.checkSpace(
+                directory = targetFile.parentFile ?: targetFile,
+                expectedFileSizeBytes = remainingBytes,
+                willExtractArchive = isArchiveToExtract,
+            )
+        if (!stagingCheck.hasEnoughSpace) return false
+
+        if (!baseRomTreeUriStr.isNullOrBlank()) {
+            val safCheck =
+                diskSpaceGuard.checkSpaceForSafTree(
+                    treeUri = Uri.parse(baseRomTreeUriStr),
+                    expectedFileSizeBytes = task.totalBytes,
+                    willExtractArchive = isArchiveToExtract,
+                )
+            if (!safCheck.hasEnoughSpace) return false
+        }
+        return true
+    }
+
+    private suspend fun markCompleted(
+        task: DownloadTaskEntity,
+        persistedPathOrUri: String,
+        finalSize: Long,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ) {
+        val now = System.currentTimeMillis()
+        downloadTaskDao.updateProgress(
+            taskId = task.taskId,
+            bytesDownloaded = finalSize,
+            totalBytes = finalSize,
+            etag = task.etag,
+            status = DownloadStatus.COMPLETED.name,
+            updatedAt = now,
+        )
+        gameDao.updateInstallState(
+            gameId = task.gameId,
+            isInstalled = true,
+            localPath = persistedPathOrUri,
+            updatedAt = now,
+        )
+        platformDao.refreshInstalledCounts()
+        emitProgress(
+            DownloadProgress(
+                taskId = task.taskId,
+                gameId = task.gameId,
+                bytesDownloaded = finalSize.coerceAtLeast(1L),
+                totalBytes = finalSize.coerceAtLeast(1L),
+                status = DownloadStatus.COMPLETED,
+            ),
+            onProgressNotification,
+        )
+    }
+
+    private suspend fun downloadWithResume(
+        task: DownloadTaskEntity,
+        url: String,
+        partFile: File,
+        targetFile: File,
+        authHeader: String?,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ): File {
+        var offset = if (partFile.exists()) partFile.length() else 0L
+        val request = buildDownloadRequest(url, task.etag, offset, authHeader)
+
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful && response.code != 206) {
+                error(ErrorUnwrapper.mapHttpCode(response.code).message)
+            }
+            val isPartial = response.code == 206
+            if (!isPartial && offset > 0L) {
+                offset = 0L
+                partFile.delete()
+            }
+            val body = response.body
+            val contentLength = body.contentLength()
+            val totalBytes = resolveTotalBytes(isPartial, offset, contentLength, task.totalBytes)
+            val etag = response.header("ETag") ?: task.etag
+
+            streamToPartFile(
+                input = body.byteStream(),
+                partFile = partFile,
+                offset = offset,
+                totalBytes = totalBytes,
+                etag = etag,
+                task = task,
+                onProgressNotification = onProgressNotification,
+            )
+        }
+
+        return promotePartFile(partFile, targetFile)
+    }
+
+    private fun buildDownloadRequest(
+        url: String,
+        etag: String?,
+        offset: Long,
+        authHeader: String?,
+    ): Request {
+        val builder = Request.Builder().url(url)
+        if (!authHeader.isNullOrBlank()) {
+            builder.header("Authorization", authHeader)
+        }
+        if (offset > 0L) {
+            builder.header("Range", "bytes=$offset-")
+            if (!etag.isNullOrBlank()) {
+                builder.header("If-Range", etag)
+            }
+        }
+        return builder.build()
+    }
+
+    private fun resolveTotalBytes(
+        isPartial: Boolean,
+        offset: Long,
+        contentLength: Long,
+        fallbackTotal: Long,
+    ): Long =
+        when {
+            isPartial && contentLength > 0L -> offset + contentLength
+            contentLength > 0L -> contentLength
+            else -> fallbackTotal
+        }
+
+    private suspend fun streamToOutputStream(
+        input: InputStream,
+        output: OutputStream,
+        offset: Long,
+        totalBytes: Long,
+        etag: String?,
+        task: DownloadTaskEntity,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ): Long {
+        val buffer = ByteArray(STREAM_BUFFER_SIZE)
+        var bytesWritten = offset
+        var lastPersistTime = 0L
+
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val read = input.read(buffer)
+            if (read == -1) break
+            output.write(buffer, 0, read)
+            bytesWritten += read
+
+            val now = System.currentTimeMillis()
+            if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
+                lastPersistTime = now
+                persistProgress(task, bytesWritten, totalBytes, etag, now, onProgressNotification)
+            }
+        }
+        output.flush()
+        return bytesWritten
+    }
+
+    private suspend fun streamToPartFile(
+        input: InputStream,
+        partFile: File,
+        offset: Long,
+        totalBytes: Long,
+        etag: String?,
+        task: DownloadTaskEntity,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ) {
+        RandomAccessFile(partFile, "rw").use { raf ->
+            raf.seek(offset)
+            val buffer = ByteArray(STREAM_BUFFER_SIZE)
+            var bytesWritten = offset
+            var lastPersistTime = 0L
+
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = input.read(buffer)
+                if (read == -1) break
+                raf.write(buffer, 0, read)
+                bytesWritten += read
+
+                val now = System.currentTimeMillis()
+                if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
+                    lastPersistTime = now
+                    persistProgress(task, bytesWritten, totalBytes, etag, now, onProgressNotification)
+                }
+            }
+        }
+    }
+
+    private suspend fun persistProgress(
+        task: DownloadTaskEntity,
+        bytesWritten: Long,
+        totalBytes: Long,
+        etag: String?,
+        now: Long,
+        onProgressNotification: (DownloadProgress) -> Unit,
+    ) {
+        downloadTaskDao.updateProgress(
+            taskId = task.taskId,
+            bytesDownloaded = bytesWritten,
+            totalBytes = totalBytes,
+            etag = etag,
+            status = DownloadStatus.DOWNLOADING.name,
+            updatedAt = now,
+        )
+        emitProgress(
+            DownloadProgress(
+                taskId = task.taskId,
+                gameId = task.gameId,
+                bytesDownloaded = bytesWritten,
+                totalBytes = totalBytes,
+                status = DownloadStatus.DOWNLOADING,
+            ),
+            onProgressNotification,
+        )
+    }
+
+    private fun promotePartFile(
+        partFile: File,
+        targetFile: File,
+    ): File {
+        if (targetFile.exists()) targetFile.delete()
+        if (!partFile.renameTo(targetFile)) {
+            partFile.copyTo(targetFile, overwrite = true)
+            partFile.delete()
+        }
+        return targetFile
+    }
+
+    private suspend fun finalizeDownloadedFile(
+        task: DownloadTaskEntity,
+        downloadedFile: File,
+    ): StagedOutcome {
+        if (!task.extractArchive || !archiveExtractor.isSupportedArchive(downloadedFile.name)) {
+            return StagedOutcome(primaryFile = downloadedFile, extractDir = null, extractedFileCount = 1)
+        }
+        downloadTaskDao.updateStatus(
+            taskId = task.taskId,
+            status = DownloadStatus.EXTRACTING.name,
+            errorMessage = null,
+            updatedAt = System.currentTimeMillis(),
+        )
+        val extractDir = File(downloadedFile.parentFile, downloadedFile.nameWithoutExtension)
+        val extractedFiles = archiveExtractor.extract(downloadedFile, extractDir)
+        downloadedFile.delete()
+
+        val m3u = multiDiscManager.generateM3uIfMultiDisc(extractDir, task.gameTitle)
+        val primary = m3u ?: extractedFiles.maxByOrNull { it.length() } ?: extractDir
+        val totalCount = extractDir.walkTopDown().count { it.isFile }
+        return StagedOutcome(primaryFile = primary, extractDir = extractDir, extractedFileCount = totalCount)
+    }
+
+    private fun emitProgress(
+        progress: DownloadProgress,
+        callback: (DownloadProgress) -> Unit,
+    ) {
+        _liveProgress.update { it + (progress.taskId to progress) }
+        callback(progress)
+    }
+
+    companion object {
+        private const val STREAM_BUFFER_SIZE = 64 * 1024
+        private const val PROGRESS_INTERVAL_MS = 400L
+    }
+}

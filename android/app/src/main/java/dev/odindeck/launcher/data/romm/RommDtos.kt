@@ -11,32 +11,6 @@ data class RommUserDto(
 )
 
 @Serializable
-data class DeviceAuthStartResponse(
-    @SerialName("device_code") val deviceCode: String,
-    @SerialName("user_code") val userCode: String,
-    @SerialName("verification_uri") val verificationUri: String,
-    @SerialName("verification_uri_complete") val verificationUriComplete: String? = null,
-    @SerialName("expires_in") val expiresIn: Int = 600,
-    val interval: Int = 5,
-)
-
-@Serializable
-data class DeviceAuthPollRequest(
-    @SerialName("device_code") val deviceCode: String,
-)
-
-@Serializable
-data class DeviceAuthTokenResponse(
-    @SerialName("access_token") val accessToken: String? = null,
-    @SerialName("raw_token") val rawToken: String? = null,
-    val token: String? = null,
-    val status: String? = null,
-) {
-    val resolvedToken: String?
-        get() = rawToken ?: accessToken ?: token
-}
-
-@Serializable
 data class TokenExchangeRequest(
     val code: String,
 )

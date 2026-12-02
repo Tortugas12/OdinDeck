@@ -30,6 +30,7 @@ import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
+import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.apps.AndroidAppsScreen
@@ -68,11 +69,19 @@ private data class HostDeps(
     val onPickRomFolder: () -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onPickThemesFolder: () -> Unit,
+    val onEnsureNotificationPermission: () -> Unit,
     val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
     val launcherViewModel: LauncherViewModel,
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
-)
+) {
+    fun launchOrDownload(game: GameItem) {
+        if (!game.isInstalled && game.sourceType != SourceType.PLAYNITE_PC) {
+            onEnsureNotificationPermission()
+        }
+        launcherViewModel.launchOrDownloadGame(game, onLaunchIntent)
+    }
+}
 
 private data class HostModalState(
     val quickActionsGame: GameItem? = null,
@@ -179,6 +188,7 @@ fun OdinDeckAppHost(
     onPickRomFolder: () -> Unit,
     onPickBiosFolder: () -> Unit,
     onPickThemesFolder: () -> Unit,
+    onEnsureNotificationPermission: () -> Unit = {},
     onOpenDeviceSettings: () -> Unit = {},
     onPickSystemIcon: (platformId: String, slug: String) -> Unit = { _, _ -> },
     launcherViewModel: LauncherViewModel = hiltViewModel(),
@@ -202,6 +212,7 @@ fun OdinDeckAppHost(
             onPickRomFolder = onPickRomFolder,
             onPickBiosFolder = onPickBiosFolder,
             onPickThemesFolder = onPickThemesFolder,
+            onEnsureNotificationPermission = onEnsureNotificationPermission,
             onPickSystemIcon = onPickSystemIcon,
             launcherViewModel = launcherViewModel,
             settingsViewModel = settingsViewModel,
@@ -322,11 +333,17 @@ private fun collectShellUiState(
         HostNavCoordinator
             .resolveActiveConsoleSlug(navState, platforms, allGames, focusState.focusedPlatform, focusState.focusedGame, lastConsoleSlug)
             .also { if (it != null) lastConsoleSlug = it }
+    val activeDownloadCount =
+        liveDownloads.values.count { progress ->
+            progress.status == DownloadStatus.QUEUED ||
+                progress.status == DownloadStatus.DOWNLOADING ||
+                progress.status == DownloadStatus.EXTRACTING
+        }
     return ShellUiState(
         navState = navState,
         heroUrl = heroUrl,
         isSyncing = isSyncing,
-        activeDownloadCount = liveDownloads.size,
+        activeDownloadCount = activeDownloadCount,
         swapNintendoButtons = prefs.swapNintendoButtons,
         activeBanner = selectLatestBanner(launcherBanner, settingsBanner),
         activeConflict = activeConflict,
@@ -635,15 +652,7 @@ private fun TabRootStage(
                 onBack = onBack,
             )
         ConsoleTab.SYSTEMS -> SystemsStage(navState, state.modalState, deps, onUpdateNav, onUpdateModal, onFocusPlatform)
-        ConsoleTab.STREAMING ->
-            StreamingStage(
-                navState = navState,
-                filterEditingFieldKey = state.filterEditingFieldKey,
-                deps = deps,
-                onUpdateNav = onUpdateNav,
-                onUpdateModal = onUpdateModal,
-                onUpdateFilterEditing = onUpdateFilterEditing,
-            )
+        ConsoleTab.STREAMING -> StreamingStage(navState = navState, deps = deps, onUpdateNav = onUpdateNav)
         ConsoleTab.APPS -> AppsStage(navState, state.modalState, deps, onUpdateModal, onFocusApp, onBack)
         ConsoleTab.BIOS -> BiosStage(deps, onBack)
         ConsoleTab.DOWNLOADS -> DownloadsStage(deps, onBack)
@@ -676,7 +685,7 @@ private fun HomeStage(
                     onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, p.id))
                 },
                 onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onQuickResumeGame = { g -> deps.launcherViewModel.launchOrDownloadGame(g, deps.onLaunchIntent) },
+                onQuickResumeGame = { g -> deps.launchOrDownload(g) },
                 onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
                 onFocusGame = deps.launcherViewModel::updateFocusedGame,
                 onFocusHero = deps.launcherViewModel::updateFocusedHero,
@@ -733,7 +742,7 @@ private fun SystemsStage(
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     SystemsScreen(
-        platforms = platforms.filter { it.sourceType != SourceType.PLAYNITE_PC },
+        platforms = platforms,
         onOpenPlatform = { p ->
             deps.launcherViewModel.selectPlatform(p.id)
             onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, p.id))
@@ -796,6 +805,7 @@ private fun SystemCatalogStage(
                     )
                 }
             },
+        onWakePc = if (activePlatform?.sourceType == SourceType.PLAYNITE_PC) deps.launcherViewModel::wakePcHost else null,
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
@@ -805,14 +815,11 @@ private fun SystemCatalogStage(
 @Composable
 private fun StreamingStage(
     navState: ConsoleNavState,
-    filterEditingFieldKey: String?,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
-    onUpdateModal: (HostModalState) -> Unit,
-    onUpdateFilterEditing: (String?) -> Unit,
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
-    val isConfigured by deps.settingsViewModel.pcStreamingConfigured.collectAsStateWithLifecycle()
+    val isPcConfigured by deps.settingsViewModel.pcStreamingConfigured.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     val allStreamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
     val visibleServices =
@@ -822,28 +829,18 @@ private fun StreamingStage(
                 enabledIds = prefs.enabledStreamingServiceIds,
             )
         }
-    val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
-    val streamingGames by deps.launcherViewModel.streamingGames.collectAsStateWithLifecycle()
-    val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
-    val pcPlatform = remember(platforms) { platforms.firstOrNull { it.sourceType == SourceType.PLAYNITE_PC } }
     StreamingScreen(
-        isConfigured = isConfigured,
-        pcPlatform = pcPlatform,
-        games = streamingGames,
-        filter = filter,
-        showFilterBar = navState.showFilterBar,
+        isPcConfigured = isPcConfigured,
         streamingServices = visibleServices,
         tailscaleConnected = tailscaleStatus.isConnected,
         actions =
             StreamingActions(
-                onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
-                onFilterChange = deps.launcherViewModel::updateFilter,
-                onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onFocusGame = deps.launcherViewModel::updateFocusedGame,
                 onWakePc = deps.launcherViewModel::wakePcHost,
-                onSyncNow = { deps.launcherViewModel.syncAllLibraries(pcOnly = true) },
                 onOpenStreamingSettings = {
-                    onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleRoutes.SECTION_PC_STREAMING))
+                    onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_STREAMING_SERVICES))
+                },
+                onOpenPcSettings = {
+                    onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_PC_STREAMING))
                 },
                 onLaunchStreamingService = { service ->
                     deps.streamingServicesViewModel.launchService(
@@ -853,9 +850,6 @@ private fun StreamingStage(
                     )
                 },
             ),
-        onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
-        activeFilterEditingFieldKey = filterEditingFieldKey,
-        onFilterEditingFieldChange = onUpdateFilterEditing,
     )
 }
 
@@ -925,10 +919,11 @@ private fun DownloadsStage(
 ) {
     val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
     val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
+    val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
     DownloadQueueScreen(
         tasks = downloads,
         liveProgress = liveProgress,
-        freeStorageBytes = deps.launcherViewModel.freeStorageBytes,
+        freeStorageBytes = freeStorageBytes,
         onPause = { deps.launcherViewModel.manageDownload(it, "pause") },
         onResume = { deps.launcherViewModel.manageDownload(it, "resume") },
         onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
@@ -960,7 +955,7 @@ private fun GameDetailStage(
             emulatorState = emulatorState,
             actions =
                 GameDetailActions(
-                    onPrimaryAction = { deps.launcherViewModel.launchOrDownloadGame(current, deps.onLaunchIntent) },
+                    onPrimaryAction = { deps.launchOrDownload(current) },
                     onDeleteLocalRom = { deps.launcherViewModel.deleteLocalRom(current.id) },
                     onToggleFavorite = { deps.launcherViewModel.updateGameFlag(current, toggleFavorite = true) },
                     onToggleHidden = { deps.launcherViewModel.updateGameFlag(current, toggleHidden = true) },
@@ -1136,7 +1131,7 @@ private fun ShellOverlays(
                 game = target,
                 callbacks =
                     QuickActionsCallbacks(
-                        onLaunchOrDownload = { g -> deps.launcherViewModel.launchOrDownloadGame(g, deps.onLaunchIntent) },
+                        onLaunchOrDownload = { g -> deps.launchOrDownload(g) },
                         onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
                         onSyncSavesNow = {
                             deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves)

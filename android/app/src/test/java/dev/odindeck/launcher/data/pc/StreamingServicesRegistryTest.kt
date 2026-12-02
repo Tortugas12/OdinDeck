@@ -8,11 +8,12 @@ import org.junit.jupiter.api.Test
 
 class StreamingServicesRegistryTest {
     @Test
-    fun `resolveSpecs exposes all four built-in services with Xbox Cloud web fallback when none installed`() {
+    fun `resolveSpecs exposes all five built-in services with Artemis first and Xbox Cloud web fallback`() {
         val resolved = StreamingServicesRegistry.resolveSpecs(installedPackages = emptySet())
-        assertEquals(4, resolved.size)
+        assertEquals(5, resolved.size)
         assertEquals(
             listOf(
+                StreamingServicesRegistry.SERVICE_ARTEMIS,
                 StreamingServicesRegistry.SERVICE_PXPLAY,
                 StreamingServicesRegistry.SERVICE_XBXPLAY,
                 StreamingServicesRegistry.SERVICE_XBOX_CLOUD,
@@ -20,6 +21,12 @@ class StreamingServicesRegistryTest {
             ),
             resolved.map { it.spec.id },
         )
+
+        val artemis = resolved.first { it.spec.id == StreamingServicesRegistry.SERVICE_ARTEMIS }
+        assertFalse(artemis.isInstalled)
+        assertEquals("Artemis", artemis.spec.displayName)
+        assertEquals(StreamingLaunchMode.NOT_INSTALLED, artemis.launchMode)
+        assertNull(StreamingServicesRegistry.resolveLaunchTarget(artemis))
 
         val pxplay = resolved.first { it.spec.id == StreamingServicesRegistry.SERVICE_PXPLAY }
         assertFalse(pxplay.isInstalled)
@@ -38,9 +45,12 @@ class StreamingServicesRegistryTest {
     }
 
     @Test
-    fun `resolveSpecs honors installed package preference order for PXPlay and Xbox Cloud`() {
+    fun `resolveSpecs honors installed package preference order for Artemis, PXPlay, and Xbox Cloud`() {
         val installed =
             setOf(
+                "com.limelight",
+                "com.limelight.noir",
+                "com.limelight.root.noir",
                 "com.grill.pxplay",
                 "psplay.grill.com",
                 "com.gamepass",
@@ -51,6 +61,7 @@ class StreamingServicesRegistryTest {
         val resolved = StreamingServicesRegistry.resolveSpecs(installedPackages = installed)
         val byId = resolved.associateBy { it.spec.id }
 
+        assertEquals("com.limelight.root.noir", byId.getValue(StreamingServicesRegistry.SERVICE_ARTEMIS).installedPackage)
         assertEquals("psplay.grill.com", byId.getValue(StreamingServicesRegistry.SERVICE_PXPLAY).installedPackage)
         assertEquals("com.grill.xbxplay", byId.getValue(StreamingServicesRegistry.SERVICE_XBXPLAY).installedPackage)
         assertEquals("com.redphx.betterxcloud", byId.getValue(StreamingServicesRegistry.SERVICE_XBOX_CLOUD).installedPackage)
@@ -65,10 +76,15 @@ class StreamingServicesRegistryTest {
     }
 
     @Test
-    fun `resolveSpecs falls back to secondary package IDs when primary is absent`() {
+    fun `resolveSpecs falls back to secondary package IDs for Artemis, PXPlay, and Xbox Cloud`() {
+        val noirOnly = StreamingServicesRegistry.resolveSpecs(setOf("com.limelight.noir", "com.limelight")).associateBy { it.spec.id }
+        assertEquals("com.limelight.noir", noirOnly.getValue(StreamingServicesRegistry.SERVICE_ARTEMIS).installedPackage)
+
+        val moonlightOnly = StreamingServicesRegistry.resolveSpecs(setOf("com.limelight")).associateBy { it.spec.id }
+        assertEquals("com.limelight", moonlightOnly.getValue(StreamingServicesRegistry.SERVICE_ARTEMIS).installedPackage)
+
         val installed = setOf("com.grill.pxplay", "com.gamepass.beta")
         val resolved = StreamingServicesRegistry.resolveSpecs(installedPackages = installed).associateBy { it.spec.id }
-
         assertEquals("com.grill.pxplay", resolved.getValue(StreamingServicesRegistry.SERVICE_PXPLAY).installedPackage)
         assertEquals("com.gamepass.beta", resolved.getValue(StreamingServicesRegistry.SERVICE_XBOX_CLOUD).installedPackage)
     }
@@ -78,6 +94,7 @@ class StreamingServicesRegistryTest {
         val noneInstalled = StreamingServicesRegistry.resolveSpecs(installedPackages = emptySet())
         val allEnabled =
             setOf(
+                StreamingServicesRegistry.SERVICE_ARTEMIS,
                 StreamingServicesRegistry.SERVICE_PXPLAY,
                 StreamingServicesRegistry.SERVICE_XBXPLAY,
                 StreamingServicesRegistry.SERVICE_XBOX_CLOUD,
@@ -93,18 +110,27 @@ class StreamingServicesRegistryTest {
         val emptyVisible = StreamingServicesRegistry.filterVisibleForStreamingTab(noneInstalled, disabledXbox)
         assertTrue(emptyVisible.isEmpty())
 
-        // PXPlay + Steam Link installed, Steam Link disabled -> only PXPlay + Xbox Cloud shown
+        // Artemis + PXPlay + Steam Link installed, Steam Link disabled -> Artemis + PXPlay + Xbox Cloud shown
         val someInstalled =
             StreamingServicesRegistry.resolveSpecs(
-                installedPackages = setOf("com.grill.pxplay", "com.valvesoftware.steamlink"),
+                installedPackages = setOf("com.limelight.noir", "com.grill.pxplay", "com.valvesoftware.steamlink"),
             )
         val filtered =
             StreamingServicesRegistry.filterVisibleForStreamingTab(
                 services = someInstalled,
-                enabledIds = setOf(StreamingServicesRegistry.SERVICE_PXPLAY, StreamingServicesRegistry.SERVICE_XBOX_CLOUD),
+                enabledIds =
+                    setOf(
+                        StreamingServicesRegistry.SERVICE_ARTEMIS,
+                        StreamingServicesRegistry.SERVICE_PXPLAY,
+                        StreamingServicesRegistry.SERVICE_XBOX_CLOUD,
+                    ),
             )
         assertEquals(
-            listOf(StreamingServicesRegistry.SERVICE_PXPLAY, StreamingServicesRegistry.SERVICE_XBOX_CLOUD),
+            listOf(
+                StreamingServicesRegistry.SERVICE_ARTEMIS,
+                StreamingServicesRegistry.SERVICE_PXPLAY,
+                StreamingServicesRegistry.SERVICE_XBOX_CLOUD,
+            ),
             filtered.map { it.spec.id },
         )
     }

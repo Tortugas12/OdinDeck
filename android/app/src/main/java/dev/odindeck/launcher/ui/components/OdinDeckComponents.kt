@@ -27,13 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -473,167 +471,29 @@ private fun SystemIconTileArt(
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
         ) {
-            Text(
-                text = countText,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-    }
-}
-
-@Composable
-fun PlatformCard(
-    platform: PlatformItem,
-    onClick: () -> Unit,
-    onFocused: () -> Unit,
-    modifier: Modifier = Modifier,
-    onEditIcon: (() -> Unit)? = null,
-    focusRequester: FocusRequester? = null,
-) {
-    val pack = LocalThemePack.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    LaunchedEffect(isFocused) {
-        if (isFocused) onFocused()
-    }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.045f else 1f,
-        animationSpec = OdinDeckMotion.focusScaleSpring,
-        label = "plat_scale",
-    )
-    val cornerRadius = pack.platformCardRadiusDp.dp
-    val shape = RoundedCornerShape(cornerRadius)
-    val iconSlug = platform.fsSlug.ifBlank { platform.slug }
-
-    Box(
-        modifier =
-            modifier
-                .width(236.dp)
-                .height(152.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }.consoleClickable(
-                    interactionSource = interactionSource,
-                    onClick = onClick,
-                    onLongClick = onEditIcon,
-                    focusRequester = focusRequester,
-                ),
-    ) {
-        Surface(
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = pack.surfaceOpacity),
-            border =
-                if (!isFocused) {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                } else {
-                    null
-                },
-            shadowElevation = if (isFocused) 16.dp else 4.dp,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .consoleFocusRing(
-                        isFocused = isFocused,
-                        cornerRadius = cornerRadius,
-                        primaryColor = MaterialTheme.colorScheme.primary,
-                        secondaryColor = MaterialTheme.colorScheme.secondary,
-                    ),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                PlatformCardHeaderRow(
-                    platform = platform,
-                    iconSlug = iconSlug,
-                    onEditIcon = onEditIcon,
+                if (platform.sourceType == SourceType.PLAYNITE_PC) {
+                    val statusColor = if (platform.isPcHostOnline) Color(0xFF34D399) else Color(0xFFF59E0B)
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusColor),
+                    )
+                }
+                Text(
+                    text = countText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Column {
-                    Text(
-                        text = platform.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "${platform.installedCount} installed • ${platform.romCount} total",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun PlatformCardHeaderRow(
-    platform: PlatformItem,
-    iconSlug: String,
-    onEditIcon: (() -> Unit)?,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SystemIconBadge(
-            slug = iconSlug,
-            customIconPath = platform.customIconPath,
-            size = 44.dp,
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (platform.sourceType == SourceType.PLAYNITE_PC) {
-                PcOnlineBadge(isOnline = platform.isPcHostOnline)
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Text(
-                        text = if (platform.sourceType == SourceType.LOCAL) "Local" else "RomM",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            if (onEditIcon != null) {
-                IconButton(onClick = onEditIcon, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Change System Icon",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PcOnlineBadge(isOnline: Boolean) {
-    val dotColor = if (isOnline) Color(0xFF34D399) else Color(0xFFF59E0B)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = if (isOnline) "Online" else "Asleep (WoL)",
-            style = MaterialTheme.typography.labelSmall,
-            color = dotColor,
-            fontWeight = FontWeight.SemiBold,
-        )
     }
 }
 

@@ -3,16 +3,14 @@ package dev.odindeck.launcher.data.pc
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.FileProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.GameItem
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Handles Artemis (Moonlight Noir) package auto-detection, explicit ShortcutTrampoline
- * intent handoff (with AppId strictly as String), .art FileProvider fallback,
+ * intent handoff (with AppId strictly as String and verified non-blank Host UUID),
  * and installed vs. uninstalled PC game click flows.
  */
 @Singleton
@@ -74,65 +72,95 @@ class ArtemisLauncher
             }
 
         /**
-         * Future-proof fallback generating a temporary `.art` shortcut file shared via FileProvider.
-         */
-        fun buildArtShortcutFallbackIntent(target: LaunchTarget): Intent {
-            val dir = File(context.cacheDir, "art_shortcuts").apply { mkdirs() }
-            val file = File(dir, "${target.appUuid ?: target.appName.hashCode()}.art")
-            val content =
-                buildString {
-                    appendLine("UUID=${target.hostUuid}")
-                    appendLine("Name=${target.hostName}")
-                    if (!target.appUuid.isNullOrBlank()) appendLine("AppUUID=${target.appUuid}")
-                    if (!target.appId.isNullOrBlank()) appendLine("AppId=${target.appId}")
-                    appendLine("AppName=${target.appName}")
-                    appendLine("HDR=${target.hdr}")
-                }
-            file.writeText(content)
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            return Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/octet-stream")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        }
-
-        /**
          * Executes the complete OdinDeck PC/Artemis click flow:
          * - Installed + matched Apollo app -> Launch Artemis directly to AppUUID.
          * - Installed + no Apollo entry -> Trigger Playnite StartGame + launch Artemis into Playnite Fullscreen.
          * - Uninstalled -> Trigger Playnite/Steam install AND launch Artemis into Steam Big Picture (or Playnite Fullscreen).
          */
         suspend fun preparePcGameLaunch(game: GameItem): PcLaunchResult {
-            val extra = apolloClient.getExtraConfig()
+            val initialExtra = apolloClient.getExtraConfig()
             val artemisPkg =
-                detectInstalledArtemisPackage(extra.artemisPackageOverride)
+                detectInstalledArtemisPackage(initialExtra.artemisPackageOverride)
                     ?: return PcLaunchResult.Error("Artemis (com.limelight.noir) is not installed on this device.")
 
             val apolloInfo = apolloClient.fetchApps().getOrNull()
-            val hostUuid = apolloInfo?.hostUuid?.takeIf { it.isNotBlank() } ?: extra.hostUuid
-            val hostName = apolloInfo?.hostName?.takeIf { it.isNotBlank() } ?: extra.hostName.ifBlank { "Gaming PC" }
+            val extra = apolloClient.getExtraConfig()
+            val (hostUuid, hostName) = resolveHostIdentity(apolloInfo, extra)
+            if (hostUuid.isBlank()) {
+                return PcLaunchResult.Error(
+                    "Could not resolve PC Host UUID from Apollo (:47989/serverinfo). " +
+                        "Ensure Apollo/Sunshine is running and pair your PC in Artemis.",
+                )
+            }
 
-            if (game.isInstalled) {
-                val targetAppUuid = game.apolloAppUuid?.takeIf { it.isNotBlank() }
-                if (targetAppUuid != null) {
-                    val intent =
-                        buildTrampolineIntent(
-                            artemisPkg,
-                            LaunchTarget(hostUuid, hostName, targetAppUuid, game.apolloAppId, game.title, extra.hdrEnabled),
-                        )
-                    return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = false)
+            return if (game.isInstalled) {
+                prepareInstalledLaunch(artemisPkg, hostUuid, hostName, game, extra)
+            } else {
+                prepareInstallLaunch(artemisPkg, hostUuid, hostName, game, extra)
+            }
+        }
+
+        private suspend fun resolveHostIdentity(
+            apolloInfo: ApolloAppsResponse?,
+            extra: ApolloAdminClient.ApolloExtraConfig,
+        ): Pair<String, String> {
+            var hostUuid =
+                apolloInfo
+                    ?.hostUuid
+                    ?.trim()
+                    .orEmpty()
+                    .ifBlank { extra.hostUuid.trim() }
+            var hostName =
+                apolloInfo
+                    ?.hostName
+                    ?.trim()
+                    .orEmpty()
+                    .ifBlank { extra.hostName.trim() }
+            if (hostUuid.isBlank()) {
+                val serverInfo = apolloClient.fetchServerInfo().getOrNull()
+                if (serverInfo != null) {
+                    hostUuid = serverInfo.hostUuid.trim()
+                    if (hostName.isBlank()) {
+                        hostName = serverInfo.hostName.trim()
+                    }
                 }
-                playniteClient.triggerRemoteLaunch(game.remoteId)
-                val fallbackUuid = extra.playniteFullscreenAppUuid.ifBlank { extra.steamBigPictureAppUuid }
+            }
+            return hostUuid to hostName.ifBlank { "Gaming PC" }
+        }
+
+        private suspend fun prepareInstalledLaunch(
+            artemisPkg: String,
+            hostUuid: String,
+            hostName: String,
+            game: GameItem,
+            extra: ApolloAdminClient.ApolloExtraConfig,
+        ): PcLaunchResult {
+            val targetAppUuid = game.apolloAppUuid?.takeIf { it.isNotBlank() }
+            if (targetAppUuid != null) {
                 val intent =
                     buildTrampolineIntent(
                         artemisPkg,
-                        LaunchTarget(hostUuid, hostName, fallbackUuid, null, "Playnite Fullscreen", extra.hdrEnabled),
+                        LaunchTarget(hostUuid, hostName, targetAppUuid, game.apolloAppId, game.title, extra.hdrEnabled),
                     )
                 return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = false)
             }
+            playniteClient.triggerRemoteLaunch(game.remoteId)
+            val fallbackUuid = extra.playniteFullscreenAppUuid.ifBlank { extra.steamBigPictureAppUuid }
+            val intent =
+                buildTrampolineIntent(
+                    artemisPkg,
+                    LaunchTarget(hostUuid, hostName, fallbackUuid, null, "Playnite Fullscreen", extra.hdrEnabled),
+                )
+            return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = false)
+        }
 
-            // Uninstalled PC game -> trigger host install + open Steam Big Picture / Playnite Fullscreen via Artemis
+        private suspend fun prepareInstallLaunch(
+            artemisPkg: String,
+            hostUuid: String,
+            hostName: String,
+            game: GameItem,
+            extra: ApolloAdminClient.ApolloExtraConfig,
+        ): PcLaunchResult {
             playniteClient.triggerRemoteInstall(game.remoteId)
             val isSteam = !game.steamAppId.isNullOrBlank() || game.pcSourceStore.equals("Steam", ignoreCase = true)
             val streamAppUuid =

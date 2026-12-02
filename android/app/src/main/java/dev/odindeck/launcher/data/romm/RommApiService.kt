@@ -19,14 +19,6 @@ interface RommApiService {
         @Header("Authorization") authHeader: String,
     ): Response<RommUserDto>
 
-    @POST("api/auth/device/")
-    suspend fun startDeviceAuth(): Response<DeviceAuthStartResponse>
-
-    @POST("api/auth/device/token")
-    suspend fun pollDeviceAuth(
-        @Body request: DeviceAuthPollRequest,
-    ): Response<DeviceAuthTokenResponse>
-
     @POST("api/client-tokens/exchange")
     suspend fun exchangePairingCode(
         @Body request: TokenExchangeRequest,

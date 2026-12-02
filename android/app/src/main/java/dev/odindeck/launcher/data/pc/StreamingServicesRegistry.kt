@@ -90,6 +90,7 @@ class StreamingServicesRegistry
             }
 
         companion object {
+            const val SERVICE_ARTEMIS = "artemis"
             const val SERVICE_PXPLAY = "pxplay"
             const val SERVICE_XBXPLAY = "xbxplay"
             const val SERVICE_XBOX_CLOUD = "xbox_cloud"
@@ -98,6 +99,21 @@ class StreamingServicesRegistry
 
             val BUILTIN_SERVICES: List<StreamingServiceSpec> =
                 listOf(
+                    StreamingServiceSpec(
+                        id = SERVICE_ARTEMIS,
+                        displayName = "Artemis",
+                        subtitle = "Apollo / Moonlight PC Streaming",
+                        packageNames =
+                            listOf(
+                                "com.limelight.root.noir",
+                                "com.limelight.noir",
+                                "com.limelight.root.noirdebug",
+                                "com.limelight.noirdebug",
+                                "com.limelight",
+                            ),
+                        webFallbackUrl = null,
+                        accentColorArgb = 0xFF7C3AEDL,
+                    ),
                     StreamingServiceSpec(
                         id = SERVICE_PXPLAY,
                         displayName = "PXPlay",

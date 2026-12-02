@@ -1,7 +1,7 @@
 package dev.odindeck.launcher.data.theme
 
 import android.content.Context
-import android.os.Environment
+import android.net.Uri
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -11,12 +11,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.network.TailscaleRoutingMode
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -77,219 +77,277 @@ data class LauncherPreferences(
         const val DEFAULT_STARTUP_TAB = "HOME"
         const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
         val DEFAULT_ENABLED_STREAMING_SERVICES: Set<String> =
-            setOf("pxplay", "xbxplay", "xbox_cloud", "steam_link")
+            setOf(
+                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS,
+                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_PXPLAY,
+                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_XBXPLAY,
+                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_XBOX_CLOUD,
+                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_STEAM_LINK,
+            )
         val DEFAULT_ENABLED_SCRAPERS: Set<String> =
             setOf("steamgriddb", "screenscraper", "igdb", "libretro")
     }
 }
 
 @Singleton
-class ThemePackRepository
+class ThemePackRepository {
+    private val context: Context
+    private val json: Json
+    private val safHelper: SafDirectoryHelper?
+
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
-        private val json: Json,
+        @ApplicationContext context: Context,
+        json: Json,
+        safHelper: SafDirectoryHelper,
     ) {
-        private val keyThemeId = stringPreferencesKey("active_theme_id")
-        private val keyCustomThemeJson = stringPreferencesKey("custom_theme_json")
-        private val keyHeroBlur = floatPreferencesKey("hero_blur_dp")
-        private val keyHeroDim = floatPreferencesKey("hero_dim_alpha")
-        private val keySwapNintendo = booleanPreferencesKey("swap_nintendo_buttons")
-        private val keyHaptics = booleanPreferencesKey("haptics_enabled")
-        private val keySfx = booleanPreferencesKey("sfx_enabled")
-        private val keyBgm = booleanPreferencesKey("bgm_enabled")
-        private val keyAllowRoot = booleanPreferencesKey("allow_root_saves")
-        private val keyAllowShizuku = booleanPreferencesKey("allow_shizuku_saves")
-        private val keyRaHardcore = booleanPreferencesKey("ra_hardcore_guard")
-        private val keyOnboardingDone = booleanPreferencesKey("onboarding_completed")
-        private val keyBaseRomTreeUri = stringPreferencesKey("base_rom_tree_uri")
-        private val keyBaseRomDisplayName = stringPreferencesKey("base_rom_display_name")
-        private val keyBaseBiosTreeUri = stringPreferencesKey("base_bios_tree_uri")
-        private val keyBaseBiosDisplayName = stringPreferencesKey("base_bios_display_name")
-        private val keyBiosFlatLayout = booleanPreferencesKey("bios_flat_layout")
-        private val keyThemesTreeUri = stringPreferencesKey("themes_tree_uri")
-        private val keyDefaultStartupTab = stringPreferencesKey("default_startup_tab")
-        private val keyTailscaleRoutingMode = stringPreferencesKey("tailscale_routing_mode")
-        private val keyShowSystemBadgeOnTiles = booleanPreferencesKey("show_system_badge_on_tiles")
-        private val keyEnabledStreamingServices = stringSetPreferencesKey("enabled_streaming_services")
-        private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
-
-        val builtinDark =
-            ThemePack(
-                id = LauncherPreferences.BUILTIN_DARK_ID,
-                name = "${BrandConfig.appName} Dark",
-                isDark = true,
-                accentHex = "#5CA8FF",
-                secondaryAccentHex = "#7CE8FF",
-                backgroundHex = "#0B101A",
-                surfaceHex = "#131C2E",
-                surfaceVariantHex = "#1B2840",
-                onSurfaceHex = "#F8FAFC",
-                mutedTextHex = "#C5D2E8",
-                surfaceOpacity = 0.90f,
-                heroScrimAlpha = 0.72f,
-            )
-
-        val builtinLight =
-            ThemePack(
-                id = LauncherPreferences.BUILTIN_LIGHT_ID,
-                name = "${BrandConfig.appName} Light",
-                isDark = false,
-                accentHex = "#246BFD",
-                secondaryAccentHex = "#00A3C4",
-                backgroundHex = "#EEF3FA",
-                surfaceHex = "#FFFFFF",
-                surfaceVariantHex = "#E2EAF6",
-                onSurfaceHex = "#101828",
-                mutedTextHex = "#475467",
-                surfaceOpacity = 0.92f,
-                heroScrimAlpha = 0.50f,
-            )
-
-        val builtinDynamicConsole =
-            ThemePack(
-                id = LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID,
-                name = "${BrandConfig.appName} Dynamic Console",
-                isDark = true,
-                accentHex = "#5CA8FF",
-                secondaryAccentHex = "#7CE8FF",
-                backgroundHex = "#0B101A",
-                surfaceHex = "#131C2E",
-                surfaceVariantHex = "#1B2840",
-                onSurfaceHex = "#F8FAFC",
-                mutedTextHex = "#C5D2E8",
-                surfaceOpacity = 0.90f,
-                heroScrimAlpha = 0.72f,
-            )
-
-        fun observePreferences(): Flow<LauncherPreferences> =
-            context.themeDataStore.data.map { p ->
-                readFromPreferences(p)
-            }
-
-        fun resolveThemePack(prefs: LauncherPreferences): ThemePack {
-            val base =
-                when (prefs.activeThemeId) {
-                    LauncherPreferences.BUILTIN_LIGHT_ID -> builtinLight
-                    LauncherPreferences.BUILTIN_DARK_ID -> builtinDark
-                    LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID -> builtinDynamicConsole
-                    else -> prefs.customThemeJson?.let { parseThemePackJson(it).getOrNull() } ?: builtinDark
-                }
-            return base.copy(
-                heroBlurRadiusDp = prefs.heroBlurDp.toInt().coerceIn(0, 32),
-                heroScrimAlpha = prefs.heroDimAlpha.coerceIn(0.2f, 0.95f),
-            )
-        }
-
-        fun parseThemePackJson(
-            rawJson: String,
-            packDirPath: String? = null,
-        ): Result<ThemePack> =
-            runCatching {
-                val parsed = json.decodeFromString(ThemePack.serializer(), rawJson)
-                require(parsed.id.isNotBlank() && parsed.name.isNotBlank()) { "Theme pack must specify id and name." }
-                parsed.copy(
-                    gridColumns = parsed.gridColumns.coerceIn(3, 8),
-                    cardCornerRadiusDp = parsed.cardCornerRadiusDp.coerceIn(0, 28),
-                    packDirPath = packDirPath,
-                )
-            }
-
-        fun scanExternalThemePacks(): List<ThemePack> {
-            val builtins = listOf(builtinDark, builtinLight, builtinDynamicConsole)
-            val dir = File(Environment.getExternalStorageDirectory(), BrandConfig.themesRelativePath)
-            if (!dir.exists() || !dir.isDirectory) return builtins
-            val external =
-                dir
-                    .listFiles()
-                    .orEmpty()
-                    .filter { it.isDirectory }
-                    .mapNotNull { packDir ->
-                        val themeFile = File(packDir, "theme.json")
-                        if (themeFile.exists()) {
-                            parseThemePackJson(themeFile.readText(), packDir.absolutePath).getOrNull()
-                        } else {
-                            null
-                        }
-                    }
-            return builtins + external
-        }
-
-        suspend fun selectTheme(pack: ThemePack) {
-            context.themeDataStore.edit { p ->
-                p[keyThemeId] = pack.id
-                if (pack.id != LauncherPreferences.BUILTIN_DARK_ID &&
-                    pack.id != LauncherPreferences.BUILTIN_LIGHT_ID &&
-                    pack.id != LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID
-                ) {
-                    p[keyCustomThemeJson] = json.encodeToString(ThemePack.serializer(), pack)
-                }
-            }
-        }
-
-        suspend fun updatePreferences(transform: (LauncherPreferences) -> LauncherPreferences) {
-            context.themeDataStore.edit { p ->
-                val updated = transform(readFromPreferences(p))
-                p[keyThemeId] = updated.activeThemeId
-                p[keyHeroBlur] = updated.heroBlurDp
-                p[keyHeroDim] = updated.heroDimAlpha
-                p[keySwapNintendo] = updated.swapNintendoButtons
-                p[keyHaptics] = updated.hapticsEnabled
-                p[keySfx] = updated.sfxEnabled
-                p[keyBgm] = updated.bgmEnabled
-                p[keyAllowRoot] = updated.allowRootSaves
-                p[keyAllowShizuku] = updated.allowShizukuSaves
-                p[keyRaHardcore] = updated.raHardcoreGuard
-                p[keyOnboardingDone] = updated.onboardingCompleted
-                if (updated.baseRomTreeUri != null) p[keyBaseRomTreeUri] = updated.baseRomTreeUri else p.remove(keyBaseRomTreeUri)
-                p[keyBaseRomDisplayName] = updated.baseRomDisplayName
-                if (updated.baseBiosTreeUri != null) p[keyBaseBiosTreeUri] = updated.baseBiosTreeUri else p.remove(keyBaseBiosTreeUri)
-                p[keyBaseBiosDisplayName] = updated.baseBiosDisplayName
-                p[keyBiosFlatLayout] = updated.biosFlatLayout
-                if (updated.themesTreeUri != null) p[keyThemesTreeUri] = updated.themesTreeUri else p.remove(keyThemesTreeUri)
-                p[keyDefaultStartupTab] = updated.defaultStartupTab
-                p[keyTailscaleRoutingMode] = updated.tailscaleRoutingMode
-                p[keyShowSystemBadgeOnTiles] = updated.showSystemBadgeOnTiles
-                p[keyEnabledStreamingServices] = updated.enabledStreamingServiceIds
-                p[keyEnabledScrapers] = updated.enabledScraperIds
-            }
-        }
-
-        suspend fun currentTailscaleRoutingMode(): TailscaleRoutingMode =
-            runCatching {
-                TailscaleRoutingMode.fromName(observePreferences().first().tailscaleRoutingMode)
-            }.getOrDefault(TailscaleRoutingMode.AUTO)
-
-        private fun <T> androidx.datastore.preferences.core.Preferences.orDefault(
-            key: androidx.datastore.preferences.core.Preferences.Key<T>,
-            default: T,
-        ): T = this[key] ?: default
-
-        private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
-            LauncherPreferences(
-                activeThemeId = p.orDefault(keyThemeId, LauncherPreferences.BUILTIN_DARK_ID),
-                customThemeJson = p[keyCustomThemeJson],
-                heroBlurDp = p.orDefault(keyHeroBlur, 18f),
-                heroDimAlpha = p.orDefault(keyHeroDim, 0.72f),
-                swapNintendoButtons = p.orDefault(keySwapNintendo, false),
-                hapticsEnabled = p.orDefault(keyHaptics, true),
-                sfxEnabled = p.orDefault(keySfx, true),
-                bgmEnabled = p.orDefault(keyBgm, false),
-                allowRootSaves = p.orDefault(keyAllowRoot, false),
-                allowShizukuSaves = p.orDefault(keyAllowShizuku, false),
-                raHardcoreGuard = p.orDefault(keyRaHardcore, false),
-                onboardingCompleted = p.orDefault(keyOnboardingDone, false),
-                baseRomTreeUri = p[keyBaseRomTreeUri],
-                baseRomDisplayName = p.orDefault(keyBaseRomDisplayName, ""),
-                baseBiosTreeUri = p[keyBaseBiosTreeUri],
-                baseBiosDisplayName = p.orDefault(keyBaseBiosDisplayName, ""),
-                biosFlatLayout = p.orDefault(keyBiosFlatLayout, false),
-                themesTreeUri = p[keyThemesTreeUri],
-                defaultStartupTab = p.orDefault(keyDefaultStartupTab, LauncherPreferences.DEFAULT_STARTUP_TAB),
-                tailscaleRoutingMode = p.orDefault(keyTailscaleRoutingMode, LauncherPreferences.DEFAULT_TAILSCALE_ROUTING_MODE),
-                showSystemBadgeOnTiles = p.orDefault(keyShowSystemBadgeOnTiles, true),
-                enabledStreamingServiceIds =
-                    p.orDefault(keyEnabledStreamingServices, LauncherPreferences.DEFAULT_ENABLED_STREAMING_SERVICES),
-                enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
-            )
+        this.context = context
+        this.json = json
+        this.safHelper = safHelper
     }
+
+    constructor(
+        context: Context,
+        json: Json,
+    ) {
+        this.context = context
+        this.json = json
+        this.safHelper = null
+    }
+
+    private val keyThemeId = stringPreferencesKey("active_theme_id")
+    private val keyCustomThemeJson = stringPreferencesKey("custom_theme_json")
+    private val keyHeroBlur = floatPreferencesKey("hero_blur_dp")
+    private val keyHeroDim = floatPreferencesKey("hero_dim_alpha")
+    private val keySwapNintendo = booleanPreferencesKey("swap_nintendo_buttons")
+    private val keyHaptics = booleanPreferencesKey("haptics_enabled")
+    private val keySfx = booleanPreferencesKey("sfx_enabled")
+    private val keyBgm = booleanPreferencesKey("bgm_enabled")
+    private val keyAllowRoot = booleanPreferencesKey("allow_root_saves")
+    private val keyAllowShizuku = booleanPreferencesKey("allow_shizuku_saves")
+    private val keyRaHardcore = booleanPreferencesKey("ra_hardcore_guard")
+    private val keyOnboardingDone = booleanPreferencesKey("onboarding_completed")
+    private val keyBaseRomTreeUri = stringPreferencesKey("base_rom_tree_uri")
+    private val keyBaseRomDisplayName = stringPreferencesKey("base_rom_display_name")
+    private val keyBaseBiosTreeUri = stringPreferencesKey("base_bios_tree_uri")
+    private val keyBaseBiosDisplayName = stringPreferencesKey("base_bios_display_name")
+    private val keyBiosFlatLayout = booleanPreferencesKey("bios_flat_layout")
+    private val keyThemesTreeUri = stringPreferencesKey("themes_tree_uri")
+    private val keyDefaultStartupTab = stringPreferencesKey("default_startup_tab")
+    private val keyTailscaleRoutingMode = stringPreferencesKey("tailscale_routing_mode")
+    private val keyShowSystemBadgeOnTiles = booleanPreferencesKey("show_system_badge_on_tiles")
+    private val keyEnabledStreamingServices = stringSetPreferencesKey("enabled_streaming_services")
+    private val keyArtemisDefaultMigrated = booleanPreferencesKey("artemis_default_migrated")
+    private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
+
+    val builtinDark =
+        ThemePack(
+            id = LauncherPreferences.BUILTIN_DARK_ID,
+            name = "${BrandConfig.appName} Dark",
+            isDark = true,
+            accentHex = "#5CA8FF",
+            secondaryAccentHex = "#7CE8FF",
+            backgroundHex = "#0B101A",
+            surfaceHex = "#131C2E",
+            surfaceVariantHex = "#1B2840",
+            onSurfaceHex = "#F8FAFC",
+            mutedTextHex = "#C5D2E8",
+            surfaceOpacity = 0.90f,
+            heroScrimAlpha = 0.72f,
+        )
+
+    val builtinLight =
+        ThemePack(
+            id = LauncherPreferences.BUILTIN_LIGHT_ID,
+            name = "${BrandConfig.appName} Light",
+            isDark = false,
+            accentHex = "#246BFD",
+            secondaryAccentHex = "#00A3C4",
+            backgroundHex = "#EEF3FA",
+            surfaceHex = "#FFFFFF",
+            surfaceVariantHex = "#E2EAF6",
+            onSurfaceHex = "#101828",
+            mutedTextHex = "#475467",
+            surfaceOpacity = 0.92f,
+            heroScrimAlpha = 0.50f,
+        )
+
+    val builtinDynamicConsole =
+        ThemePack(
+            id = LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID,
+            name = "${BrandConfig.appName} Dynamic Console",
+            isDark = true,
+            accentHex = "#5CA8FF",
+            secondaryAccentHex = "#7CE8FF",
+            backgroundHex = "#0B101A",
+            surfaceHex = "#131C2E",
+            surfaceVariantHex = "#1B2840",
+            onSurfaceHex = "#F8FAFC",
+            mutedTextHex = "#C5D2E8",
+            surfaceOpacity = 0.90f,
+            heroScrimAlpha = 0.72f,
+        )
+
+    fun observePreferences(): Flow<LauncherPreferences> =
+        context.themeDataStore.data.map { p ->
+            readFromPreferences(p)
+        }
+
+    fun resolveThemePack(prefs: LauncherPreferences): ThemePack {
+        val base =
+            when (prefs.activeThemeId) {
+                LauncherPreferences.BUILTIN_LIGHT_ID -> builtinLight
+                LauncherPreferences.BUILTIN_DARK_ID -> builtinDark
+                LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID -> builtinDynamicConsole
+                else -> prefs.customThemeJson?.let { parseThemePackJson(it).getOrNull() } ?: builtinDark
+            }
+        return base.copy(
+            heroBlurRadiusDp = prefs.heroBlurDp.toInt().coerceIn(0, 32),
+            heroScrimAlpha = prefs.heroDimAlpha.coerceIn(0.2f, 0.95f),
+        )
+    }
+
+    fun parseThemePackJson(
+        rawJson: String,
+        packDirPath: String? = null,
+    ): Result<ThemePack> =
+        runCatching {
+            val parsed = json.decodeFromString(ThemePack.serializer(), rawJson)
+            require(parsed.id.isNotBlank() && parsed.name.isNotBlank()) { "Theme pack must specify id and name." }
+            parsed.copy(
+                gridColumns = parsed.gridColumns.coerceIn(3, 8),
+                cardCornerRadiusDp = parsed.cardCornerRadiusDp.coerceIn(0, 28),
+                packDirPath = packDirPath,
+            )
+        }
+
+    fun scanExternalThemePacks(themesTreeUri: String? = null): List<ThemePack> {
+        val builtins = listOf(builtinDark, builtinLight, builtinDynamicConsole)
+        val helper = safHelper ?: return builtins
+        if (themesTreeUri.isNullOrBlank()) return builtins
+
+        val treeUri = runCatching { Uri.parse(themesTreeUri) }.getOrNull() ?: return builtins
+        val children = helper.listChildren(treeUri)
+        val external = mutableListOf<ThemePack>()
+
+        children
+            .firstOrNull { !it.isDirectory && it.name.equals("theme.json", ignoreCase = true) }
+            ?.let { rootFile ->
+                readSafThemePack(helper, rootFile.uri, themesTreeUri)?.let { external.add(it) }
+            }
+
+        for (packDir in children.filter { it.isDirectory }) {
+            val themeFile =
+                helper
+                    .listChildren(treeUri, packDir.documentId)
+                    .firstOrNull { !it.isDirectory && it.name.equals("theme.json", ignoreCase = true) }
+                    ?: continue
+            readSafThemePack(helper, themeFile.uri, packDir.uri)?.let { external.add(it) }
+        }
+        return (builtins + external).distinctBy { it.id }
+    }
+
+    private fun readSafThemePack(
+        helper: SafDirectoryHelper,
+        themeFileUri: String,
+        packDirUri: String,
+    ): ThemePack? =
+        runCatching {
+            helper.openInputStream(Uri.parse(themeFileUri))?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                parseThemePackJson(reader.readText(), packDirUri).getOrNull()
+            }
+        }.getOrNull()
+
+    suspend fun selectTheme(pack: ThemePack) {
+        context.themeDataStore.edit { p ->
+            p[keyThemeId] = pack.id
+            if (pack.id != LauncherPreferences.BUILTIN_DARK_ID &&
+                pack.id != LauncherPreferences.BUILTIN_LIGHT_ID &&
+                pack.id != LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID
+            ) {
+                p[keyCustomThemeJson] = json.encodeToString(ThemePack.serializer(), pack)
+            }
+        }
+    }
+
+    suspend fun updatePreferences(transform: (LauncherPreferences) -> LauncherPreferences) {
+        context.themeDataStore.edit { p ->
+            val previous = readFromPreferences(p)
+            val updated = transform(previous)
+            p[keyThemeId] = updated.activeThemeId
+            p[keyHeroBlur] = updated.heroBlurDp
+            p[keyHeroDim] = updated.heroDimAlpha
+            p[keySwapNintendo] = updated.swapNintendoButtons
+            p[keyHaptics] = updated.hapticsEnabled
+            p[keySfx] = updated.sfxEnabled
+            p[keyBgm] = updated.bgmEnabled
+            p[keyAllowRoot] = updated.allowRootSaves
+            p[keyAllowShizuku] = updated.allowShizukuSaves
+            p[keyRaHardcore] = updated.raHardcoreGuard
+            p[keyOnboardingDone] = updated.onboardingCompleted
+            if (updated.baseRomTreeUri != null) p[keyBaseRomTreeUri] = updated.baseRomTreeUri else p.remove(keyBaseRomTreeUri)
+            p[keyBaseRomDisplayName] = updated.baseRomDisplayName
+            if (updated.baseBiosTreeUri != null) p[keyBaseBiosTreeUri] = updated.baseBiosTreeUri else p.remove(keyBaseBiosTreeUri)
+            p[keyBaseBiosDisplayName] = updated.baseBiosDisplayName
+            p[keyBiosFlatLayout] = updated.biosFlatLayout
+            if (updated.themesTreeUri != null) p[keyThemesTreeUri] = updated.themesTreeUri else p.remove(keyThemesTreeUri)
+            p[keyDefaultStartupTab] = updated.defaultStartupTab
+            p[keyTailscaleRoutingMode] = updated.tailscaleRoutingMode
+            p[keyShowSystemBadgeOnTiles] = updated.showSystemBadgeOnTiles
+            p[keyEnabledStreamingServices] = updated.enabledStreamingServiceIds
+            if (updated.enabledStreamingServiceIds != previous.enabledStreamingServiceIds ||
+                dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS !in updated.enabledStreamingServiceIds
+            ) {
+                p[keyArtemisDefaultMigrated] = true
+            }
+            p[keyEnabledScrapers] = updated.enabledScraperIds
+        }
+    }
+
+    suspend fun currentTailscaleRoutingMode(): TailscaleRoutingMode =
+        runCatching {
+            TailscaleRoutingMode.fromName(observePreferences().first().tailscaleRoutingMode)
+        }.getOrDefault(TailscaleRoutingMode.AUTO)
+
+    private fun <T> androidx.datastore.preferences.core.Preferences.orDefault(
+        key: androidx.datastore.preferences.core.Preferences.Key<T>,
+        default: T,
+    ): T = this[key] ?: default
+
+    private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences {
+        val rawStreaming = p[keyEnabledStreamingServices]
+        val artemisMigrated = p.orDefault(keyArtemisDefaultMigrated, false)
+        val resolvedStreaming =
+            when {
+                rawStreaming == null -> LauncherPreferences.DEFAULT_ENABLED_STREAMING_SERVICES
+                !artemisMigrated ->
+                    rawStreaming + dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS
+                else -> rawStreaming
+            }
+        return LauncherPreferences(
+            activeThemeId = p.orDefault(keyThemeId, LauncherPreferences.BUILTIN_DARK_ID),
+            customThemeJson = p[keyCustomThemeJson],
+            heroBlurDp = p.orDefault(keyHeroBlur, 18f),
+            heroDimAlpha = p.orDefault(keyHeroDim, 0.72f),
+            swapNintendoButtons = p.orDefault(keySwapNintendo, false),
+            hapticsEnabled = p.orDefault(keyHaptics, true),
+            sfxEnabled = p.orDefault(keySfx, true),
+            bgmEnabled = p.orDefault(keyBgm, false),
+            allowRootSaves = p.orDefault(keyAllowRoot, false),
+            allowShizukuSaves = p.orDefault(keyAllowShizuku, false),
+            raHardcoreGuard = p.orDefault(keyRaHardcore, false),
+            onboardingCompleted = p.orDefault(keyOnboardingDone, false),
+            baseRomTreeUri = p[keyBaseRomTreeUri],
+            baseRomDisplayName = p.orDefault(keyBaseRomDisplayName, ""),
+            baseBiosTreeUri = p[keyBaseBiosTreeUri],
+            baseBiosDisplayName = p.orDefault(keyBaseBiosDisplayName, ""),
+            biosFlatLayout = p.orDefault(keyBiosFlatLayout, false),
+            themesTreeUri = p[keyThemesTreeUri],
+            defaultStartupTab = p.orDefault(keyDefaultStartupTab, LauncherPreferences.DEFAULT_STARTUP_TAB),
+            tailscaleRoutingMode = p.orDefault(keyTailscaleRoutingMode, LauncherPreferences.DEFAULT_TAILSCALE_ROUTING_MODE),
+            showSystemBadgeOnTiles = p.orDefault(keyShowSystemBadgeOnTiles, true),
+            enabledStreamingServiceIds = resolvedStreaming,
+            enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
+        )
+    }
+}

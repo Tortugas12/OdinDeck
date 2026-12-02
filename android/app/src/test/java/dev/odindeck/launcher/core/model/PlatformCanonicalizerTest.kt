@@ -180,4 +180,62 @@ class PlatformCanonicalizerTest {
         assertEquals("ngc", PlatformCanonicalizer.resolveCanonicalSlugForPlatformId("romm_42", rawPlatforms))
         assertEquals("ngc", PlatformCanonicalizer.resolveCanonicalSlugForPlatformId("local_gc", rawPlatforms))
     }
+
+    @Test
+    fun `normalizes PLAYNITE_PC platform name to Streaming and counts visible PC games accurately`() {
+        val pcPlatform =
+            PlatformItem(
+                id = "pc_artemis",
+                slug = "pc_artemis",
+                fsSlug = "pc_artemis",
+                name = "PC / Artemis",
+                abbreviation = "PC",
+                sourceType = SourceType.PLAYNITE_PC,
+                romCount = 1,
+                installedCount = 0,
+                totalSizeBytes = 0L,
+                isPcHostOnline = true,
+            )
+        val games =
+            listOf(
+                GameItem(
+                    id = "pc_1",
+                    remoteId = "1",
+                    platformId = "pc_artemis",
+                    platformSlug = "pc_artemis",
+                    sourceType = SourceType.PLAYNITE_PC,
+                    title = "Hades II",
+                    sortTitle = "Hades II",
+                    isInstalled = true,
+                ),
+                GameItem(
+                    id = "pc_2",
+                    remoteId = "2",
+                    platformId = "pc_artemis",
+                    platformSlug = "pc_artemis",
+                    sourceType = SourceType.PLAYNITE_PC,
+                    title = "Elden Ring",
+                    sortTitle = "Elden Ring",
+                    isInstalled = false,
+                ),
+                GameItem(
+                    id = "pc_3",
+                    remoteId = "3",
+                    platformId = "pc_artemis",
+                    platformSlug = "pc_artemis",
+                    sourceType = SourceType.PLAYNITE_PC,
+                    title = "Hidden PC Game",
+                    sortTitle = "Hidden PC Game",
+                    isInstalled = true,
+                    isHidden = true,
+                ),
+            )
+        val merged = PlatformCanonicalizer.mergePlatforms(listOf(pcPlatform), games)
+        assertEquals(1, merged.size)
+        val streaming = merged.first()
+        assertEquals("Streaming", streaming.name)
+        assertEquals("STR", streaming.abbreviation)
+        assertEquals(2, streaming.romCount)
+        assertEquals(1, streaming.installedCount)
+    }
 }

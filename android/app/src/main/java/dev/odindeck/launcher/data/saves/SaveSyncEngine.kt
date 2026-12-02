@@ -126,14 +126,13 @@ class SaveSyncEngine
             val localMd5 = localBytes?.let(backupManager::md5Hex).orEmpty()
             val config = serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
             val token = authManager.getStoredToken()
+            val candidates = if (config != null) authManager.resolveCandidateBaseUrls(config) else emptyList()
 
-            if (config == null || config.baseUrl.isBlank() || token.isNullOrBlank()) {
+            if (config == null || candidates.isEmpty() || token.isNullOrBlank()) {
                 return queueOfflineSave(gameId, romId, resolvedSlot, emulatorId, localFilePath, localMd5, "RomM offline")
             }
 
-            val service = authManager.createService(config.baseUrl, config.trustSelfSignedCerts)
             val authHeader = authManager.buildBearerHeader(token)
-
             val req =
                 SyncRequest(
                     gameId = gameId,
@@ -149,19 +148,25 @@ class SaveSyncEngine
                     playSession = playSession,
                 )
 
-            return runCatching {
-                runNegotiatedSync(service, authHeader, config, adapter, req)
-            }.getOrElse { err ->
-                queueOfflineSave(
-                    gameId,
-                    romId,
-                    resolvedSlot,
-                    emulatorId,
-                    localFilePath,
-                    localMd5,
-                    ErrorUnwrapper.unwrap(err).message,
-                )
+            var lastError: Throwable? = null
+            for (candidate in candidates) {
+                val attempt =
+                    runCatching {
+                        val service = authManager.createService(candidate, config.trustSelfSignedCerts)
+                        runNegotiatedSync(service, candidate, authHeader, config, adapter, req)
+                    }
+                if (attempt.isSuccess) return attempt.getOrThrow()
+                lastError = attempt.exceptionOrNull()
             }
+            return queueOfflineSave(
+                gameId,
+                romId,
+                resolvedSlot,
+                emulatorId,
+                localFilePath,
+                localMd5,
+                lastError?.let { ErrorUnwrapper.unwrap(it).message } ?: "RomM offline",
+            )
         }
 
         suspend fun resolveConflict(
@@ -173,45 +178,69 @@ class SaveSyncEngine
             val adapter = storageRouter.resolveAdapter(conflict.localFilePath, allowRoot, allowShizuku)
             val config = serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
             val token = authManager.getStoredToken()
-            if (adapter == null || config == null || token.isNullOrBlank()) {
+            val candidates = if (config != null) authManager.resolveCandidateBaseUrls(config) else emptyList()
+            if (adapter == null || config == null) {
+                return SaveSyncOutcome.Failed("Save sync prerequisites unavailable.")
+            }
+            if (candidates.isEmpty() || token.isNullOrBlank()) {
                 return SaveSyncOutcome.Failed("Save sync prerequisites unavailable.")
             }
 
-            val service = authManager.createService(config.baseUrl, config.trustSelfSignedCerts)
             val authHeader = authManager.buildBearerHeader(token)
-            val deviceId = ensureDeviceRegistered(service, authHeader, config)
-            val ctx =
-                SyncContext(
-                    service = service,
-                    authHeader = authHeader,
-                    deviceId = deviceId,
-                    sessionId = "resolve-${System.currentTimeMillis()}",
-                    gameId = conflict.gameId,
-                    romId = conflict.romId,
-                    slot = conflict.slot,
-                    emulatorId = conflict.emulatorId,
-                    localFilePath = conflict.localFilePath,
-                    allowRoot = allowRoot,
-                    allowShizuku = allowShizuku,
-                )
+            var lastError: Throwable? = null
+            for (candidate in candidates) {
+                val attempt =
+                    runCatching {
+                        val service = authManager.createService(candidate, config.trustSelfSignedCerts)
+                        val deviceId = ensureDeviceRegistered(service, authHeader, config)
+                        val ctx =
+                            SyncContext(
+                                service = service,
+                                authHeader = authHeader,
+                                deviceId = deviceId,
+                                sessionId = "resolve-${System.currentTimeMillis()}",
+                                gameId = conflict.gameId,
+                                romId = conflict.romId,
+                                slot = conflict.slot,
+                                emulatorId = conflict.emulatorId,
+                                localFilePath = conflict.localFilePath,
+                                allowRoot = allowRoot,
+                                allowShizuku = allowShizuku,
+                            )
+                        executeConflictResolution(ctx, adapter, resolution, conflict.serverSaveId)
+                    }
+                if (attempt.isSuccess) {
+                    _activeConflict.value = null
+                    return attempt.getOrThrow()
+                }
+                lastError = attempt.exceptionOrNull()
+            }
+            return SaveSyncOutcome.Failed(lastError?.let { ErrorUnwrapper.unwrap(it).message } ?: "Could not reach RomM server.")
+        }
 
-            val outcome =
-                when (resolution) {
-                    ConflictResolution.KEEP_LOCAL -> resolveKeepLocal(ctx, adapter, backupServerCopy = false, conflict.serverSaveId)
-                    ConflictResolution.BACKUP_BOTH_KEEP_LOCAL ->
-                        resolveKeepLocal(ctx, adapter, backupServerCopy = true, conflict.serverSaveId)
-                    ConflictResolution.USE_SERVER -> {
-                        val saveId = conflict.serverSaveId
-                        if (saveId == null) {
-                            SaveSyncOutcome.Failed("Missing server save ID.")
-                        } else {
-                            downloadAndApplySave(ctx, saveId, expectedMd5 = null, existingLocalBytes = adapter.readBytes(ctx.localFilePath))
-                        }
+        private suspend fun executeConflictResolution(
+            ctx: SyncContext,
+            adapter: SaveStorageAdapter,
+            resolution: ConflictResolution,
+            serverSaveId: Long?,
+        ): SaveSyncOutcome =
+            when (resolution) {
+                ConflictResolution.KEEP_LOCAL -> resolveKeepLocal(ctx, adapter, backupServerCopy = false, serverSaveId)
+                ConflictResolution.BACKUP_BOTH_KEEP_LOCAL ->
+                    resolveKeepLocal(ctx, adapter, backupServerCopy = true, serverSaveId)
+                ConflictResolution.USE_SERVER -> {
+                    if (serverSaveId == null) {
+                        SaveSyncOutcome.Failed("Missing server save ID.")
+                    } else {
+                        downloadAndApplySave(
+                            ctx = ctx,
+                            saveId = serverSaveId,
+                            expectedMd5 = null,
+                            existingLocalBytes = adapter.readBytes(ctx.localFilePath),
+                        )
                     }
                 }
-            _activeConflict.value = null
-            return outcome
-        }
+            }
 
         suspend fun flushPendingUploads(
             allowRoot: Boolean = false,
@@ -253,6 +282,7 @@ class SaveSyncEngine
 
         private suspend fun runNegotiatedSync(
             service: RommApiService,
+            activeBaseUrl: String,
             authHeader: String,
             config: ServerConfigEntity,
             adapter: SaveStorageAdapter,
@@ -286,7 +316,7 @@ class SaveSyncEngine
                         ),
                 )
             if (!negotiateResp.isSuccessful || negotiateResp.body() == null) {
-                authManager.verifyAuthAfterHttpError(config.baseUrl, negotiateResp.code(), config.trustSelfSignedCerts)
+                authManager.verifyAuthAfterHttpError(activeBaseUrl, negotiateResp.code(), config.trustSelfSignedCerts)
                 return queueOfflineSave(
                     req.gameId,
                     req.romId,

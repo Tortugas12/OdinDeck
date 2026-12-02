@@ -177,7 +177,25 @@ object PlatformCanonicalizer {
         platforms: List<PlatformItem>,
         games: List<GameItem>,
     ): List<PlatformItem> {
-        val pcPlatforms = platforms.filter { it.sourceType == SourceType.PLAYNITE_PC }
+        val visiblePcGames = games.filter { it.sourceType == SourceType.PLAYNITE_PC && !it.isHidden }
+        val pcPlatforms =
+            platforms
+                .filter { it.sourceType == SourceType.PLAYNITE_PC }
+                .map { platform ->
+                    val romCount = if (visiblePcGames.isNotEmpty()) visiblePcGames.size else platform.romCount
+                    val installedCount =
+                        if (visiblePcGames.isNotEmpty()) {
+                            visiblePcGames.count { it.isInstalled }
+                        } else {
+                            platform.installedCount
+                        }
+                    platform.copy(
+                        name = "Streaming",
+                        abbreviation = "STR",
+                        romCount = romCount,
+                        installedCount = installedCount,
+                    )
+                }
         val consolePlatforms = platforms.filter { it.sourceType != SourceType.PLAYNITE_PC }
         val grouped = consolePlatforms.groupBy { canonicalSlug(it.fsSlug.ifBlank { it.slug }) }
 

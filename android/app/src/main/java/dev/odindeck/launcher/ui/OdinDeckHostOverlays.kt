@@ -53,6 +53,12 @@ internal fun resolveHintsForState(
                 "X" to "System Options",
                 "Start" to "Settings",
             )
+        navState.currentDestination == TabDestination.Root(ConsoleTab.STREAMING) ->
+            listOf(
+                "CONFIRM" to "Launch",
+                "L1/R1" to "Tabs",
+                "Start" to "Settings",
+            )
         navState.currentDestination == TabDestination.Root(ConsoleTab.APPS) ->
             listOf(
                 "CONFIRM" to "Launch",

@@ -127,7 +127,7 @@ class PcDiscoveryClient
                     Request
                         .Builder()
                         .url("$baseUrl/api/v1/pair")
-                        .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                        .post(payload.toByteArray(Charsets.UTF_8).toRequestBody(JSON_MEDIA_TYPE))
                         .build()
                 lanClient.newCall(request).execute().use { response ->
                     val bodyStr = response.body.string()
@@ -194,7 +194,7 @@ class PcDiscoveryClient
             const val DEFAULT_DISCOVERY_TIMEOUT_MS = 2_000
             const val DISCOVERY_PROBE = "ODINDECK_DISCOVER_V1"
             private const val DEFAULT_BROADCAST_HOST = "255.255.255.255"
-            private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+            private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         }
     }
 
@@ -275,6 +275,9 @@ class PcStreamingFacade
                 )
             val apolloRes = apollo.fetchApps()
             val apolloOk = apolloRes.isSuccess
+            if (apolloOk && apollo.getExtraConfig().hostUuid.isBlank()) {
+                apollo.fetchServerInfo()
+            }
             val apolloMsg =
                 apolloRes.fold(
                     onSuccess = { resp ->

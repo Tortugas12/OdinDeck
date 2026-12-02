@@ -161,12 +161,8 @@ data class QuickActionsCallbacks(
 )
 
 data class StreamingActions(
-    val onToggleFilterBar: () -> Unit,
-    val onFilterChange: (dev.odindeck.launcher.core.model.FilterState) -> Unit,
-    val onOpenGame: (GameItem) -> Unit,
-    val onFocusGame: (GameItem) -> Unit,
     val onWakePc: () -> Unit,
-    val onSyncNow: () -> Unit,
     val onOpenStreamingSettings: () -> Unit,
+    val onOpenPcSettings: () -> Unit,
     val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
 )

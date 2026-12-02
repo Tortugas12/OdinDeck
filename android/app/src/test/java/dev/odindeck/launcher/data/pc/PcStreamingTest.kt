@@ -2,6 +2,7 @@ package dev.odindeck.launcher.data.pc
 
 import android.content.Context
 import dev.odindeck.launcher.core.model.ControllerSupport
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
@@ -14,6 +15,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -218,4 +220,82 @@ class PcStreamingTest {
             }
         }
     }
+
+    @Test
+    fun `Apollo login sends exact application json Content-Type without charset and surfaces non-2xx error body`() =
+        runTest {
+            val secrets = MemorySecretStore()
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val configDao = mockk<ServerConfigDao>(relaxed = true)
+            val client = ApolloAdminClient(OkHttpClient(), json, secrets, configDao)
+
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"ok"}"""))
+            val ok = client.login(baseUrl, "admin", "pass123")
+            assertTrue(ok.isSuccess)
+            val loginReq = server.takeRequest()
+            val contentType = loginReq.getHeader("Content-Type").orEmpty()
+            assertEquals("application/json", contentType)
+            assertFalse(contentType.contains("charset", ignoreCase = true))
+
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(400)
+                    .setBody("""{"error":"Content-Type must be application/json"}"""),
+            )
+            val fail = client.login(baseUrl, "admin", "pass123")
+            assertTrue(fail.isFailure)
+            val msg = fail.exceptionOrNull()?.message.orEmpty()
+            assertTrue(msg.contains("HTTP 400"))
+            assertTrue(msg.contains("Content-Type must be application/json"))
+
+            assertEquals(400, ErrorUnwrapper.mapHttpCode(400).httpCode)
+            assertTrue(ErrorUnwrapper.mapHttpCode(400).message.contains("400"))
+        }
+
+    @Test
+    fun `Apollo fetchApps falls back to Sunshine HTTP Basic Auth when api login returns 404`() =
+        runTest {
+            val secrets = MemorySecretStore()
+            secrets.put(SecretStore.KEY_APOLLO_PASSWORD, "sunshinepass")
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val configDao = mockk<ServerConfigDao>(relaxed = true)
+            coEvery { configDao.getByKey(ApolloAdminClient.CONFIG_KEY_APOLLO) } returns
+                ServerConfigEntity(
+                    key = ApolloAdminClient.CONFIG_KEY_APOLLO,
+                    baseUrl = baseUrl,
+                    username = "sunshine",
+                    isEnabled = true,
+                )
+
+            // 1. Initial GET /api/apps -> 401
+            server.enqueue(MockResponse().setResponseCode(401).setBody("Unauthorized"))
+            // 2. POST /api/login -> 404 (standard Sunshine has no /api/login)
+            server.enqueue(MockResponse().setResponseCode(404).setBody("Not Found"))
+            // 3. Fallback GET /api/apps with Basic Auth -> 200
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(
+                        """
+                        {
+                          "host_uuid": "SUNSHINE-UUID-1",
+                          "host_name": "Sunshine-PC",
+                          "apps": [{"uuid": "app-1", "name": "Desktop"}]
+                        }
+                        """.trimIndent(),
+                    ),
+            )
+
+            val client = ApolloAdminClient(OkHttpClient(), json, secrets, configDao)
+            val result = client.fetchApps()
+            assertTrue(result.isSuccess)
+            assertEquals("SUNSHINE-UUID-1", result.getOrThrow().hostUuid)
+            assertEquals(1, result.getOrThrow().apps.size)
+
+            server.takeRequest() // initial 401
+            assertEquals("/api/login", server.takeRequest().path)
+            val basicReq = server.takeRequest()
+            assertEquals("/api/apps", basicReq.path)
+            assertTrue(basicReq.getHeader("Authorization").orEmpty().startsWith("Basic "))
+        }
 }

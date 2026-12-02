@@ -267,4 +267,94 @@ class PcEasySetupAndApolloAutoDetectTest {
             val errMsg = bothFail.exceptionOrNull()?.message.orEmpty()
             assertTrue(errMsg.contains("Apollo timeout"))
         }
+
+    @Test
+    fun `parseServerInfoXml and fetchServerInfo extract uniqueid and hostname and persist into ApolloExtraConfig`() =
+        runTest {
+            val xml =
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <root status_code="200">
+                  <hostname>Odin-Gaming-Rig</hostname>
+                  <uniqueid>A1B2C3D4-E5F6-7890-ABCD-EF1234567890</uniqueid>
+                </root>
+                """.trimIndent()
+
+            val parsed = ApolloAdminClient.parseServerInfoXml(xml)
+            assertEquals("A1B2C3D4-E5F6-7890-ABCD-EF1234567890", parsed?.hostUuid)
+            assertEquals("Odin-Gaming-Rig", parsed?.hostName)
+            assertEquals(null, ApolloAdminClient.parseServerInfoXml("<root><hostname>NoId</hostname></root>"))
+
+            val secrets = MemorySecretStore()
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val configDao = mockk<ServerConfigDao>(relaxed = true)
+            coEvery { configDao.getByKey(ApolloAdminClient.CONFIG_KEY_APOLLO) } returns
+                ServerConfigEntity(
+                    key = ApolloAdminClient.CONFIG_KEY_APOLLO,
+                    baseUrl = baseUrl,
+                    hostIp = "192.168.1.40",
+                    isEnabled = true,
+                )
+            server.enqueue(MockResponse().setResponseCode(200).setBody(xml))
+
+            val client = ApolloAdminClient(OkHttpClient(), json, secrets, configDao)
+            val res = client.fetchServerInfo(baseUrlOverride = baseUrl)
+            assertTrue(res.isSuccess)
+            assertEquals("A1B2C3D4-E5F6-7890-ABCD-EF1234567890", res.getOrThrow().hostUuid)
+            assertEquals("Odin-Gaming-Rig", res.getOrThrow().hostName)
+
+            val upsertSlot = slot<ServerConfigEntity>()
+            coVerify { configDao.upsert(capture(upsertSlot)) }
+            val savedExtra = client.decodeExtra(upsertSlot.captured.extraJson)
+            assertEquals("A1B2C3D4-E5F6-7890-ABCD-EF1234567890", savedExtra.hostUuid)
+            assertEquals("Odin-Gaming-Rig", savedExtra.hostName)
+        }
+
+    @Test
+    fun `ArtemisLauncher auto-fetches hostUuid from serverinfo and refuses blank UUID launches`() =
+        runTest {
+            val pm = mockk<android.content.pm.PackageManager>()
+            io.mockk.every { pm.getPackageInfo("com.limelight.root.noir", 0) } returns android.content.pm.PackageInfo()
+            val context = mockk<android.content.Context>(relaxed = true)
+            io.mockk.every { context.packageManager } returns pm
+
+            val apolloClient = mockk<ApolloAdminClient>(relaxed = true)
+            val playniteClient = mockk<PlayniteBridgeClient>(relaxed = true)
+            coEvery { apolloClient.getExtraConfig() } returns ApolloAdminClient.ApolloExtraConfig()
+            coEvery { apolloClient.fetchApps() } returns
+                Result.success(
+                    ApolloAppsResponse(
+                        hostUuid = "",
+                        hostName = "",
+                        apps = listOf(ApolloAppDto(uuid = "APP-UUID-7", name = "Hades II")),
+                    ),
+                )
+            coEvery { apolloClient.fetchServerInfo() } returns
+                Result.success(ApolloServerInfo(hostUuid = "SERVERINFO-UUID-99", hostName = "MyPC"))
+
+            val game =
+                dev.odindeck.launcher.core.model.GameItem(
+                    id = "pc_1",
+                    remoteId = "1",
+                    platformId = PlayniteBridgeClient.PC_PLATFORM_ID,
+                    platformSlug = PlayniteBridgeClient.PC_PLATFORM_SLUG,
+                    sourceType = dev.odindeck.launcher.core.model.SourceType.PLAYNITE_PC,
+                    title = "Hades II",
+                    sortTitle = "Hades II",
+                    isInstalled = true,
+                    apolloAppUuid = "APP-UUID-7",
+                    apolloAppId = "42",
+                )
+
+            val launcher = ArtemisLauncher(context, apolloClient, playniteClient)
+            val resolvedLaunch = launcher.preparePcGameLaunch(game)
+            assertTrue(resolvedLaunch is ArtemisLauncher.PcLaunchResult.LaunchedIntent)
+            coVerify(exactly = 1) { apolloClient.fetchServerInfo() }
+
+            // When serverinfo also fails and hostUuid remains blank, refuse to build trampoline intent
+            coEvery { apolloClient.fetchServerInfo() } returns Result.failure(IllegalStateException("unreachable"))
+            val blocked = launcher.preparePcGameLaunch(game)
+            assertTrue(blocked is ArtemisLauncher.PcLaunchResult.Error)
+            assertTrue((blocked as ArtemisLauncher.PcLaunchResult.Error).message.contains("47989/serverinfo"))
+        }
 }

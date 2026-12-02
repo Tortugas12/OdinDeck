@@ -35,7 +35,7 @@ class Rev07Phase1TileBadgeAndPrefsTest {
         val prefs = LauncherPreferences()
         assertTrue(prefs.showSystemBadgeOnTiles)
         assertEquals(
-            setOf("pxplay", "xbxplay", "xbox_cloud", "steam_link"),
+            setOf("artemis", "pxplay", "xbxplay", "xbox_cloud", "steam_link"),
             prefs.enabledStreamingServiceIds,
         )
         assertEquals(

@@ -85,6 +85,13 @@ object ErrorUnwrapper {
 
     fun mapHttpCode(code: Int): FriendlyError =
         when (code) {
+            400 ->
+                FriendlyError(
+                    category = ErrorCategory.UNKNOWN,
+                    message = "Bad request (HTTP 400). Check request payload or server compatibility.",
+                    httpCode = code,
+                    isRetryable = false,
+                )
             401 ->
                 FriendlyError(
                     category = ErrorCategory.UNAUTHORIZED,

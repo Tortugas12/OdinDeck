@@ -92,8 +92,8 @@ class ConsoleNavReducerTest {
         assertEquals(ConsoleTab.ALL_GAMES, filterRes.state.activeTab)
 
         // 3. Settings returns directly to activeTab (ALL_GAMES)
-        val withSettings = ConsoleNavReducer.openSettings(filterRes.state, ConsoleRoutes.SECTION_PC_STREAMING)
-        assertEquals(ConsoleRoutes.SECTION_PC_STREAMING, withSettings.settingsSection)
+        val withSettings = ConsoleNavReducer.openSettings(filterRes.state, ConsoleNavState.SECTION_PC_STREAMING)
+        assertEquals(ConsoleNavState.SECTION_PC_STREAMING, withSettings.settingsSection)
         assertFalse(withSettings.isHudVisible)
 
         val settingsRes = ConsoleNavReducer.onBack(withSettings, hasModalOpen = false)
@@ -148,5 +148,19 @@ class ConsoleNavReducerTest {
         // Switch back to SYSTEMS -> preserves SystemCatalog("romm_ngc") on SYSTEMS stack
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.SYSTEMS)
         assertEquals(TabDestination.SystemCatalog("romm_ngc"), state.currentDestination)
+    }
+
+    @Test
+    fun `supportsFilterBar is false on STREAMING hub and true on ALL_GAMES and SystemCatalog pc_artemis`() {
+        val base = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
+        val streamingTab = ConsoleNavReducer.selectTab(base, ConsoleTab.STREAMING)
+        assertFalse(streamingTab.supportsFilterBar)
+        assertFalse(ConsoleNavReducer.toggleFilterBar(streamingTab).showFilterBar)
+
+        val allGamesTab = ConsoleNavReducer.selectTab(base, ConsoleTab.ALL_GAMES)
+        assertTrue(allGamesTab.supportsFilterBar)
+
+        val pcSystemCatalog = ConsoleNavReducer.openSystemCatalog(base, "pc_artemis")
+        assertTrue(pcSystemCatalog.supportsFilterBar)
     }
 }

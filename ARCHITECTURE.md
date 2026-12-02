@@ -1,6 +1,6 @@
-# OdinDeck Architecture & Invariants (`rev_06` / v0.7.0)
+# OdinDeck Architecture & Invariants (`rev_07` / v0.7.1)
 
-`OdinDeck` (`dev.odindeck.launcher`, debug app ID `dev.odindeck.launcher.debug` labeled `"OdinDeck Debug"`) is an Android 15 handheld gaming launcher designed for the AYN Odin 3 Pro (16:9 landscape, 120Hz) with gamepad-first navigation, least-privilege SAF storage, RomM + Local ROM + Playnite/Apollo PC streaming libraries, Tailscale dual-endpoint routing, built-in streaming service launchers, a 4-source artwork scraper pipeline, and deterministic UI state machines.
+`OdinDeck` (`dev.odindeck.launcher`, debug app ID `dev.odindeck.launcher.debug` labeled `"OdinDeck Debug"`) is an Android 15 handheld gaming launcher designed for the AYN Odin 3 Pro (16:9 landscape, 120Hz) with gamepad-first navigation, least-privilege SAF storage (with direct-to-SAF ROM streaming and real SD card volume free-space tracking), RomM + Local ROM + Playnite/Apollo PC streaming libraries, Tailscale VPN-compatible UIDT downloads and dual-endpoint failover across all RomM clients, a 5-service Streaming Apps Hub, a 4-source artwork scraper pipeline, and deterministic UI state machines.
 
 ---
 
@@ -16,10 +16,12 @@
 ### Pinned `L1` / `R1` Top HUD Bar (`ConsoleHudBar`)
 - Located in `ui/components/ConsoleHudBar.kt`.
 - `HudShoulderChip("L1")` and `HudShoulderChip("R1")` are pinned *outside* the horizontally scrollable tab strip (`Modifier.weight(1f, fill = false).horizontalScroll(...)`) with tightened outer horizontal padding (`14.dp`), an explicit `8.dp` spacer before `SystemStatusCluster`, and `7.dp` status spacing so all 7 tabs, `L1`/`R1`, the emerald `TS` badge, and system status icons never overlap on 16:9 landscape.
+- HUD `activeDownloadCount` counts strictly active download states (`QUEUED`, `DOWNLOADING`, `EXTRACTING`) — never completed or failed entries.
 
 ### Tab-Isolated Navigation (`ConsoleNavReducer`)
-- Located in `ui/ConsoleNavState.kt`.
+- Located in `ui/ConsoleNavState.kt` (also hosting canonical `SECTION_*` constants; legacy `ConsoleNavigation.kt` removed in `rev_07`).
 - Every top-level `ConsoleTab` (`HOME`, `ALL_GAMES`, `SYSTEMS`, `STREAMING`, `APPS`, `BIOS`, `DOWNLOADS`) owns an isolated backstack inside `ConsoleNavState.tabStacks`.
+- `supportsFilterBar` is enabled strictly on `ConsoleTab.ALL_GAMES` and `TabDestination.SystemCatalog` (including `"pc_artemis"` under `Systems → Streaming`), and disabled on the `ConsoleTab.STREAMING` apps hub.
 - Switching tabs via `L1` / `R1` or HUD pills **never** stacks one tab onto another.
 - Pressing `B` / Back at any tab root is a strict no-op (`BackEffect.CONSUMED_AT_TAB_ROOT`) and never jumps back to Home.
 - `OdinDeckSideEffects` wraps `shellState`, `focusState`, `prefs`, and `onBack` in `rememberUpdatedState` so `LaunchedEffect(gamepadActions)` always evaluates live `settingsFocusState` and `filterEditingFieldKey`.
@@ -61,10 +63,14 @@
 - Focus-scaled tiles (`1.045f`–`1.06f` + `2.5.dp` ring) require viewport breathing room inside `LazyVerticalGrid`, `LazyColumn`, and `LazyRow`:
   - `GridContentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 6.dp, end = 6.dp)` — used by all `LazyVerticalGrid` screens (`AndroidAppsScreen`, `SystemLibraryScreen`, `SystemsScreen`, `StreamingScreen`).
   - `ListContentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, start = 4.dp, end = 4.dp)` — used by `LazyColumn` screens (`BiosBrowserScreen`, `DownloadQueueScreen`, `GameDetailSheet`, `SettingsCategoryRail`, `SettingsDetailScrollPane`).
-  - `RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)` — used by horizontal focusable `LazyRow` carousels and chip rows (`HomeScreen`, `AndroidAppsScreen`, `BiosBrowserScreen`, `GameDetailSheet`, `StreamingScreen`).
+  - `RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)` — used by horizontal focusable `LazyRow` carousels and chip rows (`HomeScreen`, `AndroidAppsScreen`, `BiosBrowserScreen`, `GameDetailSheet`).
 - `HomeScreen` invokes `listState.animateScrollToItem(0, 0)` whenever either Spotlight button gains focus so scrolling up to Spotlight always reveals the full banner (title, badges, buttons).
 
 ### Banned Anti-Patterns (Enforced by CI / Static Audit)
+- **Banned**: `NetworkRequest.Builder()` for `JobScheduler` without `.removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)` (breaks Tailscale VPN downloads) or discarding `JobScheduler.schedule()`'s return code without a tracked coroutine fallback.
+- **Banned**: `String.toRequestBody(...)` or `"application/json; charset=utf-8"` for Apollo/Sunshine or Playnite Bridge JSON POST bodies (OkHttp appends `; charset=utf-8` which triggers Apollo HTTP 400). Always send `payload.toByteArray(Charsets.UTF_8).toRequestBody("application/json".toMediaType())`.
+- **Banned**: Hardcoding `config.baseUrl` directly in any RomM network caller (`RommAuthManager`, `RommSyncRepository`, `DownloadQueueManager`, `RomDownloadEngine`, `BiosRepository`, `SaveSyncEngine`). Always resolve ordered LAN/Tailscale candidates via `RommAuthManager.resolveCandidateBaseUrls(config)`.
+- **Banned**: Calling `Environment.getExternalStorageDirectory()` for user storage or theme pack scanning (fails on Android 15 scoped storage). Always use SAF tree URIs (`themesTreeUri`, `baseRomTreeUri`, `baseBiosTreeUri`) or `StorageManager.storageVolumes`.
 - **Banned**: Attaching `.consoleClickable(...)` directly to Material3's non-clickable `Surface(...)` overload (breaks D-pad directional focus traversal because non-clickable `Surface` sets `isContainer = true` + `pointerInput`). Every focusable card, tile, or row MUST use an outer `Box` or `Column` carrying `.consoleClickable(...)` (and `.graphicsLayer` if scaled) wrapping a purely visual `Surface`.
 - **Banned**: Wrapping `SettingsDetailScrollPane` in a single-item `LazyColumn` or a plain `Column(verticalScroll)` (traps D-pad traversal) or keeping form `remember` state inside recycled `LazyColumn` items.
 - **Banned**: Unconditional `Modifier.verticalScroll` inside reusable cards or any component that may be placed inside a `LazyColumn` (causes fatal infinite-height measurement crash).
@@ -84,47 +90,57 @@
 - Every tab persists both `lastFocusedItemId` and `(firstVisibleItemIndex, firstVisibleItemScrollOffset)`:
   - `HomeScreen` (`"tab:HOME"`) — restores spotlight buttons, Sync button, favorite/recent game tiles, or pinned apps plus `LazyColumn` scroll offset.
   - `SystemLibraryScreen` (`"tab:ALL_GAMES"` and `"system:<platformId>"`) — restores exact game tile and grid scroll offset.
-  - `SystemsScreen` (`"tab:SYSTEMS"`) — restores exact canonical system tile and grid scroll offset.
-  - `StreamingScreen` (`"tab:STREAMING"`) — restores focus across both streaming service tiles (`"svc:<id>"`) and PC game tiles (`game.id`) plus grid scroll offset.
+  - `SystemsScreen` (`"tab:SYSTEMS"`) — restores exact canonical system tile (including `"Streaming"` PC folder) and grid scroll offset.
+  - `StreamingScreen` (`"tab:STREAMING"`) — restores focus across streaming service tiles (`"svc:<id>"`) and `"action:wake_pc"` plus grid scroll offset.
   - `AndroidAppsScreen` (`"tab:APPS"`) — restores exact app tile and grid scroll offset.
   - `BiosBrowserScreen` (`"tab:BIOS"`) — restores exact BIOS row and `LazyColumn` scroll offset.
   - `DownloadQueueScreen` (`"tab:DOWNLOADS"`) — restores exact download task card and `LazyColumn` scroll offset.
 
 ---
 
-## 4. Tailscale Integration & Dual-Endpoint Auto-Fallback
+## 4. Tailscale Integration, Dual-Endpoint Failover & SAF Direct-Stream Downloads
 
 - **`core/network/TailscaleManager.kt`**:
   - Detects the official Tailscale Android app (`com.tailscale.ipn`), tracks active `TRANSPORT_VPN` interfaces with IPv4 addresses in Tailscale's CGNAT range (`100.64.0.0/10`) via `ConnectivityManager.NetworkCallback`, exposes `observeStatus(): Flow<TailscaleStatus>`, and explicitly targets `com.tailscale.ipn.IPNReceiver` via `setClassName(...)` on `CONNECT_VPN` / `DISCONNECT_VPN` broadcasts (with `buildOpenAppIntent()` available as an Android 15 background-kill fallback).
 - **`core/network/EndpointResolver.kt`**:
   - Pure deterministic `resolveOrderedEndpoints(lanEndpoint, tailscaleEndpoint, isTailscaleConnected, mode, isOnWifi)` supporting `TailscaleRoutingMode` (`AUTO`, `PREFER_LAN`, `FORCE_TAILSCALE`), persisted in `LauncherPreferences.tailscaleRoutingMode`.
   - Validates CGNAT `100.64.0.0/10` IPs and MagicDNS `*.ts.net` hostnames; `TlsHelper.buildProbeUrls` probes `http://` first for `100.64.0.0/10` IPs and `https://` first for `*.ts.net`.
-- **Zero-Migration Persistence**:
+- **Zero-Migration Persistence & Unified RomM Failover**:
   - Optional Tailscale URLs/hosts for `romm`, `apollo`, and `playnite` are stored inside existing `ServerConfigEntity.extraJson` payloads, keeping Room DB cleanly at `version = 1` with zero schema migration risk.
-  - `RommAuthManager`, `RommSyncRepository`, `ApolloAdminClient`, and `PlayniteBridgeClient` automatically fall back across ordered LAN/Tailscale candidate endpoints on network failure.
-- **Settings & HUD**:
-  - Dedicated **Settings → Tailscale VPN** page with live status, Connect/Disconnect/Open controls, and Endpoint Routing Mode selector.
-  - `ConsoleHudBar` renders a compact emerald `TS` indicator badge whenever Tailscale is connected; `StreamingScreen` surfaces `Tailscale Active` / `LAN` in its subtitle.
+  - Every RomM client (`RommAuthManager`, `RommSyncRepository`, `DownloadQueueManager`, `RomDownloadEngine`, `BiosRepository`, `SaveSyncEngine`) as well as `ApolloAdminClient` and `PlayniteBridgeClient` resolves ordered LAN/Tailscale endpoints and automatically fails over on network error.
+- **VPN-Compatible UIDT Downloads & SAF Direct Streaming (`RomDownloadJobService.kt`, `RomDownloadEngine.kt`, `DiskSpaceGuard.kt`, `SafDirectoryHelper.kt`)**:
+  - `DownloadQueueManager.scheduleUidtJob()` explicitly removes `NET_CAPABILITY_NOT_VPN` so Android 15 `JobScheduler` runs over Tailscale VPN, checks `JobScheduler.schedule()`'s return code, and falls back to a tracked `ConcurrentHashMap<String, Job>` coroutine on `RESULT_FAILURE` (cancelled cleanly by `pauseTask` / `cancelTask`). `RomDownloadJobService` tracks concurrent tasks in a per-`taskId` `ConcurrentHashMap`.
+  - `MainActivity` requests runtime `POST_NOTIFICATIONS` on Android 13+ on startup and before queueing ROM downloads.
+  - `DiskSpaceGuard.availableBytesForSafTree()` measures real free space on the user's selected SAF `baseRomTreeUri` volume (via `DocumentsContract.getTreeDocumentId` + `StorageManager.storageVolumes` `StatFs`, falling back to `Os.fstatvfs(pfd.fileDescriptor)` and then internal `romsRootDir`), surfaced reactively in `LauncherViewModel.freeStorageBytes: StateFlow<Long>`.
+  - `SafDirectoryHelper.findOrCreateCanonicalSubfolder()` reuses existing alias folders (e.g., `gc/` when `ngc` is requested).
+  - Non-archive ROM downloads stream directly from OkHttp into SAF (`openOrCreateChildDocument` + `openOutputStream("w"/"wa")`) with zero internal staging usage; archive downloads check both internal staging and target SAF volume space, copy multi-disc extracted directories via `SafDirectoryHelper.copyDirectoryToSaf()` (preserving `.m3u` + sibling `.chd`/`.bin`/`.cue`), and clean up staging inside `finally`.
+  - `RommSyncRepository.syncFullCatalog()` indexes `<baseRomTreeUri>` once per sync across canonical alias folders (and 1-level multi-disc subfolders) to reconcile already-installed SD card ROMs immediately and clear deleted `content://` entries.
+  - `ThemePackRepository.scanExternalThemePacks(themesTreeUri)` reads external `theme.json` packs strictly via SAF `themesTreeUri`, reactively observed in `SettingsViewModel`.
 
 ---
 
-## 5. Unified Scrollable Streaming Tab, PC Easy Setup & Apollo Auto-Detection
+## 5. Systems vs. Streaming Reorganization, Apollo Exact-JSON & `:47989/serverinfo`
 
-- **Unified Scrollable `StreamingScreen.kt`**:
-  - Renders a compact `ConsoleTabHeader` (and optional `UnifiedFilterBar`) above **one** vertically scrollable `LazyVerticalGrid` (`Modifier.weight(1f).fillMaxSize()`, `ConsoleScreenChrome.GridContentPadding`, `FocusMemoryStore("tab:STREAMING")`):
-    1. `item(key = "streaming_services", span = { GridItemSpan(maxLineSpan) })`: `StreamingServicesShelf` rendered as sleek `108.dp` square vertical tiles (`RowContentPadding`); focusing any tile triggers `gridState.animateScrollToItem(0, 0)` so scrolling back up always reveals the top shelf.
-    2. `item(key = "pc_streaming_header", span = { GridItemSpan(maxLineSpan) })`: **"PC Streaming (Apollo + Playnite)"** section header with live connection badge (`Host Online`, `Apollo Only`, `Not Configured`, or `Offline`), active route (`Tailscale Active` / `LAN`), and installed/total game count.
-    3. PC game tiles (`itemsIndexed` directly inside the same `LazyVerticalGrid`, zero nested scrolling) or full-width `ConsoleEmptyStateCard` (`scrollable = false, fillViewport = false, heightIn(min = 200.dp)`).
-- **Streaming Services (`StreamingServicesRegistry`)**:
-  - Built-in services: **PXPlay**, **XBXPlay**, **Xbox Cloud** (with web fallback `https://www.xbox.com/play`), and **Steam Link**, filtered via `filterVisibleForStreamingTab` and refreshed on app resume.
+- **Systems Tab (`SystemsScreen.kt` + `SystemLibraryScreen.kt`)**:
+  - Synced Playnite/Apollo PC games (`SourceType.PLAYNITE_PC`, `id = "pc_artemis"`) appear inside **Systems** as the **`"Streaming"`** system folder (`abbreviation = "STR"`) alongside consoles, displaying a subtle online/offline status dot next to the tile count badge on `SystemIconTile`.
+  - Opening **Systems → Streaming** (`SystemCatalog("pc_artemis")`) provides full `UnifiedFilterBar`, search, `SquareGameTile`, Quick Actions, Game Detail → Artemis launch, and a **Wake PC** header button.
+- **Streaming Tab (`StreamingScreen.kt` — Clean Streaming Apps Launcher Hub)**:
+  - Dedicated `LazyVerticalGrid` (`ConsoleScreenChrome.GridContentPadding`, `FocusMemoryStore("tab:STREAMING")`) of built-in **Streaming Apps** (`StreamingServicesRegistry`):
+    1. **Artemis** (`com.limelight.root.noir`, `com.limelight.noir`, `com.limelight.root.noirdebug`, `com.limelight.noirdebug`, `com.limelight`)
+    2. **PXPlay** (`psplay.grill.com`, `com.grill.pxplay`)
+    3. **XBXPlay** (`com.grill.xbxplay`)
+    4. **Xbox Cloud** (installed app or web fallback `https://www.xbox.com/play`)
+    5. **Steam Link** (`com.valvesoftware.steamlink`)
+  - Includes a gamepad-focusable actions row (`ConsoleTonalButton` **Wake PC** when configured, **Manage Streaming Apps**, **PC Streaming Settings**).
+  - `ThemePackRepository` applies a one-time `artemis_default_migrated` DataStore migration so in-place upgrades from `v0.7.0` immediately include `"artemis"` until/unless toggled off in Settings.
+- **Apollo Exact-JSON, Sunshine Basic Auth & `:47989/serverinfo` UUID Capture (`ApolloAdminClient.kt` + `ArtemisLauncher.kt`)**:
+  - `ApolloAdminClient.login()` (and `PcDiscoveryClient.pairWithCode()`) encodes JSON payloads as explicit UTF-8 `ByteArray` with `"application/json".toMediaType()` so OkHttp never appends `; charset=utf-8` (fixing Apollo HTTP 400).
+  - Non-2xx Apollo responses surface up to 300 chars of the server error body alongside `ErrorUnwrapper.mapHttpCode(400)`.
+  - `fetchAppsFromEndpoint()` falls back to Sunshine HTTP Basic Auth (`Credentials.basic`) when `/api/login` cookie auth fails.
+  - `ApolloAdminClient.fetchServerInfo()` queries unauthenticated `http://<host>:47989/serverinfo` (fallback `https://<host>:47984/serverinfo`), parses `<uniqueid>` and `<hostname>` via `parseServerInfoXml()`, and persists them into `ApolloExtraConfig` whenever `fetchServerInfo()`, `fetchApps()`, or `PcStreamingFacade.testConnections()` succeeds.
+  - `ArtemisLauncher.preparePcGameLaunch()` auto-fetches `hostUuid` via `fetchServerInfo()` when omitted by `/api/apps` and returns a clear `PcLaunchResult.Error` if still blank — never launching Artemis with an empty `UUID`.
 - **Playnite Bridge Easy Setup (`playnite-bridge/` + `data/pc/PcDiscoveryClient.kt`)**:
-  - **UDP LAN Discovery (`LanDiscoveryResponder.cs`, port `47996`)**: responds to `"ODINDECK_DISCOVER_V1"` with `{hostName, lanIp, tailscaleIp, port}` (never broadcasts tokens/secrets).
-  - **6-Digit Pairing (`POST /api/v1/pair`)**: time-limited (10 min) and rate-limited (5 failed attempts) endpoint returning `SharedLanToken`, LAN IP, Tailscale CGNAT IP (`100.64.0.0/10`), MAC address, port, and host name.
-  - **1-Click Windows Firewall Helper (`SettingsView.xaml`)**: opens inbound TCP `47995` & UDP `47996` with **`-Profile Any`** so both Home LAN and Tailscale virtual adapters work without manual rule edits.
-  - **Android `PcDiscoveryClient` & `PcStreamingFacade`**: wired into **Settings → PC Streaming** with **Discover PC on LAN**, **6-Digit Pairing Code** + **Pair PC**, and **Test PC Connection** (live Playnite + Apollo status pills).
-- **Apollo Auto-Detection & Apollo-Only Fallback (`ApolloAdminClient.kt` + `GameLaunchCoordinator.kt`)**:
-  - `ApolloAdminClient.autoDetectUuids(apps)` automatically detects `steamBigPictureAppUuid` and `playniteFullscreenAppUuid` plus `hostUuid`/`hostName` whenever `fetchApps()` succeeds, persisting them into `ApolloExtraConfig` while preserving explicit non-blank overrides.
-  - `GameLaunchCoordinator.syncPcLibrary()` tries Playnite Bridge first, falls back to upserting Apollo apps (`pcSourceStore = "Apollo"`) with diagnostic context if Playnite Bridge is unreachable while Apollo is configured, and surfaces unwrapped errors via `LauncherViewModel.syncAllLibraries()` and `syncAllLibraries(pcOnly = true)` whenever PC Streaming is configured.
+  - UDP LAN Discovery (`LanDiscoveryResponder.cs`, port `47996`), 6-digit pairing (`POST /api/v1/pair`), and 1-click Windows Firewall rule (`-Profile Any` for TCP `47995` & UDP `47996`).
 
 ---
 
@@ -151,7 +167,7 @@
 - Single source of truth for all 28 canonical console slugs, alias mappings (e.g., `gc`/`ngc`/`gamecube` → `ngc`; `ds`/`nds` → `nds`; `3ds`/`n3ds` → `3ds`; `ps`/`ps1`/`psx` → `psx`; `vita`/`psvita` → `psvita`; `md`/`megadrive`/`genesis` → `genesis`), and formal display names/abbreviations.
 - **Database pruning**: Both `RommSyncRepository.syncFullCatalog()` and `LocalRomScanner.scanBaseRomFolder()` call `PlatformDao.pruneMissingBySource(...)` and preserve existing `customIconPath` values across re-syncs.
 - **Canonical view merging**:
-  - `LauncherViewModel.platforms` combines `PlatformDao.observeAll()` and `GameDao.observeAllVisible()` through `PlatformCanonicalizer.mergePlatforms(...)`, collapsing duplicate folders and overlapping sources into one unified `canonical_<slug>` system with deduplicated counts.
+  - `LauncherViewModel.platforms` combines `PlatformDao.observeAll()` and `GameDao.observeAllVisible()` through `PlatformCanonicalizer.mergePlatforms(...)`, collapsing duplicate folders and overlapping sources into one unified `canonical_<slug>` system with deduplicated counts, while normalizing `PLAYNITE_PC` to `"Streaming"` (`"STR"`) with live visible PC game counts.
   - `LauncherViewModel.filteredPlatformGames` resolves canonical and legacy platform IDs through `PlatformCanonicalizer.mergeGamesForCanonicalPlatform(...)`, deduplicating by normalized title while preferring installed entries with a `localPath` and enriching them with RomM artwork/RetroAchievements/playtime metadata.
   - Custom system icons set in `MainActivity.pickSystemIconLauncher` or reset in `LauncherViewModel.resetCustomSystemIcon` update all underlying `PlatformEntity` rows matching that canonical slug via `PlatformDao.updateCustomIconForIds(...)`.
 
@@ -177,6 +193,6 @@
 
 ## 9. Release Artifact Retention Policy
 
-- `releases/debug/` retains **only the 2 newest APKs** (the current build plus 1 immediately previous known-good fallback build — e.g., `releases/debug/OdinDeck-v0.7.0-debug.apk` and `releases/debug/OdinDeck-v0.6.2-debug.apk`).
-- `releases/` also distributes the matching Playnite Bridge `.pext` package (`releases/OdinDeckPlayniteBridge-v0.7.0.pext`) and raw release binaries in `releases/playnite-bridge/`.
+- `releases/debug/` retains **only the 2 newest APKs** (the current build plus 1 immediately previous known-good fallback build — e.g., `releases/debug/OdinDeck-v0.7.1-debug.apk` and `releases/debug/OdinDeck-v0.7.0-debug.apk`).
+- `releases/` also distributes the matching Playnite Bridge `.pext` package (`releases/OdinDeckPlayniteBridge-v0.7.0.pext`) and raw release binaries in `releases/playnite-bridge/`. Whenever any file under `playnite-bridge/` is modified, `playnite-bridge/` MUST be rebuilt in Release mode (`dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release`), `releases/playnite-bridge/` and `releases/OdinDeckPlayniteBridge-v<version>.pext` updated (pruning superseded `.pext` files), and committed/pushed together with the source change.
 - Older historical and superseded APKs are pruned on each release so repository size stays lean.

@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -662,7 +663,15 @@ class SettingsViewModel
         private fun refreshRegistries() {
             viewModelScope.launch(Dispatchers.IO) {
                 _detectedEmulators.value = emulatorRegistry.detectInstalledEmulators()
-                _availableThemes.value = themeRepository.scanExternalThemePacks()
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                themeRepository
+                    .observePreferences()
+                    .map { it.themesTreeUri }
+                    .distinctUntilChanged()
+                    .collect { themesTreeUri ->
+                        _availableThemes.value = themeRepository.scanExternalThemePacks(themesTreeUri)
+                    }
             }
             viewModelScope.launch(Dispatchers.IO) {
                 combine(

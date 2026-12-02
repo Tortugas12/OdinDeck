@@ -55,7 +55,7 @@ data class ConsoleNavState(
             !showOnboarding &&
                 settingsSection == null &&
                 when (val dest = currentDestination) {
-                    is TabDestination.Root -> dest.tab == ConsoleTab.ALL_GAMES || dest.tab == ConsoleTab.STREAMING
+                    is TabDestination.Root -> dest.tab == ConsoleTab.ALL_GAMES
                     is TabDestination.SystemCatalog -> true
                     is TabDestination.GameDetail -> false
                 }
@@ -74,18 +74,29 @@ data class ConsoleNavState(
             }
 
     companion object {
+        const val SECTION_ROMM = "ROMM"
+        const val SECTION_STORAGE = "STORAGE"
+        const val SECTION_PC_STREAMING = "PC_STREAMING"
+        const val SECTION_STREAMING_SERVICES = "STREAMING_SERVICES"
+        const val SECTION_TAILSCALE = "TAILSCALE"
+        const val SECTION_EMULATORS = "EMULATORS"
+        const val SECTION_SCRAPERS = "SCRAPERS"
+        const val SECTION_RETROACHIEVEMENTS = "RETROACHIEVEMENTS"
+        const val SECTION_APPEARANCE = "APPEARANCE"
+        const val SECTION_SYSTEM = "SYSTEM"
+
         val SETTINGS_SECTIONS: List<String> =
             listOf(
-                "ROMM",
-                "STORAGE",
-                "PC_STREAMING",
-                "STREAMING_SERVICES",
-                "TAILSCALE",
-                "EMULATORS",
-                "SCRAPERS",
-                "RETROACHIEVEMENTS",
-                "APPEARANCE",
-                "SYSTEM",
+                SECTION_ROMM,
+                SECTION_STORAGE,
+                SECTION_PC_STREAMING,
+                SECTION_STREAMING_SERVICES,
+                SECTION_TAILSCALE,
+                SECTION_EMULATORS,
+                SECTION_SCRAPERS,
+                SECTION_RETROACHIEVEMENTS,
+                SECTION_APPEARANCE,
+                SECTION_SYSTEM,
             )
 
         fun defaultTabStacks(): Map<ConsoleTab, List<TabDestination>> =
@@ -198,7 +209,7 @@ object ConsoleNavReducer {
 
     fun openSettings(
         state: ConsoleNavState,
-        section: String = ConsoleRoutes.SECTION_ROMM,
+        section: String = ConsoleNavState.SECTION_ROMM,
     ): ConsoleNavState =
         state.copy(
             settingsSection =

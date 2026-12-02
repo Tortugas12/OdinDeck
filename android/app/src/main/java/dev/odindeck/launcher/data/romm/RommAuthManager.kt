@@ -154,38 +154,6 @@ class RommAuthManager {
         return candidates.firstOrNull()
     }
 
-    suspend fun startQrDeviceAuth(
-        baseUrl: String,
-        trustSelfSigned: Boolean,
-    ): Result<DeviceAuthStartResponse> =
-        runCatching {
-            val response = createService(baseUrl, trustSelfSigned).startDeviceAuth()
-            if (response.isSuccessful && response.body() != null) {
-                response.body()!!
-            } else {
-                error(ErrorUnwrapper.mapHttpCode(response.code()).message)
-            }
-        }
-
-    suspend fun pollQrDeviceAuth(
-        baseUrl: String,
-        deviceCode: String,
-        trustSelfSigned: Boolean,
-        tailscaleUrl: String = "",
-    ): Result<String?> =
-        runCatching {
-            val response =
-                createService(baseUrl, trustSelfSigned)
-                    .pollDeviceAuth(DeviceAuthPollRequest(deviceCode))
-            val token = response.body()?.resolvedToken
-            if (response.isSuccessful && !token.isNullOrBlank()) {
-                saveCredentials(baseUrl, token, trustSelfSigned, tailscaleUrl = tailscaleUrl)
-                token
-            } else {
-                null
-            }
-        }
-
     suspend fun exchangePairingCode(
         baseUrl: String,
         eightDigitCode: String,

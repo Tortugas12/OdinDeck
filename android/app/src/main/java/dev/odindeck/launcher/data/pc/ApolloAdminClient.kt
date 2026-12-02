@@ -13,11 +13,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.Cookie
 import okhttp3.CookieJar
+import okhttp3.Credentials
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -44,10 +46,16 @@ data class ApolloAppsResponse(
     val apps: List<ApolloAppDto> = emptyList(),
 )
 
+data class ApolloServerInfo(
+    val hostUuid: String,
+    val hostName: String,
+)
+
 /**
- * Apollo Web Admin API client (HTTPS port 47990, self-signed cert supported).
- * Uses cookie session auth via POST /api/login (never HTTP Basic Auth, which Apollo ignores)
- * and supports automatic LAN/Tailscale endpoint fallback.
+ * Apollo / Sunshine Web Admin API client (HTTPS port 47990, self-signed cert supported).
+ * Uses strict `application/json` cookie session auth via POST /api/login with automatic
+ * Sunshine HTTP Basic Auth fallback, `:47989/serverinfo` host UUID auto-capture, and
+ * LAN/Tailscale endpoint failover.
  */
 @Singleton
 class ApolloAdminClient {
@@ -184,15 +192,18 @@ class ApolloAdminClient {
         runCatching {
             val url = "${baseUrl.trimEnd('/')}/api/login"
             val payload = json.encodeToString(ApolloLoginRequest.serializer(), ApolloLoginRequest(username, password))
+            // Encode UTF-8 bytes explicitly so OkHttp sends exact `application/json` (no `; charset=utf-8`),
+            // which Apollo/Sunshine strictly requires in check_content_type().
+            val body = payload.toByteArray(Charsets.UTF_8).toRequestBody(JSON_MEDIA_TYPE)
             val request =
                 Request
                     .Builder()
                     .url(url)
-                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .post(body)
                     .build()
             cookieClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                    error(formatHttpError(response))
                 }
             }
         }
@@ -221,11 +232,49 @@ class ApolloAdminClient {
                 if (attempt.isSuccess) {
                     val response = attempt.getOrThrow()
                     persistAutoDetectedMetadata(response, config)
-                    return@runCatching response
+                    val enriched = enrichHostMetadataFromServerInfo(response, config)
+                    return@runCatching enriched
                 }
                 lastError = attempt.exceptionOrNull()
             }
             if (lastError != null) throw lastError else error("Unable to reach Apollo host.")
+        }
+    }
+
+    /**
+     * Queries Apollo/Sunshine's unauthenticated GameStream `/serverinfo` endpoint
+     * (`http://<host>:47989/serverinfo`, fallback `https://<host>:47984/serverinfo`)
+     * to capture the real `<uniqueid>` and `<hostname>` required by Artemis ShortcutTrampoline.
+     */
+    suspend fun fetchServerInfo(
+        hostOverride: String? = null,
+        baseUrlOverride: String? = null,
+    ): Result<ApolloServerInfo> {
+        val probeUrls =
+            if (!baseUrlOverride.isNullOrBlank()) {
+                listOf("${baseUrlOverride.trim().trimEnd('/')}/serverinfo")
+            } else {
+                resolveCandidateServerInfoUrls(hostOverride)
+            }
+        if (probeUrls.isEmpty()) {
+            return Result.failure(IllegalStateException("No Apollo/PC host configured to query :47989/serverinfo."))
+        }
+        return runCatching {
+            var lastError: Throwable? = null
+            for (url in probeUrls) {
+                val attempt = queryServerInfoUrl(url)
+                if (attempt.isSuccess) {
+                    val info = attempt.getOrThrow()
+                    persistServerInfo(info)
+                    return@runCatching info
+                }
+                lastError = attempt.exceptionOrNull()
+            }
+            if (lastError != null) {
+                throw lastError
+            } else {
+                error("Could not retrieve Host UUID from Apollo (:47989/serverinfo).")
+            }
         }
     }
 
@@ -265,6 +314,104 @@ class ApolloAdminClient {
             .getOrDefault(ApolloExtraConfig())
     }
 
+    private suspend fun resolveCandidateServerInfoUrls(hostOverride: String?): List<String> {
+        val hosts = resolveCandidateHosts(hostOverride)
+        return hosts.flatMap { host ->
+            listOf(
+                EndpointResolver.normalizeHostToUrl(host, "http", SERVERINFO_HTTP_PORT) + "/serverinfo",
+                EndpointResolver.normalizeHostToUrl(host, "https", SERVERINFO_HTTPS_PORT) + "/serverinfo",
+            )
+        }
+    }
+
+    private suspend fun resolveCandidateHosts(hostOverride: String?): List<String> {
+        if (!hostOverride.isNullOrBlank()) {
+            return listOf(extractRawHost(hostOverride)).filter { it.isNotBlank() }
+        }
+        val apolloConfig = serverConfigDao.getByKey(CONFIG_KEY_APOLLO)
+        val playniteConfig = serverConfigDao.getByKey(PlayniteBridgeClient.CONFIG_KEY_PLAYNITE)
+        val apolloExtra = decodeExtra(apolloConfig?.extraJson)
+        val playniteTs =
+            playniteConfig
+                ?.extraJson
+                ?.let { raw ->
+                    runCatching { json.decodeFromString(PlayniteBridgeClient.PlayniteExtraConfig.serializer(), raw).tailscaleHost }
+                        .getOrDefault("")
+                }.orEmpty()
+
+        val lanHost =
+            apolloConfig?.hostIp?.trim()?.takeIf { it.isNotBlank() }
+                ?: apolloConfig?.baseUrl?.let(::extractRawHost)?.takeIf { it.isNotBlank() }
+                ?: playniteConfig?.hostIp?.trim()?.takeIf { it.isNotBlank() }
+                ?: playniteConfig?.baseUrl?.let(::extractRawHost)?.takeIf { it.isNotBlank() }
+        val tsHost =
+            apolloExtra.tailscaleHost.trim().takeIf { it.isNotBlank() }
+                ?: playniteTs.trim().takeIf { it.isNotBlank() }
+
+        val tsStatus = tailscaleManager?.currentStatus()
+        val onWifi = tailscaleManager?.isOnWifiOrEthernet() ?: true
+        val mode = themeRepository?.currentTailscaleRoutingMode() ?: TailscaleRoutingMode.AUTO
+        return EndpointResolver
+            .resolveOrderedEndpoints(
+                lanEndpoint = lanHost,
+                tailscaleEndpoint = tsHost,
+                isTailscaleConnected = tsStatus?.isConnected == true,
+                mode = mode,
+                isOnWifi = onWifi,
+            ).map(::extractRawHost)
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    private fun queryServerInfoUrl(url: String): Result<ApolloServerInfo> =
+        runCatching {
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .get()
+                    .build()
+            lanClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    error(formatHttpError(response))
+                }
+                val xml = response.body.string()
+                parseServerInfoXml(xml) ?: error("Apollo /serverinfo response omitted <uniqueid>.")
+            }
+        }
+
+    private suspend fun enrichHostMetadataFromServerInfo(
+        response: ApolloAppsResponse,
+        existing: ServerConfigEntity?,
+    ): ApolloAppsResponse {
+        val currentExtra = decodeExtra(existing?.extraJson)
+        if (response.hostUuid.isNotBlank() || currentExtra.hostUuid.isNotBlank()) {
+            return response.copy(
+                hostUuid = response.hostUuid.trim().ifBlank { currentExtra.hostUuid },
+                hostName = response.hostName.trim().ifBlank { currentExtra.hostName },
+            )
+        }
+        val info = fetchServerInfo().getOrNull() ?: return response
+        return response.copy(
+            hostUuid = info.hostUuid,
+            hostName = response.hostName.trim().ifBlank { info.hostName },
+        )
+    }
+
+    private suspend fun persistServerInfo(info: ApolloServerInfo) {
+        val config = serverConfigDao.getByKey(CONFIG_KEY_APOLLO) ?: return
+        val currentExtra = decodeExtra(config.extraJson)
+        val updatedExtra =
+            currentExtra.copy(
+                hostUuid = info.hostUuid.trim().ifBlank { currentExtra.hostUuid },
+                hostName = info.hostName.trim().ifBlank { currentExtra.hostName },
+            )
+        if (updatedExtra != currentExtra) {
+            val encoded = json.encodeToString(ApolloExtraConfig.serializer(), updatedExtra)
+            serverConfigDao.upsert(config.copy(extraJson = encoded, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
     private suspend fun persistAutoDetectedMetadata(
         response: ApolloAppsResponse,
         existing: ServerConfigEntity?,
@@ -293,36 +440,79 @@ class ApolloAdminClient {
     ): Result<ApolloAppsResponse> =
         runCatching {
             val firstAttempt = executeGetApps(baseUrl)
-            if (firstAttempt.isSuccess) {
-                firstAttempt.getOrThrow()
+            if (firstAttempt.isSuccess) return@runCatching firstAttempt.getOrThrow()
+
+            val username = config?.username.orEmpty()
+            val password = secretStore.get(SecretStore.KEY_APOLLO_PASSWORD).orEmpty()
+            if (username.isBlank() || password.isBlank()) {
+                throw firstAttempt.exceptionOrNull()!!
+            }
+
+            val loginResult = login(baseUrl, username, password)
+            if (loginResult.isSuccess) {
+                val cookieAttempt = executeGetApps(baseUrl)
+                if (cookieAttempt.isSuccess) return@runCatching cookieAttempt.getOrThrow()
+            }
+
+            // Sunshine (or older Apollo builds) uses HTTP Basic Auth on /api/apps instead of POST /api/login cookies.
+            val basicAttempt = executeGetApps(baseUrl, Credentials.basic(username, password))
+            if (basicAttempt.isSuccess) {
+                basicAttempt.getOrThrow()
             } else {
-                val username = config?.username.orEmpty()
-                val password = secretStore.get(SecretStore.KEY_APOLLO_PASSWORD).orEmpty()
-                if (username.isNotBlank() && password.isNotBlank()) {
-                    login(baseUrl, username, password).getOrThrow()
-                    executeGetApps(baseUrl).getOrThrow()
-                } else {
-                    throw firstAttempt.exceptionOrNull()!!
-                }
+                throw (loginResult.exceptionOrNull() ?: basicAttempt.exceptionOrNull()!!)
             }
         }
 
-    private fun executeGetApps(baseUrl: String): Result<ApolloAppsResponse> =
+    private fun executeGetApps(
+        baseUrl: String,
+        authorizationHeader: String? = null,
+    ): Result<ApolloAppsResponse> =
         runCatching {
-            val request =
+            val builder =
                 Request
                     .Builder()
                     .url("$baseUrl/api/apps")
                     .get()
-                    .build()
-            cookieClient.newCall(request).execute().use { response ->
+            if (!authorizationHeader.isNullOrBlank()) {
+                builder.header("Authorization", authorizationHeader)
+            }
+            cookieClient.newCall(builder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                    error(formatHttpError(response))
                 }
                 val bodyStr = response.body.string()
                 json.decodeFromString(ApolloAppsResponse.serializer(), bodyStr)
             }
         }
+
+    private fun formatHttpError(response: Response): String {
+        val base = ErrorUnwrapper.mapHttpCode(response.code).message
+        val detail = readErrorDetail(response)
+        return if (detail.isNotBlank()) "$base ($detail)" else base
+    }
+
+    private fun readErrorDetail(response: Response): String =
+        runCatching {
+            response.body
+                .string()
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+                .take(MAX_ERROR_DETAIL_CHARS)
+        }.getOrDefault("")
+
+    private fun extractRawHost(rawHostOrUrl: String): String {
+        val stripped =
+            rawHostOrUrl
+                .trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore('/')
+        return if (stripped.startsWith("[")) {
+            stripped.substringBefore(']') + "]"
+        } else {
+            stripped.substringBefore(':')
+        }
+    }
 
     data class ApolloDetectedUuids(
         val steamBigPictureAppUuid: String = "",
@@ -343,7 +533,32 @@ class ApolloAdminClient {
     companion object {
         const val CONFIG_KEY_APOLLO = "apollo"
         const val DEFAULT_APOLLO_PORT = 47990
-        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        const val SERVERINFO_HTTP_PORT = 47989
+        const val SERVERINFO_HTTPS_PORT = 47984
+        private const val MAX_ERROR_DETAIL_CHARS = 300
+        private val JSON_MEDIA_TYPE = "application/json".toMediaType()
+        private val UNIQUE_ID_REGEX = Regex("""<uniqueid>\s*([^<]+?)\s*</uniqueid>""", RegexOption.IGNORE_CASE)
+        private val HOSTNAME_REGEX = Regex("""<hostname>\s*([^<]+?)\s*</hostname>""", RegexOption.IGNORE_CASE)
+
+        fun parseServerInfoXml(xml: String): ApolloServerInfo? {
+            if (xml.isBlank()) return null
+            val uniqueId =
+                UNIQUE_ID_REGEX
+                    .find(xml)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.trim()
+                    .orEmpty()
+            if (uniqueId.isBlank()) return null
+            val hostName =
+                HOSTNAME_REGEX
+                    .find(xml)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.trim()
+                    .orEmpty()
+            return ApolloServerInfo(hostUuid = uniqueId, hostName = hostName)
+        }
 
         fun autoDetectUuids(apps: List<ApolloAppDto>): ApolloDetectedUuids {
             val steamBp =
