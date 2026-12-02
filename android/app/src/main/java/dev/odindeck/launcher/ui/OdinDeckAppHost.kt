@@ -414,6 +414,51 @@ fun OdinDeckAppHost(
     )
 }
 
+private fun buildGamepadActionDispatcher(
+    shellState: ShellUiState,
+    focusState: HostFocusState,
+    applyNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onResetSettingsFocus: () -> Unit,
+    onBack: () -> Unit,
+    feedback: ConsoleFeedbackManager,
+    rootView: android.view.View,
+    prefs: LauncherPreferences,
+): (GamepadAction) -> Unit =
+    { action ->
+        HostNavCoordinator.handleGlobalGamepadAction(
+            action = action,
+            navState = shellState.navState,
+            focusState = focusState,
+            modalState = shellState.modalState,
+            onUpdateNav = applyNav,
+            onUpdateModal = onUpdateModal,
+            onResetSettingsFocus = onResetSettingsFocus,
+            onBack = onBack,
+            onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+            onConfirmFeedback = { feedback.onConfirm(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+        )
+    }
+
+@Composable
+private fun OdinDeckLoadedLocals(
+    themePack: dev.odindeck.launcher.data.theme.ThemePack,
+    activeConsoleSlug: String?,
+    prefs: LauncherPreferences,
+    focusMemoryStore: FocusMemoryStore,
+    content: @Composable () -> Unit,
+) {
+    OdinDeckTheme(themePack = themePack, activeConsoleSlug = activeConsoleSlug) {
+        CompositionLocalProvider(
+            LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
+            LocalFocusMemoryStore provides focusMemoryStore,
+            LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
+            LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
+            content = content,
+        )
+    }
+}
+
 @Composable
 private fun OdinDeckLoadedHost(
     deps: HostDeps,
@@ -427,9 +472,7 @@ private fun OdinDeckLoadedHost(
     val focusMemoryStore = remember { FocusMemoryStore() }
     val rootView = LocalView.current
 
-    var navState by remember {
-        mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab))
-    }
+    var navState by remember { mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab)) }
     var modalState by remember { mutableStateOf(HostModalState()) }
     var lastLaunchWasPcStream by remember { mutableStateOf(false) }
     var focusedPlatform by remember { mutableStateOf<PlatformItem?>(null) }
@@ -449,8 +492,7 @@ private fun OdinDeckLoadedHost(
         navState = updated
     }
     val focusState = HostFocusState(focusedGame, focusedPlatform, focusedApp)
-    val shellState =
-        collectShellUiState(navState, prefs, modalState, settingsFocusState, filterEditingFieldKey, focusState, trackedDeps)
+    val shellState = collectShellUiState(navState, prefs, modalState, settingsFocusState, filterEditingFieldKey, focusState, trackedDeps)
     val performBack: () -> Unit = {
         HostNavCoordinator.dispatchBack(
             state = shellState,
@@ -461,7 +503,23 @@ private fun OdinDeckLoadedHost(
             onBackFeedback = { feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
         )
     }
-
+    val performExitSettings: () -> Unit = {
+        settingsFocusState = SettingsFocusReducer.initial()
+        feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled)
+        applyNav(ConsoleNavReducer.onBack(navState, hasModalOpen = false).state)
+    }
+    val dispatchGamepadAction =
+        buildGamepadActionDispatcher(
+            shellState = shellState,
+            focusState = focusState,
+            applyNav = applyNav,
+            onUpdateModal = { modalState = it },
+            onResetSettingsFocus = { settingsFocusState = SettingsFocusReducer.initial() },
+            onBack = performBack,
+            feedback = feedback,
+            rootView = rootView,
+            prefs = prefs,
+        )
     val sideEffectCallbacks =
         HostSideEffectCallbacks(
             onClearPcStreamLaunch = { lastLaunchWasPcStream = false },
@@ -483,27 +541,21 @@ private fun OdinDeckLoadedHost(
         feedback = feedback,
         callbacks = sideEffectCallbacks,
     )
-
-    OdinDeckTheme(themePack = themePack, activeConsoleSlug = shellState.activeConsoleSlug) {
-        CompositionLocalProvider(
-            LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
-            LocalFocusMemoryStore provides focusMemoryStore,
-            LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
-            LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
-        ) {
-            OdinDeckShell(
-                deps = trackedDeps,
-                state = shellState,
-                onUpdateNav = applyNav,
-                onUpdateModal = { modalState = it },
-                onUpdateSettingsFocus = { settingsFocusState = it },
-                onUpdateFilterEditing = { filterEditingFieldKey = it },
-                onFocusPlatform = { focusedPlatform = it },
-                onFocusApp = { focusedApp = it },
-                onBack = performBack,
-                onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
-            )
-        }
+    OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, focusMemoryStore) {
+        OdinDeckShell(
+            deps = trackedDeps,
+            state = shellState,
+            onUpdateNav = applyNav,
+            onUpdateModal = { modalState = it },
+            onUpdateSettingsFocus = { settingsFocusState = it },
+            onUpdateFilterEditing = { filterEditingFieldKey = it },
+            onFocusPlatform = { focusedPlatform = it },
+            onFocusApp = { focusedApp = it },
+            onBack = performBack,
+            onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+            onGamepadAction = dispatchGamepadAction,
+            onExitSettings = performExitSettings,
+        )
     }
 }
 
@@ -635,6 +687,8 @@ private fun OdinDeckShell(
     onFocusApp: (InstalledAppItem?) -> Unit,
     onBack: () -> Unit,
     onTabFeedback: () -> Unit,
+    onGamepadAction: (GamepadAction) -> Unit = {},
+    onExitSettings: () -> Unit = onBack,
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val navState = state.navState
@@ -659,6 +713,8 @@ private fun OdinDeckShell(
                             onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
                         },
                         onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+                        onPrevTab = { onGamepadAction(GamepadAction.PREV_TAB) },
+                        onNextTab = { onGamepadAction(GamepadAction.NEXT_TAB) },
                     )
                 }
 
@@ -689,6 +745,7 @@ private fun OdinDeckShell(
                         onUpdateFilterEditing = onUpdateFilterEditing,
                         onFocusPlatform = onFocusPlatform,
                         onBack = onBack,
+                        onExitSettings = onExitSettings,
                     )
                 }
 
@@ -696,6 +753,7 @@ private fun OdinDeckShell(
                     GamepadHintBar(
                         swapNintendoButtons = state.swapNintendoButtons,
                         hints = resolveHintsForState(navState, state.settingsFocusState, state.filterEditingFieldKey),
+                        onHintAction = onGamepadAction,
                     )
                 }
             }
@@ -734,6 +792,7 @@ private fun ConsoleScreenStage(
     onUpdateFilterEditing: (String?) -> Unit,
     onFocusPlatform: (PlatformItem?) -> Unit,
     onBack: () -> Unit,
+    onExitSettings: () -> Unit = onBack,
 ) {
     val navState = state.navState
     when {
@@ -745,7 +804,7 @@ private fun ConsoleScreenStage(
                 deps = deps,
                 onUpdateNav = onUpdateNav,
                 onUpdateFocusState = onUpdateSettingsFocus,
-                onBack = onBack,
+                onBack = onExitSettings,
             )
         else ->
             when (val dest = navState.currentDestination) {

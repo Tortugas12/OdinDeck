@@ -87,6 +87,8 @@ fun ConsoleHudBar(
     modifier: Modifier = Modifier,
     tailscaleConnected: Boolean = false,
     scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
+    onPrevTab: () -> Unit = {},
+    onNextTab: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val batteryState = rememberBatteryStatus(context)
@@ -114,6 +116,8 @@ fun ConsoleHudBar(
             TabStrip(
                 activeTab = activeTab,
                 onSelectTab = onSelectTab,
+                onPrevTab = onPrevTab,
+                onNextTab = onNextTab,
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
@@ -136,6 +140,8 @@ fun ConsoleHudBar(
 private fun TabStrip(
     activeTab: ConsoleTab,
     onSelectTab: (ConsoleTab) -> Unit,
+    onPrevTab: () -> Unit,
+    onNextTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -143,7 +149,7 @@ private fun TabStrip(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
     ) {
-        HudShoulderChip("L1")
+        HudShoulderChip(label = "L1", onClick = onPrevTab)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -201,22 +207,30 @@ private fun TabStrip(
                 }
             }
         }
-        HudShoulderChip("R1")
+        HudShoulderChip(label = "R1", onClick = onNextTab)
     }
 }
 
 @Composable
-private fun HudShoulderChip(label: String) {
+private fun HudShoulderChip(
+    label: String,
+    onClick: () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
         )
     }
 }

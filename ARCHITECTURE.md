@@ -1,4 +1,4 @@
-# OdinDeck Architecture & Invariants (`rev_10` / v0.9.0-dev on `feature/controls-immersive-v09`)
+# OdinDeck Architecture & Invariants (`rev_11` / v0.9.0 on `main`)
 
 `OdinDeck` (`dev.odindeck.launcher`, debug app ID `dev.odindeck.launcher.debug` labeled `"OdinDeck Debug"`) is an Android 15 handheld gaming launcher designed for the AYN Odin 3 Pro (16:9 landscape, 120Hz) running in true fullscreen immersive mode (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`) with gamepad-first navigation, least-privilege SAF storage (with direct-to-SAF ROM streaming, real SD card volume free-space tracking, and 1-tap ROM Offload), RomM + Local ROM + Artemis/Moonlight PC streaming libraries, optional LAN + Tailscale USBAnywhere USB/IP companion integration, Tailscale VPN-compatible UIDT downloads and dual-endpoint failover across all RomM clients, a 6-service Streaming Apps Hub with 4 bundled 256×256 WebP icon packs (144 assets + procedural `Canvas` fallback), OLED True Black theming + `OLED_NEON` icon pack, Backlog & Collections lifecycle, symmetric simultaneous floating Left App Drawer (`Select`) + Right Quick Console Drawer (`Start`), hardware Home button (`onNewIntent` + `KEYCODE_BUTTON_MODE` → `GO_HOME`), Playtime & Achievements Stats Dashboard, a 4-source artwork scraper pipeline, Coil 3 `SingletonImageLoader` RAM/disk caching (`OdinDeckApp`), Room `version = 2` (`MIGRATION_1_2`), and deterministic UI state machines.
 
@@ -20,7 +20,7 @@
 
 ### Pinned `L1` / `R1` 6-Tab HUD (`ConsoleHudBar`) & Simultaneous Floating Drawers (`Select` / `Start`)
 - Located in `ui/components/ConsoleHudBar.kt`, `ui/components/AppDrawerOverlay.kt`, `ui/apps/AndroidAppsScreen.kt`, and `ui/components/QuickConsoleDrawer.kt`.
-- Left-aligned `TabStrip` (no `BrandWordmark`) pins `HudShoulderChip("L1")` and `HudShoulderChip("R1")` *outside* the horizontally scrollable **6-tab** strip (`Home`, `All Games`, `Systems`, `Streaming`, `BIOS`, `Downloads`) so all 6 tabs, `L1`/`R1`, the emerald `TS` badge, and system status icons never truncate on 16:9 landscape.
+- Left-aligned `TabStrip` (no `BrandWordmark`) pins clickable, non-focusable `HudShoulderChip("L1")` and `HudShoulderChip("R1")` (`.focusProperties { canFocus = false }.clickable(...)` routing through `onPrevTab` / `onNextTab` → `HostNavCoordinator.handleGlobalGamepadAction`) *outside* the horizontally scrollable **6-tab** strip (`Home`, `All Games`, `Systems`, `Streaming`, `BIOS`, `Downloads`) so all 6 tabs, `L1`/`R1`, the emerald `TS` badge, and system status icons never truncate on 16:9 landscape.
 - `SystemStatusCluster` renders one unified activity status pill via `resolveHudActivityLabel(...)` in strict priority order: active downloads (`"$activeDownloadCount DL"`) > active artwork scrape (`"Scraping X/Y"` or `"Scraping..."`) > active sync (`"Syncing"`).
 - HUD `activeDownloadCount` counts strictly active download states (`QUEUED`, `DOWNLOADING`, `EXTRACTING`) — never completed or failed entries.
 - **Hardware Control Remap (`GamepadInput.kt` + `KeyDispatchHelper.kt` + `MainActivity.kt`)**:
@@ -29,7 +29,7 @@
   - `KEYCODE_BUTTON_MODE` and `MainActivity.onNewIntent()` (`ACTION_MAIN` + `CATEGORY_HOME`) → `GamepadAction.GO_HOME` (dismisses drawers/dialogs, resets Settings focus, calls `ConsoleNavReducer.goHome()`).
   - `KEYCODE_BUTTON_THUMBL` / `KEYCODE_BUTTON_THUMBR` (`L3`/`R3`) remain unmapped (`PassThrough`).
 - **Symmetric Non-Overlapping Floating Side Drawers (`HostModalState` + `ActiveDrawer`)**:
-  - **Left App Drawer (`AppDrawerOverlay` / `AppDrawerContent`)**: `fillMaxWidth(0.56f)` with `16.dp` top/bottom/start padding, `RoundedCornerShape(22.dp)`, `surfaceContainerHigh` + `outlineVariant` border, category filter `LazyRow`, 4-column squircle `LazyVerticalGrid`, `FocusMemoryStore("drawer:APPS")`, and `X` / long-press `AppOptionsDialog` (Pin to Home, Move Category, Hide/Unhide).
+  - **Left App Drawer (`AppDrawerOverlay` / `AppDrawerContent`)**: `fillMaxWidth(0.56f)` with `16.dp` top/bottom/start padding, `RoundedCornerShape(22.dp)`, `surfaceContainerHigh` + `outlineVariant` border, category filter `LazyRow`, 4-column squircle `LazyVerticalGrid`, `FocusMemoryStore("drawer:APPS")`, non-focusable top-right Close (`X`) `IconButton` in `AppDrawerHeader`, and `X` / long-press `AppOptionsDialog` (Pin to Home, Move Category, Hide/Unhide).
   - **Right Quick Console Drawer (`QuickConsoleDrawer`)**: `width(316.dp)` with matching `16.dp` top/bottom/end padding and `RoundedCornerShape(22.dp)`, featuring 1-tap **Tailscale VPN** toggle, **Wake Gaming PC**, optional **Open USBAnywhere** button (when `usbAnywhereEnabled == true`), live scrape cancel, **Active Downloads**, **Free Storage**, and **Stats & Achievements**, **OdinDeck Settings**, and **Android Device Settings**.
   - Both drawers can remain open simultaneously with guaranteed horizontal clearance behind a single shared dimming scrim (`Color.Black.copy(alpha = 0.48f)`). Pressing `B` closes `menuApp` first if open, otherwise closes `lastOpenedDrawer` first and preserves the remaining drawer.
 
@@ -51,7 +51,7 @@
   - `SettingsFocusZone.DETAIL_PANE` — right **multi-item `LazyColumn`** (`detailListState` + `ConsoleScreenChrome.ListContentPadding` + `focusGroup()`) where each header, text field, toggle row, stepper, button row, and service/emulator/storage item is an individual `LazyListScope.item(key = ...)` so Compose `BeyondBoundsLayout` scrolls smoothly with D-pad Up/Down from top to bottom of every page.
 - **Hoisted Form State Invariant**: All mutable Settings form holders (`RommFormState`, `PcStreamingFormState`, `ScraperFormState`, `RaFormState`) are held in `rememberSettingsFormStates(data)` *above* the `LazyColumn` inside `SettingsDetailScrollPane`, guaranteeing that scrolling inputs off-screen and recycling them never clears unsaved text.
 - **Zone-Locked Rail Focus & Non-Hijacking Right-Pane Taps**: `SettingsCategoryRail` and every rail item apply `Modifier.focusProperties { canFocus = isRailZoneActive }`, and `onPreviewFocus` is guarded by `focused && isRailZoneActive`. `SettingsFocusState.focusFirstDetailControl` is set `true` only by `onCategoryActivated` (and consumed after `detailListState.scrollToItem(0)` + `detailFirstFocus.requestFocus()`).
-- Both `GamepadAction.BACK` (`B`) and Android `BackHandler` route through `SettingsFocusReducer.onBack`:
+- Both `GamepadAction.BACK` (`B`) and Android `BackHandler` route through `SettingsFocusReducer.onBack`, while tapping the top-left Back arrow invokes 1-tap `performExitSettings` (`ConsoleScreenStage` → `SettingsStage`):
   1. **Level 1 (`editingFieldKey != null`)** → closes the IME, deselects the field (`CLOSED_KEYBOARD_AND_DESELECTED_FIELD`), and restores the focus ring to that field's outer container.
   2. **Level 2 (`zone == DETAIL_PANE`)** → returns focus to the active category in `CATEGORY_RAIL` (`RETURNED_TO_CATEGORY_RAIL`).
   3. **Level 3 (`zone == CATEGORY_RAIL`)** → exits Settings (`EXIT_SETTINGS`) and restores the exact prior tab, focused item/control, and scroll offset.
@@ -61,8 +61,8 @@
 
 ## 2. Universal Focus Outline, Focus-Safe Padding & Banned Anti-Patterns
 
-### Shared Controls (`ConsoleControls.kt`)
-- Located in `ui/components/ConsoleControls.kt`.
+### Shared Controls (`ConsoleControls.kt`) & Non-Focusable Touch Legend (`GamepadHintBar`)
+- Located in `ui/components/ConsoleControls.kt` and `ui/components/OdinDeckComponents.kt`.
 - Every focusable interactive control across every screen, modal, drawer, and onboarding view MUST render the identical `consoleFocusRing` gradient outline (`2.5.dp`, `Brush.linearGradient(primary, secondary)`) used by game and system tiles.
 - Standard primitives:
   - `ConsoleButton`, `ConsoleTonalButton`, `ConsoleOutlinedButton`, `ConsoleTextButton`
@@ -71,6 +71,9 @@
   - `ConsoleToggleRow` (outer `Box.consoleClickable` wrapping a purely visual `Surface`; inner `Switch` uses `focusProperties { canFocus = false }`)
   - `ConsoleStepperRow` (gamepad `-` / `+` buttons with focus rings, including Grid Columns `4–8`)
   - `ConsoleTextField` — symmetric two-phase focus handoff (`overlayMounted` + `textFieldCanFocus`): entering edit mode enables `OutlinedTextField` focus and requests IME before releasing the browse overlay; exiting edit mode re-mounts the browse overlay and transfers focus back before disabling the text field, preventing dropped focus or prematurely dismissed keyboards.
+- **Touch-Interactive, Non-Focusable Bottom Legend (`GamepadHintBar` & `GamepadHint`)**:
+  - `resolveHintsForState(...)` (`ui/OdinDeckHostOverlays.kt`) emits typed `GamepadHint(button, label, action: GamepadAction? = null, secondaryButton, secondaryAction)` items; every non-`CONFIRM` hint maps to a real `GamepadAction` (`BACK`, `PREV_TAB`, `NEXT_TAB`, `QUICK_ACTIONS`, `FILTER_BAR`, `APP_DRAWER`, `QUICK_MENU`, `GO_HOME`), routing taps through `HostNavCoordinator.handleGlobalGamepadAction`.
+  - Every `GamepadHintBar`, `GamepadHintItem`, `GamepadKeycapBadge`, `HudShoulderChip`, and `AppDrawerHeader` Close button places `Modifier.focusProperties { canFocus = false }` immediately before `.clickable(...)` so D-pad / analog-stick traversal can never land on the bottom legend, top HUD chips, or drawer close button.
 
 ### Bounded-Height Scroll Guard, Home Hero Row, Grid Parity & Viewport Padding (`ConsoleScreenChrome.kt`)
 - Located in `ui/components/ConsoleScreenChrome.kt` (`ScreenTopPadding = 10.dp`, `GridSpacing = 12.dp`, and shared `resolveEffectiveGridColumns(...)`).
@@ -215,6 +218,7 @@
 
 ## 9. Release Artifact Retention Policy
 
+- Signed release APKs live directly under `releases/` (`releases/OdinDeck-v0.9.0-release.apk`).
 - `releases/debug/` retains **only the 2 newest APKs** (the current build plus 1 immediately previous known-good fallback build — `releases/debug/OdinDeck-v0.9.0-dev-debug.apk` and `releases/debug/OdinDeck-v0.8.0-dev-debug.apk`).
 - `releases/` also distributes the matching Playnite Bridge `.pext` package (`releases/OdinDeckPlayniteBridge-v0.7.0.pext`) and raw release binaries in `releases/playnite-bridge/`. Whenever any file under `playnite-bridge/` is modified, `playnite-bridge/` MUST be rebuilt in Release mode (`dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release`), `releases/playnite-bridge/` and `releases/OdinDeckPlayniteBridge-v<version>.pext` updated (pruning superseded `.pext` files), and committed/pushed together with the source change.
 - Older historical and superseded APKs are pruned on each release so repository size stays lean.

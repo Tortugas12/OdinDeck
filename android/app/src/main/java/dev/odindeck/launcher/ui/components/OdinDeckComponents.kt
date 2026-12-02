@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +50,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -68,6 +72,7 @@ import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SmartCollectionType
 import dev.odindeck.launcher.core.model.SortMode
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -85,7 +90,20 @@ data class TileVisualState(
 data class GamepadHint(
     val button: String,
     val label: String,
+    val action: GamepadAction? = null,
+    val secondaryButton: String? = null,
+    val secondaryAction: GamepadAction? = null,
 )
+
+internal fun resolveHintButtonLabel(
+    rawButton: String,
+    swapNintendoButtons: Boolean,
+): String =
+    when (rawButton) {
+        "CONFIRM" -> if (swapNintendoButtons) "B" else "A"
+        "BACK" -> if (swapNintendoButtons) "A" else "B"
+        else -> rawButton
+    }
 
 /**
  * Pure visual-state mapper for installed vs. not-installed tiles:
@@ -700,52 +718,129 @@ private fun FilterBacklogAndCollectionRow(
 @Composable
 fun GamepadHintBar(
     swapNintendoButtons: Boolean,
-    hints: List<Pair<String, String>>,
+    hints: List<GamepadHint>,
+    onHintAction: (GamepadAction) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val confirmLabel = if (swapNintendoButtons) "B" else "A"
-    val backLabel = if (swapNintendoButtons) "A" else "B"
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().focusProperties { canFocus = false },
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val resolved =
-                hints.map { (btn, desc) ->
-                    val mapped =
-                        when (btn) {
-                            "CONFIRM" -> confirmLabel
-                            "BACK" -> backLabel
-                            else -> btn
-                        }
-                    mapped to desc
-                }
-            resolved.forEach { (btn, desc) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                    ) {
-                        Text(
-                            text = btn,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = desc,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            hints.forEach { hint ->
+                GamepadHintItem(
+                    hint = hint,
+                    swapNintendoButtons = swapNintendoButtons,
+                    onHintAction = onHintAction,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun GamepadHintItem(
+    hint: GamepadHint,
+    swapNintendoButtons: Boolean,
+    onHintAction: (GamepadAction) -> Unit,
+) {
+    val primaryLabel = resolveHintButtonLabel(hint.button, swapNintendoButtons)
+    val secondaryLabel = hint.secondaryButton?.let { resolveHintButtonLabel(it, swapNintendoButtons) }
+    val primaryAction = hint.action
+    val secondaryAction = hint.secondaryAction
+
+    if (secondaryLabel != null && primaryAction != null && secondaryAction != null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.focusProperties { canFocus = false },
+        ) {
+            GamepadKeycapBadge(
+                label = primaryLabel,
+                onClick = { onHintAction(primaryAction) },
+            )
+            Text(
+                text = "/",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            GamepadKeycapBadge(
+                label = secondaryLabel,
+                onClick = { onHintAction(secondaryAction) },
+            )
+            Text(
+                text = hint.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .focusProperties { canFocus = false }
+                        .clickable { onHintAction(secondaryAction) }
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+            )
+        }
+    } else {
+        val itemModifier =
+            if (primaryAction != null) {
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .focusProperties { canFocus = false }
+                    .clickable { onHintAction(primaryAction) }
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+            } else {
+                Modifier
+                    .focusProperties { canFocus = false }
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
+            }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = itemModifier,
+        ) {
+            GamepadKeycapBadge(label = primaryLabel, onClick = null)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = hint.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GamepadKeycapBadge(
+    label: String,
+    onClick: (() -> Unit)?,
+) {
+    val badgeModifier =
+        if (onClick != null) {
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick)
+        } else {
+            Modifier.focusProperties { canFocus = false }
+        }
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        modifier = badgeModifier,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
     }
 }

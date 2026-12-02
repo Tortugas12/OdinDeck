@@ -25,12 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -116,6 +118,7 @@ fun AppDrawerContent(
             count = visibleApps.size,
             showHidden = showHidden,
             onToggleShowHidden = { showHidden = !showHidden },
+            onClose = actions.onBack,
         )
         Spacer(Modifier.height(10.dp))
         CategoryFilterBar(
@@ -171,6 +174,7 @@ private fun AppDrawerHeader(
     count: Int,
     showHidden: Boolean,
     onToggleShowHidden: () -> Unit,
+    onClose: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -193,19 +197,34 @@ private fun AppDrawerHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        FilterChip(
-            selected = showHidden,
-            onClick = onToggleShowHidden,
-            label = { Text(if (showHidden) "Showing Hidden" else "Show Hidden") },
-            leadingIcon = {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = showHidden,
+                onClick = onToggleShowHidden,
+                label = { Text(if (showHidden) "Showing Hidden" else "Show Hidden") },
+                leadingIcon = {
+                    Icon(
+                        if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                modifier = Modifier.focusProperties { canFocus = false },
+            )
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(32.dp).focusProperties { canFocus = false },
+            ) {
                 Icon(
-                    if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close App Drawer",
+                    modifier = Modifier.size(18.dp),
                 )
-            },
-            modifier = Modifier.focusProperties { canFocus = false },
-        )
+            }
+        }
     }
 }
 
