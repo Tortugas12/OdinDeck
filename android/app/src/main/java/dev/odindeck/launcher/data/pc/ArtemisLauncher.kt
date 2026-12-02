@@ -20,6 +20,7 @@ class ArtemisLauncher
         @param:ApplicationContext private val context: Context,
         private val apolloClient: ApolloAdminClient,
         private val playniteClient: PlayniteBridgeClient,
+        private val usbAnywhereClient: UsbAnywhereClient,
     ) {
         data class LaunchTarget(
             val hostUuid: String,
@@ -93,11 +94,16 @@ class ArtemisLauncher
                 )
             }
 
-            return if (game.isInstalled) {
-                prepareInstalledLaunch(artemisPkg, hostUuid, hostName, game, extra)
-            } else {
-                prepareInstallLaunch(artemisPkg, hostUuid, hostName, game, extra)
+            val result =
+                if (game.isInstalled) {
+                    prepareInstalledLaunch(artemisPkg, hostUuid, hostName, game, extra)
+                } else {
+                    prepareInstallLaunch(artemisPkg, hostUuid, hostName, game, extra)
+                }
+            if (result is PcLaunchResult.LaunchedIntent) {
+                usbAnywhereClient.triggerHandoffDoIfEnabled()
             }
+            return result
         }
 
         private suspend fun resolveHostIdentity(
@@ -178,31 +184,6 @@ class ArtemisLauncher
             return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = true)
         }
 
-        enum class PcStreamClient {
-            ARTEMIS,
-            STEAM_LINK,
-        }
-
-        fun isSteamLinkInstalled(): Boolean = isInstalled(STEAM_LINK_PACKAGE)
-
-        suspend fun prepareSteamLinkLaunch(game: GameItem): PcLaunchResult {
-            if (!isSteamLinkInstalled()) {
-                return PcLaunchResult.Error("Steam Link ($STEAM_LINK_PACKAGE) is not installed on this device.")
-            }
-            val triggerInstall = !game.isInstalled
-            if (triggerInstall) {
-                playniteClient.triggerRemoteInstall(game.remoteId)
-            } else {
-                playniteClient.triggerRemoteLaunch(game.remoteId)
-            }
-            val intent =
-                context.packageManager
-                    .getLaunchIntentForPackage(STEAM_LINK_PACKAGE)
-                    ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                    ?: return PcLaunchResult.Error("Could not build launch intent for Steam Link.")
-            return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = triggerInstall)
-        }
-
         private fun isInstalled(pkg: String): Boolean =
             runCatching {
                 context.packageManager.getPackageInfo(pkg, 0)
@@ -210,7 +191,6 @@ class ArtemisLauncher
             }.getOrDefault(false)
 
         companion object {
-            const val STEAM_LINK_PACKAGE = "com.valvesoftware.steamlink"
             val ARTEMIS_PACKAGES =
                 listOf(
                     "com.limelight.root.noir",

@@ -176,6 +176,7 @@ class PcStreamingTest {
                 context = context,
                 apolloClient = mockk(relaxed = true),
                 playniteClient = mockk(relaxed = true),
+                usbAnywhereClient = mockk(relaxed = true),
             )
 
         val target =

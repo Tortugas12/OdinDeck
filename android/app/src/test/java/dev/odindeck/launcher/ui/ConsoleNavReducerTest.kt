@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 
 class ConsoleNavReducerTest {
     @Test
-    fun `7-tab L1 and R1 cycling wraps cleanly and never stacks tabs on each other`() {
+    fun `6-tab L1 and R1 cycling wraps cleanly and never stacks tabs on each other`() {
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         val visited = mutableListOf(state.activeTab)
 
@@ -25,7 +25,6 @@ class ConsoleNavReducerTest {
                 ConsoleTab.ALL_GAMES,
                 ConsoleTab.SYSTEMS,
                 ConsoleTab.STREAMING,
-                ConsoleTab.APPS,
                 ConsoleTab.BIOS,
                 ConsoleTab.DOWNLOADS,
                 ConsoleTab.HOME,
@@ -45,7 +44,7 @@ class ConsoleNavReducerTest {
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         // Visit several tabs first to prove zero cross-tab stacking
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.ALL_GAMES)
-        state = ConsoleNavReducer.selectTab(state, ConsoleTab.APPS)
+        state = ConsoleNavReducer.selectTab(state, ConsoleTab.STREAMING)
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.SYSTEMS)
         state = ConsoleNavReducer.openSystemCatalog(state, "romm_ps2")
         state = ConsoleNavReducer.openGameDetail(state, "romm_101")
@@ -63,7 +62,7 @@ class ConsoleNavReducerTest {
         assertEquals(BackEffect.POPPED_SUBSCREEN, r2.effect)
         assertEquals(TabDestination.Root(ConsoleTab.SYSTEMS), r2.state.currentDestination)
 
-        // 3rd..6th Back: consumed at Root(SYSTEMS), NEVER leaves SYSTEMS or jumps to HOME/APPS/ALL_GAMES
+        // 3rd..6th Back: consumed at Root(SYSTEMS), NEVER leaves SYSTEMS or jumps to HOME/ALL_GAMES
         var current = r2.state
         repeat(4) {
             val res = ConsoleNavReducer.onBack(current, hasModalOpen = false)
@@ -141,9 +140,9 @@ class ConsoleNavReducerTest {
         state = ConsoleNavReducer.openSystemCatalog(state, "romm_ngc")
         assertEquals(TabDestination.SystemCatalog("romm_ngc"), state.currentDestination)
 
-        // Switch to APPS -> at APPS root
-        state = ConsoleNavReducer.selectTab(state, ConsoleTab.APPS)
-        assertEquals(TabDestination.Root(ConsoleTab.APPS), state.currentDestination)
+        // Switch to STREAMING -> at STREAMING root
+        state = ConsoleNavReducer.selectTab(state, ConsoleTab.STREAMING)
+        assertEquals(TabDestination.Root(ConsoleTab.STREAMING), state.currentDestination)
 
         // Switch back to SYSTEMS -> preserves SystemCatalog("romm_ngc") on SYSTEMS stack
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.SYSTEMS)
@@ -162,5 +161,23 @@ class ConsoleNavReducerTest {
 
         val pcSystemCatalog = ConsoleNavReducer.openSystemCatalog(base, "pc_artemis")
         assertTrue(pcSystemCatalog.supportsFilterBar)
+    }
+
+    @Test
+    fun `legacy APPS startup tab resolves to HOME and goHome resets settings, filter, and returns to HOME root`() {
+        assertEquals(ConsoleTab.HOME, ConsoleNavReducer.resolveTab("APPS"))
+        val legacyInitial = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "APPS")
+        assertEquals(ConsoleTab.HOME, legacyInitial.activeTab)
+
+        var deep = ConsoleNavReducer.openSystemCatalog(legacyInitial, "romm_ps2")
+        deep = ConsoleNavReducer.openGameDetail(deep, "game_99")
+        deep = ConsoleNavReducer.openSettings(deep, ConsoleNavState.SECTION_SYSTEM)
+        val homeState = ConsoleNavReducer.goHome(deep)
+
+        assertEquals(ConsoleTab.HOME, homeState.activeTab)
+        assertEquals(TabDestination.Root(ConsoleTab.HOME), homeState.currentDestination)
+        assertNull(homeState.settingsSection)
+        assertFalse(homeState.showFilterBar)
+        assertTrue(homeState.isHudVisible)
     }
 }

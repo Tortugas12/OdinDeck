@@ -213,13 +213,6 @@ private fun GameDetailActionRow(
                 Spacer(Modifier.width(6.dp))
                 Text(if (game.isInstalled) "Launch via Artemis / Moonlight" else "Install & Stream (Artemis)")
             }
-            if (actions.isSteamLinkInstalled) {
-                ConsoleTonalButton(onClick = actions.onLaunchViaSteamLink) {
-                    Icon(Icons.Rounded.PlayArrow, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (game.isInstalled) "Launch via Steam Link" else "Install & Stream (Steam Link)")
-                }
-            }
         } else {
             ConsoleButton(
                 onClick = actions.onPrimaryAction,

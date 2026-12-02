@@ -44,27 +44,24 @@ internal fun resolveHintsForState(
             listOf(
                 "CONFIRM" to "Select",
                 "BACK" to "Back",
-                "Start" to "Settings",
+                "Select" to "Apps",
+                "Start" to "Quick Menu",
+                "Home" to "Home",
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.SYSTEMS) ->
             listOf(
                 "CONFIRM" to "Open System",
                 "L1/R1" to "Tabs",
                 "X" to "System Options",
-                "Start" to "Settings",
+                "Select" to "Apps",
+                "Start" to "Quick Menu",
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.STREAMING) ->
             listOf(
                 "CONFIRM" to "Launch",
                 "L1/R1" to "Tabs",
-                "Start" to "Settings",
-            )
-        navState.currentDestination == TabDestination.Root(ConsoleTab.APPS) ->
-            listOf(
-                "CONFIRM" to "Launch",
-                "L1/R1" to "Tabs",
-                "X" to "App Options",
-                "Start" to "Settings",
+                "Select" to "Apps",
+                "Start" to "Quick Menu",
             )
         navState.supportsFilterBar ->
             listOf(
@@ -73,14 +70,17 @@ internal fun resolveHintsForState(
                 "L1/R1" to "Tabs",
                 "X" to "Quick Actions",
                 "Y" to "Filter",
-                "Start" to "Settings",
+                "Select" to "Apps",
+                "Start" to "Quick Menu",
             )
         else ->
             listOf(
                 "CONFIRM" to "Select",
                 "L1/R1" to "Tabs",
                 "X" to "Quick Actions",
-                "Start" to "Settings",
+                "Select" to "Apps",
+                "Start" to "Quick Menu",
+                "Home" to "Home",
             )
     }
 
