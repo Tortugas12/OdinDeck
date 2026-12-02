@@ -177,5 +177,6 @@
 
 ## 9. Release Artifact Retention Policy
 
-- `releases/` retains **only the 2 newest APKs** (the current build plus 1 immediately previous known-good fallback build — e.g., `releases/debug/OdinDeck-v0.6.2-debug.apk` and `releases/debug/OdinDeck-v0.6.1-debug.apk`).
+- `releases/debug/` retains **only the 2 newest APKs** (the current build plus 1 immediately previous known-good fallback build — e.g., `releases/debug/OdinDeck-v0.7.0-debug.apk` and `releases/debug/OdinDeck-v0.6.2-debug.apk`).
+- `releases/` also distributes the matching Playnite Bridge `.pext` package (`releases/OdinDeckPlayniteBridge-v0.7.0.pext`) and raw release binaries in `releases/playnite-bridge/`.
 - Older historical and superseded APKs are pruned on each release so repository size stays lean.
