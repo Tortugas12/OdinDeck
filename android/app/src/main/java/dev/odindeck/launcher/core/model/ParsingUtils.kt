@@ -76,27 +76,27 @@ object ParsingUtils {
         filter: FilterState,
         query: String,
     ): Boolean {
-        if (!filter.showHidden && game.isHidden) return false
-        if (query.isNotEmpty() &&
-            !game.title.lowercase().contains(query) &&
-            !game.platformSlug.lowercase().contains(query)
-        ) {
-            return false
-        }
+        val visibleMatch = filter.showHidden || !game.isHidden
+        val queryMatch =
+            query.isEmpty() ||
+                game.title.lowercase().contains(query) ||
+                game.platformSlug.lowercase().contains(query)
         val installMatch =
             when (filter.installFilter) {
                 InstallFilter.ALL -> true
                 InstallFilter.INSTALLED -> game.isInstalled
                 InstallFilter.NOT_INSTALLED -> !game.isInstalled
             }
-        if (!installMatch) return false
-        return when (filter.controllerFilter) {
-            ControllerFilter.ANY -> true
-            ControllerFilter.FULL_ONLY -> game.controllerSupport == ControllerSupport.FULL
-            ControllerFilter.PARTIAL_OR_FULL ->
-                game.controllerSupport == ControllerSupport.FULL ||
-                    game.controllerSupport == ControllerSupport.PARTIAL
-        }
+        val controllerMatch =
+            when (filter.controllerFilter) {
+                ControllerFilter.ANY -> true
+                ControllerFilter.FULL_ONLY -> game.controllerSupport == ControllerSupport.FULL
+                ControllerFilter.PARTIAL_OR_FULL ->
+                    game.controllerSupport == ControllerSupport.FULL ||
+                        game.controllerSupport == ControllerSupport.PARTIAL
+            }
+        val completionMatch = filter.completionFilter == null || game.completionStatus == filter.completionFilter
+        return visibleMatch && queryMatch && installMatch && controllerMatch && completionMatch
     }
 
     private fun sortGames(
@@ -148,6 +148,19 @@ object ParsingUtils {
             diffSec < 86_400L -> "${diffSec / 3600L}h ago"
             diffSec < 2_592_000L -> "${diffSec / 86_400L}d ago"
             else -> "${diffSec / 2_592_000L}mo ago"
+        }
+    }
+
+    fun formatByteSize(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        val kb = 1_024L
+        val mb = kb * 1_024L
+        val gb = mb * 1_024L
+        return when {
+            safe >= gb -> String.format(java.util.Locale.US, "%.1f GB", safe.toDouble() / gb)
+            safe >= mb -> "${safe / mb} MB"
+            safe >= kb -> "${safe / kb} KB"
+            else -> "$safe B"
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.odindeck.launcher.data.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
@@ -88,6 +89,7 @@ data class GameEntity(
     val summary: String? = null,
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
+    val completionStatus: String = CompletionStatus.NONE.name,
     val discGroupKey: String? = null,
     val discCount: Int = 1,
     val updatedAt: Long = 0L,
@@ -128,6 +130,7 @@ data class GameEntity(
             summary = summary,
             isFavorite = isFavorite,
             isHidden = isHidden,
+            completionStatus = CompletionStatus.fromName(completionStatus),
             discGroupKey = discGroupKey,
             discCount = discCount,
         )
@@ -235,4 +238,23 @@ data class RetroAchievementEntity(
     val isEarnedHardcore: Boolean,
     val earnedAt: String? = null,
     val displayOrder: Int = 0,
+)
+
+@Entity(tableName = "collections")
+data class CollectionEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+)
+
+@Entity(
+    tableName = "collection_games",
+    primaryKeys = ["collectionId", "gameId"],
+    indices = [Index(value = ["gameId"])],
+)
+data class CollectionGameCrossRef(
+    val collectionId: String,
+    val gameId: String,
+    val addedAt: Long = 0L,
 )

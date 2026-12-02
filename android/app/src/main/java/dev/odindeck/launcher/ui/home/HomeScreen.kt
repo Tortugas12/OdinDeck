@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
@@ -55,8 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.model.SmartCollectionType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.ui.HomeActions
@@ -64,6 +67,8 @@ import dev.odindeck.launcher.ui.HomeLibraryStats
 import dev.odindeck.launcher.ui.apps.AppIconBadge
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleFilterChip
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.SquareGameTile
@@ -108,6 +113,7 @@ fun HomeScreen(
     isSyncing: Boolean,
     actions: HomeActions,
     modifier: Modifier = Modifier,
+    collections: List<GameCollection> = emptyList(),
 ) {
     val visibleApps = remember(installedApps) { InstalledAppsRepository.filterApps(installedApps, null) }
     val pinnedApps = remember(visibleApps) { visibleApps.filter { it.isPinned } }
@@ -188,6 +194,12 @@ fun HomeScreen(
                 )
             }
         }
+        item(key = "collections_shelf") {
+            HomeCollectionsShelf(
+                collections = collections,
+                onSelectCollection = actions.onSelectCollection,
+            )
+        }
     }
 }
 
@@ -228,6 +240,7 @@ private fun HomeHeroOverviewRow(
                 stats = combinedStats,
                 isSyncing = isSyncing,
                 onSyncNow = actions.onSyncNow,
+                onOpenStats = actions.onOpenStats,
                 syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
                 onSyncFocused = { onRecordFocus(FOCUS_SYNC_LIBRARIES) },
                 modifier = Modifier.weight(0.44f).fillMaxHeight(),
@@ -252,6 +265,7 @@ private fun HomeHeroOverviewRow(
                 stats = combinedStats,
                 isSyncing = isSyncing,
                 onSyncNow = actions.onSyncNow,
+                onOpenStats = actions.onOpenStats,
                 syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
                 onSyncFocused = { onRecordFocus(FOCUS_SYNC_LIBRARIES) },
             )
@@ -318,6 +332,7 @@ private fun CompactLibraryOverviewPanel(
     stats: HomeLibraryStats,
     isSyncing: Boolean,
     onSyncNow: () -> Unit,
+    onOpenStats: () -> Unit,
     syncFocusRequester: FocusRequester?,
     onSyncFocused: () -> Unit,
     modifier: Modifier = Modifier,
@@ -338,15 +353,14 @@ private fun CompactLibraryOverviewPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionTitle("Library Overview")
-            ConsoleTonalButton(
-                onClick = onSyncNow,
-                focusRequester = syncFocusRequester,
-                onFocused = onSyncFocused,
-            ) {
-                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (isSyncing) "Syncing..." else "Sync", maxLines = 1)
-            }
+            OverviewHeaderActions(
+                isSyncing = isSyncing,
+                compactSyncLabel = true,
+                onOpenStats = onOpenStats,
+                onSyncNow = onSyncNow,
+                syncFocusRequester = syncFocusRequester,
+                onSyncFocused = onSyncFocused,
+            )
         }
         Row(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -398,6 +412,7 @@ private fun ConsoleStatsBar(
     stats: HomeLibraryStats,
     isSyncing: Boolean,
     onSyncNow: () -> Unit,
+    onOpenStats: () -> Unit,
     syncFocusRequester: FocusRequester?,
     onSyncFocused: () -> Unit,
 ) {
@@ -414,15 +429,14 @@ private fun ConsoleStatsBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SectionTitle("Library Overview")
-            ConsoleTonalButton(
-                onClick = onSyncNow,
-                focusRequester = syncFocusRequester,
-                onFocused = onSyncFocused,
-            ) {
-                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isSyncing) "Syncing..." else "Sync Libraries")
-            }
+            OverviewHeaderActions(
+                isSyncing = isSyncing,
+                compactSyncLabel = false,
+                onOpenStats = onOpenStats,
+                onSyncNow = onSyncNow,
+                syncFocusRequester = syncFocusRequester,
+                onSyncFocused = onSyncFocused,
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -764,6 +778,70 @@ private fun PinnedAppChip(
                 AppIconBadge(icon = app.icon, label = app.label, size = 24.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewHeaderActions(
+    isSyncing: Boolean,
+    compactSyncLabel: Boolean,
+    onOpenStats: () -> Unit,
+    onSyncNow: () -> Unit,
+    syncFocusRequester: FocusRequester?,
+    onSyncFocused: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ConsoleOutlinedButton(onClick = onOpenStats) {
+            Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Stats", maxLines = 1)
+        }
+        ConsoleTonalButton(
+            onClick = onSyncNow,
+            focusRequester = syncFocusRequester,
+            onFocused = onSyncFocused,
+        ) {
+            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text =
+                    when {
+                        isSyncing -> "Syncing..."
+                        compactSyncLabel -> "Sync"
+                        else -> "Sync Libraries"
+                    },
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeCollectionsShelf(
+    collections: List<GameCollection>,
+    onSelectCollection: (String?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Collections")
+        LazyRow(
+            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(SmartCollectionType.entries, key = { it.id }) { smart ->
+                ConsoleFilterChip(
+                    selected = false,
+                    onClick = { onSelectCollection(smart.id) },
+                    label = { Text(smart.label) },
+                )
+            }
+            items(collections, key = { it.id }) { col ->
+                ConsoleFilterChip(
+                    selected = false,
+                    onClick = { onSelectCollection(col.id) },
+                    label = { Text("${col.name} (${col.gameIds.size})") },
+                )
             }
         }
     }

@@ -2,8 +2,6 @@ package dev.odindeck.launcher.ui.streaming
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,11 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,21 +37,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
-import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.StreamingActions
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
@@ -64,6 +54,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
@@ -97,6 +88,7 @@ fun StreamingScreen(
     tailscaleConnected: Boolean,
     actions: StreamingActions,
     modifier: Modifier = Modifier,
+    gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
 ) {
     val routeBadge = if (tailscaleConnected) "Tailscale Active" else "LAN"
     val appCountLabel = if (streamingServices.size == 1) "1 streaming app" else "${streamingServices.size} streaming apps"
@@ -152,7 +144,7 @@ fun StreamingScreen(
                 )
             },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         if (streamingServices.isEmpty()) {
             ConsoleEmptyStateCard(
@@ -160,7 +152,7 @@ fun StreamingScreen(
                 title = "No Streaming Apps Enabled",
                 message =
                     "Install or enable Artemis, PXPlay, XBXPlay, Xbox Cloud, or Steam Link in Streaming Services Settings. " +
-                        "Synced PC games live under Systems → Streaming.",
+                        "Synced PC games live under Systems → PC Streaming.",
                 primaryActionLabel = "Streaming Services Settings",
                 onPrimaryAction = actions.onOpenStreamingSettings,
                 secondaryActionLabel = if (isPcConfigured) "Wake PC" else "PC Streaming Settings",
@@ -170,6 +162,7 @@ fun StreamingScreen(
         } else {
             StreamingHubGrid(
                 gridState = gridState,
+                gridColumns = resolveEffectiveGridColumns(gridColumns),
                 streamingServices = streamingServices,
                 isPcConfigured = isPcConfigured,
                 initialFocusKey = initialFocusKey,
@@ -184,6 +177,7 @@ fun StreamingScreen(
 @Composable
 private fun StreamingHubGrid(
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    gridColumns: Int,
     streamingServices: List<ResolvedStreamingService>,
     isPcConfigured: Boolean,
     initialFocusKey: String?,
@@ -194,10 +188,10 @@ private fun StreamingHubGrid(
     val focusMemory = LocalFocusMemoryStore.current
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 156.dp),
+        columns = GridCells.Fixed(gridColumns),
         contentPadding = ConsoleScreenChrome.GridContentPadding,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
+        verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         modifier = modifier,
     ) {
         items(streamingServices, key = { it.spec.id }) { service ->
@@ -282,7 +276,6 @@ private fun StreamingServiceTile(
         if (focused) onFocused()
     }
 
-    val accent = Color(service.spec.accentColorArgb)
     val cornerRadius = ConsoleScreenChrome.TileCornerRadius
 
     Column(
@@ -317,9 +310,9 @@ private fun StreamingServiceTile(
                     ),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                StreamingServiceTileIcon(
-                    service = service,
-                    accent = accent,
+                StreamingServiceIconBadge(
+                    serviceId = service.spec.id,
+                    size = 64.dp,
                     modifier = Modifier.align(Alignment.Center),
                 )
                 StreamingServiceStatusBadge(
@@ -328,7 +321,7 @@ private fun StreamingServiceTile(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = service.spec.displayName,
             style = MaterialTheme.typography.titleSmall,
@@ -374,45 +367,3 @@ private fun StreamingServiceStatusBadge(
         )
     }
 }
-
-@Composable
-private fun StreamingServiceTileIcon(
-    service: ResolvedStreamingService,
-    accent: Color,
-    modifier: Modifier = Modifier,
-) {
-    val iconShape = RoundedCornerShape(16.dp)
-    val bitmap =
-        remember(service.installedPackage, service.icon) {
-            service.icon?.let { runCatching { it.toBitmap(width = 168, height = 168).asImageBitmap() }.getOrNull() }
-        }
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = service.spec.displayName,
-            contentScale = ContentScale.Crop,
-            modifier = modifier.size(72.dp).clip(iconShape),
-        )
-    } else {
-        Box(
-            modifier = modifier.size(72.dp).clip(iconShape).background(accent.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = fallbackServiceVector(service.spec.id),
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(40.dp),
-            )
-        }
-    }
-}
-
-private fun fallbackServiceVector(serviceId: String): ImageVector =
-    when (serviceId) {
-        StreamingServicesRegistry.SERVICE_ARTEMIS -> Icons.Rounded.DesktopWindows
-        StreamingServicesRegistry.SERVICE_PXPLAY -> Icons.Rounded.SportsEsports
-        StreamingServicesRegistry.SERVICE_XBXPLAY -> Icons.Rounded.Gamepad
-        StreamingServicesRegistry.SERVICE_XBOX_CLOUD -> Icons.Rounded.Cloud
-        else -> Icons.Rounded.Computer
-    }

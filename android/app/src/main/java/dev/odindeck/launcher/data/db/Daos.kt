@@ -123,6 +123,12 @@ interface GameDao {
         hidden: Boolean,
     )
 
+    @Query("UPDATE games SET completionStatus = :status WHERE id = :gameId")
+    suspend fun setCompletionStatus(
+        gameId: String,
+        status: String,
+    )
+
     @Query("UPDATE games SET customCoverPath = :coverPath WHERE id = :gameId")
     suspend fun updateCustomCover(
         gameId: String,
@@ -266,4 +272,44 @@ interface RetroAchievementDao {
 
     @Query("DELETE FROM retro_achievements WHERE raGameId = :raGameId")
     suspend fun deleteForGame(raGameId: Int)
+}
+
+@Dao
+interface CollectionDao {
+    @Query("SELECT * FROM collections ORDER BY name ASC")
+    fun observeCollections(): Flow<List<CollectionEntity>>
+
+    @Query("SELECT * FROM collection_games")
+    fun observeAllMemberships(): Flow<List<CollectionGameCrossRef>>
+
+    @Upsert
+    suspend fun upsertCollection(entity: CollectionEntity)
+
+    @Query("UPDATE collections SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun renameCollection(
+        id: String,
+        name: String,
+        updatedAt: Long,
+    )
+
+    @Query("DELETE FROM collections WHERE id = :id")
+    suspend fun deleteCollection(id: String)
+
+    @Query("DELETE FROM collection_games WHERE collectionId = :collectionId")
+    suspend fun deleteCollectionGames(collectionId: String)
+
+    @Upsert
+    suspend fun addGameToCollection(ref: CollectionGameCrossRef)
+
+    @Query("DELETE FROM collection_games WHERE collectionId = :collectionId AND gameId = :gameId")
+    suspend fun removeGameFromCollection(
+        collectionId: String,
+        gameId: String,
+    )
+
+    @Query("SELECT COUNT(*) FROM collection_games WHERE collectionId = :collectionId AND gameId = :gameId")
+    suspend fun isGameInCollection(
+        collectionId: String,
+        gameId: String,
+    ): Int
 }

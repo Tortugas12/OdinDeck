@@ -33,7 +33,8 @@ object DatabaseModule {
                 context,
                 OdinDeckDatabase::class.java,
                 "odindeck.db",
-            ).fallbackToDestructiveMigration(dropAllTables = true)
+            ).addMigrations(OdinDeckDatabase.MIGRATION_1_2)
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
     @Provides
@@ -56,4 +57,7 @@ object DatabaseModule {
 
     @Provides
     fun provideRetroAchievementDao(db: OdinDeckDatabase): RetroAchievementDao = db.retroAchievementDao()
+
+    @Provides
+    fun provideCollectionDao(db: OdinDeckDatabase): CollectionDao = db.collectionDao()
 }

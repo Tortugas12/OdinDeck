@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Sync
@@ -123,42 +125,74 @@ private fun QuickActionsBody(
                 Text("Sync Saves Now")
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ConsoleOutlinedButton(
-                onClick = {
-                    callbacks.onToggleFavorite(game)
-                    callbacks.onDismiss()
-                },
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.Favorite, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (game.isFavorite) "Unfavorite" else "Favorite")
-            }
-            ConsoleOutlinedButton(
-                onClick = {
-                    callbacks.onToggleHidden(game)
-                    callbacks.onDismiss()
-                },
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (game.isHidden) "Unhide" else "Hide")
-            }
+        QuickActionsSecondaryButtons(game = game, callbacks = callbacks)
+    }
+}
+
+@Composable
+private fun QuickActionsSecondaryButtons(
+    game: GameItem,
+    callbacks: QuickActionsCallbacks,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        ConsoleTonalButton(
+            onClick = {
+                callbacks.onCycleCompletionStatus(game)
+                callbacks.onDismiss()
+            },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Rounded.Flag, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Status: ${game.completionStatus.next().label}")
         }
-        if (game.isInstalled && game.sourceType == SourceType.ROMM) {
-            ConsoleOutlinedButton(
-                onClick = {
-                    callbacks.onDeleteLocalRom(game)
-                    callbacks.onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.width(8.dp))
-                Text("Delete Local ROM", color = MaterialTheme.colorScheme.error)
-            }
+        ConsoleTonalButton(
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onOpenCollections(game)
+            },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Rounded.Bookmarks, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Collections...")
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        ConsoleOutlinedButton(
+            onClick = {
+                callbacks.onToggleFavorite(game)
+                callbacks.onDismiss()
+            },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Rounded.Favorite, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (game.isFavorite) "Unfavorite" else "Favorite")
+        }
+        ConsoleOutlinedButton(
+            onClick = {
+                callbacks.onToggleHidden(game)
+                callbacks.onDismiss()
+            },
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (game.isHidden) "Unhide" else "Hide")
+        }
+    }
+    if (game.isInstalled && game.sourceType == SourceType.ROMM) {
+        ConsoleOutlinedButton(
+            onClick = {
+                callbacks.onDeleteLocalRom(game)
+                callbacks.onDismiss()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.width(8.dp))
+            Text("Delete Local ROM", color = MaterialTheme.colorScheme.error)
         }
     }
 }

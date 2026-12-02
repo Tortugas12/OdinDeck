@@ -47,6 +47,8 @@ data class FilterState(
     val sortMode: SortMode = SortMode.RECENT,
     val controllerFilter: ControllerFilter = ControllerFilter.ANY,
     val showHidden: Boolean = false,
+    val completionFilter: CompletionStatus? = null,
+    val collectionId: String? = null,
 )
 
 data class PlatformItem(
@@ -97,6 +99,7 @@ data class GameItem(
     val summary: String? = null,
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
+    val completionStatus: CompletionStatus = CompletionStatus.NONE,
     val discGroupKey: String? = null,
     val discCount: Int = 1,
 ) {

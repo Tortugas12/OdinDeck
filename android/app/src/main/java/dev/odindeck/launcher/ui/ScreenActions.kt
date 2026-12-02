@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui
 
+import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.data.apps.AppCategory
@@ -55,6 +56,8 @@ data class HomeActions(
     val onOpenAppsCategory: (AppCategory?) -> Unit,
     val onOpenDownloads: () -> Unit,
     val onOpenSettings: () -> Unit,
+    val onOpenStats: () -> Unit = {},
+    val onSelectCollection: (String?) -> Unit = {},
     val onSyncNow: () -> Unit,
     val onWakePc: () -> Unit,
 )
@@ -69,6 +72,11 @@ data class AppsDrawerActions(
 
 data class GameDetailActions(
     val onPrimaryAction: () -> Unit,
+    val isSteamLinkInstalled: Boolean = false,
+    val onLaunchViaArtemis: () -> Unit = onPrimaryAction,
+    val onLaunchViaSteamLink: () -> Unit = {},
+    val onSetCompletionStatus: (CompletionStatus) -> Unit = {},
+    val onOpenCollections: () -> Unit = {},
     val onDeleteLocalRom: () -> Unit,
     val onToggleFavorite: () -> Unit,
     val onToggleHidden: () -> Unit,
@@ -126,6 +134,7 @@ data class SettingsActions(
     val onPickThemesFolder: () -> Unit = {},
     val onScanLocalRoms: () -> Unit = {},
     val onOpenBiosManager: () -> Unit = {},
+    val onOffloadSystemRoms: (canonicalSlug: String) -> Unit = {},
     val onBack: () -> Unit,
 )
 
@@ -155,6 +164,8 @@ data class QuickActionsCallbacks(
     val onOpenDetails: (GameItem) -> Unit,
     val onSyncSavesNow: (GameItem) -> Unit,
     val onToggleFavorite: (GameItem) -> Unit,
+    val onCycleCompletionStatus: (GameItem) -> Unit = {},
+    val onOpenCollections: (GameItem) -> Unit = {},
     val onDeleteLocalRom: (GameItem) -> Unit,
     val onToggleHidden: (GameItem) -> Unit,
     val onDismiss: () -> Unit,
@@ -165,4 +176,15 @@ data class StreamingActions(
     val onOpenStreamingSettings: () -> Unit,
     val onOpenPcSettings: () -> Unit,
     val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
+)
+
+data class QuickConsoleDrawerCallbacks(
+    val onToggleTailscale: (connect: Boolean) -> Unit,
+    val onWakePc: () -> Unit,
+    val onCancelScrape: () -> Unit,
+    val onOpenDownloads: () -> Unit,
+    val onOpenStats: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onOpenDeviceSettings: () -> Unit,
+    val onDismiss: () -> Unit,
 )

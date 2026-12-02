@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
@@ -64,6 +66,7 @@ import dev.odindeck.launcher.ui.GameEmulatorUiState
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
@@ -168,56 +171,106 @@ private fun GameDetailHeroSection(
             game.summary?.takeIf { it.isNotBlank() }?.let { summary ->
                 Text(summary, style = MaterialTheme.typography.bodyMedium, maxLines = 4)
             }
+            GameDetailActionRow(game = game, primaryFocusRequester = primaryFocusRequester, actions = actions)
+            Text(
+                text = "Completion Status",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ConsoleButton(
-                    onClick = actions.onPrimaryAction,
-                    focusRequester = primaryFocusRequester,
-                ) {
-                    Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(primaryButtonLabel(game))
-                }
-                if (game.isInstalled && game.sourceType == SourceType.ROMM) {
-                    ConsoleOutlinedButton(onClick = actions.onDeleteLocalRom) {
-                        Icon(Icons.Rounded.Delete, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Delete Local ROM")
-                    }
-                }
-                ConsoleTonalButton(onClick = actions.onToggleFavorite) {
-                    Icon(Icons.Rounded.Favorite, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (game.isFavorite) "Favorited" else "Favorite")
-                }
-                ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.SQUARE_COVER) }) {
-                    Icon(Icons.Rounded.Image, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scrape Cover")
-                }
-                ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.HERO_BANNER) }) {
-                    Icon(Icons.Rounded.Image, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scrape Hero")
-                }
-                ConsoleTonalButton(onClick = actions.onAutoScrape) {
-                    Text("Auto-Scrape")
-                }
-                if (game.platformSlug.isNotBlank()) {
-                    val platformLabel =
-                        dev.odindeck.launcher.core.model.PlatformCanonicalizer
-                            .displayNameAndAbbreviation(game.platformSlug)
-                            .second
-                    ConsoleOutlinedButton(onClick = actions.onScrapeSystem) {
-                        Text("Scrape $platformLabel System")
-                    }
-                }
-                ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
-                    Text(if (game.isHidden) "Unhide" else "Hide")
+                CompletionStatus.entries.forEach { status ->
+                    ConsoleSelectableButton(
+                        selected = game.completionStatus == status,
+                        onClick = { actions.onSetCompletionStatus(status) },
+                    ) { Text(status.label) }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GameDetailActionRow(
+    game: GameItem,
+    primaryFocusRequester: FocusRequester,
+    actions: GameDetailActions,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (game.sourceType == SourceType.PLAYNITE_PC) {
+            ConsoleButton(
+                onClick = actions.onLaunchViaArtemis,
+                focusRequester = primaryFocusRequester,
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (game.isInstalled) "Launch via Artemis / Moonlight" else "Install & Stream (Artemis)")
+            }
+            if (actions.isSteamLinkInstalled) {
+                ConsoleTonalButton(onClick = actions.onLaunchViaSteamLink) {
+                    Icon(Icons.Rounded.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (game.isInstalled) "Launch via Steam Link" else "Install & Stream (Steam Link)")
+                }
+            }
+        } else {
+            ConsoleButton(
+                onClick = actions.onPrimaryAction,
+                focusRequester = primaryFocusRequester,
+            ) {
+                Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
+                Spacer(Modifier.width(6.dp))
+                Text(primaryButtonLabel(game))
+            }
+        }
+        if (game.isInstalled && game.sourceType == SourceType.ROMM) {
+            ConsoleOutlinedButton(onClick = actions.onDeleteLocalRom) {
+                Icon(Icons.Rounded.Delete, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Delete Local ROM")
+            }
+        }
+        ConsoleTonalButton(onClick = actions.onToggleFavorite) {
+            Icon(Icons.Rounded.Favorite, null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (game.isFavorite) "Favorited" else "Favorite")
+        }
+        ConsoleTonalButton(onClick = actions.onOpenCollections) {
+            Icon(Icons.Rounded.Bookmarks, null)
+            Spacer(Modifier.width(6.dp))
+            Text("Collections")
+        }
+        ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.SQUARE_COVER) }) {
+            Icon(Icons.Rounded.Image, null)
+            Spacer(Modifier.width(6.dp))
+            Text("Scrape Cover")
+        }
+        ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.HERO_BANNER) }) {
+            Icon(Icons.Rounded.Image, null)
+            Spacer(Modifier.width(6.dp))
+            Text("Scrape Hero")
+        }
+        ConsoleTonalButton(onClick = actions.onAutoScrape) {
+            Text("Auto-Scrape")
+        }
+        if (game.platformSlug.isNotBlank()) {
+            val platformLabel =
+                dev.odindeck.launcher.core.model.PlatformCanonicalizer
+                    .displayNameAndAbbreviation(game.platformSlug)
+                    .second
+            ConsoleOutlinedButton(onClick = actions.onScrapeSystem) {
+                Text("Scrape $platformLabel System")
+            }
+        }
+        ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
+            Text(if (game.isHidden) "Unhide" else "Hide")
         }
     }
 }

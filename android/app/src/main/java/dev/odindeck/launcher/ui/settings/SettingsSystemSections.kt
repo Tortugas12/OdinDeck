@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.BuildConfig
+import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -33,17 +35,20 @@ import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleButton
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleStepperRow
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import dev.odindeck.launcher.ui.systems.SystemIconBadge
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.storageSettingsItems(
     prefs: LauncherPreferences,
     diagnostics: SaveStorageDiagnostics,
+    storageBreakdown: List<StorageSystemBreakdown> = emptyList(),
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
@@ -122,6 +127,57 @@ internal fun LazyListScope.storageSettingsItems(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+    smartStorageBreakdownItems(storageBreakdown = storageBreakdown, onOffloadSystem = actions.onOffloadSystemRoms)
+}
+
+private fun LazyListScope.smartStorageBreakdownItems(
+    storageBreakdown: List<StorageSystemBreakdown>,
+    onOffloadSystem: (String) -> Unit,
+) {
+    item(key = "smart_storage_header") {
+        SettingsSectionHeader(
+            title = "Smart Storage Manager",
+            subtitle = "Per-console local ROM footprint. Offload ROM deletes local files while keeping saves & playtime.",
+        )
+    }
+    if (storageBreakdown.isEmpty()) {
+        item(key = "smart_storage_empty") {
+            Text(
+                text = "No locally installed ROMs detected.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    itemsIndexed(storageBreakdown, key = { _, entry -> "stor_${entry.canonicalSlug}" }) { _, entry ->
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SystemIconBadge(slug = entry.canonicalSlug, customIconPath = null, size = 32.dp)
+                androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                    Text(entry.platformName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    val sizeLabel = if (entry.totalBytes > 0L) ParsingUtils.formatByteSize(entry.totalBytes) else "Size unknown"
+                    Text(
+                        text = "${entry.installedCount} installed • $sizeLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ConsoleOutlinedButton(onClick = { onOffloadSystem(entry.canonicalSlug) }) {
+                    Text("Offload ROM")
+                }
+            }
+        }
     }
 }
 

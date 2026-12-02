@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
@@ -101,6 +102,7 @@ internal data class SettingsScreenData(
     val scraperState: ScraperUiState,
     val raState: RaUiState,
     val tailscaleStatus: TailscaleStatus,
+    val storageBreakdown: List<StorageSystemBreakdown> = emptyList(),
     val scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     val libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
 )
@@ -194,6 +196,7 @@ fun SettingsScreen(
     scraperState: ScraperUiState = ScraperUiState(),
     raState: RaUiState = RaUiState(),
     tailscaleStatus: TailscaleStatus = TailscaleStatus(),
+    storageBreakdown: List<StorageSystemBreakdown> = emptyList(),
     scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     initialSection: String? = null,
@@ -231,6 +234,7 @@ fun SettingsScreen(
             scraperState = scraperState,
             raState = raState,
             tailscaleStatus = tailscaleStatus,
+            storageBreakdown = storageBreakdown,
             scraperConnectionStates = scraperConnectionStates,
             libraryScrapeProgress = libraryScrapeProgress,
         )
@@ -370,15 +374,22 @@ private fun LazyListScope.settingsDetailItems(
                 actions,
             )
         SettingsCategory.STORAGE ->
-            storageSettingsItems(data.prefs, data.diagnostics, detailFirstFocus, actions)
+            storageSettingsItems(
+                prefs = data.prefs,
+                diagnostics = data.diagnostics,
+                storageBreakdown = data.storageBreakdown,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
+            )
         SettingsCategory.PC_STREAMING ->
             pcStreamingSettingsItems(
-                data.pcStreamingState,
-                forms.pcStreaming,
-                activeEditingFieldKey,
-                onRequestTextEdit,
-                detailFirstFocus,
-                actions,
+                prefs = data.prefs,
+                pcState = data.pcStreamingState,
+                form = forms.pcStreaming,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
             )
         SettingsCategory.STREAMING_SERVICES ->
             streamingServicesSettingsItems(data.prefs, data.streamingServices, detailFirstFocus, actions)
