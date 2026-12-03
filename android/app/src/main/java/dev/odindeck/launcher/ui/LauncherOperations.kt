@@ -3,6 +3,7 @@ package dev.odindeck.launcher.ui
 import android.content.Intent
 import androidx.lifecycle.viewModelScope
 import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.romm.LocalRomScanner
 import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.saves.SaveSyncEngine
@@ -54,6 +55,7 @@ internal suspend fun runSyncWork(
     allowShizuku: Boolean,
     pcOnly: Boolean,
     localOnly: Boolean,
+    enabledPluginIds: Set<String> = PluginId.DEFAULT_UPGRADE_ENABLED,
     rommSyncRepository: RommSyncRepository,
     localRomScanner: LocalRomScanner,
     launchCoordinator: GameLaunchCoordinator,
@@ -70,7 +72,12 @@ internal suspend fun runSyncWork(
             onFailure = { err -> (err.message ?: "Local ROM scan failed.") to true },
         )
     }
+    val rommEnabled = PluginId.ROMM in enabledPluginIds
+    val pcEnabled = PluginId.PC_STREAMING in enabledPluginIds
     if (pcOnly) {
+        if (!pcEnabled) {
+            return "PC Streaming is disabled in Plugins." to false
+        }
         return launchCoordinator.syncPcLibrary().fold(
             onSuccess = { summary -> summary.message to false },
             onFailure = { err -> ("PC sync failed: ${err.message ?: "Unable to reach PC host."}") to true },
@@ -78,27 +85,33 @@ internal suspend fun runSyncWork(
     }
     val messages = mutableListOf<String>()
     var hadError = false
-    rommSyncRepository
-        .syncFullCatalog()
-        .onSuccess { messages.add("RomM: ${it.romCount} ROMs") }
-        .onFailure {
-            hadError = true
-            messages.add("RomM: ${it.message}")
-        }
+    if (rommEnabled) {
+        rommSyncRepository
+            .syncFullCatalog()
+            .onSuccess { messages.add("RomM: ${it.romCount} ROMs") }
+            .onFailure {
+                hadError = true
+                messages.add("RomM: ${it.message}")
+            }
+    }
     localRomScanner
         .scanBaseRomFolder()
         .onSuccess { if (it.scannedFiles > 0) messages.add("Local: ${it.scannedFiles} ROMs") }
-    val pcConfigured = launchCoordinator.isPcStreamingConfigured()
-    launchCoordinator
-        .syncPcLibrary()
-        .onSuccess { summary -> messages.add(summary.message) }
-        .onFailure { err ->
-            if (pcConfigured) {
-                hadError = true
-                messages.add("PC: ${err.message ?: "Sync failed"}")
+    if (pcEnabled) {
+        val pcConfigured = launchCoordinator.isPcStreamingConfigured()
+        launchCoordinator
+            .syncPcLibrary()
+            .onSuccess { summary -> messages.add(summary.message) }
+            .onFailure { err ->
+                if (pcConfigured) {
+                    hadError = true
+                    messages.add("PC: ${err.message ?: "Sync failed"}")
+                }
             }
-        }
-    saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
+    }
+    if (rommEnabled) {
+        saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
+    }
     return messages.joinToString(" • ").ifBlank { "Sync complete" } to hadError
 }
 

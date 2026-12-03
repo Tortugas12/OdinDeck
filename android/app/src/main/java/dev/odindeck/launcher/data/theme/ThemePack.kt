@@ -12,7 +12,10 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.network.TailscaleRoutingMode
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.ui.ConsoleNavReducer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -77,7 +80,10 @@ data class LauncherPreferences(
     val enabledStreamingServiceIds: Set<String> = DEFAULT_ENABLED_STREAMING_SERVICES,
     val enabledScraperIds: Set<String> = DEFAULT_ENABLED_SCRAPERS,
     val favoritePlatformSlugs: Set<String> = emptySet(),
+    val enabledPluginIds: Set<String> = PluginId.DEFAULT_UPGRADE_ENABLED,
 ) {
+    fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
+
     companion object {
         const val BUILTIN_DARK_ID = "odindeck_dark"
         const val BUILTIN_OLED_ID = "odindeck_oled"
@@ -164,6 +170,8 @@ class ThemePackRepository {
     private val keyArtemisDefaultMigrated = booleanPreferencesKey("artemis_default_migrated")
     private val keyEnabledScrapers = stringSetPreferencesKey("enabled_scraper_ids")
     private val keyFavoritePlatforms = stringSetPreferencesKey("favorite_platform_slugs")
+    private val keyEnabledPlugins = stringSetPreferencesKey("enabled_plugin_ids")
+    private val keyPluginsMigrated = booleanPreferencesKey("plugins_v1_migrated")
 
     val builtinDark =
         ThemePack(
@@ -353,7 +361,20 @@ class ThemePackRepository {
                 updated.systemIconPack
                     .takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
                     ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
-            p[keyUsbAnywhereEnabled] = updated.usbAnywhereEnabled
+            val pluginsChanged = updated.enabledPluginIds != previous.enabledPluginIds
+            val usbFlagChanged = updated.usbAnywhereEnabled != previous.usbAnywhereEnabled
+            val finalPlugins =
+                when {
+                    pluginsChanged -> updated.enabledPluginIds
+                    usbFlagChanged && updated.usbAnywhereEnabled ->
+                        updated.enabledPluginIds + PluginId.USB_ANYWHERE
+                    usbFlagChanged && !updated.usbAnywhereEnabled ->
+                        updated.enabledPluginIds - PluginId.USB_ANYWHERE
+                    else -> updated.enabledPluginIds
+                }.filterTo(linkedSetOf()) { it in PluginId.ALL_BUILTIN }
+            val finalUsbAnywhereEnabled = PluginId.USB_ANYWHERE in finalPlugins
+
+            p[keyUsbAnywhereEnabled] = finalUsbAnywhereEnabled
             p[keyUsbAnywhereAutoHandoff] = updated.usbAnywhereAutoHandoff
             p[keyUsbAnywherePort] =
                 dev.odindeck.launcher.data.pc.UsbAnywhereClient
@@ -366,6 +387,8 @@ class ThemePackRepository {
             }
             p[keyEnabledScrapers] = updated.enabledScraperIds
             p[keyFavoritePlatforms] = updated.favoritePlatformSlugs
+            p[keyEnabledPlugins] = finalPlugins
+            p[keyPluginsMigrated] = true
         }
     }
 
@@ -389,6 +412,17 @@ class ThemePackRepository {
                     rawStreaming + dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS
                 else -> rawStreaming
             }
+        val legacyUsbAnywhere = p.orDefault(keyUsbAnywhereEnabled, false)
+        val rawPlugins = p[keyEnabledPlugins]
+        val pluginsMigrated = p.orDefault(keyPluginsMigrated, false)
+        val resolvedPlugins =
+            if (rawPlugins == null && !pluginsMigrated) {
+                PluginRegistry.resolveUpgradeDefaults(null, legacyUsbAnywhere)
+            } else {
+                PluginRegistry.resolveUpgradeDefaults(rawPlugins, legacyUsbAnywhere)
+            }
+        val resolvedUsbAnywhere = PluginId.USB_ANYWHERE in resolvedPlugins
+        val visibleTabs = PluginRegistry.visibleTabs(resolvedPlugins)
         val gridColumns =
             p
                 .orDefault(keyGridColumns, LauncherPreferences.DEFAULT_GRID_COLUMNS)
@@ -406,7 +440,7 @@ class ThemePackRepository {
             if (rawStartupTab.equals("APPS", ignoreCase = true)) {
                 LauncherPreferences.DEFAULT_STARTUP_TAB
             } else {
-                rawStartupTab
+                ConsoleNavReducer.resolveTab(rawStartupTab, visibleTabs).name
             }
         val usbAnywherePort =
             dev.odindeck.launcher.data.pc.UsbAnywhereClient.sanitizePort(
@@ -437,12 +471,13 @@ class ThemePackRepository {
             gridColumns = gridColumns,
             libraryLayoutMode = layoutMode,
             systemIconPack = iconPack,
-            usbAnywhereEnabled = p.orDefault(keyUsbAnywhereEnabled, false),
+            usbAnywhereEnabled = resolvedUsbAnywhere,
             usbAnywhereAutoHandoff = p.orDefault(keyUsbAnywhereAutoHandoff, false),
             usbAnywherePort = usbAnywherePort,
             enabledStreamingServiceIds = resolvedStreaming,
             enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
             favoritePlatformSlugs = p.orDefault(keyFavoritePlatforms, emptySet()),
+            enabledPluginIds = resolvedPlugins,
         )
     }
 }

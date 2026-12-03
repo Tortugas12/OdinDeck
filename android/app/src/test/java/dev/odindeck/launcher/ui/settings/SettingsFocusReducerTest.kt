@@ -8,10 +8,10 @@ import org.junit.jupiter.api.Test
 
 class SettingsFocusReducerTest {
     @Test
-    fun `starts on category rail with requested, normalized legacy, or default ROMM section`() {
+    fun `starts on category rail with requested, normalized legacy, or default PLUGINS section`() {
         val defaultState = SettingsFocusReducer.initial()
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, defaultState.zone)
-        assertEquals("ROMM", defaultState.selectedCategoryName)
+        assertEquals("PLUGINS", defaultState.selectedCategoryName)
         assertNull(defaultState.editingFieldKey)
         assertFalse(defaultState.focusFirstDetailControl)
 

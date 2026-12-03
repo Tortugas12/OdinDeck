@@ -137,6 +137,8 @@ data class SettingsActions(
     val onScanLocalRoms: () -> Unit = {},
     val onOpenBiosManager: () -> Unit = {},
     val onOffloadSystemRoms: (canonicalSlug: String) -> Unit = {},
+    val onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
+    val onResetPluginsToDefault: () -> Unit = {},
     val onBack: () -> Unit,
 )
 

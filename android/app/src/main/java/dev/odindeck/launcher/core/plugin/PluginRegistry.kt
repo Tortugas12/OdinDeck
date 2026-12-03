@@ -1,0 +1,212 @@
+package dev.odindeck.launcher.core.plugin
+
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.ui.ConsoleNavState
+import dev.odindeck.launcher.ui.ConsoleTab
+
+object PluginRegistry {
+    val builtinPlugins: List<PluginManifest> =
+        listOf(
+            PluginManifest(
+                id = PluginId.ROMM,
+                name = "RomM Server",
+                summary = "Sync ROMs, cloud saves, and BIOS files from your RomM server.",
+                category = "Library",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = true,
+                capabilities =
+                    setOf(
+                        PluginCapability.LIBRARY_SOURCE,
+                        PluginCapability.HUD_TAB,
+                        PluginCapability.SETTINGS_PAGE,
+                        PluginCapability.SESSION_HOOK,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_ROMM,
+                badgeNote = "Controls BIOS tab",
+            ),
+            PluginManifest(
+                id = PluginId.PC_STREAMING,
+                name = "PC Streaming",
+                summary = "Stream PC games via Apollo, Artemis, and Playnite Bridge.",
+                category = "Streaming",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = true,
+                capabilities =
+                    setOf(
+                        PluginCapability.LIBRARY_SOURCE,
+                        PluginCapability.QUICK_CONSOLE_ACTION,
+                        PluginCapability.SETTINGS_PAGE,
+                        PluginCapability.LAUNCH_HOOK,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_PC_STREAMING,
+                badgeNote = "Controls PC Streaming system & Wake PC",
+            ),
+            PluginManifest(
+                id = PluginId.STREAMING_HUB,
+                name = "Streaming Services",
+                summary = "Dedicated Streaming tab for Artemis, PXPlay, XBXPlay, Xbox Cloud, and Steam Link.",
+                category = "Streaming",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = true,
+                capabilities =
+                    setOf(
+                        PluginCapability.HUD_TAB,
+                        PluginCapability.SETTINGS_PAGE,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_STREAMING_SERVICES,
+                badgeNote = "Controls Streaming tab",
+            ),
+            PluginManifest(
+                id = PluginId.TAILSCALE,
+                name = "Tailscale VPN",
+                summary = "Automatic Home LAN and Tailscale failover plus Quick Console VPN toggle.",
+                category = "Network",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = true,
+                capabilities =
+                    setOf(
+                        PluginCapability.HUD_BADGE,
+                        PluginCapability.QUICK_CONSOLE_ACTION,
+                        PluginCapability.SETTINGS_PAGE,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_TAILSCALE,
+                badgeNote = "Controls TS HUD badge",
+            ),
+            PluginManifest(
+                id = PluginId.USB_ANYWHERE,
+                name = "USBAnywhere",
+                summary = "Optional USB/IP companion for wired controllers and Steam Input over LAN or Tailscale.",
+                category = "Network",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = false,
+                capabilities =
+                    setOf(
+                        PluginCapability.QUICK_CONSOLE_ACTION,
+                        PluginCapability.LAUNCH_HOOK,
+                    ),
+                settingsSectionKey = null,
+                badgeNote = "Configured inside PC Streaming",
+            ),
+            PluginManifest(
+                id = PluginId.RETROACHIEVEMENTS,
+                name = "RetroAchievements",
+                summary = "Track earned achievements, progress counters, and hardcore status.",
+                category = "Community",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = true,
+                capabilities =
+                    setOf(
+                        PluginCapability.SETTINGS_PAGE,
+                        PluginCapability.SESSION_HOOK,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_RETROACHIEVEMENTS,
+                badgeNote = null,
+            ),
+        )
+
+    fun resolveUpgradeDefaults(
+        storedPluginIds: Set<String>?,
+        legacyUsbAnywhereEnabled: Boolean,
+    ): Set<String> {
+        if (storedPluginIds != null) {
+            return storedPluginIds.filterTo(linkedSetOf()) { it in PluginId.ALL_BUILTIN }
+        }
+        val defaults = PluginId.DEFAULT_UPGRADE_ENABLED.toMutableSet()
+        if (legacyUsbAnywhereEnabled) {
+            defaults += PluginId.USB_ANYWHERE
+        }
+        return defaults
+    }
+
+    fun visibleTabs(enabledPluginIds: Set<String>): List<ConsoleTab> =
+        ConsoleTab.entries.filter { tab ->
+            when (tab) {
+                ConsoleTab.STREAMING -> PluginId.STREAMING_HUB in enabledPluginIds
+                ConsoleTab.BIOS -> PluginId.ROMM in enabledPluginIds
+                ConsoleTab.HOME,
+                ConsoleTab.ALL_GAMES,
+                ConsoleTab.SYSTEMS,
+                ConsoleTab.DOWNLOADS,
+                -> true
+            }
+        }
+
+    fun visibleSettingsSections(enabledPluginIds: Set<String>): List<String> =
+        ConsoleNavState.SETTINGS_SECTIONS.filter { section ->
+            when (section) {
+                ConsoleNavState.SECTION_ROMM -> PluginId.ROMM in enabledPluginIds
+                ConsoleNavState.SECTION_PC_STREAMING -> PluginId.PC_STREAMING in enabledPluginIds
+                ConsoleNavState.SECTION_STREAMING_SERVICES -> PluginId.STREAMING_HUB in enabledPluginIds
+                ConsoleNavState.SECTION_TAILSCALE -> PluginId.TAILSCALE in enabledPluginIds
+                ConsoleNavState.SECTION_RETROACHIEVEMENTS -> PluginId.RETROACHIEVEMENTS in enabledPluginIds
+                else -> true
+            }
+        }
+
+    fun resolveQuickActions(enabledPluginIds: Set<String>): Set<PluginQuickActionId> =
+        buildSet {
+            if (PluginId.TAILSCALE in enabledPluginIds) {
+                add(PluginQuickActionId.TAILSCALE_TOGGLE)
+            }
+            if (PluginId.PC_STREAMING in enabledPluginIds) {
+                add(PluginQuickActionId.WAKE_PC)
+            }
+            if (PluginId.USB_ANYWHERE in enabledPluginIds) {
+                add(PluginQuickActionId.OPEN_USB_ANYWHERE)
+            }
+        }
+
+    fun isHudBadgeEnabled(
+        badge: PluginHudBadgeId,
+        enabledPluginIds: Set<String>,
+    ): Boolean =
+        when (badge) {
+            PluginHudBadgeId.TAILSCALE_ACTIVE -> PluginId.TAILSCALE in enabledPluginIds
+        }
+
+    fun isGameVisible(
+        game: GameItem,
+        enabledPluginIds: Set<String>,
+    ): Boolean =
+        when (game.sourceType) {
+            SourceType.ROMM -> PluginId.ROMM in enabledPluginIds
+            SourceType.PLAYNITE_PC -> PluginId.PC_STREAMING in enabledPluginIds
+            SourceType.LOCAL,
+            SourceType.LOCAL_ROM,
+            SourceType.ANDROID_APP,
+            -> true
+        }
+
+    fun isPlatformVisible(
+        platform: PlatformItem,
+        enabledPluginIds: Set<String>,
+    ): Boolean =
+        when {
+            platform.sourceType == SourceType.PLAYNITE_PC ||
+                platform.slug.equals("pc_streaming", ignoreCase = true) ||
+                platform.id.equals("pc_artemis", ignoreCase = true) ->
+                PluginId.PC_STREAMING in enabledPluginIds
+            platform.sourceType == SourceType.ROMM ->
+                PluginId.ROMM in enabledPluginIds
+            else -> true
+        }
+
+    fun sanitizeTab(
+        tab: ConsoleTab,
+        enabledPluginIds: Set<String>,
+    ): ConsoleTab {
+        val visible = visibleTabs(enabledPluginIds)
+        return if (tab in visible) tab else visible.firstOrNull() ?: ConsoleTab.HOME
+    }
+
+    fun sanitizeSettingsSection(
+        section: String,
+        enabledPluginIds: Set<String>,
+    ): String {
+        val visible = visibleSettingsSections(enabledPluginIds)
+        return visible.firstOrNull { it.equals(section, ignoreCase = true) }
+            ?: ConsoleNavState.SECTION_PLUGINS
+    }
+}

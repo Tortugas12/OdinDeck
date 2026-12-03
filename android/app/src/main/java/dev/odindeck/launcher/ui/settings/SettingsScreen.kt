@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Image
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
@@ -79,6 +81,7 @@ internal enum class SettingsCategory(
     val title: String,
     val icon: ImageVector,
 ) {
+    PLUGINS("Plugins", Icons.Rounded.Extension),
     ROMM("RomM Server", Icons.Rounded.Cloud),
     STORAGE("Storage & Library", Icons.Rounded.Folder),
     PC_STREAMING("PC Streaming", Icons.Rounded.Computer),
@@ -214,11 +217,19 @@ fun SettingsScreen(
         if (onUpdateFocusState != null) onUpdateFocusState(updated) else localFocusState = updated
     }
 
+    val visibleCategories =
+        remember(prefs.enabledPluginIds) {
+            val visibleKeys = PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds)
+            visibleKeys.mapNotNull { key ->
+                SettingsCategory.entries.firstOrNull { it.name.equals(key, ignoreCase = true) }
+            }
+        }
     val selectedCategory =
-        remember(activeFocusState.selectedCategoryName) {
+        remember(activeFocusState.selectedCategoryName, visibleCategories) {
             val normalized = SettingsFocusReducer.normalizeCategory(activeFocusState.selectedCategoryName)
-            SettingsCategory.entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) }
-                ?: SettingsCategory.ROMM
+            visibleCategories.firstOrNull { it.name.equals(normalized, ignoreCase = true) }
+                ?: visibleCategories.firstOrNull()
+                ?: SettingsCategory.PLUGINS
         }
 
     val detailFirstFocus = remember(selectedCategory) { FocusRequester() }
@@ -257,6 +268,7 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             SettingsCategoryRail(
+                categories = visibleCategories,
                 selected = selectedCategory,
                 data = data,
                 isRailZoneActive = activeFocusState.zone == SettingsFocusZone.CATEGORY_RAIL,
@@ -364,6 +376,12 @@ private fun LazyListScope.settingsDetailItems(
     actions: SettingsActions,
 ) {
     when (selectedCategory) {
+        SettingsCategory.PLUGINS ->
+            pluginsSettingsItems(
+                prefs = data.prefs,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
+            )
         SettingsCategory.ROMM ->
             rommSettingsItems(
                 data.rommState,
@@ -424,6 +442,7 @@ private fun LazyListScope.settingsDetailItems(
 
 @Composable
 private fun SettingsCategoryRail(
+    categories: List<SettingsCategory>,
     selected: SettingsCategory,
     data: SettingsScreenData,
     isRailZoneActive: Boolean,
@@ -434,9 +453,9 @@ private fun SettingsCategoryRail(
     val railListState = rememberLazyListState()
     val requesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
 
-    LaunchedEffect(isRailZoneActive, selected) {
+    LaunchedEffect(isRailZoneActive, selected, categories) {
         if (isRailZoneActive) {
-            val selectedIndex = SettingsCategory.entries.indexOf(selected).coerceAtLeast(0)
+            val selectedIndex = categories.indexOf(selected).coerceAtLeast(0)
             railListState.scrollToItem(selectedIndex)
             withFrameNanos { }
             runCatching { requesters[selected]?.requestFocus() }
@@ -449,7 +468,7 @@ private fun SettingsCategoryRail(
         contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(SettingsCategory.entries, key = { it.name }) { category ->
+        items(categories, key = { it.name }) { category ->
             SettingsRailItem(
                 category = category,
                 isSelected = category == selected,

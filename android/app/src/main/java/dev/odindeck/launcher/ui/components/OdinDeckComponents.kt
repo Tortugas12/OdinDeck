@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,8 @@ import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import dev.odindeck.launcher.ui.systems.SystemMiniBadge
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+
+val LocalShowRetroAchievements = compositionLocalOf { true }
 
 data class TileVisualState(
     val saturation: Float,
@@ -352,7 +355,7 @@ private fun TileOverlayBadges(
                     iconPack = dev.odindeck.launcher.ui.input.LocalSystemIconPack.current,
                 )
             }
-            if (game.raTotalCount > 0) {
+            if (LocalShowRetroAchievements.current && game.raTotalCount > 0) {
                 Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.7f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

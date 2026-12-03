@@ -45,6 +45,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.ParsingUtils
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginQuickActionId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 
@@ -52,7 +55,7 @@ import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 fun BoxScope.QuickConsoleDrawer(
     visible: Boolean,
     tailscaleConnected: Boolean,
-    usbAnywhereEnabled: Boolean,
+    quickActions: Set<PluginQuickActionId> = PluginRegistry.resolveQuickActions(PluginId.DEFAULT_UPGRADE_ENABLED),
     scrapeProgress: LibraryScrapeProgress,
     activeDownloadCount: Int,
     freeStorageBytes: Long,
@@ -86,7 +89,7 @@ fun BoxScope.QuickConsoleDrawer(
         ) {
             QuickDrawerContent(
                 tailscaleConnected = tailscaleConnected,
-                usbAnywhereEnabled = usbAnywhereEnabled,
+                quickActions = quickActions,
                 scrapeProgress = scrapeProgress,
                 activeDownloadCount = activeDownloadCount,
                 freeStorageBytes = freeStorageBytes,
@@ -100,13 +103,24 @@ fun BoxScope.QuickConsoleDrawer(
 @Composable
 private fun QuickDrawerContent(
     tailscaleConnected: Boolean,
-    usbAnywhereEnabled: Boolean,
+    quickActions: Set<PluginQuickActionId>,
     scrapeProgress: LibraryScrapeProgress,
     activeDownloadCount: Int,
     freeStorageBytes: Long,
     firstFocus: FocusRequester,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
+    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
+    val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
+    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
+    val firstAction =
+        when {
+            showTailscale -> PluginQuickActionId.TAILSCALE_TOGGLE
+            showWakePc -> PluginQuickActionId.WAKE_PC
+            showUsbAnywhere -> PluginQuickActionId.OPEN_USB_ANYWHERE
+            else -> null
+        }
+
     Column(
         modifier =
             Modifier
@@ -125,29 +139,35 @@ private fun QuickDrawerContent(
                 Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
             }
         }
-        ConsoleToggleRow(
-            label = "Tailscale VPN",
-            checked = tailscaleConnected,
-            focusRequester = firstFocus,
-            onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
-        )
-        ConsoleButton(
-            onClick = {
-                callbacks.onWakePc()
-                callbacks.onDismiss()
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Wake Gaming PC")
+        if (showTailscale) {
+            ConsoleToggleRow(
+                label = "Tailscale VPN",
+                checked = tailscaleConnected,
+                focusRequester = if (firstAction == PluginQuickActionId.TAILSCALE_TOGGLE) firstFocus else null,
+                onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
+            )
         }
-        if (usbAnywhereEnabled) {
+        if (showWakePc) {
+            ConsoleButton(
+                onClick = {
+                    callbacks.onWakePc()
+                    callbacks.onDismiss()
+                },
+                focusRequester = if (firstAction == PluginQuickActionId.WAKE_PC) firstFocus else null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Wake Gaming PC")
+            }
+        }
+        if (showUsbAnywhere) {
             ConsoleTonalButton(
                 onClick = {
                     callbacks.onDismiss()
                     callbacks.onOpenUsbAnywhere()
                 },
+                focusRequester = if (firstAction == PluginQuickActionId.OPEN_USB_ANYWHERE) firstFocus else null,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
@@ -161,6 +181,7 @@ private fun QuickDrawerContent(
         QuickDrawerStorageAndDownloads(
             activeDownloadCount = activeDownloadCount,
             freeStorageBytes = freeStorageBytes,
+            downloadsFocusRequester = if (firstAction == null) firstFocus else null,
             onOpenDownloads = {
                 callbacks.onDismiss()
                 callbacks.onOpenDownloads()
@@ -206,6 +227,7 @@ private fun QuickDrawerScrapeCard(
 private fun QuickDrawerStorageAndDownloads(
     activeDownloadCount: Int,
     freeStorageBytes: Long,
+    downloadsFocusRequester: FocusRequester?,
     onOpenDownloads: () -> Unit,
 ) {
     Surface(
@@ -229,7 +251,11 @@ private fun QuickDrawerStorageAndDownloads(
             }
         }
     }
-    ConsoleTonalButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
+    ConsoleTonalButton(
+        onClick = onOpenDownloads,
+        focusRequester = downloadsFocusRequester,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(if (activeDownloadCount > 0) "Active Downloads ($activeDownloadCount)" else "Download Queue")
