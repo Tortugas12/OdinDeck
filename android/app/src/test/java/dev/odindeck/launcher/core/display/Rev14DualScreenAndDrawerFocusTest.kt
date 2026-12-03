@@ -180,4 +180,65 @@ class Rev14DualScreenAndDrawerFocusTest {
             resolveActiveDrawerFocusTarget(showAppDrawer = true, showQuickDrawer = false, lastOpenedDrawer = ActiveDrawer.QUICK_CONSOLE),
         )
     }
+
+    @Test
+    fun `shouldAttachCompanionSurface prevents launch storm and enforces cooldown`() {
+        // (a) Initial launch attaches cleanly
+        assertTrue(
+            shouldAttachCompanionSurface(
+                targetDisplayId = 1,
+                activeActivityDisplayId = null,
+                activePresentationDisplayId = null,
+                isPresentationShowing = false,
+                nowMs = 100L,
+                lastLaunchAttemptMs = 0L,
+            ),
+        )
+
+        // (b) Once activeActivityDisplayId matches targetId, repeated refreshes never relaunch even past cooldown
+        assertFalse(
+            shouldAttachCompanionSurface(
+                targetDisplayId = 1,
+                activeActivityDisplayId = 1,
+                activePresentationDisplayId = null,
+                isPresentationShowing = false,
+                nowMs = 10_000L,
+                lastLaunchAttemptMs = 1_000L,
+            ),
+        )
+
+        // (c) Cooldown suppresses rapid retries within 1500ms when not yet attached
+        assertFalse(
+            shouldAttachCompanionSurface(
+                targetDisplayId = 1,
+                activeActivityDisplayId = null,
+                activePresentationDisplayId = null,
+                isPresentationShowing = false,
+                nowMs = 2_000L,
+                lastLaunchAttemptMs = 1_000L,
+            ),
+        )
+
+        // (d) Display ID change or detachment allows re-attach after cooldown
+        assertTrue(
+            shouldAttachCompanionSurface(
+                targetDisplayId = 2,
+                activeActivityDisplayId = 1,
+                activePresentationDisplayId = null,
+                isPresentationShowing = false,
+                nowMs = 2_600L,
+                lastLaunchAttemptMs = 1_000L,
+            ),
+        )
+        assertTrue(
+            shouldAttachCompanionSurface(
+                targetDisplayId = 1,
+                activeActivityDisplayId = null,
+                activePresentationDisplayId = null,
+                isPresentationShowing = false,
+                nowMs = 2_600L,
+                lastLaunchAttemptMs = 1_000L,
+            ),
+        )
+    }
 }

@@ -95,6 +95,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
         )
         applyImmersiveFullscreen()
+        displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
 
         setContent {
             CompanionScreenHost(
@@ -107,6 +108,19 @@ class SecondaryDisplayActivity : ComponentActivity() {
             )
         }
     }
+
+    override fun onDestroy() {
+        displayOrchestrator.onCompanionActivityDetached(currentDisplayId())
+        super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplayId(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            windowManager.defaultDisplay.displayId
+        }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -211,8 +225,8 @@ internal fun CompanionScreenHost(
     var telemetry by remember { mutableStateOf(DeviceTelemetrySnapshot()) }
     var retroArchStatus by remember { mutableStateOf(RetroArchStatus()) }
 
-    LaunchedEffect(state.mode) {
-        if (state.mode == CompanionMode.DISCONNECTED) {
+    LaunchedEffect(state.mode, state.activeCompanionDisplayId) {
+        if (state.mode == CompanionMode.DISCONNECTED && state.activeCompanionDisplayId == null) {
             onDisconnectFinish()
         }
     }

@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.core.display
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.app.Presentation
@@ -8,6 +9,7 @@ import android.content.Intent
 import android.hardware.display.DeviceProductInfo
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import com.topjohnwu.superuser.Shell
@@ -26,8 +28,26 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val LAUNCH_COOLDOWN_MS = 1_500L
+
+internal fun shouldAttachCompanionSurface(
+    targetDisplayId: Int,
+    activeActivityDisplayId: Int?,
+    activePresentationDisplayId: Int?,
+    isPresentationShowing: Boolean,
+    nowMs: Long,
+    lastLaunchAttemptMs: Long,
+    cooldownMs: Long = LAUNCH_COOLDOWN_MS,
+): Boolean {
+    val activityAlreadyAttached = activeActivityDisplayId == targetDisplayId
+    val presentationAlreadyShowing = activePresentationDisplayId == targetDisplayId && isPresentationShowing
+    val inCooldown = lastLaunchAttemptMs > 0L && (nowMs - lastLaunchAttemptMs) in 0 until cooldownMs
+    return !activityAlreadyAttached && !presentationAlreadyShowing && !inCooldown
+}
 
 @Singleton
 class CompanionRuntime
@@ -56,6 +76,14 @@ class DisplayOrchestrator
         private var latestPrefs: LauncherPreferences = LauncherPreferences()
         private var activePresentation: Presentation? = null
         private var presentationFactory: ((Context, Display) -> Presentation)? = null
+        private var hostActivityRef: WeakReference<Activity>? = null
+        private var activeActivityDisplayId: Int? = null
+        private var lastLaunchAttemptMs: Long = 0L
+        private var lastKnownDisplayIds: Set<Int> = emptySet()
+        private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
+
+        @Volatile
+        private var cachedElevatedReady: Boolean = false
         private var listenerRegistered = false
 
         private val displayListener =
@@ -69,12 +97,37 @@ class DisplayOrchestrator
                 }
 
                 override fun onDisplayChanged(displayId: Int) {
-                    refreshDisplays()
+                    val dm = displayManager ?: return
+                    val currentIds = dm.displays.map { it.displayId }.toSet()
+                    if (currentIds != lastKnownDisplayIds) {
+                        refreshDisplays()
+                    }
                 }
             }
 
         fun registerPresentationFactory(factory: (Context, Display) -> Presentation) {
             presentationFactory = factory
+        }
+
+        fun attachHostActivity(activity: Activity) {
+            hostActivityRef = WeakReference(activity)
+        }
+
+        fun detachHostActivity(activity: Activity) {
+            if (hostActivityRef?.get() === activity) {
+                hostActivityRef = null
+                stopCompanionSurface()
+            }
+        }
+
+        fun onCompanionActivityAttached(displayId: Int) {
+            activeActivityDisplayId = displayId
+        }
+
+        fun onCompanionActivityDetached(displayId: Int) {
+            if (activeActivityDisplayId == displayId) {
+                activeActivityDisplayId = null
+            }
         }
 
         fun start() {
@@ -108,16 +161,18 @@ class DisplayOrchestrator
         fun refreshDisplays() {
             val dm = displayManager ?: return
             val descriptors = dm.displays.map(::toDescriptor)
+            lastKnownDisplayIds = descriptors.map { it.displayId }.toSet()
             val inventory =
                 DisplayClassifier.buildInventory(
                     descriptors = descriptors,
                     deviceModel = Build.MODEL.orEmpty(),
                     overrideDisplayId = latestPrefs.dualScreenDisplayOverrideId,
                 )
+            refreshElevatedAvailabilityIfNeeded(
+                allowRoot = latestPrefs.allowRootSaves,
+                allowShizuku = latestPrefs.allowShizukuSaves,
+            )
             val pluginEnabled = PluginId.DUAL_SCREEN_COMPANION in latestPrefs.enabledPluginIds
-            val elevatedReady =
-                (latestPrefs.allowRootSaves && rootAdapter.isAvailable()) ||
-                    (latestPrefs.allowShizukuSaves && shizukuAdapter.isAvailable())
             val selected = inventory.selectedCompanion
             if (!pluginEnabled || !latestPrefs.dualScreenAutoLaunch || selected == null) {
                 stopCompanionSurface()
@@ -128,7 +183,7 @@ class DisplayOrchestrator
                         activeCompanionDisplayId = null,
                         oledShiftEnabled = latestPrefs.dualScreenOledShift,
                         retroArchPort = latestPrefs.dualScreenRetroArchPort,
-                        elevatedInputAvailable = elevatedReady,
+                        elevatedInputAvailable = cachedElevatedReady,
                     )
                 }
                 return
@@ -136,7 +191,6 @@ class DisplayOrchestrator
 
             val targetDisplay = dm.getDisplay(selected.descriptor.displayId) ?: return
             val targetId = selected.descriptor.displayId
-            val previousId = sessionBus.state.value.activeCompanionDisplayId
             sessionBus.updateState { current ->
                 val resolvedMode =
                     when {
@@ -157,11 +211,45 @@ class DisplayOrchestrator
                     activeCompanionDisplayId = targetId,
                     oledShiftEnabled = latestPrefs.dualScreenOledShift,
                     retroArchPort = latestPrefs.dualScreenRetroArchPort,
-                    elevatedInputAvailable = elevatedReady,
+                    elevatedInputAvailable = cachedElevatedReady,
                 )
             }
-            if (previousId != targetId || activePresentation?.display?.displayId != targetId) {
+            if (
+                shouldAttachCompanionSurface(
+                    targetDisplayId = targetId,
+                    activeActivityDisplayId = activeActivityDisplayId,
+                    activePresentationDisplayId = activePresentation?.display?.displayId,
+                    isPresentationShowing = activePresentation?.isShowing == true,
+                    nowMs = SystemClock.elapsedRealtime(),
+                    lastLaunchAttemptMs = lastLaunchAttemptMs,
+                )
+            ) {
                 launchOrAttachSurface(targetDisplay)
+            }
+        }
+
+        private fun refreshElevatedAvailabilityIfNeeded(
+            allowRoot: Boolean,
+            allowShizuku: Boolean,
+        ) {
+            val flags = allowRoot to allowShizuku
+            if (flags == lastElevatedPrefsFlags) return
+            lastElevatedPrefsFlags = flags
+            if (!allowRoot && !allowShizuku) {
+                cachedElevatedReady = false
+                sessionBus.updateState { current ->
+                    if (!current.elevatedInputAvailable) current else current.copy(elevatedInputAvailable = false)
+                }
+                return
+            }
+            scope.launch(Dispatchers.IO) {
+                val ready =
+                    (allowRoot && rootAdapter.isAvailable()) ||
+                        (allowShizuku && shizukuAdapter.isAvailable())
+                cachedElevatedReady = ready
+                sessionBus.updateState { current ->
+                    if (current.elevatedInputAvailable == ready) current else current.copy(elevatedInputAvailable = ready)
+                }
             }
         }
 
@@ -290,17 +378,20 @@ class DisplayOrchestrator
             val intent =
                 Intent().apply {
                     setClassName(context.packageName, COMPANION_ACTIVITY_CLASS)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
             val am = context.getSystemService(ActivityManager::class.java)
             val allowedOnDisplay =
                 am?.isActivityStartAllowedOnDisplay(context, targetDisplay.displayId, intent) == true
+            lastLaunchAttemptMs = SystemClock.elapsedRealtime()
             if (allowedOnDisplay) {
                 activePresentation?.dismiss()
                 activePresentation = null
                 val options = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplay.displayId)
-                runCatching { context.startActivity(intent, options.toBundle()) }
+                val started = runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess
+                activeActivityDisplayId = if (started) targetDisplay.displayId else null
             } else {
+                activeActivityDisplayId = null
                 showPresentationFallback(targetDisplay)
             }
         }
@@ -309,16 +400,18 @@ class DisplayOrchestrator
             if (activePresentation?.display?.displayId == targetDisplay.displayId && activePresentation?.isShowing == true) {
                 return
             }
+            val activity = hostActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed } ?: return
             activePresentation?.dismiss()
             activePresentation =
                 runCatching {
-                    presentationFactory?.invoke(context, targetDisplay)?.also { it.show() }
+                    presentationFactory?.invoke(activity, targetDisplay)?.also { it.show() }
                 }.getOrNull()
         }
 
         private fun stopCompanionSurface() {
             activePresentation?.dismiss()
             activePresentation = null
+            activeActivityDisplayId = null
         }
 
         @Suppress("DEPRECATION")

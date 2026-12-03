@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyImmersiveFullscreen()
         ensureNotificationPermission()
+        companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
             SecondaryDisplayPresentation(
                 context = ctx,
@@ -158,7 +159,6 @@ class MainActivity : ComponentActivity() {
                 retroArchUdpClient = companionRuntime.retroArchUdpClient,
             )
         }
-        companionRuntime.orchestrator.start()
 
         lifecycleScope.launch {
             themePackRepository.observePreferences().collect { prefs ->
@@ -182,6 +182,12 @@ class MainActivity : ComponentActivity() {
                     pickSystemIconLauncher.launch(arrayOf("image/*"))
                 },
             )
+        }
+
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                companionRuntime.orchestrator.start()
+            }
         }
     }
 
@@ -223,11 +229,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         companionRuntime.orchestrator.returnToBrowsingMode()
-        companionRuntime.orchestrator.refreshDisplays()
         resumeEvents.tryEmit(System.currentTimeMillis())
     }
 
     override fun onDestroy() {
+        companionRuntime.orchestrator.detachHostActivity(this)
         companionRuntime.orchestrator.stop()
         super.onDestroy()
     }
