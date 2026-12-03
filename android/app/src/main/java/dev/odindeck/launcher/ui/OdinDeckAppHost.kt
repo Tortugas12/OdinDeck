@@ -45,16 +45,19 @@ import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.data.theme.resolveCouchModeScale
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
 import dev.odindeck.launcher.ui.components.AppDrawerOverlay
 import dev.odindeck.launcher.ui.components.AssignGameCollectionsDialog
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
+import dev.odindeck.launcher.ui.components.Launch3dModeDialog
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
 import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.QuickActionsModal
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
+import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.home.HomeScreen
@@ -80,6 +83,8 @@ import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private data class HostModalState(
     val quickActionsGame: GameItem? = null,
@@ -393,10 +398,18 @@ fun OdinDeckAppHost(
             settingsViewModel = settingsViewModel,
             streamingServicesViewModel = streamingServicesViewModel,
         )
+    val couchFlow =
+        remember(launcherViewModel) {
+            launcherViewModel.companionRuntime.sessionBus.state
+                .map { it.couchModeActive }
+                .distinctUntilChanged()
+        }
+    val couchModeActive by couchFlow.collectAsStateWithLifecycle(initialValue = false)
+    val (couchFontScale, couchGridColumns) = resolveCouchModeScale(couchModeActive, themePack.fontScale, prefs.gridColumns)
     OdinDeckLoadedHost(
         deps = deps,
-        prefs = prefs,
-        themePack = themePack,
+        prefs = if (couchModeActive) prefs.copy(gridColumns = couchGridColumns) else prefs,
+        themePack = if (couchModeActive) themePack.copy(fontScale = couchFontScale) else themePack,
         gamepadActions = gamepadActions,
         resumeEvents = resumeEvents,
     )
@@ -1184,6 +1197,7 @@ private fun GameDetailStage(
             artworkCandidates = artworkCandidates,
             emulatorState = emulatorState,
             showRetroAchievements = prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
+            is3dSbsCapable = current.id in prefs.sbs3dGameIds,
             actions =
                 GameDetailActions(
                     onPrimaryAction = { deps.launchOrDownload(current) },
@@ -1191,6 +1205,10 @@ private fun GameDetailStage(
                     onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
                     onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
                     onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
+                    onToggle3dSbsCapable = {
+                        deps.launcherViewModel.companionRuntime.xrSession
+                            .toggleGame3dCapable(current.id)
+                    },
                     onToggleFavorite = { deps.launcherViewModel.updateGameFlag(current, toggleFavorite = true) },
                     onToggleHidden = { deps.launcherViewModel.updateGameFlag(current, toggleHidden = true) },
                     onSearchArtwork = { kind ->
@@ -1263,6 +1281,8 @@ private fun SettingsStage(
     val scraperConnectionStates by settingsVm.scraperConnectionStates.collectAsStateWithLifecycle()
     val libraryScrapeProgress by launcherVm.libraryScrapeProgress.collectAsStateWithLifecycle()
     val companionState by sessionBus.state.collectAsStateWithLifecycle()
+    val externalPlugins by launcherVm.companionRuntime.externalPluginBridge.plugins
+        .collectAsStateWithLifecycle()
     val storageDiagnostics by settingsVm.storageDiagnostics.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     SettingsScreen(
@@ -1280,6 +1300,7 @@ private fun SettingsStage(
         scraperConnectionStates = scraperConnectionStates,
         libraryScrapeProgress = libraryScrapeProgress,
         detectedDisplays = companionState.detectedDisplays,
+        externalPlugins = externalPlugins,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,
@@ -1403,6 +1424,19 @@ private fun HostDialogOverlays(
     onDismissModal: () -> Unit,
 ) {
     val allGames by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
+    val xrSession = deps.launcherViewModel.companionRuntime.xrSession
+    val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
+    pending3dGame?.let { target ->
+        Launch3dModeDialog(
+            game = target,
+            onLaunch = { use3d, remember ->
+                xrSession.clearPrompt()
+                if (remember) xrSession.rememberChoice(target.id, use3d)
+                deps.launcherViewModel.launchGame(target, deps.onLaunchIntent, launchIn3dSbs = use3d)
+            },
+            onDismiss = xrSession::clearPrompt,
+        )
+    }
     state.modalState.quickActionsGame?.let { target ->
         val liveGame = allGames.firstOrNull { it.id == target.id } ?: target
         QuickActionsModal(
@@ -1419,8 +1453,13 @@ private fun HostDialogOverlays(
                     onOpenCollections = { g -> onUpdateModal(HostModalState(assignCollectionsGame = g)) },
                     onDeleteLocalRom = { g -> deps.launcherViewModel.offloadLocalRom(g.id) },
                     onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
+                    onToggle3dSbsCapable = { g ->
+                        deps.launcherViewModel.companionRuntime.xrSession
+                            .toggleGame3dCapable(g.id)
+                    },
                     onDismiss = onDismissModal,
                 ),
+            is3dSbsCapable = liveGame.id in prefs.sbs3dGameIds,
         )
     }
     state.modalState.assignCollectionsGame?.let { target ->
@@ -1500,6 +1539,10 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
         visible = state.modalState.showQuickDrawer,
         isActiveDrawer = isActiveDrawer,
         isCompanionBlackedOut = companionState.isBlackedOut,
+        xrUi =
+            companionState.xrState?.takeIf { it.isConnected }?.let {
+                QuickConsoleXrUiState(it, prefs.xrUltraWideModeEnabled, companionState.handheldExternalMode)
+            },
         tailscaleConnected = state.tailscaleConnected,
         quickActions = quickActions,
         scrapeProgress = state.scrapeProgress,
@@ -1516,6 +1559,9 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
                 onWakePc = deps.launcherViewModel::wakePcHost,
                 onOpenUsbAnywhere = { deps.launcherViewModel.launchUsbAnywhere(deps.onLaunchIntent) },
                 onToggleCompanionBlackout = companionRuntime.orchestrator::toggleBlackout,
+                onXrCommand = companionRuntime.xrSession::sendCommand,
+                onToggleUltraWide = companionRuntime.xrSession::setUltraWide,
+                onToggleHandheldScreen = companionRuntime.orchestrator::toggleHandheldExternalMode,
                 onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
                 onOpenDownloads = {
                     onDismissDrawers()

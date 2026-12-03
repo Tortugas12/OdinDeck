@@ -122,7 +122,7 @@ fun StreamingScreen(
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
-        key = "${initialFocusKey.orEmpty()}:${streamingServices.size}:$isPcConfigured",
+        key = STREAMING_SCREEN_KEY,
         enabled = initialFocusKey != null,
     )
 

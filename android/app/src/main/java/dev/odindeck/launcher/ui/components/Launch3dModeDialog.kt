@@ -1,0 +1,65 @@
+package dev.odindeck.launcher.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+
+/** Pre-launch 2D (default) vs 3D SBS chooser shown when XR glasses are connected and the game is 3D-capable. */
+@Composable
+fun Launch3dModeDialog(
+    game: GameItem,
+    onLaunch: (use3dSbs: Boolean, rememberChoice: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val swapNintendo = LocalSwapNintendoButtons.current
+    val primaryFocus = rememberDialogInitialFocusRequester(game.id)
+    var rememberChoice by remember(game.id) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier =
+            Modifier
+                .fillMaxWidth(0.62f)
+                .widthIn(min = 420.dp, max = 520.dp)
+                .consoleDialogKeys(swapNintendo, onDismiss),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Choose Display Mode — ${game.title}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ConsoleButton(
+                    onClick = { onLaunch(false, rememberChoice) },
+                    focusRequester = primaryFocus,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Launch in 2D (Default)")
+                }
+                ConsoleTonalButton(
+                    onClick = { onLaunch(true, rememberChoice) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Launch in 3D SBS (3840×1080)")
+                }
+                ConsoleToggleRow(
+                    label = "Remember choice for this game",
+                    checked = rememberChoice,
+                    onCheckedChange = { rememberChoice = it },
+                )
+            }
+        },
+        confirmButton = { ConsoleTextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

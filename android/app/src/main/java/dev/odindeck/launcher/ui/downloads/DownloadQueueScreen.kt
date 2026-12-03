@@ -74,7 +74,7 @@ fun DownloadQueueScreen(
     }
     val targetIndex = remember(tasks) { focusMemory.resolveTargetIndex(DOWNLOADS_SCREEN_KEY, tasks.map { it.taskId }) }
     val initialFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = tasks.size, enabled = tasks.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = tasks.isNotEmpty())
 
     Column(
         modifier =

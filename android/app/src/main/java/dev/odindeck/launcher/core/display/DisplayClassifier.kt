@@ -25,9 +25,15 @@ data class ClassifiedDisplay(
     val role: DisplayRole,
 )
 
+enum class ExternalDisplayKind { NONE, MONITOR, TV_COUCH, VITURE_BEAST }
+
+enum class HandheldExternalMode { OLED_BLACKOUT, COMPANION_DECK }
+
 data class DisplayInventorySnapshot(
     val displays: List<ClassifiedDisplay> = emptyList(),
     val selectedCompanion: ClassifiedDisplay? = null,
+    val selectedExternal: ClassifiedDisplay? = null,
+    val externalKind: ExternalDisplayKind = ExternalDisplayKind.NONE,
 )
 
 object DisplayClassifier {
@@ -82,10 +88,21 @@ object DisplayClassifier {
         descriptors: List<DisplayDescriptor>,
         deviceModel: String = "",
         overrideDisplayId: Int = -1,
+        attachedUsbVidPids: Set<Pair<Int, Int>> = emptySet(),
     ): DisplayInventorySnapshot {
         val classified = descriptors.map { ClassifiedDisplay(it, classify(it, deviceModel)) }
         val selected = selectCompanionDisplay(classified, overrideDisplayId)
-        return DisplayInventorySnapshot(displays = classified, selectedCompanion = selected)
+        val external = classified.firstOrNull { it.role == DisplayRole.EXTERNAL_DISPLAY }
+        val externalKind =
+            external
+                ?.let { UsbDisplayDetector.detectExternalDisplayKind(it.descriptor, attachedUsbVidPids) }
+                ?: ExternalDisplayKind.NONE
+        return DisplayInventorySnapshot(
+            displays = classified,
+            selectedCompanion = selected,
+            selectedExternal = external,
+            externalKind = externalKind,
+        )
     }
 }
 

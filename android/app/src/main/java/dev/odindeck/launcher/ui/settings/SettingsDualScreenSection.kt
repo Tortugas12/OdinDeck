@@ -43,7 +43,7 @@ internal fun LazyListScope.dualScreenSettingsItems(
 ) {
     item(key = "dual_screen_header") {
         SettingsSectionHeader(
-            title = "Dual-Screen Companion",
+            title = "Dual-Screen & XR Display",
             subtitle = "Configure AYN Thor Pro bottom OLED companion, display routing, RetroArch UDP, and auto-yield.",
         )
     }
@@ -93,6 +93,9 @@ internal fun LazyListScope.dualScreenSettingsItems(
             onRequestTextEdit = onRequestTextEdit,
             onUpdateExclusions = { next -> actions.onUpdatePrefs { it.copy(dualScreenYieldExclusions = next) } },
         )
+    }
+    item(key = "xr_display_block") {
+        XrDisplaySettingsBlock(prefs, activeEditingFieldKey, onRequestTextEdit, actions)
     }
 }
 

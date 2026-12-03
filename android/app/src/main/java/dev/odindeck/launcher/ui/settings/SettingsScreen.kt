@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
+import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
@@ -114,6 +115,7 @@ internal data class SettingsScreenData(
     val scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     val libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     val detectedDisplays: List<ClassifiedDisplay> = emptyList(),
+    val externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
 )
 
 internal class RommFormState(
@@ -218,6 +220,7 @@ fun SettingsScreen(
     scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     detectedDisplays: List<ClassifiedDisplay> = emptyList(),
+    externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -265,6 +268,7 @@ fun SettingsScreen(
             scraperConnectionStates = scraperConnectionStates,
             libraryScrapeProgress = libraryScrapeProgress,
             detectedDisplays = detectedDisplays,
+            externalPlugins = externalPlugins,
         )
 
     Column(
@@ -396,6 +400,7 @@ private fun LazyListScope.settingsDetailItems(
         SettingsCategory.PLUGINS ->
             pluginsSettingsItems(
                 prefs = data.prefs,
+                externalPlugins = data.externalPlugins,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )

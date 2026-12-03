@@ -28,7 +28,7 @@ jobs:
 
 
       - name: Run lint, detekt, and unit tests
-        run: ./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest
+        run: ./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest :plugin-api:ktlintCheck :plugin-api:detekt :plugin-api:testDebugUnitTest :viture-beast-plugin:ktlintCheck :viture-beast-plugin:detekt :viture-beast-plugin:testDebugUnitTest
 
       - name: Check signing secrets
         id: signing

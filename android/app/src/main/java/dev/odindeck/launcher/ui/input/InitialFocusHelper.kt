@@ -3,6 +3,10 @@ package dev.odindeck.launcher.ui.input
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
@@ -66,16 +70,27 @@ val LocalSwapNintendoButtons = compositionLocalOf { false }
 val LocalShowSystemBadgeOnTiles = compositionLocalOf { true }
 val LocalSystemIconPack = compositionLocalOf { SystemIconPack.SILHOUETTE }
 
+internal fun shouldRequestInitialFocus(
+    alreadyAcquired: Boolean,
+    enabled: Boolean,
+): Boolean = enabled && !alreadyAcquired
+
+/**
+ * One-shot initial focus acquisition: once focus has been requested for a mounted screen under the
+ * same [key], later state changes (spotlight updates, background syncs) never steal focus back.
+ */
 @Composable
 fun RequestInitialFocus(
     focusRequester: FocusRequester,
     key: Any? = Unit,
     enabled: Boolean = true,
 ) {
+    var hasAcquired by remember(key) { mutableStateOf(false) }
     LaunchedEffect(key, enabled) {
-        if (enabled) {
+        if (shouldRequestInitialFocus(alreadyAcquired = hasAcquired, enabled = enabled)) {
             withFrameNanos { }
             runCatching { focusRequester.requestFocus() }
+            hasAcquired = true
         }
     }
 }

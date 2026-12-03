@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:label="VITURE Beast XR Plugin">
+        <service
+            android:name=".VitureBeastPluginService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.odindeck.PLUGIN" />
+            </intent-filter>
+            <meta-data
+                android:name="dev.odindeck.plugin.id"
+                android:value="viture_beast_xr" />
+        </service>
+    </application>
+</manifest>

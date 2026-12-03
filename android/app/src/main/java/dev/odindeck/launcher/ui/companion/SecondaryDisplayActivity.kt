@@ -224,8 +224,10 @@ internal fun CompanionScreenHost(
     retroArchUdpClient: RetroArchUdpClient,
     isActivityHost: Boolean,
     onDisconnectFinish: () -> Unit,
+    modeOverride: CompanionMode? = null,
 ) {
-    val state by sessionBus.state.collectAsStateWithLifecycle()
+    val busState by sessionBus.state.collectAsStateWithLifecycle()
+    val state = if (modeOverride != null) busState.copy(mode = modeOverride) else busState
     val prefsFlow = remember(themePackRepository) { themePackRepository.observePreferences() }
     val prefs by prefsFlow.collectAsStateWithLifecycle(initialValue = LauncherPreferences())
     val themePack = remember(prefs, themePackRepository) { themePackRepository.resolveThemePack(prefs) }
@@ -315,7 +317,7 @@ internal fun CompanionRootScreen(
 }
 
 @Composable
-private fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
+internal fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
     Surface(
         color = Color.Black,
         modifier =

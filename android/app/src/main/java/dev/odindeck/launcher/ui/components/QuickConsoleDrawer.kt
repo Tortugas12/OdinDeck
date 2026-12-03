@@ -68,6 +68,7 @@ fun BoxScope.QuickConsoleDrawer(
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
     isCompanionBlackedOut: Boolean = false,
+    xrUi: QuickConsoleXrUiState? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -106,6 +107,7 @@ fun BoxScope.QuickConsoleDrawer(
                 firstFocus = firstFocus,
                 isActiveDrawer = isActiveDrawer,
                 isCompanionBlackedOut = isCompanionBlackedOut,
+                xrUi = xrUi,
                 callbacks = callbacks,
             )
         }
@@ -122,6 +124,7 @@ private fun QuickDrawerContent(
     firstFocus: FocusRequester,
     isActiveDrawer: Boolean,
     isCompanionBlackedOut: Boolean,
+    xrUi: QuickConsoleXrUiState?,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val hasAnyPluginAction =
@@ -161,6 +164,14 @@ private fun QuickDrawerContent(
                 firstFocus = firstFocus,
                 isCompanionBlackedOut = isCompanionBlackedOut,
                 callbacks = callbacks,
+            )
+        }
+        if (xrUi != null && xrUi.xrState.isConnected) {
+            QuickConsoleXrSection(
+                ui = xrUi,
+                onCommand = callbacks.onXrCommand,
+                onToggleUltraWide = callbacks.onToggleUltraWide,
+                onToggleHandheldScreen = callbacks.onToggleHandheldScreen,
             )
         }
         if (scrapeProgress.isRunning) {

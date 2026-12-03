@@ -87,10 +87,37 @@ data class LauncherPreferences(
     val dualScreenDisplayOverrideId: Int = -1,
     val dualScreenRetroArchPort: Int = DEFAULT_RETROARCH_UDP_PORT,
     val dualScreenYieldExclusions: Set<String> = emptySet(),
+    val externalDisplayAutoRoute: Boolean = true,
+    val couchModeTvScaling: Boolean = true,
+    val handheldExternalScreenMode: String = HANDHELD_MODE_COMPANION_DECK,
+    val xrUltraWideModeEnabled: Boolean = false,
+    val apolloUltraWideAppUuid: String = "",
+    val xrGlanceDownEnabled: Boolean = true,
+    val xrGlanceDownTriggerPitchDeg: Int = DEFAULT_GLANCE_DOWN_PITCH_DEG,
+    val xrGlanceDownDebounceMs: Int = DEFAULT_GLANCE_DOWN_DEBOUNCE_MS,
+    val sbs3dGameIds: Set<String> = emptySet(),
+    val sbs3dAlwaysGameIds: Set<String> = emptySet(),
+    val sbs3dNeverPromptGameIds: Set<String> = emptySet(),
+    val disabledExternalPluginIds: Set<String> = emptySet(),
 ) {
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
+    fun isExternalPluginEnabled(pluginId: String): Boolean = pluginId !in disabledExternalPluginIds
+
+    fun withExternalPluginEnabled(
+        pluginId: String,
+        enabled: Boolean,
+    ): LauncherPreferences =
+        copy(
+            disabledExternalPluginIds =
+                if (enabled) disabledExternalPluginIds - pluginId else disabledExternalPluginIds + pluginId,
+        )
+
     companion object {
+        const val HANDHELD_MODE_OLED_BLACKOUT = "OLED_BLACKOUT"
+        const val HANDHELD_MODE_COMPANION_DECK = "COMPANION_DECK"
+        const val DEFAULT_GLANCE_DOWN_PITCH_DEG = -22
+        const val DEFAULT_GLANCE_DOWN_DEBOUNCE_MS = 250
         const val BUILTIN_DARK_ID = "odindeck_dark"
         const val BUILTIN_OLED_ID = "odindeck_oled"
         const val BUILTIN_LIGHT_ID = "odindeck_light"
@@ -185,6 +212,18 @@ class ThemePackRepository {
     private val keyDualScreenDisplayOverrideId = intPreferencesKey("dual_screen_display_override_id")
     private val keyDualScreenRetroArchPort = intPreferencesKey("dual_screen_retroarch_port")
     private val keyDualScreenYieldExclusions = stringSetPreferencesKey("dual_screen_yield_exclusions")
+    private val keyExternalDisplayAutoRoute = booleanPreferencesKey("external_display_auto_route")
+    private val keyCouchModeTvScaling = booleanPreferencesKey("couch_mode_tv_scaling")
+    private val keyHandheldExternalScreenMode = stringPreferencesKey("handheld_external_screen_mode")
+    private val keyXrUltraWideModeEnabled = booleanPreferencesKey("xr_ultrawide_mode_enabled")
+    private val keyApolloUltraWideAppUuid = stringPreferencesKey("apollo_ultrawide_app_uuid")
+    private val keyXrGlanceDownEnabled = booleanPreferencesKey("xr_glance_down_enabled")
+    private val keyXrGlanceDownTriggerPitchDeg = intPreferencesKey("xr_glance_down_trigger_pitch_deg")
+    private val keyXrGlanceDownDebounceMs = intPreferencesKey("xr_glance_down_debounce_ms")
+    private val keySbs3dGameIds = stringSetPreferencesKey("sbs3d_game_ids")
+    private val keySbs3dAlwaysGameIds = stringSetPreferencesKey("sbs3d_always_game_ids")
+    private val keySbs3dNeverPromptGameIds = stringSetPreferencesKey("sbs3d_never_prompt_game_ids")
+    private val keyDisabledExternalPlugins = stringSetPreferencesKey("disabled_external_plugin_ids")
     private val keyDualScreenMigrated = booleanPreferencesKey("plugins_v2_dual_screen_migrated")
 
     val builtinDark =
@@ -404,8 +443,34 @@ class ThemePackRepository {
             p[keyEnabledPlugins] = finalPlugins
             p[keyPluginsMigrated] = true
             writeDualScreenPreferences(p, updated)
+            writeXrPreferences(p, updated)
         }
     }
+
+    private fun writeXrPreferences(
+        p: androidx.datastore.preferences.core.MutablePreferences,
+        updated: LauncherPreferences,
+    ) {
+        p[keyExternalDisplayAutoRoute] = updated.externalDisplayAutoRoute
+        p[keyCouchModeTvScaling] = updated.couchModeTvScaling
+        p[keyHandheldExternalScreenMode] = sanitizeHandheldMode(updated.handheldExternalScreenMode)
+        p[keyXrUltraWideModeEnabled] = updated.xrUltraWideModeEnabled
+        p[keyApolloUltraWideAppUuid] = updated.apolloUltraWideAppUuid
+        p[keyXrGlanceDownEnabled] = updated.xrGlanceDownEnabled
+        p[keyXrGlanceDownTriggerPitchDeg] = updated.xrGlanceDownTriggerPitchDeg.coerceIn(-60, -5)
+        p[keyXrGlanceDownDebounceMs] = updated.xrGlanceDownDebounceMs.coerceIn(50, 2000)
+        p[keySbs3dGameIds] = updated.sbs3dGameIds
+        p[keySbs3dAlwaysGameIds] = updated.sbs3dAlwaysGameIds
+        p[keySbs3dNeverPromptGameIds] = updated.sbs3dNeverPromptGameIds
+        p[keyDisabledExternalPlugins] = updated.disabledExternalPluginIds
+    }
+
+    private fun sanitizeHandheldMode(mode: String): String =
+        if (mode == LauncherPreferences.HANDHELD_MODE_OLED_BLACKOUT) {
+            LauncherPreferences.HANDHELD_MODE_OLED_BLACKOUT
+        } else {
+            LauncherPreferences.HANDHELD_MODE_COMPANION_DECK
+        }
 
     private fun writeDualScreenPreferences(
         p: androidx.datastore.preferences.core.MutablePreferences,
@@ -451,6 +516,27 @@ class ThemePackRepository {
         key: androidx.datastore.preferences.core.Preferences.Key<T>,
         default: T,
     ): T = this[key] ?: default
+
+    private fun LauncherPreferences.withXrPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
+        copy(
+            externalDisplayAutoRoute = p.orDefault(keyExternalDisplayAutoRoute, true),
+            couchModeTvScaling = p.orDefault(keyCouchModeTvScaling, true),
+            handheldExternalScreenMode =
+                sanitizeHandheldMode(
+                    p.orDefault(keyHandheldExternalScreenMode, LauncherPreferences.HANDHELD_MODE_COMPANION_DECK),
+                ),
+            xrUltraWideModeEnabled = p.orDefault(keyXrUltraWideModeEnabled, false),
+            apolloUltraWideAppUuid = p.orDefault(keyApolloUltraWideAppUuid, ""),
+            xrGlanceDownEnabled = p.orDefault(keyXrGlanceDownEnabled, true),
+            xrGlanceDownTriggerPitchDeg =
+                p.orDefault(keyXrGlanceDownTriggerPitchDeg, LauncherPreferences.DEFAULT_GLANCE_DOWN_PITCH_DEG),
+            xrGlanceDownDebounceMs =
+                p.orDefault(keyXrGlanceDownDebounceMs, LauncherPreferences.DEFAULT_GLANCE_DOWN_DEBOUNCE_MS),
+            sbs3dGameIds = p.orDefault(keySbs3dGameIds, emptySet()),
+            sbs3dAlwaysGameIds = p.orDefault(keySbs3dAlwaysGameIds, emptySet()),
+            sbs3dNeverPromptGameIds = p.orDefault(keySbs3dNeverPromptGameIds, emptySet()),
+            disabledExternalPluginIds = p.orDefault(keyDisabledExternalPlugins, emptySet()),
+        )
 
     private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences {
         val rawStreaming = p[keyEnabledStreamingServices]
@@ -529,6 +615,20 @@ class ThemePackRepository {
                     p.orDefault(keyDualScreenRetroArchPort, LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT),
                 ),
             dualScreenYieldExclusions = p.orDefault(keyDualScreenYieldExclusions, emptySet()),
-        )
+        ).withXrPreferences(p)
     }
 }
+
+/** Couch Mode (10-foot TV) scaling: larger text and one fewer grid column (never below 4). */
+fun resolveCouchModeScale(
+    isCouchMode: Boolean,
+    baseFontScale: Float,
+    baseGridColumns: Int,
+): Pair<Float, Int> =
+    if (isCouchMode) {
+        (baseFontScale * COUCH_MODE_FONT_FACTOR) to (baseGridColumns - 1).coerceAtLeast(LauncherPreferences.MIN_GRID_COLUMNS)
+    } else {
+        baseFontScale to baseGridColumns
+    }
+
+private const val COUCH_MODE_FONT_FACTOR = 1.18f

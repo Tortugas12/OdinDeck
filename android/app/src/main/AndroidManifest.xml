@@ -20,6 +20,12 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <queries>
+        <intent>
+            <action android:name="dev.odindeck.PLUGIN" />
+        </intent>
+    </queries>
+
     <application
         android:name=".OdinDeckApp"
         android:allowBackup="false"

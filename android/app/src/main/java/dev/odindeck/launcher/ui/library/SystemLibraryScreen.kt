@@ -234,7 +234,7 @@ private fun LibraryGamesGrid(
     val gameIds = remember(games) { games.map { it.id } }
     val targetIndex = remember(screenKey, gameIds) { focusMemory.resolveTargetIndex(screenKey, gameIds) }
     val initialFocus = remember(screenKey) { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = "$screenKey:${games.size}", enabled = games.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialFocus, key = screenKey, enabled = games.isNotEmpty())
 
     LazyVerticalGrid(
         state = gridState,
@@ -287,7 +287,7 @@ private fun LibrarySingleRowCarousel(
     val gameIds = remember(games) { games.map { it.id } }
     val targetIndex = remember(screenKey, gameIds) { focusMemory.resolveTargetIndex(screenKey, gameIds) }
     val initialFocus = remember(screenKey) { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = "$screenKey:${games.size}", enabled = games.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialFocus, key = screenKey, enabled = games.isNotEmpty())
 
     Box(
         modifier = Modifier.fillMaxSize(),

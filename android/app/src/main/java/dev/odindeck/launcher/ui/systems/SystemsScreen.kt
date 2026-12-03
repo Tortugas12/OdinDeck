@@ -189,7 +189,7 @@ private fun SystemsGrid(
     val platformIds = remember(platforms) { platforms.map { it.id } }
     val targetIndex = remember(platformIds) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
     val initialItemFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialItemFocus, key = platforms.size, enabled = platforms.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialItemFocus, key = SYSTEMS_SCREEN_KEY, enabled = platforms.isNotEmpty())
 
     LazyVerticalGrid(
         state = gridState,
@@ -241,7 +241,7 @@ private fun SystemsSingleRowCarousel(
     val platformIds = remember(platforms) { platforms.map { it.id } }
     val targetIndex = remember(platformIds) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
     val initialItemFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialItemFocus, key = platforms.size, enabled = platforms.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialItemFocus, key = SYSTEMS_SCREEN_KEY, enabled = platforms.isNotEmpty())
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
         LazyRow(

@@ -3,6 +3,7 @@ package dev.odindeck.launcher.core.display
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.telemetry.RetroArchCommand
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.plugin.XrDeviceStateDto
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,7 +49,15 @@ data class CompanionDisplayState(
     val oledShiftEnabled: Boolean = true,
     val elevatedInputAvailable: Boolean = false,
     val retroArchPort: Int = LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT,
-)
+    val activeExternalDisplayId: Int? = null,
+    val externalDisplayKind: ExternalDisplayKind = ExternalDisplayKind.NONE,
+    val handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
+    val couchModeActive: Boolean = false,
+    val isSession3dSbsActive: Boolean = false,
+    val xrState: XrDeviceStateDto? = null,
+) {
+    val isInGameOnExternalDisplay: Boolean get() = activeExternalDisplayId != null && activeGame != null
+}
 
 sealed interface CompanionCommand {
     data class LaunchOrDownload(

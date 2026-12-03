@@ -209,7 +209,7 @@ private fun BiosContentList(
     }
     val targetIndex = remember(filtered) { focusMemory.resolveTargetIndex(BIOS_SCREEN_KEY, filtered.map { it.id.toString() }) }
     val initialFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = filtered.size, enabled = filtered.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialFocus, key = "tab:BIOS", enabled = filtered.isNotEmpty())
 
     when {
         isLoading && filtered.isEmpty() -> {

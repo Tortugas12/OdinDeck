@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionRuntime
+import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.core.display.Launch3dResolution
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameCollection
@@ -102,7 +104,7 @@ class LauncherViewModel
                     when (cmd) {
                         is CompanionCommand.LaunchOrDownload ->
                             allGames.value.firstOrNull { it.id == cmd.gameId }?.let { game ->
-                                launchGame(game) { _companionEffects.tryEmit(CompanionHostEffect.LaunchIntent(it)) }
+                                launchGame(game, onLaunchIntent = { _companionEffects.tryEmit(CompanionHostEffect.LaunchIntent(it)) })
                             }
                         is CompanionCommand.ToggleFavorite ->
                             allGames.value.firstOrNull { it.id == cmd.gameId }?.let { game ->
@@ -397,17 +399,35 @@ class LauncherViewModel
             }
         }
 
+        /**
+         * [launchIn3dSbs] = null lets the 2D-default/3D SBS policy decide (and prompt when needed);
+         * an explicit value is the user's answer from the pre-launch dialog.
+         */
         fun launchGame(
             game: GameItem,
             onLaunchIntent: (Intent) -> Unit,
+            launchIn3dSbs: Boolean? = null,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
-                when (val result = launchCoordinator.launchGame(game)) {
+                val xr = companionRuntime.xrSession
+                val use3d =
+                    when (if (launchIn3dSbs != null || !game.isInstalled) null else xr.resolveLaunch(game)) {
+                        Launch3dResolution.PROMPT_USER -> {
+                            xr.requestPrompt(game)
+                            return@launch
+                        }
+                        Launch3dResolution.LAUNCH_3D_SBS -> true
+                        else -> launchIn3dSbs == true
+                    }
+                when (val result = launchCoordinator.launchGame(game, xr.ultraWideAppUuidOrNull())) {
                     is LaunchActionResult.LaunchIntent -> {
                         playSessionTracker.startSession(game)
                         val targetPackage = result.intent.component?.packageName ?: result.intent.`package`
-                        companionRuntime.orchestrator.enterInGameMode(game, targetPackage)
+                        companionRuntime.orchestrator.enterInGameMode(game, targetPackage, use3d)
                         result.bannerMessage?.let { postBanner(it) }
+                        companionRuntime.orchestrator.resolveGameLaunchDisplayId()?.let {
+                            result.intent.putExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, it)
+                        }
                         onLaunchIntent(result.intent)
                     }
                     is LaunchActionResult.Info -> postBanner(result.message)

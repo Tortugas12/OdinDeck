@@ -88,6 +88,7 @@ data class GameDetailActions(
     val onRefreshRa: () -> Unit,
     val onSelectEmulator: (ResolvedEmulator) -> Unit = {},
     val onResetEmulatorToDefault: () -> Unit = {},
+    val onToggle3dSbsCapable: () -> Unit = {},
     val onBack: () -> Unit,
 )
 
@@ -139,6 +140,7 @@ data class SettingsActions(
     val onOffloadSystemRoms: (canonicalSlug: String) -> Unit = {},
     val onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onResetPluginsToDefault: () -> Unit = {},
+    val onToggleExternalPlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onTestRetroArchUdp: (port: Int) -> Unit = {},
     val onRefreshDisplays: () -> Unit = {},
     val onTestRootAccess: () -> Unit = {},
@@ -175,6 +177,7 @@ data class QuickActionsCallbacks(
     val onOpenCollections: (GameItem) -> Unit = {},
     val onDeleteLocalRom: (GameItem) -> Unit,
     val onToggleHidden: (GameItem) -> Unit,
+    val onToggle3dSbsCapable: (GameItem) -> Unit = {},
     val onDismiss: () -> Unit,
 )
 
@@ -190,6 +193,9 @@ data class QuickConsoleDrawerCallbacks(
     val onWakePc: () -> Unit,
     val onOpenUsbAnywhere: () -> Unit = {},
     val onToggleCompanionBlackout: () -> Unit = {},
+    val onXrCommand: (dev.odindeck.plugin.XrCommandDto) -> Unit = {},
+    val onToggleUltraWide: (Boolean) -> Unit = {},
+    val onToggleHandheldScreen: () -> Unit = {},
     val onCancelScrape: () -> Unit,
     val onOpenDownloads: () -> Unit,
     val onOpenStats: () -> Unit,

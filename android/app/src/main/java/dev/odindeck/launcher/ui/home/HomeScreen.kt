@@ -129,14 +129,15 @@ fun HomeScreen(
     var spotlightGame by remember(recentGames) { mutableStateOf(recentGames.firstOrNull()) }
     val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
     val savedFocusId = remember { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
+    val hasSpotlight = activeSpotlight != null
     val restoredTargetId =
-        remember(savedFocusId, activeSpotlight?.id, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
-            resolveHomeFocusTarget(savedFocusId, activeSpotlight != null, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
+        remember(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
+            resolveHomeFocusTarget(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
         }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
-        key = "$restoredTargetId:${activeSpotlight?.id ?: "empty"}",
+        key = HOME_SCREEN_KEY,
         enabled = restoredTargetId != null,
     )
 

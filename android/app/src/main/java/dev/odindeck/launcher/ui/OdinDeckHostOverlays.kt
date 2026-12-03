@@ -300,6 +300,9 @@ internal fun buildHostSettingsActions(
         onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.BIOS)) },
         onTogglePlugin = settingsVm::togglePlugin,
         onResetPluginsToDefault = settingsVm::resetPluginsToDefault,
+        onToggleExternalPlugin = { pluginId, enabled ->
+            settingsVm.updatePreferences { it.withExternalPluginEnabled(pluginId, enabled) }
+        },
         onTestRetroArchUdp = { port ->
             scope.launch {
                 val st = companion.retroArchUdpClient.queryStatus(port)

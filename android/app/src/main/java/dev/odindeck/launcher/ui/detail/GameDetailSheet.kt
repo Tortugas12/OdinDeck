@@ -86,6 +86,7 @@ fun GameDetailScreen(
     artworkCandidates: List<ArtworkCandidate>,
     emulatorState: GameEmulatorUiState? = null,
     showRetroAchievements: Boolean = true,
+    is3dSbsCapable: Boolean = false,
     actions: GameDetailActions,
     modifier: Modifier = Modifier,
 ) {
@@ -113,7 +114,14 @@ fun GameDetailScreen(
                 onBack = actions.onBack,
             )
         }
-        item { GameDetailHeroSection(game = game, primaryFocusRequester = primaryFocus, actions = actions) }
+        item {
+            GameDetailHeroSection(
+                game = game,
+                is3dSbsCapable = is3dSbsCapable,
+                primaryFocusRequester = primaryFocus,
+                actions = actions,
+            )
+        }
         if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
             item(key = "emulator_selector") {
                 EmulatorSelectorCard(
@@ -157,6 +165,7 @@ fun GameDetailScreen(
 @Composable
 private fun GameDetailHeroSection(
     game: GameItem,
+    is3dSbsCapable: Boolean,
     primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
 ) {
@@ -174,7 +183,12 @@ private fun GameDetailHeroSection(
             game.summary?.takeIf { it.isNotBlank() }?.let { summary ->
                 Text(summary, style = MaterialTheme.typography.bodyMedium, maxLines = 4)
             }
-            GameDetailActionRow(game = game, primaryFocusRequester = primaryFocusRequester, actions = actions)
+            GameDetailActionRow(
+                game = game,
+                is3dSbsCapable = is3dSbsCapable,
+                primaryFocusRequester = primaryFocusRequester,
+                actions = actions,
+            )
             Text(
                 text = "Completion Status",
                 style = MaterialTheme.typography.labelMedium,
@@ -200,6 +214,7 @@ private fun GameDetailHeroSection(
 @Composable
 private fun GameDetailActionRow(
     game: GameItem,
+    is3dSbsCapable: Boolean,
     primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
 ) {
@@ -271,6 +286,9 @@ private fun GameDetailActionRow(
         }
         ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
             Text(if (game.isHidden) "Unhide" else "Hide")
+        }
+        ConsoleOutlinedButton(onClick = actions.onToggle3dSbsCapable) {
+            Text(if (is3dSbsCapable) "3D SBS Capable: On" else "3D SBS Capable: Off")
         }
     }
 }

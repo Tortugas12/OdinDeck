@@ -1,6 +1,8 @@
 package dev.odindeck.launcher
 
 import android.Manifest
+import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,12 +15,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
+import dev.odindeck.launcher.core.display.DisplayOrchestrator
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
@@ -26,6 +32,7 @@ import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.OdinDeckAppHost
+import dev.odindeck.launcher.ui.companion.HandheldExternalScreenOverlay
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
@@ -147,6 +154,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyImmersiveFullscreen()
         ensureNotificationPermission()
+        companionRuntime.externalPluginBridge.start()
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
             SecondaryDisplayPresentation(
@@ -167,21 +175,31 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            OdinDeckAppHost(
-                gamepadActions = gamepadActions,
-                resumeEvents = resumeEvents,
-                onLaunchIntent = ::launchExternalIntentSafely,
-                onRequestHomeRole = ::requestDefaultHomeRole,
-                onOpenDeviceSettings = ::openAndroidDeviceSettings,
-                onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                onEnsureNotificationPermission = ::ensureNotificationPermission,
-                onPickSystemIcon = { platformId, slug ->
-                    pendingSystemIconTarget = platformId to slug
-                    pickSystemIconLauncher.launch(arrayOf("image/*"))
-                },
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                OdinDeckAppHost(
+                    gamepadActions = gamepadActions,
+                    resumeEvents = resumeEvents,
+                    onLaunchIntent = ::launchExternalIntentSafely,
+                    onRequestHomeRole = ::requestDefaultHomeRole,
+                    onOpenDeviceSettings = ::openAndroidDeviceSettings,
+                    onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                    onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                    onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                    onEnsureNotificationPermission = ::ensureNotificationPermission,
+                    onPickSystemIcon = { platformId, slug ->
+                        pendingSystemIconTarget = platformId to slug
+                        pickSystemIconLauncher.launch(arrayOf("image/*"))
+                    },
+                )
+                HandheldExternalScreenOverlay(
+                    sessionBus = companionRuntime.sessionBus,
+                    themePackRepository = themePackRepository,
+                    database = database,
+                    telemetryReader = telemetryReader,
+                    retroArchUdpClient = companionRuntime.retroArchUdpClient,
+                    onToggleHandheldMode = companionRuntime.orchestrator::toggleHandheldExternalMode,
+                )
+            }
         }
 
         window.decorView.post {
@@ -236,6 +254,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         companionRuntime.orchestrator.detachHostActivity(this)
         companionRuntime.orchestrator.stop()
+        companionRuntime.externalPluginBridge.stop()
         super.onDestroy()
     }
 
@@ -270,7 +289,22 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun launchExternalIntentSafely(intent: Intent) {
+        // Game launches carry an internal target-display extra; strip it so emulators never see it.
+        val targetDisplayId =
+            intent
+                .getIntExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, NO_DISPLAY)
+                .takeIf { it != NO_DISPLAY }
+        intent.removeExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID)
         // Never mutate lockscreen/system wallpaper before launching an emulator or Artemis.
+        val allowedDisplayId =
+            targetDisplayId?.takeIf {
+                getSystemService(ActivityManager::class.java)
+                    ?.isActivityStartAllowedOnDisplay(this, it, intent) == true
+            }
+        if (allowedDisplayId != null) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(allowedDisplayId)
+            if (runCatching { startActivity(intent, options.toBundle()) }.isSuccess) return
+        }
         runCatching { startActivity(intent) }
     }
 
@@ -290,3 +324,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private const val NO_DISPLAY = -1

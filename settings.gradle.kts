@@ -22,5 +22,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "OdinDeck"
-include(":app")
+include(":app", ":plugin-api", ":viture-beast-plugin")
 project(":app").projectDir = file("android/app")
+project(":plugin-api").projectDir = file("android/plugin-api")
+project(":viture-beast-plugin").projectDir = file("plugins/viture-beast-plugin")
