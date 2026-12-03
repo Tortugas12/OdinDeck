@@ -1,0 +1,146 @@
+package dev.odindeck.launcher.core.display
+
+import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+
+enum class DisplayRole {
+    MAIN,
+    BUILTIN_COMPANION,
+    EXTERNAL_DISPLAY,
+    VIRTUAL_OVERLAY,
+}
+
+data class DisplayDescriptor(
+    val displayId: Int,
+    val name: String,
+    val widthPx: Int,
+    val heightPx: Int,
+    val refreshHz: Float,
+    val flags: Int,
+    val isInternalSink: Boolean?,
+    val isDirectExternalSink: Boolean?,
+)
+
+data class ClassifiedDisplay(
+    val descriptor: DisplayDescriptor,
+    val role: DisplayRole,
+)
+
+data class DisplayInventorySnapshot(
+    val displays: List<ClassifiedDisplay> = emptyList(),
+    val selectedCompanion: ClassifiedDisplay? = null,
+)
+
+object DisplayClassifier {
+    const val DISPLAY_FLAG_PRIVATE = 4
+    const val DISPLAY_FLAG_PRESENTATION = 8
+
+    private val VIRTUAL_NAME_TOKENS = listOf("virtual", "overlay", "scrcpy", "mirror", "cast")
+
+    fun classify(
+        descriptor: DisplayDescriptor,
+        deviceModel: String = "",
+    ): DisplayRole {
+        if (descriptor.displayId == 0) {
+            return DisplayRole.MAIN
+        }
+        val lowerName = descriptor.name.lowercase()
+        val isPrivateFlag = (descriptor.flags and DISPLAY_FLAG_PRIVATE) != 0
+        if (isPrivateFlag || VIRTUAL_NAME_TOKENS.any { token -> lowerName.contains(token) }) {
+            return DisplayRole.VIRTUAL_OVERLAY
+        }
+        val isThorInternalSize =
+            (deviceModel.contains("Thor", ignoreCase = true) || deviceModel.contains("AYN", ignoreCase = true)) &&
+                descriptor.widthPx in 1000..1400 &&
+                descriptor.heightPx in 900..1400
+        if (descriptor.isInternalSink == true || isThorInternalSize) {
+            return DisplayRole.BUILTIN_COMPANION
+        }
+        val isPresentationFlag = (descriptor.flags and DISPLAY_FLAG_PRESENTATION) != 0
+        if (descriptor.isDirectExternalSink == true || isPresentationFlag) {
+            return DisplayRole.EXTERNAL_DISPLAY
+        }
+        return DisplayRole.BUILTIN_COMPANION
+    }
+
+    fun selectCompanionDisplay(
+        displays: List<ClassifiedDisplay>,
+        overrideDisplayId: Int = -1,
+    ): ClassifiedDisplay? {
+        if (overrideDisplayId > 0) {
+            val overridden =
+                displays.firstOrNull {
+                    it.descriptor.displayId == overrideDisplayId && it.role != DisplayRole.MAIN
+                }
+            if (overridden != null) {
+                return overridden
+            }
+        }
+        return displays.firstOrNull { it.role == DisplayRole.BUILTIN_COMPANION }
+    }
+
+    fun buildInventory(
+        descriptors: List<DisplayDescriptor>,
+        deviceModel: String = "",
+        overrideDisplayId: Int = -1,
+    ): DisplayInventorySnapshot {
+        val classified = descriptors.map { ClassifiedDisplay(it, classify(it, deviceModel)) }
+        val selected = selectCompanionDisplay(classified, overrideDisplayId)
+        return DisplayInventorySnapshot(displays = classified, selectedCompanion = selected)
+    }
+}
+
+object DualScreenAutoYieldPolicy {
+    val DEFAULT_YIELD_SLUGS: Set<String> = setOf("nds", "ds", "3ds", "n3ds", "wiiu")
+
+    val DEFAULT_YIELD_PACKAGES: Set<String> =
+        setOf(
+            "org.azahar_emu.azahar",
+            "io.github.lime3ds.android",
+            "org.citra.citra_emu",
+            "org.citra.citra_emu.canary",
+            "me.magnum.melonds",
+            "me.magnum.melonds.nightly",
+            "me.magnum.melonds.dev",
+            "com.dsemu.drastic",
+            "info.cemu.cemu",
+        )
+
+    fun shouldYield(
+        platformSlug: String?,
+        packageName: String?,
+        userExclusions: Set<String> = emptySet(),
+    ): Boolean = resolveYieldReason(platformSlug, packageName, userExclusions) != null
+
+    fun resolveYieldReason(
+        platformSlug: String?,
+        packageName: String?,
+        userExclusions: Set<String> = emptySet(),
+    ): String? {
+        val normalizedSlug =
+            platformSlug
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let(PlatformCanonicalizer::canonicalSlug)
+        val normalizedPackage = packageName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val normalizedExclusions =
+            userExclusions
+                .asSequence()
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .flatMap { entry ->
+                    sequenceOf(entry, PlatformCanonicalizer.canonicalSlug(entry))
+                }.toSet()
+
+        return when {
+            normalizedSlug != null && normalizedSlug in DEFAULT_YIELD_SLUGS ->
+                "Auto-yielded for dual-screen system ($normalizedSlug)"
+            normalizedPackage != null && normalizedPackage in DEFAULT_YIELD_PACKAGES ->
+                "Auto-yielded for dual-screen emulator ($normalizedPackage)"
+            normalizedSlug != null && normalizedSlug in normalizedExclusions ->
+                "Auto-yielded by custom exclusion ($normalizedSlug)"
+            normalizedPackage != null && normalizedPackage in normalizedExclusions ->
+                "Auto-yielded by custom exclusion ($normalizedPackage)"
+            else -> null
+        }
+    }
+}

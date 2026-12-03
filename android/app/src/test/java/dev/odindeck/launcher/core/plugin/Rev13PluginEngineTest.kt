@@ -103,6 +103,7 @@ class Rev13PluginEngineTest {
                 ConsoleNavState.SECTION_EMULATORS,
                 ConsoleNavState.SECTION_SCRAPERS,
                 ConsoleNavState.SECTION_APPEARANCE,
+                ConsoleNavState.SECTION_ROOT_SHIZUKU,
                 ConsoleNavState.SECTION_SYSTEM,
             ),
             coreOnly,
@@ -139,6 +140,7 @@ class Rev13PluginEngineTest {
                 PluginQuickActionId.TAILSCALE_TOGGLE,
                 PluginQuickActionId.WAKE_PC,
                 PluginQuickActionId.OPEN_USB_ANYWHERE,
+                PluginQuickActionId.COMPANION_BLACKOUT,
             ),
             allActions,
         )

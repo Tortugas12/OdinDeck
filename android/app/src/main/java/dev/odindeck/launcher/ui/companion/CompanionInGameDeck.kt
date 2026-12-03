@@ -1,0 +1,672 @@
+package dev.odindeck.launcher.ui.companion
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.display.CompanionCommand
+import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.PcHotkey
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.data.db.RetroAchievementEntity
+import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
+import dev.odindeck.launcher.data.telemetry.RetroArchCommand
+import dev.odindeck.launcher.data.telemetry.RetroArchPlayState
+import dev.odindeck.launcher.data.telemetry.RetroArchStatus
+import dev.odindeck.launcher.ui.components.ConsoleButton
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val CARD_LABELS = listOf("Artwork", "Telemetry", "RA", "Controls")
+
+@Composable
+fun CompanionInGameDeck(
+    state: CompanionDisplayState,
+    telemetry: DeviceTelemetrySnapshot,
+    retroArchStatus: RetroArchStatus,
+    achievements: List<RetroAchievementEntity>,
+    onPageChanged: (Int) -> Unit,
+    onCommand: (CompanionCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pagerState = rememberPagerState(initialPage = state.activeCardIndex.coerceIn(0, 3), pageCount = { 4 })
+    LaunchedEffect(pagerState.currentPage) {
+        onPageChanged(pagerState.currentPage)
+    }
+
+    Surface(
+        color = Color.Black,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            InGameDeckTopBar(
+                activePage = pagerState.currentPage,
+                isDimmed = state.isDimmed,
+                onCommand = onCommand,
+            )
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { page ->
+                when (page) {
+                    0 ->
+                        OledMutedArtCard(
+                            game = state.activeGame,
+                            oledShiftEnabled = state.oledShiftEnabled,
+                            telemetry = telemetry,
+                            retroArchStatus = retroArchStatus,
+                        )
+                    1 ->
+                        TelemetryDashboardCard(
+                            telemetry = telemetry,
+                            retroArchStatus = retroArchStatus,
+                            retroArchPort = state.retroArchPort,
+                        )
+                    2 ->
+                        UnearnedRaChecklistCard(
+                            game = state.activeGame,
+                            achievements = achievements,
+                            onCommand = onCommand,
+                        )
+                    else ->
+                        QuickControlsCard(
+                            state = state,
+                            retroArchStatus = retroArchStatus,
+                            onCommand = onCommand,
+                        )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InGameDeckTopBar(
+    activePage: Int,
+    isDimmed: Boolean,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CARD_LABELS.forEachIndexed { index, label ->
+                val selected = index == activePage
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(if (selected) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                ),
+                    )
+                    if (selected) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+        CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+    }
+}
+
+@Composable
+private fun OledMutedArtCard(
+    game: GameItem?,
+    oledShiftEnabled: Boolean,
+    telemetry: DeviceTelemetrySnapshot,
+    retroArchStatus: RetroArchStatus,
+) {
+    var shiftStep by remember { mutableIntStateOf(0) }
+    LaunchedEffect(oledShiftEnabled) {
+        if (!oledShiftEnabled) {
+            shiftStep = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(60_000L)
+            shiftStep = (shiftStep + 1) % 4
+        }
+    }
+    val offsetX =
+        when (shiftStep) {
+            1 -> 3
+            2 -> 0
+            3 -> -3
+            else -> 0
+        }
+    val offsetY =
+        when (shiftStep) {
+            0 -> -3
+            1 -> 0
+            2 -> 3
+            else -> 0
+        }
+    val timeText =
+        remember(telemetry.batteryPercent, telemetry.watts) {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        }
+
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(ConsoleScreenChrome.TileCornerRadius))
+                .background(Color.Black),
+    ) {
+        val artUrl = game?.effectiveCover ?: game?.effectiveHero
+        if (!artUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = artUrl,
+                contentDescription = game?.title,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .offset { IntOffset(offsetX, offsetY) }
+                        .alpha(0.42f),
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
+                        ),
+                    ),
+        )
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = game?.title ?: "Active Session",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val fpsPart =
+                telemetry.fps?.let { "${it.roundToInt()} FPS" }
+                    ?: if (retroArchStatus.state != RetroArchPlayState.OFFLINE) retroArchStatus.state.name else "Live"
+            val wattsFormatted = String.format(Locale.US, "%.1fW", telemetry.watts)
+            val tempFormatted = String.format(Locale.US, "%.0f°C", telemetry.batteryTempC)
+            Text(
+                text = "$timeText • ${telemetry.batteryPercent}% • $wattsFormatted • $tempFormatted • $fpsPart",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryDashboardCard(
+    telemetry: DeviceTelemetrySnapshot,
+    retroArchStatus: RetroArchStatus,
+    retroArchPort: Int,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TelemetryTile(
+                title = "Power & Thermal",
+                primary = String.format(Locale.US, "%.1f W", telemetry.watts),
+                secondary = "${telemetry.batteryPercent}% • ${String.format(Locale.US, "%.1f°C", telemetry.batteryTempC)}",
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+            TelemetryTile(
+                title = "CPU Clusters",
+                primary = telemetry.cpuFreqMhz.maxOrNull()?.let { "$it MHz max" } ?: "Restricted",
+                secondary =
+                    if (telemetry.cpuFreqMhz.isNotEmpty()) {
+                        telemetry.cpuFreqMhz.take(4).joinToString(" / ") { "$it" }
+                    } else {
+                        "Zero-root sysfs restricted"
+                    },
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TelemetryTile(
+                title = "Memory",
+                primary = "${telemetry.ramUsedMb} MB",
+                secondary = "of ${telemetry.ramTotalMb} MB RAM",
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+            TelemetryTile(
+                title = "FPS / GPU",
+                primary = telemetry.fps?.let { "${it.roundToInt()} FPS" } ?: if (telemetry.elevatedActive) "Waiting" else "Root/Shizuku",
+                secondary =
+                    telemetry.gpuLoadPercent?.let { load ->
+                        val clk = telemetry.gpuFreqMhz?.let { " @ ${it}MHz" }.orEmpty()
+                        "Adreno $load%$clk"
+                    } ?: (telemetry.statusNote ?: "Enable Root/Shizuku for GPU"),
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "RetroArch UDP :$retroArchPort",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text =
+                        when (retroArchStatus.state) {
+                            RetroArchPlayState.PLAYING -> "PLAYING ${retroArchStatus.contentName}".trim()
+                            RetroArchPlayState.PAUSED -> "PAUSED ${retroArchStatus.contentName}".trim()
+                            RetroArchPlayState.CONTENTLESS -> "CONTENTLESS"
+                            RetroArchPlayState.OFFLINE -> "OFFLINE"
+                        },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color =
+                        if (retroArchStatus.state == RetroArchPlayState.PLAYING) {
+                            Color(0xFF34D399)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryTile(
+    title: String,
+    primary: String,
+    secondary: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = primary,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = secondary,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnearnedRaChecklistCard(
+    game: GameItem?,
+    achievements: List<RetroAchievementEntity>,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    val unearned = remember(achievements) { achievements.filter { !it.isEarned && !it.isEarnedHardcore } }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Unearned Achievements (${unearned.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (game != null && game.raGameId != null) {
+                ConsoleTonalButton(onClick = { onCommand(CompanionCommand.RefreshRetroAchievements(game.id)) }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Refresh", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        if (unearned.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text =
+                            if (game?.raGameId == null) {
+                                "No RetroAchievements set linked for this game."
+                            } else {
+                                "All tracked achievements earned!"
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(unearned, key = { it.key }) { ach ->
+                    RaChecklistRow(ach = ach)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RaChecklistRow(ach: RetroAchievementEntity) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                if (ach.badgeName.isNotBlank()) {
+                    AsyncImage(
+                        model = "https://media.retroachievements.org/Badge/${ach.badgeName}_lock.png",
+                        contentDescription = ach.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(ach.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    text = ach.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    text = "${ach.points} pts",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickControlsCard(
+    state: CompanionDisplayState,
+    retroArchStatus: RetroArchStatus,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    when {
+        state.isPcStreamingSession -> PcStreamingControlsPanel(state = state, onCommand = onCommand)
+        state.isRetroArchSession -> RetroArchControlsPanel(state = state, retroArchStatus = retroArchStatus, onCommand = onCommand)
+        else -> GenericSessionControlsPanel(state = state, onCommand = onCommand)
+    }
+}
+
+@Composable
+private fun RetroArchControlsPanel(
+    state: CompanionDisplayState,
+    retroArchStatus: RetroArchStatus,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    val commands = RetroArchCommand.entries
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "RetroArch Quick Controls (127.0.0.1:${state.retroArchPort} • ${retroArchStatus.state.name})",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        commands.chunked(2).forEach { pair ->
+            Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { cmd ->
+                    ConsoleTonalButton(
+                        onClick = { onCommand(CompanionCommand.SendRetroArchCommand(cmd)) },
+                        modifier = Modifier.weight(1f).fillMaxSize(),
+                    ) {
+                        Text(cmd.label, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PcStreamingControlsPanel(
+    state: CompanionDisplayState,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text =
+                if (state.elevatedInputAvailable) {
+                    "PC Trackpad & Hotkeys (Direct Display 0 Injection Active)"
+                } else {
+                    "PC Streaming Companion (Zero-Root Actions; Enable Root/Shizuku for Trackpad)"
+                },
+            style = MaterialTheme.typography.labelSmall,
+            color = if (state.elevatedInputAvailable) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Surface(
+            shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            onCommand(CompanionCommand.SendPcTrackpadDelta(dragAmount.x, dragAmount.y))
+                        }
+                    }.pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { onCommand(CompanionCommand.SendPcClick(rightClick = false)) },
+                            onLongPress = { onCommand(CompanionCommand.SendPcClick(rightClick = true)) },
+                        )
+                    },
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    val trackpadHint =
+                        if (state.elevatedInputAvailable) {
+                            "Drag to Move • Tap Click • Hold Right Click"
+                        } else {
+                            "Trackpad requires Root/Shizuku"
+                        }
+                    Text(
+                        text = trackpadHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ConsoleButton(onClick = { onCommand(CompanionCommand.WakePc) }) {
+                Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Wake PC", maxLines = 1, softWrap = false)
+            }
+            ConsoleTonalButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
+                Icon(Icons.Rounded.Home, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("OdinDeck", maxLines = 1, softWrap = false)
+            }
+            if (state.elevatedInputAvailable) {
+                PcHotkey.entries.forEach { hotkey ->
+                    ConsoleOutlinedButton(onClick = { onCommand(CompanionCommand.SendPcHotkey(hotkey)) }) {
+                        Text(hotkey.label, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenericSessionControlsPanel(
+    state: CompanionDisplayState,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "Session Controls",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "Running ${state.activeGame?.title ?: "emulator"} on Display 0.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ConsoleButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
+                Icon(Icons.Rounded.Home, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Return to OdinDeck")
+            }
+            ConsoleOutlinedButton(onClick = { onCommand(CompanionCommand.ToggleBlackout) }) {
+                Text("Blackout Screen")
+            }
+        }
+    }
+}

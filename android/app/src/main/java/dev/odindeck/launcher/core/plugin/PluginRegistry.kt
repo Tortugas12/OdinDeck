@@ -104,14 +104,36 @@ object PluginRegistry {
                 settingsSectionKey = ConsoleNavState.SECTION_RETROACHIEVEMENTS,
                 badgeNote = null,
             ),
+            PluginManifest(
+                id = PluginId.DUAL_SCREEN_COMPANION,
+                name = "Dual-Screen Companion",
+                summary = "Live Browsing Inspector, 4-card OLED In-Game Deck, and auto-yield on dual-screen handhelds.",
+                category = "Display",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = true,
+                capabilities =
+                    setOf(
+                        PluginCapability.COMPANION_CARD,
+                        PluginCapability.QUICK_CONSOLE_ACTION,
+                        PluginCapability.SETTINGS_PAGE,
+                        PluginCapability.SESSION_HOOK,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_DUAL_SCREEN,
+                badgeNote = "AYN Thor Pro & multi-display",
+            ),
         )
 
     fun resolveUpgradeDefaults(
         storedPluginIds: Set<String>?,
         legacyUsbAnywhereEnabled: Boolean,
+        dualScreenPluginMigrated: Boolean = true,
     ): Set<String> {
         if (storedPluginIds != null) {
-            return storedPluginIds.filterTo(linkedSetOf()) { it in PluginId.ALL_BUILTIN }
+            val filtered = storedPluginIds.filterTo(linkedSetOf()) { it in PluginId.ALL_BUILTIN }
+            if (!dualScreenPluginMigrated) {
+                filtered += PluginId.DUAL_SCREEN_COMPANION
+            }
+            return filtered
         }
         val defaults = PluginId.DEFAULT_UPGRADE_ENABLED.toMutableSet()
         if (legacyUsbAnywhereEnabled) {
@@ -141,6 +163,7 @@ object PluginRegistry {
                 ConsoleNavState.SECTION_STREAMING_SERVICES -> PluginId.STREAMING_HUB in enabledPluginIds
                 ConsoleNavState.SECTION_TAILSCALE -> PluginId.TAILSCALE in enabledPluginIds
                 ConsoleNavState.SECTION_RETROACHIEVEMENTS -> PluginId.RETROACHIEVEMENTS in enabledPluginIds
+                ConsoleNavState.SECTION_DUAL_SCREEN -> PluginId.DUAL_SCREEN_COMPANION in enabledPluginIds
                 else -> true
             }
         }
@@ -156,6 +179,9 @@ object PluginRegistry {
             if (PluginId.USB_ANYWHERE in enabledPluginIds) {
                 add(PluginQuickActionId.OPEN_USB_ANYWHERE)
             }
+            if (PluginId.DUAL_SCREEN_COMPANION in enabledPluginIds) {
+                add(PluginQuickActionId.COMPANION_BLACKOUT)
+            }
         }
 
     fun isHudBadgeEnabled(
@@ -164,6 +190,7 @@ object PluginRegistry {
     ): Boolean =
         when (badge) {
             PluginHudBadgeId.TAILSCALE_ACTIVE -> PluginId.TAILSCALE in enabledPluginIds
+            PluginHudBadgeId.COMPANION_ACTIVE -> PluginId.DUAL_SCREEN_COMPANION in enabledPluginIds
         }
 
     fun isGameVisible(

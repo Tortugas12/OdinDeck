@@ -1,0 +1,361 @@
+package dev.odindeck.launcher.ui.companion
+
+import android.app.Presentation
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.view.Display
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.core.display.CompanionCommand
+import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.CompanionMode
+import dev.odindeck.launcher.core.display.CompanionSessionBus
+import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.data.db.OdinDeckDatabase
+import dev.odindeck.launcher.data.db.RetroAchievementEntity
+import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
+import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
+import dev.odindeck.launcher.data.telemetry.RetroArchStatus
+import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.theme.OdinDeckTheme
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class SecondaryDisplayActivity : ComponentActivity() {
+    @Inject
+    lateinit var sessionBus: CompanionSessionBus
+
+    @Inject
+    lateinit var displayOrchestrator: DisplayOrchestrator
+
+    @Inject
+    lateinit var themePackRepository: ThemePackRepository
+
+    @Inject
+    lateinit var database: OdinDeckDatabase
+
+    @Inject
+    lateinit var telemetryReader: DeviceTelemetryReader
+
+    @Inject
+    lateinit var retroArchUdpClient: RetroArchUdpClient
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveFullscreen()
+        displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
+
+        setContent {
+            CompanionScreenHost(
+                sessionBus = sessionBus,
+                themePackRepository = themePackRepository,
+                database = database,
+                telemetryReader = telemetryReader,
+                retroArchUdpClient = retroArchUdpClient,
+                isActivityHost = true,
+                onDisconnectFinish = { finish() },
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        displayOrchestrator.onCompanionActivityDetached(currentDisplayId())
+        super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplayId(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            windowManager.defaultDisplay.displayId
+        }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyImmersiveFullscreen()
+        }
+    }
+
+    private fun applyImmersiveFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes =
+                window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
+        }
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+}
+
+class SecondaryDisplayPresentation(
+    context: Context,
+    display: Display,
+    private val sessionBus: CompanionSessionBus,
+    private val themePackRepository: ThemePackRepository,
+    private val database: OdinDeckDatabase,
+    private val telemetryReader: DeviceTelemetryReader,
+    private val retroArchUdpClient: RetroArchUdpClient,
+) : Presentation(context, display),
+    LifecycleOwner,
+    SavedStateRegistryOwner {
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedStateRegistryController.performRestore(savedInstanceState)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        window?.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+        )
+        val composeView =
+            ComposeView(context).apply {
+                setViewTreeLifecycleOwner(this@SecondaryDisplayPresentation)
+                setViewTreeSavedStateRegistryOwner(this@SecondaryDisplayPresentation)
+                setContent {
+                    CompanionScreenHost(
+                        sessionBus = sessionBus,
+                        themePackRepository = themePackRepository,
+                        database = database,
+                        telemetryReader = telemetryReader,
+                        retroArchUdpClient = retroArchUdpClient,
+                        isActivityHost = false,
+                        onDisconnectFinish = { dismiss() },
+                    )
+                }
+            }
+        setContentView(composeView)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    override fun onStop() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        super.onStop()
+    }
+}
+
+internal fun shouldFinishCompanionHost(
+    isActivityHost: Boolean,
+    state: CompanionDisplayState,
+): Boolean =
+    if (isActivityHost) {
+        state.mode == CompanionMode.DISCONNECTED ||
+            state.mode == CompanionMode.YIELDED ||
+            state.mode == CompanionMode.BROWSING ||
+            (state.mode == CompanionMode.BLACKOUT && state.activeGame == null)
+    } else {
+        state.mode == CompanionMode.DISCONNECTED ||
+            state.mode == CompanionMode.YIELDED ||
+            (state.mode == CompanionMode.IN_GAME && state.activeCompanionDisplayId != null)
+    }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+internal fun CompanionScreenHost(
+    sessionBus: CompanionSessionBus,
+    themePackRepository: ThemePackRepository,
+    database: OdinDeckDatabase,
+    telemetryReader: DeviceTelemetryReader,
+    retroArchUdpClient: RetroArchUdpClient,
+    isActivityHost: Boolean,
+    onDisconnectFinish: () -> Unit,
+) {
+    val state by sessionBus.state.collectAsStateWithLifecycle()
+    val prefsFlow = remember(themePackRepository) { themePackRepository.observePreferences() }
+    val prefs by prefsFlow.collectAsStateWithLifecycle(initialValue = LauncherPreferences())
+    val themePack = remember(prefs, themePackRepository) { themePackRepository.resolveThemePack(prefs) }
+    val raFlow =
+        remember(database, sessionBus) {
+            sessionBus.state
+                .map { it.activeGame?.raGameId }
+                .flatMapLatest { raId ->
+                    if (raId != null) database.retroAchievementDao().observeForGame(raId) else flowOf(emptyList())
+                }
+        }
+    val achievements by raFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    var telemetry by remember { mutableStateOf(DeviceTelemetrySnapshot()) }
+    var retroArchStatus by remember { mutableStateOf(RetroArchStatus()) }
+
+    LaunchedEffect(state.mode, state.activeCompanionDisplayId, state.activeGame) {
+        if (shouldFinishCompanionHost(isActivityHost, state)) {
+            onDisconnectFinish()
+        }
+    }
+
+    LaunchedEffect(
+        state.mode,
+        state.isRetroArchSession,
+        state.retroArchPort,
+        prefs.allowRootSaves,
+        prefs.allowShizukuSaves,
+    ) {
+        if (state.mode != CompanionMode.IN_GAME && state.mode != CompanionMode.BROWSING) return@LaunchedEffect
+        while (true) {
+            telemetry = telemetryReader.readSnapshot(prefs.allowRootSaves, prefs.allowShizukuSaves)
+            if (state.mode == CompanionMode.IN_GAME && state.isRetroArchSession) {
+                retroArchStatus = retroArchUdpClient.queryStatus(state.retroArchPort)
+            }
+            delay(1_000L)
+        }
+    }
+
+    OdinDeckTheme(themePack = themePack) {
+        CompanionRootScreen(
+            state = state,
+            telemetry = telemetry,
+            retroArchStatus = retroArchStatus,
+            achievements = achievements,
+            onPageChanged = sessionBus::updateActiveCardIndex,
+            onCommand = sessionBus::dispatchCommand,
+        )
+    }
+}
+
+@Composable
+internal fun CompanionRootScreen(
+    state: CompanionDisplayState,
+    telemetry: DeviceTelemetrySnapshot,
+    retroArchStatus: RetroArchStatus,
+    achievements: List<RetroAchievementEntity>,
+    onPageChanged: (Int) -> Unit,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    val contentAlpha = if (state.isDimmed) 0.45f else 1f
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black).alpha(contentAlpha)) {
+        when (state.mode) {
+            CompanionMode.BLACKOUT, CompanionMode.DISCONNECTED ->
+                CompanionBlackoutSurface(onTapToWake = { onCommand(CompanionCommand.ToggleBlackout) })
+            CompanionMode.YIELDED ->
+                CompanionYieldedSurface(
+                    reason = state.yieldReason ?: "Yielded for dual-screen emulator",
+                    onWakeOverride = { onCommand(CompanionCommand.WakeFromYield) },
+                )
+            CompanionMode.BROWSING ->
+                CompanionBrowsingInspector(
+                    game = state.focusedGame,
+                    isDimmed = state.isDimmed,
+                    onCommand = onCommand,
+                )
+            CompanionMode.IN_GAME ->
+                CompanionInGameDeck(
+                    state = state,
+                    telemetry = telemetry,
+                    retroArchStatus = retroArchStatus,
+                    achievements = achievements,
+                    onPageChanged = onPageChanged,
+                    onCommand = onCommand,
+                )
+        }
+    }
+}
+
+@Composable
+private fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
+    Surface(
+        color = Color.Black,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { onTapToWake() } },
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Text(
+                text = "Tap to wake companion",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.15f),
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompanionYieldedSurface(
+    reason: String,
+    onWakeOverride: () -> Unit,
+) {
+    Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.45f),
+            )
+            Box(modifier = Modifier.padding(top = 12.dp)) {
+                ConsoleOutlinedButton(onClick = onWakeOverride) {
+                    Text("Show Deck Anyway")
+                }
+            }
+        }
+    }
+}

@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.odindeck.launcher.core.display.CompanionCommand
+import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameCollection
@@ -42,9 +44,12 @@ import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,6 +61,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
+
+sealed interface CompanionHostEffect {
+    data class LaunchIntent(
+        val intent: Intent,
+    ) : CompanionHostEffect
+
+    data object ReturnToLauncher : CompanionHostEffect
+}
 
 @HiltViewModel
 class LauncherViewModel
@@ -73,11 +86,68 @@ class LauncherViewModel
         private val scraperRepository: ArtworkScraperRepository,
         private val themeRepository: ThemePackRepository,
         internal val usbAnywhereClient: dev.odindeck.launcher.data.pc.UsbAnywhereClient,
+        val companionRuntime: CompanionRuntime,
     ) : ViewModel() {
         private val platformDao = db.platformDao()
         private val gameDao = db.gameDao()
         private val downloadTaskDao = db.downloadTaskDao()
         private val collectionDao = db.collectionDao()
+
+        private val _companionEffects = MutableSharedFlow<CompanionHostEffect>(extraBufferCapacity = 8)
+        val companionEffects: SharedFlow<CompanionHostEffect> = _companionEffects.asSharedFlow()
+
+        init {
+            viewModelScope.launch {
+                companionRuntime.sessionBus.commands.collect { cmd ->
+                    when (cmd) {
+                        is CompanionCommand.LaunchOrDownload ->
+                            allGames.value.firstOrNull { it.id == cmd.gameId }?.let { game ->
+                                launchGame(game) { _companionEffects.tryEmit(CompanionHostEffect.LaunchIntent(it)) }
+                            }
+                        is CompanionCommand.ToggleFavorite ->
+                            allGames.value.firstOrNull { it.id == cmd.gameId }?.let { game ->
+                                updateGameFlag(game, toggleFavorite = true)
+                            }
+                        is CompanionCommand.CycleBacklogStatus ->
+                            allGames.value.firstOrNull { it.id == cmd.gameId }?.let { game ->
+                                setCompletionStatus(game.id, game.completionStatus.next())
+                            }
+                        is CompanionCommand.RefreshRetroAchievements ->
+                            allGames.value.firstOrNull { it.id == cmd.gameId }?.let { game ->
+                                refreshRaForGame(game)
+                            }
+                        is CompanionCommand.SendRetroArchCommand ->
+                            viewModelScope.launch(Dispatchers.IO) {
+                                val port = companionRuntime.sessionBus.state.value.retroArchPort
+                                val ok = companionRuntime.retroArchUdpClient.sendCommand(cmd.command, port)
+                                if (!ok) postBanner("RetroArch UDP offline on port $port", isError = true)
+                            }
+                        is CompanionCommand.SendPcHotkey ->
+                            viewModelScope.launch(Dispatchers.IO) {
+                                companionRuntime.orchestrator.dispatchPcInputCommand("input keyevent ${cmd.hotkey.keyEventCode}")
+                            }
+                        is CompanionCommand.SendPcTrackpadDelta ->
+                            if (kotlin.math.abs(cmd.dx) + kotlin.math.abs(cmd.dy) >= 6f) {
+                                viewModelScope.launch(Dispatchers.IO) {
+                                    val x2 = (960 + cmd.dx.toInt()).coerceIn(0, 1920)
+                                    val y2 = (540 + cmd.dy.toInt()).coerceIn(0, 1080)
+                                    companionRuntime.orchestrator.dispatchPcInputCommand("input swipe 960 540 $x2 $y2 30")
+                                }
+                            }
+                        is CompanionCommand.SendPcClick ->
+                            viewModelScope.launch(Dispatchers.IO) {
+                                val shellCmd = if (cmd.rightClick) "input keyevent 111" else "input tap 960 540"
+                                companionRuntime.orchestrator.dispatchPcInputCommand(shellCmd)
+                            }
+                        CompanionCommand.WakePc -> wakePcHost()
+                        CompanionCommand.ReturnToLauncher -> _companionEffects.tryEmit(CompanionHostEffect.ReturnToLauncher)
+                        CompanionCommand.ToggleBlackout -> companionRuntime.orchestrator.toggleBlackout()
+                        CompanionCommand.ToggleDim -> companionRuntime.orchestrator.toggleDim()
+                        CompanionCommand.WakeFromYield -> companionRuntime.orchestrator.wakeFromYield()
+                    }
+                }
+            }
+        }
 
         val usbAnywhereInstalled: Boolean get() = usbAnywhereClient.findInstalledPackage() != null
 
@@ -272,6 +342,7 @@ class LauncherViewModel
         ) {
             if (game != null) {
                 _focusedGame.value = game
+                companionRuntime.sessionBus.updateFocusedGame(game)
             }
             if (heroUrlOverride != null || game != null) {
                 _heroUrl.value = heroUrlOverride ?: game?.effectiveHero ?: game?.effectiveCover
@@ -334,6 +405,8 @@ class LauncherViewModel
                 when (val result = launchCoordinator.launchGame(game)) {
                     is LaunchActionResult.LaunchIntent -> {
                         playSessionTracker.startSession(game)
+                        val targetPackage = result.intent.component?.packageName ?: result.intent.`package`
+                        companionRuntime.orchestrator.enterInGameMode(game, targetPackage)
                         result.bannerMessage?.let { postBanner(it) }
                         onLaunchIntent(result.intent)
                     }

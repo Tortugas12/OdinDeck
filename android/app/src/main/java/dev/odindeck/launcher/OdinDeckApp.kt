@@ -11,6 +11,7 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
+import com.topjohnwu.superuser.Shell
 import dagger.hilt.android.HiltAndroidApp
 import dev.odindeck.launcher.core.config.BrandConfig
 import okio.Path.Companion.toOkioPath
@@ -79,5 +80,14 @@ class OdinDeckApp :
 
     companion object {
         private const val COIL_DISK_CACHE_BYTES = 150L * 1024L * 1024L
+
+        init {
+            Shell.enableVerboseLogging = BuildConfig.DEBUG
+            Shell.setDefaultBuilder(
+                Shell.Builder
+                    .create()
+                    .setTimeout(10),
+            )
+        }
     }
 }

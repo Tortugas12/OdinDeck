@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -7,8 +8,12 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.saves.ConflictResolution
 import dev.odindeck.launcher.data.saves.SaveConflict
+import dev.odindeck.launcher.data.telemetry.RetroArchPlayState
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
@@ -19,6 +24,51 @@ import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.settings.SettingsFocusZone
+import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+internal data class HostDeps(
+    val onLaunchIntent: (Intent) -> Unit,
+    val onRequestHomeRole: () -> Unit,
+    val onOpenDeviceSettings: () -> Unit,
+    val onPickRomFolder: () -> Unit,
+    val onPickBiosFolder: () -> Unit,
+    val onPickThemesFolder: () -> Unit,
+    val onEnsureNotificationPermission: () -> Unit,
+    val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
+    val onMarkPcStreamLaunch: () -> Unit = {},
+    val launcherViewModel: LauncherViewModel,
+    val settingsViewModel: SettingsViewModel,
+    val streamingServicesViewModel: StreamingServicesViewModel,
+) {
+    fun launchOrDownload(game: GameItem) {
+        if (!game.isInstalled && game.sourceType != SourceType.PLAYNITE_PC) {
+            onEnsureNotificationPermission()
+        }
+        if (game.sourceType == SourceType.PLAYNITE_PC) {
+            onMarkPcStreamLaunch()
+        }
+        launcherViewModel.launchGame(game, onLaunchIntent)
+    }
+}
+
+internal enum class ActiveDrawer {
+    APPS,
+    QUICK_CONSOLE,
+}
+
+internal fun resolveActiveDrawerFocusTarget(
+    showAppDrawer: Boolean,
+    showQuickDrawer: Boolean,
+    lastOpenedDrawer: ActiveDrawer?,
+): ActiveDrawer? =
+    when {
+        showAppDrawer && showQuickDrawer -> lastOpenedDrawer ?: ActiveDrawer.QUICK_CONSOLE
+        showAppDrawer -> ActiveDrawer.APPS
+        showQuickDrawer -> ActiveDrawer.QUICK_CONSOLE
+        else -> null
+    }
 
 data class GamepadHintBarLayout(
     val leftPinned: List<GamepadHint> = emptyList(),
@@ -193,5 +243,71 @@ internal fun SaveConflictDialog(
                 ConsoleTextButton(onClick = { onResolve(ConflictResolution.KEEP_LOCAL) }) { Text("Keep Local") }
             }
         },
+    )
+}
+
+internal fun buildHostSettingsActions(
+    navState: ConsoleNavState,
+    prefs: LauncherPreferences,
+    deps: HostDeps,
+    scope: CoroutineScope,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onBack: () -> Unit,
+): SettingsActions {
+    val launcherVm = deps.launcherViewModel
+    val settingsVm = deps.settingsViewModel
+    val companion = launcherVm.companionRuntime
+    return SettingsActions(
+        onSaveRomm = { url, token, trust, tsUrl ->
+            launcherVm.postBanner(null)
+            settingsVm.saveRommConfig(url, token, trust, tsUrl)
+        },
+        onPairRommCode = { url, code, trust, tsUrl ->
+            launcherVm.postBanner(null)
+            settingsVm.pairRommWithCode(url, code, trust, tsUrl)
+        },
+        onTestRomm = settingsVm::testRommConnection,
+        onSyncRommNow = { launcherVm.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        onDisconnectRomm = settingsVm::disconnectRomm,
+        onSavePcStreaming = settingsVm::savePcStreamingConfig,
+        onDiscoverPc = settingsVm::discoverPcOnLan,
+        onPairPcCode = settingsVm::pairPcWithCode,
+        onTestPcConnection = settingsVm::testPcStreamingConnection,
+        onLaunchStreamingService = { service ->
+            val onBanner: (String, Boolean) -> Unit = { msg, err -> settingsVm.emitBanner(msg, err) }
+            deps.streamingServicesViewModel.launchService(service, deps.onLaunchIntent, onBanner)
+        },
+        onOpenUsbAnywhere = { launcherVm.launchUsbAnywhere(deps.onLaunchIntent) },
+        onConnectTailscale = { settingsVm.manageTailscale("connect", deps.onLaunchIntent) },
+        onDisconnectTailscale = { settingsVm.manageTailscale("disconnect") },
+        onOpenTailscaleApp = { settingsVm.manageTailscale("open", deps.onLaunchIntent) },
+        onSaveScrapers = settingsVm::saveScraperConfig,
+        onSaveRa = settingsVm::saveRaConfig,
+        onTestScraperConnections = settingsVm::testScraperAndRaConnections,
+        onStartLibraryScrape = { forceAll ->
+            launcherVm.dispatchScrape(ScrapeCommand.Library(forceAll, prefs.enabledScraperIds))
+        },
+        onCancelLibraryScrape = { launcherVm.dispatchScrape(ScrapeCommand.Cancel) },
+        onSelectTheme = settingsVm::selectTheme,
+        onUpdatePrefs = settingsVm::updatePreferences,
+        onRequestHomeRole = deps.onRequestHomeRole,
+        onOpenDeviceSettings = deps.onOpenDeviceSettings,
+        onOffloadSystemRoms = { slug -> launcherVm.offloadLocalRom(canonicalSlug = slug) },
+        onPickRomFolder = deps.onPickRomFolder,
+        onPickBiosFolder = deps.onPickBiosFolder,
+        onPickThemesFolder = deps.onPickThemesFolder,
+        onScanLocalRoms = { launcherVm.syncAllLibraries(localOnly = true) },
+        onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.BIOS)) },
+        onTogglePlugin = settingsVm::togglePlugin,
+        onResetPluginsToDefault = settingsVm::resetPluginsToDefault,
+        onTestRetroArchUdp = { port ->
+            scope.launch {
+                val st = companion.retroArchUdpClient.queryStatus(port)
+                val offline = st.state == RetroArchPlayState.OFFLINE
+                launcherVm.postBanner("RetroArch UDP :$port → ${st.state.name}", isError = offline)
+            }
+        },
+        onRefreshDisplays = companion.orchestrator::refreshDisplays,
+        onBack = onBack,
     )
 }
