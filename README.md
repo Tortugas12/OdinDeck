@@ -1,99 +1,104 @@
 # OdinDeck
 
-**OdinDeck** is a flagship, visuals-first, gamepad-native **Android Home Launcher** engineered for the **AYN Odin 3 Pro** (16:9 landscape, 120Hz, Android 15), **AYN Thor Pro** (dual-OLED clamshell, Android 13), and modern Android handhelds.
+**OdinDeck** is a gamepad-first Android home launcher built for the **AYN Odin 3 Pro**, **AYN Thor Pro**, and modern landscape Android handhelds.
+
+It replaces your stock Android home screen with a fullscreen console interface that brings together your local ROMs, self-hosted **RomM** library, **PC game streaming** (Apollo, Artemis, and Playnite), cloud/console streaming apps, **AYN Thor Pro dual-screen OLED companion**, and Android apps—with a **modular plugin system** so you can turn off any integration you do not use.
 
 ---
 
 ## Highlights (`v1.2.0`)
 
-- **AYN Thor Pro Dual-Screen Companion & Unified Multi-Display Plugin (`v1.2.0`):**
-  - Baked into the Tier 1 Plugin Engine (`Settings → Plugins` + `Settings → Dual-Screen`) and built on a unified `DisplayOrchestrator` / `DisplayClassifier` ready for external monitors and XR glasses.
-  - **Browsing Mode (Live Game Inspector):** When browsing OdinDeck on the 6" top OLED, the 3.92" bottom OLED acts as a live inspector showing focused game cover/hero art, synopsis, playtime, RetroAchievements progress, and 1-tap touch controls (**Launch / Download**, **Favorite**, **Backlog Status**) without ever stealing top-screen gamepad focus (`FLAG_NOT_FOCUSABLE`).
-  - **In-Game Mode (Swipeable 4-Card OLED Deck):** Swipe across **OLED-Safe Muted Cover Art** (true-black `#000000` vignette + subtle 3dp orbital anti-burn-in shift + compact telemetry strip), **Full Hardware & Emulation Telemetry Dashboard** (zero-root `BatteryManager` live wattage/temp, CPU cluster clocks, RAM, plus optional Shizuku/Root SurfaceFlinger FPS & Adreno GPU stats), **Live Unearned RetroAchievements Checklist** (direct from Room DB), and **Quick Touch Controls** (zero-root RetroArch UDP 1-tap hotkeys for Save/Load/Slot/FF/Screenshot/Pause/Menu + Artemis PC Trackpad & hotkeys).
-  - **Auto-Yield & Hardware Safety:** Automatically yields/blanks the bottom OLED when launching dual-screen systems or emulators (**NDS, 3DS, Wii U** — Azahar, Citra, melonDS, DraStic, Cemu, plus user-editable exclusions) and provides a 1-tap **Dim / Blackout** toggle on both the companion screen and the **Quick Console Drawer**.
-- **Modular Tier 1 Plugin Engine & GitHub Actions CI Release Signing (`v1.1.0`):**
-  - Enable or disable optional integrations cleanly in **Settings → Plugins** (`RomM Server`, `PC Streaming`, `Streaming Services`, `Tailscale VPN`, `USBAnywhere`, `RetroAchievements`, and `Dual-Screen Companion`) without deleting saved games or credentials.
-  - Disabling **Streaming Services** or **RomM Server** dynamically hides the `Streaming` or `BIOS` HUD tabs and corresponding settings pages; core features (**Local ROMs, Emulators, Storage & Library, Artwork Scrapers**) remain always active.
-  - Automated **GitHub Actions CI** (`.github/workflows/build-release-apk.yml`) runs `ktlintCheck`, `detekt`, and JUnit 5 unit tests on every push to `main` or `feature/**` and builds a signed release APK automatically.
-- **True Fullscreen Immersive Mode, Dynamic HUD, Anchored Bottom Bar & Full Drawer Gamepad Navigation:**
-  - Runs edge-to-edge in full immersive mode (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`) with pinned `L1`/`R1` touch chips, live **Battery % + Charging**, **Wi-Fi**, emerald **`TS` (Tailscale)** badge, **Clock**, and unified activity pill (`DL` / `Scraping X/Y` / `Syncing`).
-  - **Anchored 3-Zone Bottom Hint Bar:** Pins `L1 / R1` (Tabs) on the far-left and `Select` (Apps) · `Start` (Quick Menu) · `Home` on the far-right while contextual hints (`A`, `B`, `X`, `Y`) sit cleanly in the center.
-  - **Simultaneous Floating Side Drawers with Full Gamepad Focus Trapping:** Both the **Left App Drawer (`Select`)** and **Right Quick Console Drawer (`Start`)** trap D-pad focus cleanly with zero invisible scrim traps and deterministic focus handoff when opened individually or simultaneously.
-- **Unified Game & System Folder Favorites + Wider Landscape Popups:**
-  - Favorite both **games** and **system folders** (including **PC Streaming**) from **Quick Actions** (`X` / long-press), **Game Details**, **System Options**, or the 1-tap header heart inside any **System Catalog**.
-- **RomM, Local ROMs, PC Streaming & Streaming Apps Hub:**
-  - Least-privilege **Android SAF** storage (`Base ROM` & `Base BIOS` folders), direct-to-SAF ROM streaming, **Smart Storage Manager** 1-tap ROM Offload, Tailscale VPN-compatible **Android 15 UIDT** downloads, and dual-endpoint LAN + Tailscale failover.
-  - **Apollo / Artemis / Playnite Bridge** PC streaming with UDP LAN discovery, 6-digit pairing, Wake-on-LAN, and optional **USBAnywhere** USB/IP companion.
-  - **6-Service Streaming Hub** (`Artemis`, `PXPlay`, `XBXPlay`, `Xbox Cloud`, `Steam Link`, optional `USBAnywhere`) with **4 bundled 256×256 WebP icon packs** (144 assets + procedural `Canvas` fallbacks), **4-source Artwork Scraper**, and **OLED True Black** / **Dynamic Console** theming.
+- **Fullscreen Console Interface:** True immersive landscape mode with a clean top HUD (battery, Wi-Fi, Tailscale `TS` badge, clock, and live activity pill), `L1`/`R1` tab switching, gamepad-trapped simultaneous floating **App Drawer** (`Select`) and **Quick Console** (`Start`), and a touch-friendly 3-zone bottom hint bar.
+- **AYN Thor Pro Dual-Screen Companion (`v1.2.0`):** Turns the bottom OLED into a live **Browsing Inspector** and a 4-card swipeable **In-Game Deck** (**Artwork** with OLED pixel-shift, **Telemetry**, **RetroAchievements**, and **RetroArch UDP / PC Controls**), with automatic bottom-screen yield for DS/3DS/Wii U emulators and 1-tap OLED blackout from the Quick Console.
+- **Modular Plugins (`Settings → Plugins`):** Toggle optional integrations on or off anytime without deleting your data. Disabled source plugins hide their games non-destructively, and unused tabs (**Streaming**, **BIOS**) automatically disappear from the top bar.
+- **Unified Library, Favorites & Collections:** Favorite both games and entire system folders, track your backlog (`Playing`, `Backlog`, `Beaten`, `100%`, `Dropped`), organize smart and custom collections, and view playtime and achievements in the **Stats** dashboard.
+- **4-Source Artwork Scraping & Custom Themes:** Always-on artwork scraping via SteamGridDB, ScreenScraper, IGDB, and built-in zero-key Libretro Thumbnails—paired with 4 themes (including **OLED Black**) and 4 bundled `256×256` WebP console icon packs.
+- **Scoped Storage & Smart Offload:** Uses standard Android folder permissions (SAF—no "All Files Access" needed) with per-console storage tracking and 1-tap ROM offloading that keeps your saves, playtime, and metadata intact.
 
 ---
 
-## Downloads & Automated Builds
+## Installation
 
-- **GitHub Actions Signed APKs:** Every push to `main` or `feature/**` builds a signed Release APK artifact (`odindeck-apk-<run>`) via `.github/workflows/build-release-apk.yml`.
-- **Prebuilt Releases (`releases/`):**
-  - Android Release APK (`releases/OdinDeck-v<version>-release.apk`)
-  - Playnite Bridge `.pext` (`releases/OdinDeckPlayniteBridge-v0.7.0.pext`) and raw DLLs (`releases/playnite-bridge/`).
+### Download the Prebuilt APK
+Download the latest release APK from the [`releases/`](releases/) folder (or from GitHub Actions artifacts / GitHub Releases) and install it on your handheld.
 
----
+To sideload from a computer with ADB:
 
-## Installation & Setup Guide
-
-### 1. Install OdinDeck on Your Android Handheld
-
-#### Option A — Install Prebuilt or CI Release APK (Recommended)
-1. Download the signed release APK from **GitHub Actions Artifacts** or `releases/`.
-2. Transfer or download the APK onto your **AYN Odin 3 Pro** or **AYN Thor Pro** and install it (enable *Install unknown apps* if prompted).
-
-#### Option B — Build from Source
 ```bash
-git clone https://github.com/Tortugas12/OdinDeck.git
-cd OdinDeck
-cp keystore.properties.example keystore.properties # edit with your keystore path/passwords
+adb install -r OdinDeck-v1.2.0-release.apk
+```
+
+### First-Launch Setup
+1. **Set as Default Home App:** When prompted (or under **Settings → System & Device**), set **OdinDeck** as your default Home app (`ROLE_HOME`) so your physical **Home** button always returns to the **Home** tab.
+2. **Pick Your ROM Folder:** Choose your base ROMs folder using Android's standard folder picker (SAF).
+3. **Choose Your Plugins:** Open **Settings → Plugins** to enable or disable optional integrations. Everything you turn off stays out of your way until you want it.
+
+---
+
+## Gamepad Controls
+
+| Button | Action |
+|---|---|
+| **`A` / `B`** *(swappable in Settings)* | Confirm / Back |
+| **`L1` / `R1`** | Switch top HUD tabs or Settings categories |
+| **`X`** *(or long-press)* | Quick Actions (Favorite, Game/System options, Pin/Hide app) |
+| **`Y` / `L2`** | Open Search, Favorites, Backlog & Collections filter bar |
+| **`Select`** | Toggle the floating Left **App Drawer** |
+| **`Start`** | Toggle the floating Right **Quick Console** (Tailscale, Wake PC, Bottom Screen Blackout, Downloads, Stats, Settings) |
+| **`Home`** | Close any open drawer/modal and jump straight to **Home** |
+
+---
+
+## Integrations & Setup Manuals
+
+Every integration in OdinDeck has a dedicated step-by-step setup and testing guide below. Optional plugins can be turned on or off anytime under **Settings → Plugins**.
+
+| Integration | Default | What It Does | Setup & Testing Manual |
+|---|---|---|---|
+| **Dual-Screen Companion** | On | Live Browsing Inspector, 4-card OLED In-Game Deck, RetroArch UDP controls, and DS/3DS/Wii U auto-yield | [AYN Thor Dual-Screen Guide](docs/integrations/thor-dual-screen.md) |
+| **RomM Server** | On | Sync remote ROMs, download games, manage BIOS firmware, and sync cloud saves (LAN + Tailscale) | [RomM Setup Guide](docs/integrations/romm.md) |
+| **PC Streaming** | On | Stream your PC library via Apollo/Sunshine, Artemis/Moonlight, Playnite Bridge, and Wake-on-LAN | [PC Streaming Setup Guide](docs/integrations/pc-streaming.md) |
+| **Streaming Services Hub** | On | Dedicated **Streaming** tab for Artemis, PXPlay, XBXPlay, Xbox Cloud, and Steam Link | [Streaming Services Guide](docs/integrations/streaming-services.md) |
+| **Tailscale VPN** | On | Automatic Home LAN ↔ Tailscale failover, routing modes, Quick Console toggle, and `TS` HUD badge | [Tailscale VPN Setup Guide](docs/integrations/tailscale.md) |
+| **USBAnywhere** | Off | Optional USB-over-IP bridge for wired controllers and native Steam Input over LAN or Tailscale | [USBAnywhere Setup Guide](docs/integrations/usbanywhere.md) |
+| **RetroAchievements** | On | Track earned achievements, progress counters, and Hardcore Save Guard protection | [RetroAchievements Setup Guide](docs/integrations/retroachievements.md) |
+| **Artwork Scrapers** | Always On | Fetch covers and hero art from SteamGridDB, ScreenScraper, IGDB, and zero-key Libretro Thumbnails | [Artwork Scrapers Guide](docs/integrations/artwork-scrapers.md) |
+| **Root & Shizuku (AYN Odin 3 / Thor)** | Optional | Unlock protected `/Android/data/` emulator save sync and Artemis Root on AYN Odin 3 & AYN Thor | [Root & Shizuku Guide](docs/integrations/root-and-shizuku.md) |
+
+> **Looking for the Windows Playnite plugin source?** See [`playnite-bridge/README.md`](playnite-bridge/README.md) for `.pext` build details and HTTP API endpoints.
+
+---
+
+## Building from Source
+
+### Android App
+Requires **JDK 21** and the Android SDK configured in `local.properties`:
+
+```bash
+./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest :app:assembleDebug
+```
+
+For signed release builds locally, copy `keystore.properties.example` to `keystore.properties` (gitignored) and run:
+
+```bash
 ./gradlew :app:assembleRelease
 ```
-The signed APK is output to `android/app/build/outputs/apk/release/app-release.apk`.
 
-#### First Launch
-- Complete the quick **Onboarding Wizard** (select your SAF Base ROM folder and optional RomM / PC Streaming setup).
-- Optionally set **OdinDeck** as your default Android **Home App** (`Settings → System & Device → Set as Default Home App`).
+Automated signed release builds run via [`.github/workflows/build-release-apk.yml`](.github/workflows/build-release-apk.yml) using GitHub Actions Secrets (`RELEASE_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).
 
-### 2. AYN Thor Pro Dual-Screen Setup
-1. Ensure **Dual-Screen Companion** is enabled in **Settings → Plugins** (enabled by default).
-2. Open **Settings → Dual-Screen** to verify your bottom 3.92" `1240×1080` OLED is detected as `Built-in Companion`, customize auto-yield exclusions, and toggle OLED burn-in pixel shift.
-3. *(Optional for RetroArch Telemetry & 1-Tap Hotkeys)* In RetroArch, enable **Settings → Network → Network Commands** (`network_cmd_enable = "true"`, default UDP port `55355`) and tap **Test UDP** in **Settings → Dual-Screen**.
-4. *(Optional for System-Wide FPS, Adreno GPU Stats & Direct Artemis Trackpad)* Start **Shizuku** (no root required) and grant OdinDeck permission in **Settings → Storage & Library / System**.
+### Playnite Bridge (Windows)
+Requires the `.NET SDK`:
 
-### 3. Gamepad Controls Quick Reference
+```bash
+dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release
+```
 
-| Control | Action |
-| :--- | :--- |
-| **D-Pad / Left Stick** | Navigate grids, drawers, settings, and popups |
-| **A** *(or B in Nintendo layout)* | Open Game Details / Select / Launch |
-| **B** *(or A in Nintendo layout)* | Back / Dismiss modal, filter bar, or active drawer |
-| **X** *(or Long-Press)* | Quick Actions (Games), System Options (Systems), App Options (App Drawer) |
-| **Y** | Toggle Unified Filter Bar (All Games & System Catalogs) |
-| **L1 / R1** | Switch top HUD tabs or Settings categories |
-| **Select** | Toggle floating **Left App Drawer** (full D-pad navigation) |
-| **Start** | Toggle floating **Right Quick Console Drawer** (full D-pad navigation) |
-| **Home / Mode Button** | Return to **Home** tab and close overlays |
-
-### 4. Install `OdinDeckPlayniteBridge` on Windows (Playnite 10) & Pair PC Streaming
-1. Download `releases/OdinDeckPlayniteBridge-v0.7.0.pext` and double-click it to install into Playnite 10, then restart Playnite.
-2. In Playnite → **Add-ons → Extension Settings → Generic → OdinDeck Playnite Bridge**, click **Configure Windows Firewall** (opens TCP `47995` and UDP `47996`) and generate a **6-Digit Pairing Code**.
-3. On your handheld, open **Settings → PC Streaming**, tap **Auto-Discover PC**, enter the 6-digit code, and tap **Pair**.
-
-### 5. Optional: USBAnywhere, RomM, Scrapers & Themes
-- Enable or disable **USBAnywhere**, **RomM Server**, **Tailscale VPN**, or **RetroAchievements** anytime in **Settings → Plugins**.
-- Configure **SteamGridDB**, **ScreenScraper**, **IGDB**, and **Libretro Thumbnails** in **Settings → Artwork Scrapers**.
-- Switch between **OdinDeck Dark**, **OdinDeck OLED Black**, **OdinDeck Light**, **Dynamic Console**, and all 4 bundled WebP icon packs in **Settings → Appearance & Audio**.
+### Rebranding & Architecture
+- **Rebrand:** Edit [`gradle.properties`](gradle.properties) (`APP_NAME`, `APP_ID`, `BRIDGE_NAME`, `GITHUB_OWNER`).
+- **Architecture:** See [`ARCHITECTURE.md`](ARCHITECTURE.md) for module boundaries, navigation invariants, and state contracts.
 
 ---
-
-## Documentation & Architecture
-
-See `ARCHITECTURE.md` for full technical invariants, plugin contracts, multi-display architecture, database schema, and banned anti-patterns.
 
 ## License
 
-MIT License — Copyright (c) 2026 Tortugas12. See `LICENSE` for details.
+MIT License — Copyright (c) 2026 Tortugas12. See [`LICENSE`](LICENSE).
