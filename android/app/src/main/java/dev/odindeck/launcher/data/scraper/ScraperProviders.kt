@@ -255,6 +255,7 @@ internal class IgdbProvider(
     private val okHttpClient: OkHttpClient,
     private val json: Json,
 ) {
+    private val tokenLock = Any()
     private var cachedClientId: String? = null
     private var cachedAccessToken: String? = null
     private var tokenExpiresAtMs: Long = 0L
@@ -297,10 +298,16 @@ internal class IgdbProvider(
         twitchTokenUrl: String,
         nowMs: Long,
     ): String? {
-        val existing = cachedAccessToken
-        if (existing != null && cachedClientId == creds.clientId && nowMs < tokenExpiresAtMs - TOKEN_SAFETY_MARGIN_MS) {
-            return existing
-        }
+        val cached =
+            synchronized(tokenLock) {
+                val existing = cachedAccessToken
+                if (existing != null && cachedClientId == creds.clientId && nowMs < tokenExpiresAtMs - TOKEN_SAFETY_MARGIN_MS) {
+                    existing
+                } else {
+                    null
+                }
+            }
+        if (cached != null) return cached
         val query =
             "client_id=${URLEncoder.encode(creds.clientId, "UTF-8")}" +
                 "&client_secret=${URLEncoder.encode(creds.clientSecret, "UTF-8")}" +
@@ -322,10 +329,17 @@ internal class IgdbProvider(
                 }
             }.getOrNull() ?: return null
 
-        cachedClientId = creds.clientId
-        cachedAccessToken = tokenPair.first
-        tokenExpiresAtMs = nowMs + (tokenPair.second * 1000L)
-        return tokenPair.first
+        return synchronized(tokenLock) {
+            val existing = cachedAccessToken
+            if (existing != null && cachedClientId == creds.clientId && nowMs < tokenExpiresAtMs - TOKEN_SAFETY_MARGIN_MS) {
+                existing
+            } else {
+                cachedClientId = creds.clientId
+                cachedAccessToken = tokenPair.first
+                tokenExpiresAtMs = nowMs + (tokenPair.second * 1000L)
+                tokenPair.first
+            }
+        }
     }
 
     private fun parseGamesResponse(

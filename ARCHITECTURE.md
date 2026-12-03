@@ -23,9 +23,9 @@
 
 - **Tier 1 Built-In Plugins (`PluginRegistry.kt`):** `romm`, `pc_streaming`, `streaming_hub`, `tailscale`, `usbanywhere`, `retroachievements`, and `dual_screen_companion`—non-destructive toggles controlling dynamic tabs, settings sections, quick actions, and library visibility.
 - **Tier 2 External APK Bridge (`dev.odindeck.PLUGIN`):**
-  - Shared `:plugin-api` module defines `IOdinDeckPlugin.aidl`, `IOdinDeckPluginCallback.aidl`, and versioned `@Serializable` DTOs (`ExternalPluginManifestDto`, `XrDeviceStateDto`, `XrCommandDto`, `PluginLifecycleEventDto`, `protocolVersion = 1`).
-  - `ExternalPluginBridge` discovers installed plugin services via `PackageManager.queryIntentServices(Intent("dev.odindeck.PLUGIN"))`, binds/unbinds cleanly with `BIND_AUTO_CREATE`, forwards launch/exit hooks and XR commands on `Dispatchers.IO`, and streams live XR state + IMU pitch back to `DisplayOrchestrator`.
-  - Discovered Tier 2 plugins appear in **Settings → Plugins** with version/connection status and enable/disable toggles persisted via `disabledExternalPluginIds` in DataStore.
+  - Shared `:plugin-api` module defines `IOdinDeckPlugin.aidl`, `IOdinDeckPluginCallback.aidl`, and versioned `@Serializable` DTOs (`ExternalPluginManifestDto`, `XrDeviceStateDto`, `XrCommandDto`, `PluginLifecycleEventDto`, `protocolVersion = 1`), bundled with `consumer-rules.pro` (`consumerProguardFiles`) so R8 release builds preserve all `dev.odindeck.plugin.**` serializers and AIDL interfaces.
+  - `ExternalPluginBridge` discovers installed plugin services via `PackageManager.queryIntentServices(Intent("dev.odindeck.PLUGIN"))`, refreshes on host resume and Settings action, binds/unbinds cleanly with `BIND_AUTO_CREATE`, forwards launch/exit hooks and XR commands on `Dispatchers.IO`, and streams live XR state + IMU pitch back to `DisplayOrchestrator`.
+  - Discovered Tier 2 plugins appear in **Settings → Plugins** with version/connection status and enable/disable toggles persisted via `disabledExternalPluginIds` in DataStore. **Settings → Dual-Screen & XR** (`SECTION_DUAL_SCREEN`) stays permanently visible regardless of whether the built-in companion toggle is enabled.
 - **MIT Hygiene Rule:** Proprietary vendor SDK `.aar`/`.jar`/`.so` binaries are `.gitignore`d (`plugins/*/libs/*`) and never committed. `:viture-beast-plugin` compiles against `VitureHardwareAdapter` with `ReflectiveVitureSdkAdapter` (loads user-supplied SDK at runtime when present) and a safe `UsbStateFallbackAdapter`.
 
 ---
@@ -37,7 +37,8 @@
   - Preserves AYN Thor Pro's built-in dual-screen path untouched whenever no external display is connected.
 - **External Routing, Couch Mode & Handheld Screen Reuse (`DisplayOrchestrator.kt` + `MainActivity.kt`):**
   - `MainActivity.launchExternalIntentSafely(intent, targetDisplayId)` routes launched emulators and Artemis onto `activeExternalDisplayId` via `ActivityOptions.makeBasic().setLaunchDisplayId(id)` (guarded by `ActivityManager.isActivityStartAllowedOnDisplay()`).
-  - **10-Foot Couch Mode:** Scales typography (`1.18×`) and reduces grid density (`-1` column, min `4`) on TV displays when `couchModeTvScaling` is enabled.
+  - **External-Display Session Lifecycle Guard:** While `isInGameOnExternalDisplay` is active, `MainActivity.onResume()` and `DisplayOrchestrator.returnToBrowsingMode()` preserve the active game session (preventing taps on the handheld Companion Deck from tearing down XR 3D SBS or `PlaySessionTracker`); sessions end explicitly via Companion `ReturnToLauncher`, `Home` (`onNewIntent`), or external display disconnect.
+  - **10-Foot Couch Mode:** Scales typography (`1.18×`) and reduces grid density (`-1` column, min `4`, propagated via `effectiveGridColumns`) on 4K/TV displays when `couchModeTvScaling` is enabled.
   - **Handheld Screen Mode (`HandheldExternalMode`):** Toggles the handheld's built-in screen (`displayId == 0`) between **Pure OLED Black (`OLED_BLACKOUT`)** and **Companion Deck Mode (`COMPANION_DECK`)**, reusing `CompanionRootScreen` (`CompanionBrowsingInspector` / `CompanionInGameDeck` / `CompanionBlackoutSurface`) with zero duplicated UI.
 - **2D-Default + 3D SBS Launch Popup (`XrLaunchPolicy.kt` + `Launch3dModeDialog.kt`):**
   - All games default to 2D. For 3D-capable games (`3ds`, `n3ds`, `vb` or per-game `sbs3dGameIds` flag) launched while XR glasses are connected, OdinDeck displays a gamepad-native popup (**Launch in 2D (Default)** pre-focused vs. **Launch in 3D SBS (3840×1080)**, with an optional **Remember choice for this game** toggle). Returning to OdinDeck automatically reverts 3D SBS back to 2D 1200p.
@@ -51,7 +52,7 @@
 
 ## 4. Storage, Networking, Scraping, Room v2 & DataStore Preferences
 
-- **Room `version = 2` (`MIGRATION_1_2`):** Platforms, games, collections, downloads, save sync state, server configs, and `RetroAchievementEntity`. All `rev_13`–`rev_15` plugin, dual-screen, and XR preferences live in Preferences DataStore with zero Room schema churn.
+- **Room `version = 2` (`MIGRATION_1_2`):** Platforms, games, collections, downloads, save sync state, server configs, and `RetroAchievementEntity`. All `rev_13`–`rev_15` plugin, dual-screen, and XR preferences live in Preferences DataStore with zero Room schema churn. Every sync path (`RommSyncRepository`, `LocalRomScanner`, `PlayniteBridgeClient`) preserves user-owned `completionStatus`, metadata, and non-decreasing playtime, and clears stale rows via `deleteBySourceType()` when a source empties.
 - **Networking & Streaming:** `EndpointResolver` supports `TailscaleRoutingMode` (`AUTO`, `PREFER_LAN`, `FORCE_TAILSCALE`) across RomM, Playnite Bridge, Apollo, and USBAnywhere. Artemis `ShortcutTrampoline` enforces `AppId` strictly as `String` and verified Host UUID.
 - **Artwork & Themes:** 4-source scraper pipeline (SteamGridDB, ScreenScraper, IGDB, Libretro Thumbnails), Coil 3 RAM/disk cache, 4 bundled WebP icon packs (144 assets), and 4 built-in themes (`Dark`, `OLED Black`, `Light`, `Dynamic Console`).
 - **Telemetry & RetroArch UDP:** Zero-root `DeviceTelemetryReader` + `RetroArchUdpClient` (`127.0.0.1:55355`) with optional Shizuku/Root hooks.
@@ -61,5 +62,5 @@
 ## 5. Banned Anti-Patterns & CI Release Policy
 
 - **Banned Anti-Patterns:** Zero `.clickable(indication = null)` on scrims/drawers; zero `activeSpotlight?.id` or `list.size` keys in `RequestInitialFocus`; zero `MANAGE_EXTERNAL_STORAGE` or wallpaper mutation before emulator launches; zero `NET_CAPABILITY_NOT_VPN` on UIDT downloads; zero raw `Int` `AppId` extras on Artemis intents; zero committed proprietary `.aar`/`.so` binaries; zero `detekt`/`ktlint` suppressions masking violations (`maxIssues: 0`).
-- **CI (`.github/workflows/build-release-apk.yml`):** Runs `ktlintCheck`, `detekt`, and `testDebugUnitTest` across `:app`, `:plugin-api`, and `:viture-beast-plugin`, then signs `:app:assembleRelease` when keystore secrets are present (falling back to `:app:assembleDebug`).
+- **CI (`.github/workflows/build-release-apk.yml`):** Uses `paths-ignore` on `push`/`pull_request` for doc-only/README/`playnite-bridge`/`releases` changes, runs `ktlintCheck`, `detekt`, and `testDebugUnitTest`, and assembles/uploads **both** `:app` and `:viture-beast-plugin` APKs (signed release when keystore secrets are present, Debug fallback otherwise).
 - **Playnite Bridge Rule:** Whenever `playnite-bridge/` is modified, rebuild in Release mode and update `releases/playnite-bridge/` and `releases/OdinDeckPlayniteBridge-v<version>.pext`.

@@ -100,9 +100,13 @@ class ExternalPluginBridge
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val _plugins = MutableStateFlow<List<DiscoveredExternalPlugin>>(emptyList())
         private val _xrState = MutableStateFlow<XrDeviceStateDto?>(null)
-        private val connections = mutableMapOf<String, PluginConnection>()
+        private val connections = java.util.concurrent.ConcurrentHashMap<String, PluginConnection>()
         private var prefsJob: Job? = null
+
+        @Volatile
         private var disabledIds: Set<String> = emptySet()
+
+        @Volatile
         private var xrSourcePackage: String? = null
 
         val plugins: StateFlow<List<DiscoveredExternalPlugin>> = _plugins.asStateFlow()

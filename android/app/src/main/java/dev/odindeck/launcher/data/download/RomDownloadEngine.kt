@@ -143,6 +143,13 @@ class RomDownloadEngine {
         _liveProgress.update { it - taskId }
     }
 
+    fun markPausedInLiveProgress(taskId: String) {
+        _liveProgress.update { current ->
+            val existing = current[taskId] ?: return@update current
+            current + (taskId to existing.copy(status = DownloadStatus.PAUSED))
+        }
+    }
+
     private suspend fun executeDirectToSaf(
         task: DownloadTaskEntity,
         treeUri: Uri,

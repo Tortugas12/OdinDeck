@@ -3,8 +3,6 @@ package dev.odindeck.launcher.core.display
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.data.pc.ApolloAppDto
 
-enum class Launch3dPreference { ASK, ALWAYS_3D, ALWAYS_2D }
-
 enum class Launch3dResolution { LAUNCH_2D, LAUNCH_3D_SBS, PROMPT_USER }
 
 /** Pure 2D-default + 3D SBS and UltraWide 32:9 policy. */

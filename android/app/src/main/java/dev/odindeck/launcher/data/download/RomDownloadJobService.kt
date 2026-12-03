@@ -155,6 +155,13 @@ class DownloadQueueManager
             game: GameEntity,
             extractArchive: Boolean = true,
         ): Result<DownloadTaskEntity> {
+            val existingActive = downloadTaskDao.getActiveForGame(game.id)
+            if (existingActive != null) {
+                if (existingActive.status == DownloadStatus.PAUSED.name) {
+                    resumeTask(existingActive.taskId)
+                }
+                return Result.success(existingActive)
+            }
             val config =
                 serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
                     ?: return Result.failure(IllegalStateException("RomM server is not configured."))
@@ -215,6 +222,7 @@ class DownloadQueueManager
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
             downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            downloadEngine.markPausedInLiveProgress(taskId)
         }
 
         suspend fun resumeTask(taskId: String) {

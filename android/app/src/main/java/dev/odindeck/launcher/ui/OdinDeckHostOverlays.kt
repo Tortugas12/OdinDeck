@@ -42,14 +42,17 @@ internal data class HostDeps(
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
 ) {
-    fun launchOrDownload(game: GameItem) {
+    fun launchOrDownload(
+        game: GameItem,
+        launchIn3dSbs: Boolean? = null,
+    ) {
         if (!game.isInstalled && game.sourceType != SourceType.PLAYNITE_PC) {
             onEnsureNotificationPermission()
         }
         if (game.sourceType == SourceType.PLAYNITE_PC) {
             onMarkPcStreamLaunch()
         }
-        launcherViewModel.launchGame(game, onLaunchIntent)
+        launcherViewModel.launchGame(game, onLaunchIntent, launchIn3dSbs = launchIn3dSbs)
     }
 }
 
@@ -303,6 +306,8 @@ internal fun buildHostSettingsActions(
         onToggleExternalPlugin = { pluginId, enabled ->
             settingsVm.updatePreferences { it.withExternalPluginEnabled(pluginId, enabled) }
         },
+        onRefreshExternalPlugins = companion.externalPluginBridge::refresh,
+        onSetUltraWide = companion.xrSession::setUltraWide,
         onTestRetroArchUdp = { port ->
             scope.launch {
                 val st = companion.retroArchUdpClient.queryStatus(port)

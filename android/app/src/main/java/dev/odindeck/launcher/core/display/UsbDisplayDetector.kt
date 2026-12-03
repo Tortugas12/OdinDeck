@@ -10,7 +10,7 @@ object UsbDisplayDetector {
 
     private val VITURE_NAME_TOKENS = listOf("viture", "beast")
     private val TV_NAME_TOKENS = setOf("tv", "hdmi", "lg", "samsung", "sony", "hisense", "tcl")
-    private const val TV_MIN_WIDTH_PX = 1920
+    private const val TV_4K_MIN_WIDTH_PX = 3840
     private const val ASPECT_TOLERANCE = 0.02f
 
     fun detectExternalDisplayKind(
@@ -33,7 +33,7 @@ object UsbDisplayDetector {
     ): Boolean {
         val tokens = lowerName.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.toSet()
         if (tokens.any { it in TV_NAME_TOKENS }) return true
-        if (descriptor.widthPx < TV_MIN_WIDTH_PX || descriptor.heightPx <= 0) return false
+        if (descriptor.widthPx < TV_4K_MIN_WIDTH_PX || descriptor.heightPx <= 0) return false
         val aspect = descriptor.widthPx.toFloat() / descriptor.heightPx
         return kotlin.math.abs(aspect - SIXTEEN_NINE) <= ASPECT_TOLERANCE * SIXTEEN_NINE
     }

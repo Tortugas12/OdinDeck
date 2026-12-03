@@ -20,7 +20,7 @@ It replaces your stock Android home screen with a fullscreen console interface u
 ## Installation
 
 ### Download the Prebuilt APK
-Download the latest release APK from the [releases/](https://www.google.com/search?q=releases%2F) folder (or from GitHub Actions artifacts / GitHub Releases) and install it on your handheld.
+Download the latest release APK from the [releases/](releases/) folder (or from GitHub Actions artifacts / GitHub Releases) and install it on your handheld.
 
 ```bash
 adb install -r OdinDeck-v1.3.0-release.apk
@@ -53,18 +53,18 @@ Optional plugins can be toggled anytime under **Settings → Plugins**.
 
 | Integration | Tier / Default | What It Does | Setup & Testing Manual |
 |---|---|---|---|
-| **Dual-Screen & XR Display** | Built-in / On | AYN Thor bottom OLED companion, USB-C external monitor routing, Couch Mode TV scaling, and handheld OLED blackout vs. Companion Deck | [AYN Thor Dual-Screen Guide](https://www.google.com/search?q=docs%2Fintegrations%2Fthor-dual-screen.md) |
-| **VITURE Beast XR Plugin** | External APK | Glance-Down Auto-Transparency, 2D/3D SBS pre-launch popup, 32:9 UltraWide Apollo toggle, and Quick Console XR controls | [plugins/viture-beast-plugin/](https://www.google.com/search?q=plugins%2Fviture-beast-plugin%2F) |
-| **RomM Server** | Built-in / On | Sync remote ROMs, download games, manage BIOS firmware, and sync cloud saves (LAN + Tailscale) | [RomM Setup Guide](https://www.google.com/search?q=docs%2Fintegrations%2Fromm.md) |
-| **PC Streaming** | Built-in / On | Stream your PC library via Apollo/Sunshine, Artemis/Moonlight, Playnite Bridge, UltraWide 32:9 profile, and Wake-on-LAN | [PC Streaming Setup Guide](https://www.google.com/search?q=docs%2Fintegrations%2Fpc-streaming.md) |
-| **Streaming Services Hub** | Built-in / On | Dedicated **Streaming** tab for Artemis, PXPlay, XBXPlay, Xbox Cloud, and Steam Link | [Streaming Services Guide](https://www.google.com/search?q=docs%2Fintegrations%2Fstreaming-services.md) |
-| **Tailscale VPN** | Built-in / On | Automatic Home LAN ↔ Tailscale failover, routing modes, Quick Console toggle, and `TS` HUD badge | [Tailscale VPN Setup Guide](https://www.google.com/search?q=docs%2Fintegrations%2Ftailscale.md) |
-| **USBAnywhere** | Built-in / Off | Optional USB-over-IP bridge for wired controllers and native Steam Input over LAN or Tailscale | [USBAnywhere Setup Guide](https://www.google.com/search?q=docs%2Fintegrations%2Fusbanywhere.md) |
-| **RetroAchievements** | Built-in / On | Track earned achievements, progress counters, and Hardcore Save Guard protection | [RetroAchievements Setup Guide](https://www.google.com/search?q=docs%2Fintegrations%2Fretroachievements.md) |
-| **Artwork Scrapers** | Always On | Fetch covers and hero art from SteamGridDB, ScreenScraper, IGDB, and zero-key Libretro Thumbnails | [Artwork Scrapers Guide](https://www.google.com/search?q=docs%2Fintegrations%2Fartwork-scrapers.md) |
-| **Root & Shizuku** | Optional | Unlock protected `/Android/data/` emulator save sync and Artemis Root on AYN Odin 3 & AYN Thor | [Root \& Shizuku Guide](https://www.google.com/search?q=docs%2Fintegrations%2Froot-and-shizuku.md) |
+| **Dual-Screen & XR Display** | Built-in / On | AYN Thor bottom OLED companion, USB-C external monitor routing, Couch Mode TV scaling, and handheld OLED blackout vs. Companion Deck | [AYN Thor Dual-Screen Guide](docs/integrations/thor-dual-screen.md) |
+| **VITURE Beast XR Plugin** | External APK | Glance-Down Auto-Transparency, 2D/3D SBS pre-launch popup, 32:9 UltraWide Apollo toggle, and Quick Console XR controls | [plugins/viture-beast-plugin/](plugins/viture-beast-plugin/) |
+| **RomM Server** | Built-in / On | Sync remote ROMs, download games, manage BIOS firmware, and sync cloud saves (LAN + Tailscale) | [RomM Setup Guide](docs/integrations/romm.md) |
+| **PC Streaming** | Built-in / On | Stream your PC library via Apollo/Sunshine, Artemis/Moonlight, Playnite Bridge, UltraWide 32:9 profile, and Wake-on-LAN | [PC Streaming Setup Guide](docs/integrations/pc-streaming.md) |
+| **Streaming Services Hub** | Built-in / On | Dedicated **Streaming** tab for Artemis, PXPlay, XBXPlay, Xbox Cloud, and Steam Link | [Streaming Services Guide](docs/integrations/streaming-services.md) |
+| **Tailscale VPN** | Built-in / On | Automatic Home LAN ↔ Tailscale failover, routing modes, Quick Console toggle, and `TS` HUD badge | [Tailscale VPN Setup Guide](docs/integrations/tailscale.md) |
+| **USBAnywhere** | Built-in / Off | Optional USB-over-IP bridge for wired controllers and native Steam Input over LAN or Tailscale | [USBAnywhere Setup Guide](docs/integrations/usbanywhere.md) |
+| **RetroAchievements** | Built-in / On | Track earned achievements, progress counters, and Hardcore Save Guard protection | [RetroAchievements Setup Guide](docs/integrations/retroachievements.md) |
+| **Artwork Scrapers** | Always On | Fetch covers and hero art from SteamGridDB, ScreenScraper, IGDB, and zero-key Libretro Thumbnails | [Artwork Scrapers Guide](docs/integrations/artwork-scrapers.md) |
+| **Root & Shizuku** | Optional | Unlock protected `/Android/data/` emulator save sync and Artemis Root on AYN Odin 3 & AYN Thor | [Root \& Shizuku Guide](docs/integrations/root-and-shizuku.md) |
 
-> **Windows Playnite plugin source:** See [playnite-bridge/README.md](https://www.google.com/search?q=playnite-bridge%2FREADME.md) for `.pext` build instructions and HTTP API endpoints.
+> **Windows Playnite plugin source:** See [playnite-bridge/README.md](playnite-bridge/README.md) for `.pext` build instructions and HTTP API endpoints.
 
 ---
 
@@ -87,7 +87,7 @@ For signed release builds locally, copy `keystore.properties.example` to `keysto
 ./gradlew :app:assembleRelease
 ```
 
-Automated signed release builds run via [.github/workflows/build-release-apk.yml](https://www.google.com/search?q=.github%2Fworkflows%2Fbuild-release-apk.yml) using GitHub Actions Secrets (`RELEASE_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).
+Automated signed release builds run via [.github/workflows/build-release-apk.yml](.github/workflows/build-release-apk.yml) using GitHub Actions Secrets (`RELEASE_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).
 
 ### Playnite Bridge (Windows)
 ```bash
@@ -95,11 +95,11 @@ dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release
 ```
 
 ### Rebranding & Architecture
-- **Rebrand:** Edit [gradle.properties](https://www.google.com/search?q=gradle.properties) (`APP_NAME`, `APP_ID`, `BRIDGE_NAME`, `GITHUB_OWNER`).
+- **Rebrand:** Edit [gradle.properties](gradle.properties) (`APP_NAME`, `APP_ID`, `BRIDGE_NAME`, `GITHUB_OWNER`).
 - **Architecture:** See [`ARCHITECTURE.md`](ARCHITECTURE.md) for module boundaries, AIDL plugin contracts, display routing, and invariants.
 
 ---
 
 ## License
 
-MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](https://www.google.com/search?q=LICENSE).
+MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).

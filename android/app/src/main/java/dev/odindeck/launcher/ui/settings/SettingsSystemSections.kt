@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.BuildConfig
+import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
@@ -537,13 +538,13 @@ internal fun LazyListScope.systemSettingsItems(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ConsoleTonalButton(onClick = actions.onRequestHomeRole) { Text("Set OdinDeck as Default Home") }
+            ConsoleTonalButton(onClick = actions.onRequestHomeRole) { Text("Set ${BrandConfig.appName} as Default Home") }
             ConsoleButton(onClick = actions.onOpenDeviceSettings) { Text("Open Android Device Settings") }
         }
     }
     item(key = "sys_version") {
         Text(
-            text = "OdinDeck v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            text = "${BrandConfig.appName} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

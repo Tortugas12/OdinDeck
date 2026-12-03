@@ -44,7 +44,9 @@ class XrSessionController
             if (stateJob != null) return
             stateJob =
                 scope.launch {
-                    bridge.xrState.collect { state -> sessionBus.updateState { it.copy(xrState = state) } }
+                    bridge.xrState.collect { state ->
+                        sessionBus.updateState { it.copy(xrState = state, isSession3dSbsActive = state?.is3dSbsActive == true) }
+                    }
                 }
             glanceJob =
                 scope.launch {
@@ -175,16 +177,12 @@ class XrSessionController
         ) {
             sessionActive = true
             bridge.onGameLaunched(game, targetPackage, launchIn3dSbs, ultraWideRequested)
-            if (launchIn3dSbs) sendCommand(XrCommandDto(XrCommandDto.SET_3D_SBS, boolValue = true))
         }
 
         /** Reverts 3D SBS to 2D 1200p and notifies plugins when an XR-aware session ends. */
         fun onGameExited() {
             if (!sessionActive) return
             sessionActive = false
-            if (sessionBus.state.value.isSession3dSbsActive) {
-                sendCommand(XrCommandDto(XrCommandDto.SET_3D_SBS, boolValue = false))
-            }
             bridge.onGameExited()
         }
     }

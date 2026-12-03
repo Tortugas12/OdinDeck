@@ -36,7 +36,7 @@ class Rev15XrPolicyTest {
         assertEquals(ExternalDisplayKind.TV_COUCH, UsbDisplayDetector.detectExternalDisplayKind(display("Panel", 3840, 2160), emptySet()))
         assertEquals(
             ExternalDisplayKind.MONITOR,
-            UsbDisplayDetector.detectExternalDisplayKind(display("Dell", 2560, 1440 + 400), emptySet()),
+            UsbDisplayDetector.detectExternalDisplayKind(display("Dell", 2560, 1440), emptySet()),
         )
     }
 

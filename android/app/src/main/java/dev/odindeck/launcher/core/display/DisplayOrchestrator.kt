@@ -202,6 +202,9 @@ class DisplayOrchestrator
                 allowRoot = latestPrefs.allowRootSaves,
                 allowShizuku = latestPrefs.allowShizukuSaves,
             )
+            if (inventory.selectedExternal == null && sessionBus.state.value.isInGameOnExternalDisplay) {
+                endExternalDisplaySession()
+            }
             val pluginEnabled = PluginId.DUAL_SCREEN_COMPANION in latestPrefs.enabledPluginIds
             val selected = inventory.selectedCompanion
             if (!pluginEnabled || !latestPrefs.dualScreenAutoLaunch || selected == null) {
@@ -337,7 +340,8 @@ class DisplayOrchestrator
             xrSession.toggleHandheldMode(sessionBus.state.value.handheldExternalMode)
         }
 
-        fun returnToBrowsingMode() {
+        fun returnToBrowsingMode(forceEndExternalSession: Boolean = false) {
+            if (!shouldReturnToBrowsingOnResume(sessionBus.state.value, forceEndExternalSession)) return
             xrSession.onGameExited()
             sessionBus.updateState { current ->
                 if (current.activeCompanionDisplayId == null) {
@@ -365,7 +369,14 @@ class DisplayOrchestrator
             scope.launch { refreshDisplays() }
         }
 
+        fun endExternalDisplaySession() = returnToBrowsingMode(forceEndExternalSession = true)
+
         fun toggleBlackout() {
+            val snapshot = sessionBus.state.value
+            if (snapshot.activeCompanionDisplayId == null) {
+                if (snapshot.isInGameOnExternalDisplay) toggleHandheldExternalMode()
+                return
+            }
             sessionBus.updateState { current ->
                 if (current.activeCompanionDisplayId == null) return@updateState current
                 val nextBlackout = !current.isBlackedOut
@@ -413,17 +424,6 @@ class DisplayOrchestrator
                 } else {
                     false
                 }
-            }
-
-        private fun resolveUnblackedMode(
-            current: CompanionDisplayState,
-            blackout: Boolean,
-        ): CompanionMode =
-            when {
-                blackout -> CompanionMode.BLACKOUT
-                current.yieldReason != null -> CompanionMode.YIELDED
-                current.activeGame != null -> CompanionMode.IN_GAME
-                else -> CompanionMode.BROWSING
             }
 
         private fun launchOrAttachSurface(targetDisplay: Display) {
@@ -476,35 +476,51 @@ class DisplayOrchestrator
             activeActivityDisplayId = null
         }
 
-        @Suppress("DEPRECATION")
-        private fun toDescriptor(display: Display): DisplayDescriptor {
-            val metrics = DisplayMetrics()
-            display.getRealMetrics(metrics)
-            var isInternalSink: Boolean? = null
-            var isDirectExternal: Boolean? = null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                when (display.deviceProductInfo?.connectionToSinkType) {
-                    DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN -> isInternalSink = true
-                    DeviceProductInfo.CONNECTION_TO_SINK_DIRECT -> isDirectExternal = true
-                }
-            }
-            return DisplayDescriptor(
-                displayId = display.displayId,
-                name = display.name.orEmpty(),
-                widthPx = metrics.widthPixels,
-                heightPx = metrics.heightPixels,
-                refreshHz = display.refreshRate,
-                flags = display.flags,
-                isInternalSink = isInternalSink,
-                isDirectExternalSink = isDirectExternal,
-            )
-        }
-
         companion object {
             const val EXTRA_TARGET_DISPLAY_ID = "dev.odindeck.launcher.extra.TARGET_DISPLAY_ID"
             const val COMPANION_ACTIVITY_CLASS = "dev.odindeck.launcher.ui.companion.SecondaryDisplayActivity"
         }
     }
+
+private fun resolveUnblackedMode(
+    current: CompanionDisplayState,
+    blackout: Boolean,
+): CompanionMode =
+    when {
+        blackout -> CompanionMode.BLACKOUT
+        current.yieldReason != null -> CompanionMode.YIELDED
+        current.activeGame != null -> CompanionMode.IN_GAME
+        else -> CompanionMode.BROWSING
+    }
+
+@Suppress("DEPRECATION")
+private fun toDescriptor(display: Display): DisplayDescriptor {
+    val metrics = DisplayMetrics()
+    display.getRealMetrics(metrics)
+    var isInternalSink: Boolean? = null
+    var isDirectExternal: Boolean? = null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        when (display.deviceProductInfo?.connectionToSinkType) {
+            DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN -> isInternalSink = true
+            DeviceProductInfo.CONNECTION_TO_SINK_DIRECT -> isDirectExternal = true
+        }
+    }
+    return DisplayDescriptor(
+        displayId = display.displayId,
+        name = display.name.orEmpty(),
+        widthPx = metrics.widthPixels,
+        heightPx = metrics.heightPixels,
+        refreshHz = display.refreshRate,
+        flags = display.flags,
+        isInternalSink = isInternalSink,
+        isDirectExternalSink = isDirectExternal,
+    )
+}
+
+internal fun shouldReturnToBrowsingOnResume(
+    state: CompanionDisplayState,
+    forceEndExternalSession: Boolean,
+): Boolean = forceEndExternalSession || !state.isInGameOnExternalDisplay
 
 private fun CompanionDisplayState.withExternalDisplay(
     inventory: DisplayInventorySnapshot,

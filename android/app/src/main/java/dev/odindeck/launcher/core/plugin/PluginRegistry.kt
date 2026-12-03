@@ -163,7 +163,6 @@ object PluginRegistry {
                 ConsoleNavState.SECTION_STREAMING_SERVICES -> PluginId.STREAMING_HUB in enabledPluginIds
                 ConsoleNavState.SECTION_TAILSCALE -> PluginId.TAILSCALE in enabledPluginIds
                 ConsoleNavState.SECTION_RETROACHIEVEMENTS -> PluginId.RETROACHIEVEMENTS in enabledPluginIds
-                ConsoleNavState.SECTION_DUAL_SCREEN -> PluginId.DUAL_SCREEN_COMPANION in enabledPluginIds
                 else -> true
             }
         }

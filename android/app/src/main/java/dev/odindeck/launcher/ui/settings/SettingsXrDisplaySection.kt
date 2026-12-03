@@ -59,7 +59,7 @@ internal fun XrDisplaySettingsBlock(
             }
         }
         ConsoleToggleRow("UltraWide 32:9 Mode", prefs.xrUltraWideModeEnabled) { on ->
-            actions.onUpdatePrefs { it.copy(xrUltraWideModeEnabled = on) }
+            actions.onSetUltraWide(on)
         }
         ConsoleTextField(
             fieldKey = "xr_apollo_uuid",

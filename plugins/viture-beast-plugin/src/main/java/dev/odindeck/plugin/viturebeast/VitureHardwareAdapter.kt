@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
+import androidx.core.content.ContextCompat
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrDeviceStateDto
 import dev.odindeck.plugin.XrDisplayAspectMode
+import java.util.concurrent.atomic.AtomicReference
 
 /** Hardware boundary for VITURE Beast glasses. Implementations must never throw into the service. */
 interface VitureHardwareAdapter {
@@ -44,11 +46,22 @@ internal val VITURE_PRODUCT_IDS = setOf(0x1201, 0x1211, 0x1221)
 class UsbStateFallbackAdapter(
     private val context: Context,
 ) : VitureHardwareAdapter {
+    @Volatile
     override var onStateChanged: (() -> Unit)? = null
-    private var state = XrDeviceStateDto(isConnected = false, sdkBackingMode = "ADAPTER_FALLBACK")
-    private var savedDimming = state.dimmingLevel
+    private val stateRef = AtomicReference(XrDeviceStateDto(isConnected = false, sdkBackingMode = "ADAPTER_FALLBACK"))
+
+    @Volatile
+    private var savedDimming = stateRef.get().dimmingLevel
+
+    @Volatile
     private var imuListener: ((Float, Long) -> Unit)? = null
+
+    @Volatile
     private var registered = false
+
+    private fun updateState(transform: (XrDeviceStateDto) -> XrDeviceStateDto) {
+        stateRef.updateAndGet(transform)
+    }
 
     private val receiver =
         object : BroadcastReceiver() {
@@ -68,7 +81,7 @@ class UsbStateFallbackAdapter(
                     addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
                     addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
                 }
-            context.registerReceiver(receiver, filter)
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             registered = true
         }
         refreshConnection()
@@ -89,58 +102,62 @@ class UsbStateFallbackAdapter(
                     it.vendorId == VITURE_VENDOR_ID && it.productId in VITURE_PRODUCT_IDS
                 }
             }.getOrNull()
-        state =
-            state.copy(
+        updateState { current ->
+            current.copy(
                 isConnected = device != null,
                 deviceName = if (device != null) "VITURE Beast" else "",
             )
+        }
     }
 
     override fun set3dSbs(enabled: Boolean) {
-        state = state.copy(is3dSbsActive = enabled)
+        updateState { it.copy(is3dSbsActive = enabled) }
     }
 
     override fun set3DofMode(mode: Xr3DofMode) {
-        state = state.copy(threeDofMode = mode)
+        updateState { it.copy(threeDofMode = mode) }
     }
 
     override fun setAspectMode(mode: XrDisplayAspectMode) {
-        state = state.copy(aspectMode = mode)
+        updateState { it.copy(aspectMode = mode) }
     }
 
     override fun setDisplaySize(percent: Int) {
-        state = state.copy(displaySizePercent = percent.coerceIn(DISPLAY_SIZE_MIN, DISPLAY_SIZE_MAX))
+        updateState { it.copy(displaySizePercent = percent.coerceIn(DISPLAY_SIZE_MIN, DISPLAY_SIZE_MAX)) }
     }
 
     override fun setDisplayDistance(level: Int) {
-        state = state.copy(displayDistanceLevel = level.coerceIn(1, DISTANCE_MAX))
+        updateState { it.copy(displayDistanceLevel = level.coerceIn(1, DISTANCE_MAX)) }
     }
 
     override fun setDimmingLevel(level: Int) {
         savedDimming = level.coerceIn(0, DIMMING_MAX)
-        if (!state.isAutoTransparent) state = state.copy(dimmingLevel = savedDimming)
+        updateState { current ->
+            if (current.isAutoTransparent) current else current.copy(dimmingLevel = savedDimming)
+        }
     }
 
     override fun setElectrochromicTransparent(transparent: Boolean) {
-        state =
-            state.copy(
+        updateState { current ->
+            current.copy(
                 isAutoTransparent = transparent,
                 dimmingLevel = if (transparent) 0 else savedDimming,
             )
+        }
     }
 
     override fun setImuListener(listener: ((Float, Long) -> Unit)?) {
         imuListener = listener
     }
 
-    override fun currentState(): XrDeviceStateDto = state
+    override fun currentState(): XrDeviceStateDto = stateRef.get()
 
     /** Feeds a pitch sample (e.g. from tests or a sensor source) to the registered IMU listener. */
     fun emitPitch(
         pitchDegrees: Float,
         timestampMs: Long,
     ) {
-        state = state.copy(lastPitchDegrees = pitchDegrees)
+        updateState { it.copy(lastPitchDegrees = pitchDegrees) }
         imuListener?.invoke(pitchDegrees, timestampMs)
     }
 
@@ -177,6 +194,31 @@ class ReflectiveVitureSdkAdapter(
     override fun setElectrochromicTransparent(transparent: Boolean) {
         fallback.setElectrochromicTransparent(transparent)
         invokeStatic("setElectrochromicTransparent", Boolean::class.javaPrimitiveType, transparent)
+    }
+
+    override fun set3DofMode(mode: Xr3DofMode) {
+        fallback.set3DofMode(mode)
+        invokeStatic("set3DofMode", Int::class.javaPrimitiveType, mode.ordinal)
+    }
+
+    override fun setAspectMode(mode: XrDisplayAspectMode) {
+        fallback.setAspectMode(mode)
+        invokeStatic("setAspectMode", Int::class.javaPrimitiveType, mode.ordinal)
+    }
+
+    override fun setDisplaySize(percent: Int) {
+        fallback.setDisplaySize(percent)
+        invokeStatic("setDisplaySize", Int::class.javaPrimitiveType, percent)
+    }
+
+    override fun setDisplayDistance(level: Int) {
+        fallback.setDisplayDistance(level)
+        invokeStatic("setDisplayDistance", Int::class.javaPrimitiveType, level)
+    }
+
+    override fun setDimmingLevel(level: Int) {
+        fallback.setDimmingLevel(level)
+        invokeStatic("setDimmingLevel", Int::class.javaPrimitiveType, level)
     }
 
     private fun invokeStatic(

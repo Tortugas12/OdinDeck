@@ -141,6 +141,8 @@ data class SettingsActions(
     val onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onResetPluginsToDefault: () -> Unit = {},
     val onToggleExternalPlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
+    val onRefreshExternalPlugins: () -> Unit = {},
+    val onSetUltraWide: (Boolean) -> Unit = {},
     val onTestRetroArchUdp: (port: Int) -> Unit = {},
     val onRefreshDisplays: () -> Unit = {},
     val onTestRootAccess: () -> Unit = {},

@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.HandheldExternalMode
@@ -28,9 +29,9 @@ private const val SIZE_MIN = 70
 private const val SIZE_MAX = 120
 private const val SIZE_STEP = 5
 private const val DISTANCE_MIN = 1
-private const val DISTANCE_MAX = 5
+private const val DISTANCE_MAX = 9
 private const val DIMMING_MIN = 0
-private const val DIMMING_MAX = 8
+private const val DIMMING_MAX = 9
 
 internal fun nextThreeDofMode(current: Xr3DofMode): Xr3DofMode = Xr3DofMode.entries[(current.ordinal + 1) % Xr3DofMode.entries.size]
 
@@ -50,6 +51,7 @@ fun QuickConsoleXrSection(
     onCommand: (XrCommandDto) -> Unit,
     onToggleUltraWide: (Boolean) -> Unit,
     onToggleHandheldScreen: () -> Unit,
+    firstFocus: FocusRequester? = null,
 ) {
     val state = ui.xrState
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -63,6 +65,7 @@ fun QuickConsoleXrSection(
             onClick = {
                 onCommand(XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = nextThreeDofMode(state.threeDofMode).name))
             },
+            focusRequester = firstFocus,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("3DoF Mode: ${threeDofLabel(state.threeDofMode)}")

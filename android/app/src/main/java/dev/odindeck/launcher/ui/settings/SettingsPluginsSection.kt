@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
 import dev.odindeck.launcher.core.plugin.ExternalPluginStatus
 import dev.odindeck.launcher.core.plugin.PluginManifest
@@ -70,8 +71,16 @@ internal fun LazyListScope.pluginsSettingsItems(
     item(key = "plugins_external_header") {
         SettingsSectionHeader(
             title = "External APK Plugins (dev.odindeck.PLUGIN)",
-            subtitle = "Companion apps that extend OdinDeck over a secure bound-service bridge.",
+            subtitle = "Companion apps that extend ${BrandConfig.appName} over a secure bound-service bridge.",
         )
+    }
+    item(key = "plugins_external_refresh") {
+        ConsoleTonalButton(
+            onClick = actions.onRefreshExternalPlugins,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Refresh External Plugins")
+        }
     }
     if (externalPlugins.isEmpty()) {
         item(key = "plugins_external_empty") {

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.PcHotkey
@@ -626,7 +627,7 @@ private fun PcStreamingControlsPanel(
             ConsoleTonalButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
                 Icon(Icons.Rounded.Home, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("OdinDeck", maxLines = 1, softWrap = false)
+                Text(BrandConfig.appName, maxLines = 1, softWrap = false)
             }
             if (state.elevatedInputAvailable) {
                 PcHotkey.entries.forEach { hotkey ->
@@ -653,8 +654,14 @@ private fun GenericSessionControlsPanel(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
+        val displayTarget =
+            if (state.isInGameOnExternalDisplay) {
+                "External Display #${state.activeExternalDisplayId}"
+            } else {
+                "Display 0"
+            }
         Text(
-            text = "Running ${state.activeGame?.title ?: "emulator"} on Display 0.",
+            text = "Running ${state.activeGame?.title ?: "emulator"} on $displayTarget.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -662,7 +669,7 @@ private fun GenericSessionControlsPanel(
             ConsoleButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
                 Icon(Icons.Rounded.Home, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Return to OdinDeck")
+                Text("Return to ${BrandConfig.appName}")
             }
             ConsoleOutlinedButton(onClick = { onCommand(CompanionCommand.ToggleBlackout) }) {
                 Text("Blackout Screen")

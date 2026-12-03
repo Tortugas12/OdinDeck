@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
@@ -142,7 +143,10 @@ class LauncherViewModel
                                 companionRuntime.orchestrator.dispatchPcInputCommand(shellCmd)
                             }
                         CompanionCommand.WakePc -> wakePcHost()
-                        CompanionCommand.ReturnToLauncher -> _companionEffects.tryEmit(CompanionHostEffect.ReturnToLauncher)
+                        CompanionCommand.ReturnToLauncher -> {
+                            companionRuntime.orchestrator.endExternalDisplaySession()
+                            _companionEffects.tryEmit(CompanionHostEffect.ReturnToLauncher)
+                        }
                         CompanionCommand.ToggleBlackout -> companionRuntime.orchestrator.toggleBlackout()
                         CompanionCommand.ToggleDim -> companionRuntime.orchestrator.toggleDim()
                         CompanionCommand.WakeFromYield -> companionRuntime.orchestrator.wakeFromYield()
@@ -342,10 +346,8 @@ class LauncherViewModel
             game: GameItem?,
             heroUrlOverride: String? = null,
         ) {
-            if (game != null) {
-                _focusedGame.value = game
-                companionRuntime.sessionBus.updateFocusedGame(game)
-            }
+            _focusedGame.value = game
+            companionRuntime.sessionBus.updateFocusedGame(game)
             if (heroUrlOverride != null || game != null) {
                 _heroUrl.value = heroUrlOverride ?: game?.effectiveHero ?: game?.effectiveCover
             }
@@ -423,12 +425,14 @@ class LauncherViewModel
                     is LaunchActionResult.LaunchIntent -> {
                         playSessionTracker.startSession(game)
                         val targetPackage = result.intent.component?.packageName ?: result.intent.`package`
-                        companionRuntime.orchestrator.enterInGameMode(game, targetPackage, use3d)
                         result.bannerMessage?.let { postBanner(it) }
                         companionRuntime.orchestrator.resolveGameLaunchDisplayId()?.let {
                             result.intent.putExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, it)
                         }
-                        onLaunchIntent(result.intent)
+                        withContext(Dispatchers.Main) {
+                            companionRuntime.orchestrator.enterInGameMode(game, targetPackage, use3d)
+                            onLaunchIntent(result.intent)
+                        }
                     }
                     is LaunchActionResult.Info -> postBanner(result.message)
                     is LaunchActionResult.Error -> postBanner(result.message, isError = true)

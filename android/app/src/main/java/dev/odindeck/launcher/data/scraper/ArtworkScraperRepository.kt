@@ -105,6 +105,7 @@ class ArtworkScraperRepository
         private val secretStore: SecretStore,
         private val gameDao: GameDao,
     ) {
+        @Volatile
         private var lastSgdbCallMs = 0L
         private val igdbProvider = IgdbProvider(okHttpClient, json)
 

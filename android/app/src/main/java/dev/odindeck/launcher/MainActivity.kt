@@ -247,8 +247,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         companionRuntime.orchestrator.attachHostActivity(this)
-        companionRuntime.orchestrator.returnToBrowsingMode()
-        resumeEvents.tryEmit(System.currentTimeMillis())
+        companionRuntime.externalPluginBridge.refresh()
+        if (!companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
+            companionRuntime.orchestrator.returnToBrowsingMode()
+            resumeEvents.tryEmit(System.currentTimeMillis())
+        }
     }
 
     override fun onDestroy() {
@@ -262,6 +265,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
+                companionRuntime.orchestrator.endExternalDisplaySession()
+                resumeEvents.tryEmit(System.currentTimeMillis())
+            }
             gamepadActions.tryEmit(GamepadAction.GO_HOME)
         }
     }

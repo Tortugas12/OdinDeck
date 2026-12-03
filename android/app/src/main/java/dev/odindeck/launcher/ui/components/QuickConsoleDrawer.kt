@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginQuickActionId
@@ -67,6 +68,7 @@ fun BoxScope.QuickConsoleDrawer(
     callbacks: QuickConsoleDrawerCallbacks,
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
+    hasCompanionDisplay: Boolean = false,
     isCompanionBlackedOut: Boolean = false,
     xrUi: QuickConsoleXrUiState? = null,
 ) {
@@ -106,6 +108,7 @@ fun BoxScope.QuickConsoleDrawer(
                 freeStorageBytes = freeStorageBytes,
                 firstFocus = firstFocus,
                 isActiveDrawer = isActiveDrawer,
+                hasCompanionDisplay = hasCompanionDisplay,
                 isCompanionBlackedOut = isCompanionBlackedOut,
                 xrUi = xrUi,
                 callbacks = callbacks,
@@ -123,6 +126,7 @@ private fun QuickDrawerContent(
     freeStorageBytes: Long,
     firstFocus: FocusRequester,
     isActiveDrawer: Boolean,
+    hasCompanionDisplay: Boolean,
     isCompanionBlackedOut: Boolean,
     xrUi: QuickConsoleXrUiState?,
     callbacks: QuickConsoleDrawerCallbacks,
@@ -131,7 +135,8 @@ private fun QuickDrawerContent(
         PluginQuickActionId.TAILSCALE_TOGGLE in quickActions ||
             PluginQuickActionId.WAKE_PC in quickActions ||
             PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions ||
-            PluginQuickActionId.COMPANION_BLACKOUT in quickActions
+            (PluginQuickActionId.COMPANION_BLACKOUT in quickActions && hasCompanionDisplay)
+    val connectedXr = xrUi?.takeIf { it.xrState.isConnected }
     Column(
         modifier =
             Modifier
@@ -162,13 +167,15 @@ private fun QuickDrawerContent(
                 tailscaleConnected = tailscaleConnected,
                 quickActions = quickActions,
                 firstFocus = firstFocus,
+                hasCompanionDisplay = hasCompanionDisplay,
                 isCompanionBlackedOut = isCompanionBlackedOut,
                 callbacks = callbacks,
             )
         }
-        if (xrUi != null && xrUi.xrState.isConnected) {
+        if (connectedXr != null) {
             QuickConsoleXrSection(
-                ui = xrUi,
+                ui = connectedXr,
+                firstFocus = if (!hasAnyPluginAction) firstFocus else null,
                 onCommand = callbacks.onXrCommand,
                 onToggleUltraWide = callbacks.onToggleUltraWide,
                 onToggleHandheldScreen = callbacks.onToggleHandheldScreen,
@@ -180,7 +187,7 @@ private fun QuickDrawerContent(
         QuickDrawerStorageAndDownloads(
             activeDownloadCount = activeDownloadCount,
             freeStorageBytes = freeStorageBytes,
-            downloadsFocusRequester = if (!hasAnyPluginAction) firstFocus else null,
+            downloadsFocusRequester = if (!hasAnyPluginAction && connectedXr == null) firstFocus else null,
             onOpenDownloads = {
                 callbacks.onDismiss()
                 callbacks.onOpenDownloads()
@@ -195,13 +202,14 @@ private fun QuickDrawerPluginActions(
     tailscaleConnected: Boolean,
     quickActions: Set<PluginQuickActionId>,
     firstFocus: FocusRequester,
+    hasCompanionDisplay: Boolean,
     isCompanionBlackedOut: Boolean,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
     val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
     val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
-    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions
+    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions && hasCompanionDisplay
     val firstAction =
         when {
             showTailscale -> PluginQuickActionId.TAILSCALE_TOGGLE
@@ -352,7 +360,7 @@ private fun QuickDrawerShortcuts(callbacks: QuickConsoleDrawerCallbacks) {
     ) {
         Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("OdinDeck Settings")
+        Text("${BrandConfig.appName} Settings")
     }
     ConsoleOutlinedButton(
         onClick = {

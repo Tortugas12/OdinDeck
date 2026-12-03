@@ -94,7 +94,7 @@ internal enum class SettingsCategory(
     EMULATORS("Emulators", Icons.Rounded.Memory),
     SCRAPERS("Artwork Scrapers", Icons.Rounded.Image),
     RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star),
-    DUAL_SCREEN("Dual-Screen", Icons.Rounded.Splitscreen),
+    DUAL_SCREEN("Dual-Screen & XR", Icons.Rounded.Splitscreen),
     APPEARANCE("Appearance & Audio", Icons.Rounded.Palette),
     ROOT_SHIZUKU("Root & Shizuku", Icons.Rounded.AdminPanelSettings),
     SYSTEM("System & Device", Icons.Rounded.Gamepad),

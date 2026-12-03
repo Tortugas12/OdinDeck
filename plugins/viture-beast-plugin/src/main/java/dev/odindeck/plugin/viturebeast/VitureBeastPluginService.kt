@@ -25,6 +25,7 @@ class VitureBeastPluginService : Service() {
     private var revertSbsOnExit = false
     private var revertAspectOnExit = false
     private val lock = Any()
+    private val callbackLock = Any()
 
     override fun onCreate() {
         super.onCreate()
@@ -64,13 +65,15 @@ class VitureBeastPluginService : Service() {
     }
 
     private fun dispatch(block: (IOdinDeckPluginCallback) -> Unit) {
-        val count = callbacks.beginBroadcast()
-        try {
-            for (i in 0 until count) {
-                runCatching { block(callbacks.getBroadcastItem(i)) }
+        synchronized(callbackLock) {
+            val count = callbacks.beginBroadcast()
+            try {
+                for (i in 0 until count) {
+                    runCatching { block(callbacks.getBroadcastItem(i)) }
+                }
+            } finally {
+                callbacks.finishBroadcast()
             }
-        } finally {
-            callbacks.finishBroadcast()
         }
     }
 
@@ -110,13 +113,17 @@ class VitureBeastPluginService : Service() {
     /** `boolValue` = enabled, `intValue` = trigger pitch degrees, `stringValue` = debounce milliseconds. */
     private fun applyGlanceConfig(command: XrCommandDto) {
         val updated =
-            glanceConfig.copy(
-                enabled = command.boolValue ?: glanceConfig.enabled,
-                triggerPitchDeg = command.intValue?.toFloat() ?: glanceConfig.triggerPitchDeg,
-                debounceMs = command.stringValue?.toLongOrNull() ?: glanceConfig.debounceMs,
-            )
-        glanceConfig = updated
-        synchronized(lock) { glance.updateConfig(updated) }
+            synchronized(lock) {
+                val next =
+                    glanceConfig.copy(
+                        enabled = command.boolValue ?: glanceConfig.enabled,
+                        triggerPitchDeg = command.intValue?.toFloat() ?: glanceConfig.triggerPitchDeg,
+                        debounceMs = command.stringValue?.toLongOrNull() ?: glanceConfig.debounceMs,
+                    )
+                glanceConfig = next
+                glance.updateConfig(next)
+                next
+            }
         if (!updated.enabled) adapter?.setElectrochromicTransparent(false)
     }
 
@@ -124,20 +131,27 @@ class VitureBeastPluginService : Service() {
         val hardware = adapter ?: return
         when (event.eventType) {
             PluginLifecycleEventDto.GAME_LAUNCHED -> {
-                if (event.launchIn3dSbs) {
-                    revertSbsOnExit = !hardware.currentState().is3dSbsActive
-                    hardware.set3dSbs(true)
-                }
-                if (event.ultraWideRequested) {
-                    revertAspectOnExit = hardware.currentState().aspectMode != XrDisplayAspectMode.ULTRAWIDE_32_9
-                    hardware.setAspectMode(XrDisplayAspectMode.ULTRAWIDE_32_9)
+                synchronized(lock) {
+                    if (event.launchIn3dSbs) {
+                        revertSbsOnExit = !hardware.currentState().is3dSbsActive
+                        hardware.set3dSbs(true)
+                    }
+                    if (event.ultraWideRequested) {
+                        revertAspectOnExit = hardware.currentState().aspectMode != XrDisplayAspectMode.ULTRAWIDE_32_9
+                        hardware.setAspectMode(XrDisplayAspectMode.ULTRAWIDE_32_9)
+                    }
                 }
             }
             PluginLifecycleEventDto.GAME_EXITED -> {
-                if (revertSbsOnExit) hardware.set3dSbs(false)
-                if (revertAspectOnExit) hardware.setAspectMode(XrDisplayAspectMode.STANDARD)
-                revertSbsOnExit = false
-                revertAspectOnExit = false
+                val (shouldRevertSbs, shouldRevertAspect) =
+                    synchronized(lock) {
+                        val pair = revertSbsOnExit to revertAspectOnExit
+                        revertSbsOnExit = false
+                        revertAspectOnExit = false
+                        pair
+                    }
+                if (shouldRevertSbs) hardware.set3dSbs(false)
+                if (shouldRevertAspect) hardware.setAspectMode(XrDisplayAspectMode.STANDARD)
             }
         }
         broadcastState()

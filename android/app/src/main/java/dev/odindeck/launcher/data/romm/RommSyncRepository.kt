@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -176,6 +177,8 @@ class RommSyncRepository {
             if (allGameEntities.isNotEmpty()) {
                 gameDao.upsertAll(allGameEntities)
                 gameDao.pruneMissingBySource(SourceType.ROMM.name, allGameEntities.map { it.id })
+            } else {
+                gameDao.deleteBySourceType(SourceType.ROMM.name)
             }
             platformDao.refreshInstalledCounts()
             serverConfigDao.upsert(config.copy(lastSyncAt = now, updatedAt = now))
@@ -372,6 +375,7 @@ class RommSyncRepository {
             summary = dto.summary ?: existing?.summary,
             isFavorite = existing?.isFavorite ?: false,
             isHidden = existing?.isHidden ?: false,
+            completionStatus = existing?.completionStatus ?: CompletionStatus.NONE.name,
             discGroupKey = discGroupKey,
             discCount = discCount,
             updatedAt = now,
