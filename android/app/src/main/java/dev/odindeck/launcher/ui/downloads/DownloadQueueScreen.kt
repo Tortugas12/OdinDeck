@@ -39,6 +39,7 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
@@ -72,7 +73,8 @@ fun DownloadQueueScreen(
             )
         }
     }
-    val targetIndex = remember(tasks) { focusMemory.resolveTargetIndex(DOWNLOADS_SCREEN_KEY, tasks.map { it.taskId }) }
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    val targetIndex = remember(tasks, stageRestoreEpoch) { focusMemory.resolveTargetIndex(DOWNLOADS_SCREEN_KEY, tasks.map { it.taskId }) }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = tasks.isNotEmpty())
 

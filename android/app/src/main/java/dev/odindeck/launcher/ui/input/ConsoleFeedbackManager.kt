@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.PI
@@ -108,9 +109,15 @@ class ConsoleFeedbackManager
             if (sfxEnabled) playToneAsync(ConsoleSound.ERROR)
         }
 
+        private val playGeneration = AtomicLong(0L)
+        private val trackLock = Any()
+        private var activeTrack: AudioTrack? = null
+
         private fun playToneAsync(sound: ConsoleSound) {
             val samples = toneCache[sound] ?: return
+            val ticket = playGeneration.incrementAndGet()
             audioExecutor.execute {
+                if (playGeneration.get() != ticket) return@execute
                 runCatching {
                     val minBuf =
                         AudioTrack
@@ -139,10 +146,14 @@ class ConsoleFeedbackManager
                             .setTransferMode(AudioTrack.MODE_STATIC)
                             .build()
                     track.write(samples, 0, samples.size)
+                    synchronized(trackLock) {
+                        activeTrack?.runCatching {
+                            stop()
+                            release()
+                        }
+                        activeTrack = track
+                    }
                     track.play()
-                    Thread.sleep((samples.size * 1000L / SAMPLE_RATE) + 25L)
-                    track.stop()
-                    track.release()
                 }
             }
         }

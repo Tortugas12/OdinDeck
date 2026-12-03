@@ -59,6 +59,7 @@ import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
@@ -187,7 +188,8 @@ private fun SystemsGrid(
         }
     }
     val platformIds = remember(platforms) { platforms.map { it.id } }
-    val targetIndex = remember(platformIds) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    val targetIndex = remember(platformIds, stageRestoreEpoch) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
     val initialItemFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialItemFocus, key = SYSTEMS_SCREEN_KEY, enabled = platforms.isNotEmpty())
 
@@ -239,7 +241,8 @@ private fun SystemsSingleRowCarousel(
         }
     }
     val platformIds = remember(platforms) { platforms.map { it.id } }
-    val targetIndex = remember(platformIds) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    val targetIndex = remember(platformIds, stageRestoreEpoch) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
     val initialItemFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialItemFocus, key = SYSTEMS_SCREEN_KEY, enabled = platforms.isNotEmpty())
 

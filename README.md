@@ -6,9 +6,9 @@ It replaces your stock Android home screen with a fullscreen console interface u
 
 ---
 
-## Highlights (`v1.3.0`)
+## Highlights (`v1.3.1`)
 
-- **Fullscreen Console Interface:** True immersive landscape mode with a clean top HUD (battery, Wi-Fi, Tailscale `TS` badge, clock, and live activity pill), `L1`/`R1` tab switching, smooth one-shot analog-stick/D-pad focus restoration, gamepad-trapped floating **App Drawer** (`Select`) and **Quick Console** (`Start`), and a touch-friendly 3-zone bottom hint bar.
+- **Fullscreen Console Interface:** True immersive landscape mode with a clean top HUD (battery, Wi-Fi, Tailscale `TS` badge, clock, and live activity pill), `L1`/`R1` tab switching, epoch-aware analog-stick/D-pad focus restoration across cold start, slide-out drawers, dialogs, filter bars, and Settings, gamepad-trapped floating **App Drawer** (`Select`) and **Quick Console** (`Start`), and a touch-friendly 3-zone bottom hint bar.
 - **External Monitor, Docked Couch Mode & Handheld Screen Toggle (`v1.3.0`):** Auto-detects USB-C monitors, TVs, and VITURE Beast XR glasses (`DisplayManager` + USB VID `0x35CA`), routes emulators and Artemis to the external display with 10-foot Couch Mode TV scaling, and lets you toggle the handheld's built-in display between **Pure OLED Black (Screen-Off)** and **Companion Deck Mode**.
 - **Tier 2 External APK Plugin Bridge (`dev.odindeck.PLUGIN`, `v1.3.0`):** Discovers and binds external plugin APKs over AIDL IPC so proprietary hardware SDKs stay cleanly outside OdinDeck's MIT repository. Manage both built-in and external plugins under **Settings → Plugins**.
 - **VITURE Beast XR Companion Plugin (`v1.3.0`):** Adds **Glance-Down Auto-Transparency** (IMU pitch angle with hysteresis & debounce), **2D-Default + 3D SBS (`3840×1080`) Pre-Launch Popup** (with auto-revert to 2D 1200p on exit), **UltraWide 32:9 ↔ Standard** Apollo PC streaming toggle, and contextual **Quick Console (`Start`) XR Controls** (3DoF mode, 2D/3D, UltraWide, display size/distance, electrochromic dimming, and handheld blackout) shown only when glasses are connected.
@@ -23,7 +23,7 @@ It replaces your stock Android home screen with a fullscreen console interface u
 Download the latest release APK from the [releases/](releases/) folder (or from GitHub Actions artifacts / GitHub Releases) and install it on your handheld.
 
 ```bash
-adb install -r OdinDeck-v1.3.0-release.apk
+adb install -r OdinDeck-v1.3.1-release.apk
 ```
 
 ### First-Launch Setup

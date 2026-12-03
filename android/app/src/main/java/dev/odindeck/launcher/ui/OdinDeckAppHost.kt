@@ -67,8 +67,10 @@ import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
+import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
@@ -98,6 +100,7 @@ private data class HostModalState(
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
     val hasPending3dDialog: Boolean = false,
+    val hasActiveConflict: Boolean = false,
 ) {
     val hasBlockingDialog: Boolean
         get() =
@@ -106,7 +109,8 @@ private data class HostModalState(
                 showManageCollections ||
                 editingPlatform != null ||
                 menuApp != null ||
-                hasPending3dDialog
+                hasPending3dDialog ||
+                hasActiveConflict
 
     val hasDrawerOpen: Boolean
         get() = showAppDrawer || showQuickDrawer
@@ -195,6 +199,18 @@ private object HostNavCoordinator {
         if (result.effect != BackEffect.CONSUMED_AT_TAB_ROOT) onBackFeedback()
         if (result.effect == BackEffect.DISMISS_MODAL) onDismissModal() else onApplyNav(result.state)
     }
+
+    fun dismissTopOverlay(
+        activeConflict: SaveConflict?,
+        pending3dGame: GameItem?,
+        onClear3dPrompt: () -> Unit,
+        modalState: HostModalState,
+    ): HostModalState =
+        when {
+            activeConflict != null -> modalState
+            pending3dGame != null -> modalState.also { onClear3dPrompt() }
+            else -> dismissTopModalLayer(modalState)
+        }
 
     fun resolveActiveConsoleSlug(
         navState: ConsoleNavState,
@@ -460,6 +476,7 @@ private fun OdinDeckLoadedLocals(
     activeConsoleSlug: String?,
     prefs: LauncherPreferences,
     focusMemoryStore: FocusMemoryStore,
+    stageFocusRestoreEpoch: Int,
     content: @Composable () -> Unit,
 ) {
     OdinDeckTheme(themePack = themePack, activeConsoleSlug = activeConsoleSlug) {
@@ -469,6 +486,7 @@ private fun OdinDeckLoadedLocals(
             LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
             LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
             LocalShowRetroAchievements provides prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
+            LocalStageFocusRestoreEpoch provides stageFocusRestoreEpoch,
             content = content,
         )
     }
@@ -485,7 +503,8 @@ private fun OdinDeckLoadedHost(
     val focusedGame by deps.launcherViewModel.focusedGame.collectAsStateWithLifecycle()
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
     val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
-    val feedback = remember { ConsoleFeedbackManager() }
+    val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
+    val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
     val rootView = LocalView.current
     var navState by remember {
         val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds)
@@ -509,7 +528,8 @@ private fun OdinDeckLoadedHost(
         navState = updated
     }
     val focusState = HostFocusState(focusedGame, focusedPlatform, focusedApp)
-    val effectiveModalState = modalState.copy(hasPending3dDialog = pending3dGame != null)
+    val effectiveModalState = modalState.copy(hasPending3dDialog = pending3dGame != null, hasActiveConflict = activeConflict != null)
+    val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen)
     val shellState =
         collectShellUiState(navState, prefs, effectiveModalState, settingsFocusState, filterEditingFieldKey, focusState, trackedDeps)
     LaunchedEffect(shellState.visibleTabs) {
@@ -521,7 +541,7 @@ private fun OdinDeckLoadedHost(
             onClearFilterEdit = { filterEditingFieldKey = null },
             onUpdateSettingsFocus = { settingsFocusState = it },
             onDismissModal = {
-                if (pending3dGame != null) xrSession.clearPrompt() else modalState = HostNavCoordinator.dismissTopModalLayer(modalState)
+                modalState = HostNavCoordinator.dismissTopOverlay(activeConflict, pending3dGame, xrSession::clearPrompt, modalState)
             },
             onApplyNav = applyNav,
             onBackFeedback = { feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
@@ -547,7 +567,7 @@ private fun OdinDeckLoadedHost(
         feedback = feedback,
         callbacks = sideCallbacks,
     )
-    OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, remember { FocusMemoryStore() }) {
+    OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, remember { FocusMemoryStore() }, stageFocusRestoreEpoch) {
         OdinDeckShell(
             deps = trackedDeps,
             state = shellState,

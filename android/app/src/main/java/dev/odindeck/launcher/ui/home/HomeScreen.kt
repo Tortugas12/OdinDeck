@@ -76,6 +76,7 @@ import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
@@ -124,26 +125,26 @@ fun HomeScreen(
     val combinedStats = remember(homeStats, pinnedApps.size) { homeStats.copy(pinnedAppsCount = pinnedApps.size) }
 
     val focusMemory = LocalFocusMemoryStore.current
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val listState = rememberRestoredHomeListState(focusMemory)
     val coroutineScope = rememberCoroutineScope()
-    var spotlightGame by remember(recentGames) { mutableStateOf(recentGames.firstOrNull()) }
-    val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
-    val savedFocusId = remember { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
+    var spotlightGameId by remember { mutableStateOf<String?>(null) }
+    val activeSpotlight =
+        remember(spotlightGameId, recentGames, favoriteGames) {
+            resolveSpotlightGame(spotlightGameId, recentGames, favoriteGames)
+        }
+    val savedFocusId = remember(stageRestoreEpoch) { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
     val hasSpotlight = activeSpotlight != null
     val restoredTargetId =
         remember(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
             resolveHomeFocusTarget(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
         }
     val initialFocus = remember { FocusRequester() }
-    RequestInitialFocus(
-        focusRequester = initialFocus,
-        key = HOME_SCREEN_KEY,
-        enabled = restoredTargetId != null,
-    )
+    RequestInitialFocus(focusRequester = initialFocus, key = HOME_SCREEN_KEY to hasSpotlight, enabled = restoredTargetId != null)
 
     val handleGameFocused: (String, GameItem) -> Unit = { focusKey, game ->
         focusMemory.recordFocus(HOME_SCREEN_KEY, focusKey)
-        spotlightGame = game
+        spotlightGameId = game.id
         actions.onFocusGame(game)
         actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
     }
@@ -207,6 +208,15 @@ fun HomeScreen(
         }
     }
 }
+
+private fun resolveSpotlightGame(
+    spotlightGameId: String?,
+    recentGames: List<GameItem>,
+    favoriteGames: List<GameItem>,
+): GameItem? =
+    spotlightGameId?.let { id ->
+        recentGames.firstOrNull { it.id == id } ?: favoriteGames.firstOrNull { it.id == id }
+    } ?: recentGames.firstOrNull()
 
 @Composable
 private fun HomeHeroOverviewRow(

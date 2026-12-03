@@ -4,6 +4,7 @@ import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.EndpointResolver
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.network.NetworkModule
@@ -452,11 +453,11 @@ class PlayniteBridgeClient {
         candidates: List<String>,
         block: suspend (String) -> T,
     ): Result<T> =
-        runCatching {
+        runCatchingCancellable {
             var lastError: Throwable? = null
             for (candidate in candidates) {
-                val attempt = runCatching { block(candidate) }
-                if (attempt.isSuccess) return@runCatching attempt.getOrThrow()
+                val attempt = runCatchingCancellable { block(candidate) }
+                if (attempt.isSuccess) return@runCatchingCancellable attempt.getOrThrow()
                 lastError = attempt.exceptionOrNull()
             }
             if (lastError != null) throw lastError else error("Could not reach Playnite Bridge.")

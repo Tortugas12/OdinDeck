@@ -1,4 +1,4 @@
-# OdinDeck Architecture & Invariants (`rev_15` / `v1.3.0` on `feature/viture-beast-xr`)
+# OdinDeck Architecture & Invariants (`rev_16` / `v1.3.1` on `feature/viture-beast-xr`)
 
 `OdinDeck` (`dev.odindeck.launcher`, debug ID `dev.odindeck.launcher.debug`) is a modular, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, and modern Android handhelds. The workspace is organized into three Gradle modules—`:app` (main launcher), `:plugin-api` (MIT AIDL/JSON IPC contract), and `:viture-beast-plugin` (MIT-clean companion plugin APK)—backed by Room `version = 2` (`MIGRATION_1_2`), Preferences DataStore, least-privilege SAF storage, Coil 3 caching, and GitHub Actions CI release signing.
 
@@ -8,9 +8,10 @@
 
 - **True Fullscreen Immersive Mode (`MainActivity` + `OdinDeckAppHost`):** Configures `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` and hides system bars via `WindowInsetsControllerCompat` with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`.
 - **Cold-Start Preferences Gate (`SettingsViewModel` + `OdinDeckAppHost`):** Renders only a themed background `Surface` until `preferencesLoaded == true`, eliminating cold-start Onboarding flashes.
-- **One-Shot Initial Focus Invariant (`InitialFocusHelper.kt` & `FocusMemoryStore`):**
-  - `RequestInitialFocus` tracks `hasAcquired` per stable `key` and only invokes `requestFocus()` once when `enabled` transitions to `true` (`shouldRequestInitialFocus`).
-  - **Home Screen Rule (`HomeScreen.kt`):** `RequestInitialFocus` keys strictly on `HOME_SCREEN_KEY` and NEVER on `activeSpotlight?.id` (preventing analog-stick/D-pad snap-back when focusing game tiles updates the spotlight banner).
+- **Epoch-Aware One-Shot Focus & Overlay Restoration Invariant (`InitialFocusHelper.kt` & `FocusMemoryStore`):**
+  - `OdinDeckAppHost` provides `LocalStageFocusRestoreEpoch` via `rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen)` (including `SaveConflictDialog`), incrementing whenever any slide-out drawer or blocking dialog closes so mounted main-stage screens cleanly reclaim focus on the last-focused item from `FocusMemoryStore`.
+  - `RequestInitialFocus` tracks `acquiredForEpoch` (`shouldRequestFocusForEpoch`), retries up to 3 frames for lazy items, and only marks acquired when `requestFocus()` succeeds. Overlays (`ConsoleDialog`, `AppDrawerOverlay`) pass `restoreWithStageEpoch = false`.
+  - **Home Screen Rule (`HomeScreen.kt`):** `RequestInitialFocus` keys strictly on `HOME_SCREEN_KEY to hasSpotlight` (2-state empty→loaded transition) and NEVER on `activeSpotlight?.id` (preventing analog-stick/D-pad snap-back when focusing game tiles updates the spotlight banner).
   - **Sibling Screen Rule:** Library, Systems, Streaming, Apps, BIOS, and Downloads screens key `RequestInitialFocus` on stable screen keys (never `list.size`), preventing background syncs from yanking focus.
 - **Dynamic Pinned `L1`/`R1` HUD & Gamepad-Trapped Drawers (`ConsoleHudBar`, `QuickConsoleDrawer`, `AppDrawerOverlay`):**
   - `Select` toggles Left App Drawer, `Start` toggles Right Quick Console Drawer, `Home` jumps to Home tab, `L3`/`R3` remain `PassThrough`.
@@ -61,6 +62,6 @@
 
 ## 5. Banned Anti-Patterns & CI Release Policy
 
-- **Banned Anti-Patterns:** Zero `.clickable(indication = null)` on scrims/drawers; zero `activeSpotlight?.id` or `list.size` keys in `RequestInitialFocus`; zero `MANAGE_EXTERNAL_STORAGE` or wallpaper mutation before emulator launches; zero `NET_CAPABILITY_NOT_VPN` on UIDT downloads; zero raw `Int` `AppId` extras on Artemis intents; zero committed proprietary `.aar`/`.so` binaries; zero `detekt`/`ktlint` suppressions masking violations (`maxIssues: 0`).
+- **Banned Anti-Patterns:** Zero `.clickable(indication = null)` on scrims/drawers; zero `activeSpotlight?.id` or `list.size` keys in `RequestInitialFocus`; zero `remember { ConsoleFeedbackManager() }` or blocking `Thread.sleep()` in UI feedback; zero bare suspend `runCatching` swallowing `CancellationException` (use `runCatchingCancellable`); zero `MANAGE_EXTERNAL_STORAGE` or wallpaper mutation before emulator launches; zero `NET_CAPABILITY_NOT_VPN` on UIDT downloads; zero raw `Int` `AppId` extras on Artemis intents; zero committed proprietary `.aar`/`.so` binaries; zero `detekt`/`ktlint` suppressions masking violations (`maxIssues: 0`).
 - **CI (`.github/workflows/build-release-apk.yml`):** Uses `paths-ignore` on `push`/`pull_request` for doc-only/README/`playnite-bridge`/`releases` changes, runs `ktlintCheck`, `detekt`, and `testDebugUnitTest`, and assembles/uploads **both** `:app` and `:viture-beast-plugin` APKs (signed release when keystore secrets are present, Debug fallback otherwise).
 - **Playnite Bridge Rule:** Whenever `playnite-bridge/` is modified, rebuild in Release mode and update `releases/playnite-bridge/` and `releases/OdinDeckPlayniteBridge-v<version>.pext`.

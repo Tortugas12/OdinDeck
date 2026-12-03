@@ -23,6 +23,7 @@ import dev.odindeck.launcher.core.storage.ShizukuAdapter
 import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.launcher.ui.input.ConsoleFeedbackManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,6 +83,7 @@ class CompanionRuntime
         val retroArchUdpClient: RetroArchUdpClient,
         val externalPluginBridge: ExternalPluginBridge,
         val xrSession: XrSessionController,
+        val feedbackManager: ConsoleFeedbackManager,
     )
 
 @Singleton

@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.data.pc
 
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.EndpointResolver
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.network.TailscaleManager
@@ -189,7 +190,7 @@ class ApolloAdminClient {
         username: String,
         password: String,
     ): Result<Unit> =
-        runCatching {
+        runCatchingCancellable {
             val url = "${baseUrl.trimEnd('/')}/api/login"
             val payload = json.encodeToString(ApolloLoginRequest.serializer(), ApolloLoginRequest(username, password))
             // Encode UTF-8 bytes explicitly so OkHttp sends exact `application/json` (no `; charset=utf-8`),
@@ -438,9 +439,9 @@ class ApolloAdminClient {
         baseUrl: String,
         config: ServerConfigEntity?,
     ): Result<ApolloAppsResponse> =
-        runCatching {
+        runCatchingCancellable {
             val firstAttempt = executeGetApps(baseUrl)
-            if (firstAttempt.isSuccess) return@runCatching firstAttempt.getOrThrow()
+            if (firstAttempt.isSuccess) return@runCatchingCancellable firstAttempt.getOrThrow()
 
             val username = config?.username.orEmpty()
             val password = secretStore.get(SecretStore.KEY_APOLLO_PASSWORD).orEmpty()
@@ -451,7 +452,7 @@ class ApolloAdminClient {
             val loginResult = login(baseUrl, username, password)
             if (loginResult.isSuccess) {
                 val cookieAttempt = executeGetApps(baseUrl)
-                if (cookieAttempt.isSuccess) return@runCatching cookieAttempt.getOrThrow()
+                if (cookieAttempt.isSuccess) return@runCatchingCancellable cookieAttempt.getOrThrow()
             }
 
             // Sunshine (or older Apollo builds) uses HTTP Basic Auth on /api/apps instead of POST /api/login cookies.

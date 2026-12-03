@@ -45,7 +45,9 @@ import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 
@@ -75,6 +77,7 @@ fun SystemLibraryScreen(
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
+    val filterCloseEpoch = rememberStageFocusRestoreEpoch(showFilterBar)
     val installedCount = remember(games) { games.count { it.isInstalled } }
     val subtitle =
         if (platform == null) {
@@ -146,6 +149,7 @@ fun SystemLibraryScreen(
             LibrarySingleRowCarousel(
                 screenKey = screenKey,
                 games = games,
+                extraRestoreEpoch = filterCloseEpoch,
                 onOpenGame = onOpenGame,
                 onFocusGame = onFocusGame,
                 onOpenQuickActions = onOpenQuickActions,
@@ -155,6 +159,7 @@ fun SystemLibraryScreen(
                 screenKey = screenKey,
                 games = games,
                 gridColumns = resolveEffectiveGridColumns(gridColumns),
+                extraRestoreEpoch = filterCloseEpoch,
                 onOpenGame = onOpenGame,
                 onFocusGame = onFocusGame,
                 onOpenQuickActions = onOpenQuickActions,
@@ -211,11 +216,13 @@ private fun LibraryGamesGrid(
     screenKey: String,
     games: List<GameItem>,
     gridColumns: Int,
+    extraRestoreEpoch: Int,
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
     onOpenQuickActions: ((GameItem) -> Unit)?,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val saved = remember(screenKey) { focusMemory.get(screenKey) }
     val gridState =
         rememberLazyGridState(
@@ -232,9 +239,17 @@ private fun LibraryGamesGrid(
         }
     }
     val gameIds = remember(games) { games.map { it.id } }
-    val targetIndex = remember(screenKey, gameIds) { focusMemory.resolveTargetIndex(screenKey, gameIds) }
+    val targetIndex =
+        remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
+            focusMemory.resolveTargetIndex(screenKey, gameIds)
+        }
     val initialFocus = remember(screenKey) { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = screenKey, enabled = games.isNotEmpty())
+    RequestInitialFocus(
+        focusRequester = initialFocus,
+        key = screenKey,
+        enabled = games.isNotEmpty(),
+        extraRestoreEpoch = extraRestoreEpoch,
+    )
 
     LazyVerticalGrid(
         state = gridState,
@@ -264,11 +279,13 @@ private fun LibraryGamesGrid(
 private fun LibrarySingleRowCarousel(
     screenKey: String,
     games: List<GameItem>,
+    extraRestoreEpoch: Int,
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
     onOpenQuickActions: ((GameItem) -> Unit)?,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val saved = remember(screenKey) { focusMemory.get(screenKey) }
     val rowState =
         rememberLazyListState(
@@ -285,9 +302,17 @@ private fun LibrarySingleRowCarousel(
         }
     }
     val gameIds = remember(games) { games.map { it.id } }
-    val targetIndex = remember(screenKey, gameIds) { focusMemory.resolveTargetIndex(screenKey, gameIds) }
+    val targetIndex =
+        remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
+            focusMemory.resolveTargetIndex(screenKey, gameIds)
+        }
     val initialFocus = remember(screenKey) { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = screenKey, enabled = games.isNotEmpty())
+    RequestInitialFocus(
+        focusRequester = initialFocus,
+        key = screenKey,
+        enabled = games.isNotEmpty(),
+        extraRestoreEpoch = extraRestoreEpoch,
+    )
 
     Box(
         modifier = Modifier.fillMaxSize(),

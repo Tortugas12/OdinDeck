@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,28 +70,66 @@ val LocalFocusMemoryStore = staticCompositionLocalOf { FocusMemoryStore() }
 val LocalSwapNintendoButtons = compositionLocalOf { false }
 val LocalShowSystemBadgeOnTiles = compositionLocalOf { true }
 val LocalSystemIconPack = compositionLocalOf { SystemIconPack.SILHOUETTE }
+val LocalStageFocusRestoreEpoch = compositionLocalOf { 0 }
 
 internal fun shouldRequestInitialFocus(
     alreadyAcquired: Boolean,
     enabled: Boolean,
 ): Boolean = enabled && !alreadyAcquired
 
+internal fun shouldRequestFocusForEpoch(
+    acquiredForEpoch: Int,
+    currentEpoch: Int,
+    enabled: Boolean,
+): Boolean = enabled && acquiredForEpoch != currentEpoch
+
 /**
- * One-shot initial focus acquisition: once focus has been requested for a mounted screen under the
- * same [key], later state changes (spotlight updates, background syncs) never steal focus back.
+ * Increments a monotonic epoch whenever [hasOverlayOpen] transitions from `true` back to `false`,
+ * signaling mounted main-stage screens to restore gamepad focus cleanly after drawers/dialogs close.
+ */
+@Composable
+fun rememberStageFocusRestoreEpoch(hasOverlayOpen: Boolean): Int {
+    var epoch by remember { mutableIntStateOf(0) }
+    var wasOpen by remember { mutableStateOf(hasOverlayOpen) }
+    LaunchedEffect(hasOverlayOpen) {
+        if (wasOpen && !hasOverlayOpen) {
+            epoch += 1
+        }
+        wasOpen = hasOverlayOpen
+    }
+    return epoch
+}
+
+/**
+ * Epoch-aware one-shot focus acquisition:
+ * - Acquires focus once per `(key, restoreEpoch)` pair; later unrelated state updates never steal focus.
+ * - Retries up to 3 frames if a lazy item has not attached its [FocusRequester] yet, and only marks
+ *   the epoch acquired when `requestFocus()` actually succeeds.
+ * - When [restoreWithStageEpoch] is `true`, closing any drawer or blocking dialog increments
+ *   [LocalStageFocusRestoreEpoch] and cleanly hands focus back to the active screen.
  */
 @Composable
 fun RequestInitialFocus(
     focusRequester: FocusRequester,
     key: Any? = Unit,
     enabled: Boolean = true,
+    restoreWithStageEpoch: Boolean = true,
+    extraRestoreEpoch: Int = 0,
 ) {
-    var hasAcquired by remember(key) { mutableStateOf(false) }
-    LaunchedEffect(key, enabled) {
-        if (shouldRequestInitialFocus(alreadyAcquired = hasAcquired, enabled = enabled)) {
+    val stageEpoch = if (restoreWithStageEpoch) LocalStageFocusRestoreEpoch.current else 0
+    val effectiveEpoch = stageEpoch * 1024 + extraRestoreEpoch
+    var acquiredForEpoch by remember(key) { mutableIntStateOf(-1) }
+    LaunchedEffect(key, enabled, effectiveEpoch) {
+        if (!shouldRequestFocusForEpoch(acquiredForEpoch, effectiveEpoch, enabled)) return@LaunchedEffect
+        repeat(MAX_FOCUS_ATTACH_RETRIES) {
             withFrameNanos { }
-            runCatching { focusRequester.requestFocus() }
-            hasAcquired = true
+            val acquired = runCatching { focusRequester.requestFocus() }.isSuccess
+            if (acquired) {
+                acquiredForEpoch = effectiveEpoch
+                return@LaunchedEffect
+            }
         }
     }
 }
+
+private const val MAX_FOCUS_ATTACH_RETRIES = 3

@@ -381,23 +381,26 @@ class LauncherViewModel
             pcOnly: Boolean = false,
             localOnly: Boolean = false,
         ) {
+            if (!_isSyncing.compareAndSet(false, true)) return
             viewModelScope.launch(Dispatchers.IO) {
-                _isSyncing.value = true
-                val enabledPlugins = themeRepository.observePreferences().first().enabledPluginIds
-                val (msg, isError) =
-                    runSyncWork(
-                        allowRoot = allowRoot,
-                        allowShizuku = allowShizuku,
-                        pcOnly = pcOnly,
-                        localOnly = localOnly,
-                        enabledPluginIds = enabledPlugins,
-                        rommSyncRepository = rommSyncRepository,
-                        localRomScanner = localRomScanner,
-                        launchCoordinator = launchCoordinator,
-                        saveSyncEngine = saveSyncEngine,
-                    )
-                postBanner(msg, isError = isError)
-                _isSyncing.value = false
+                try {
+                    val enabledPlugins = themeRepository.observePreferences().first().enabledPluginIds
+                    val (msg, isError) =
+                        runSyncWork(
+                            allowRoot = allowRoot,
+                            allowShizuku = allowShizuku,
+                            pcOnly = pcOnly,
+                            localOnly = localOnly,
+                            enabledPluginIds = enabledPlugins,
+                            rommSyncRepository = rommSyncRepository,
+                            localRomScanner = localRomScanner,
+                            launchCoordinator = launchCoordinator,
+                            saveSyncEngine = saveSyncEngine,
+                        )
+                    postBanner(msg, isError = isError)
+                } finally {
+                    _isSyncing.value = false
+                }
             }
         }
 

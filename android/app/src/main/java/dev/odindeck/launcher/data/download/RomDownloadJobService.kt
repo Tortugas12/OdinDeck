@@ -34,6 +34,11 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal fun shouldRescheduleDownloadJob(
+    isFailure: Boolean,
+    currentStatus: String?,
+): Boolean = isFailure && currentStatus == DownloadStatus.QUEUED.name
+
 /**
  * Android 15 User-Initiated Data Transfer (UIDT) JobService for multi-GB ROM downloads.
  * Immune to Android 15's 6-hour rolling timeout on FOREGROUND_SERVICE_TYPE_DATA_SYNC.
@@ -88,8 +93,10 @@ class RomDownloadJobService : JobService() {
                             }
                         }
                     val shouldReschedule =
-                        result.isFailure &&
-                            downloadTaskDao.getById(taskId)?.status == DownloadStatus.PAUSED.name
+                        shouldRescheduleDownloadJob(
+                            isFailure = result.isFailure,
+                            currentStatus = downloadTaskDao.getById(taskId)?.status,
+                        )
                     jobFinished(params, shouldReschedule)
                 } finally {
                     activeJobs.remove(taskId)

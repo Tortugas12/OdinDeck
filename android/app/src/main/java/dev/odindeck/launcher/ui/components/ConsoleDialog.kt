@@ -61,6 +61,6 @@ fun Modifier.consoleDialogKeys(
 @Composable
 fun rememberDialogInitialFocusRequester(key: Any? = Unit): FocusRequester {
     val requester = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = requester, key = key)
+    RequestInitialFocus(focusRequester = requester, key = key, restoreWithStageEpoch = false)
     return requester
 }

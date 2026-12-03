@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.data.romm
 
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.EndpointResolver
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.network.NetworkModule
@@ -143,7 +144,7 @@ class RommAuthManager {
         val candidates = TlsHelper.buildProbeUrls(rawUrl)
         for (candidate in candidates) {
             val reachable =
-                runCatching {
+                runCatchingCancellable {
                     val service = createService(candidate, trustSelfSigned)
                     val response = service.getMe("")
                     // Any HTTP response (including 401/403) proves the server is reachable on this scheme.
@@ -160,7 +161,7 @@ class RommAuthManager {
         trustSelfSigned: Boolean,
         tailscaleUrl: String = "",
     ): Result<String> =
-        runCatching {
+        runCatchingCancellable {
             val cleaned = eightDigitCode.replace("-", "").trim()
             val response =
                 createService(baseUrl, trustSelfSigned)
@@ -287,7 +288,7 @@ class RommAuthManager {
         trustSelfSigned: Boolean,
         originatedFromForbidden: Boolean,
     ): AuthCheckResult =
-        runCatching {
+        runCatchingCancellable {
             val response = createService(baseUrl, trustSelfSigned).getMe(buildBearerHeader(token))
             when {
                 response.isSuccessful && response.body() != null -> {

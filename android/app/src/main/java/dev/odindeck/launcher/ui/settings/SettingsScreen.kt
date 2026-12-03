@@ -78,6 +78,7 @@ import dev.odindeck.launcher.ui.ScraperUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
@@ -333,9 +334,20 @@ private fun SettingsDetailScrollPane(
     // Hoisted above LazyColumn so scrolling items off-screen never resets unsaved input text.
     val forms = rememberSettingsFormStates(data)
     val detailListState = rememberLazyListState()
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
 
     LaunchedEffect(selectedCategory) {
         detailListState.scrollToItem(0)
+    }
+
+    LaunchedEffect(stageRestoreEpoch) {
+        if (stageRestoreEpoch > 0 &&
+            activeFocusState.zone == SettingsFocusZone.DETAIL_PANE &&
+            activeFocusState.editingFieldKey == null
+        ) {
+            withFrameNanos { }
+            runCatching { detailFirstFocus.requestFocus() }
+        }
     }
 
     LaunchedEffect(activeFocusState.zone, activeFocusState.focusFirstDetailControl, selectedCategory) {
@@ -485,8 +497,9 @@ private fun SettingsCategoryRail(
 ) {
     val railListState = rememberLazyListState()
     val requesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
 
-    LaunchedEffect(isRailZoneActive, selected, categories) {
+    LaunchedEffect(isRailZoneActive, selected, categories, stageRestoreEpoch) {
         if (isRailZoneActive) {
             val selectedIndex = categories.indexOf(selected).coerceAtLeast(0)
             railListState.scrollToItem(selectedIndex)
