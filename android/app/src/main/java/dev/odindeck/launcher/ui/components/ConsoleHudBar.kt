@@ -11,7 +11,7 @@ import android.text.format.DateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,7 +110,11 @@ fun ConsoleHudBar(
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth().focusProperties { canFocus = false },
+        modifier =
+            modifier.fillMaxWidth().focusProperties {
+                canFocus = false
+                onEnter = { cancelFocusChange() }
+            },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -185,7 +189,7 @@ private fun TabStrip(
                                     Color.Transparent
                                 },
                             ).focusProperties { canFocus = false }
-                            .clickable { onSelectTab(tab) }
+                            .pointerInput(tab) { detectTapGestures { onSelectTab(tab) } }
                             .padding(horizontal = 6.dp, vertical = 5.dp),
                 ) {
                     Text(
@@ -229,7 +233,7 @@ private fun HudShoulderChip(
             Modifier
                 .clip(RoundedCornerShape(6.dp))
                 .focusProperties { canFocus = false }
-                .clickable(onClick = onClick),
+                .pointerInput(label, onClick) { detectTapGestures { onClick() } },
     ) {
         Text(
             text = label,
@@ -327,17 +331,27 @@ private fun SystemStatusCluster(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        IconButton(
-            onClick = onOpenSettings,
-            modifier = Modifier.size(30.dp).focusProperties { canFocus = false },
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Settings,
-                contentDescription = "Settings",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        HudSettingsButton(onOpenSettings = onOpenSettings)
+    }
+}
+
+@Composable
+private fun HudSettingsButton(onOpenSettings: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .focusProperties { canFocus = false }
+                .pointerInput(onOpenSettings) { detectTapGestures { onOpenSettings() } },
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Settings,
+            contentDescription = "Settings",
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

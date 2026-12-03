@@ -718,7 +718,7 @@ private fun OdinDeckShell(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             HeroBackdrop(heroUrl = state.heroUrl)
-            Column(modifier = Modifier.fillMaxSize().focusProperties { canFocus = !state.modalState.hasAnyOpen }) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 if (navState.isHudVisible) {
                     ConsoleHudBar(
                         activeTab = navState.activeTab,
@@ -1263,12 +1263,13 @@ private fun SettingsStage(
     val scraperConnectionStates by settingsVm.scraperConnectionStates.collectAsStateWithLifecycle()
     val libraryScrapeProgress by launcherVm.libraryScrapeProgress.collectAsStateWithLifecycle()
     val companionState by sessionBus.state.collectAsStateWithLifecycle()
+    val storageDiagnostics by settingsVm.storageDiagnostics.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     SettingsScreen(
         prefs = prefs,
         availableThemes = themes,
         emulators = emulators,
-        diagnostics = settingsVm.storageDiagnostics,
+        diagnostics = storageDiagnostics,
         streamingServices = streamingServices,
         rommState = rommState,
         pcStreamingState = pcStreamingState,
@@ -1283,7 +1284,11 @@ private fun SettingsStage(
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,
         onUpdateFocusState = onUpdateFocusState,
-        actions = buildHostSettingsActions(navState, prefs, deps, scope, onUpdateNav, onBack),
+        actions =
+            buildHostSettingsActions(navState, prefs, deps, scope, onUpdateNav, onBack).copy(
+                onTestRootAccess = { settingsVm.verifyElevatedSaveAccess(probeRoot = true) },
+                onRequestShizukuPermission = { settingsVm.verifyElevatedSaveAccess(probeRoot = false) },
+            ),
     )
 }
 

@@ -141,6 +141,8 @@ data class SettingsActions(
     val onResetPluginsToDefault: () -> Unit = {},
     val onTestRetroArchUdp: (port: Int) -> Unit = {},
     val onRefreshDisplays: () -> Unit = {},
+    val onTestRootAccess: () -> Unit = {},
+    val onRequestShizukuPermission: () -> Unit = {},
     val onBack: () -> Unit,
 )
 

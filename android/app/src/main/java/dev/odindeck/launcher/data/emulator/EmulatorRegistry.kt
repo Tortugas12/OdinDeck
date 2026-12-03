@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.net.URLDecoder
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -339,14 +340,14 @@ class EmulatorIntentBuilder
                     context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 RomArgType.EXTRA_PATH -> {
-                    intent.putExtra(resolved.effectiveExtraKey ?: "ROM", romPath)
+                    intent.putExtra(resolved.effectiveExtraKey ?: "ROM", resolvePosixPathFromSafUri(romPath))
                 }
                 RomArgType.RETROARCH -> {
                     val core =
                         resolved.override?.retroArchCore
                             ?: resolved.spec.defaultCores[platformSlug.lowercase()]
                             ?: "snes9x"
-                    intent.putExtra("ROM", romPath)
+                    intent.putExtra("ROM", resolvePosixPathFromSafUri(romPath))
                     intent.putExtra("LIBRETRO", "/data/data/$pkg/cores/${core}_libretro_android.so")
                     intent.putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg")
                     intent.putExtra("QUITFOCUS", "")
@@ -464,6 +465,39 @@ class EmulatorIntentBuilder
                     setPackage(pkg)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
+            }
+
+            fun resolvePosixPathFromSafUri(romPathOrUri: String): String {
+                if (!romPathOrUri.startsWith("content://", ignoreCase = true)) {
+                    return romPathOrUri
+                }
+                val rawWithoutQuery = romPathOrUri.substringBefore('?').substringBefore('#')
+                val encodedDocId =
+                    if ("/document/" in rawWithoutQuery) {
+                        rawWithoutQuery.substringAfterLast("/document/")
+                    } else {
+                        rawWithoutQuery.substringAfterLast('/')
+                    }
+                val decoded =
+                    runCatching {
+                        URLDecoder.decode(encodedDocId, Charsets.UTF_8.name())
+                    }.getOrDefault(encodedDocId)
+                val colonIdx = decoded.indexOf(':')
+                val posixPath =
+                    if (colonIdx > 0) {
+                        val volumeId = decoded.substring(0, colonIdx)
+                        val relPath = decoded.substring(colonIdx + 1).trimStart('/')
+                        val rootPath =
+                            if (volumeId.equals("primary", ignoreCase = true)) {
+                                "/storage/emulated/0"
+                            } else {
+                                "/storage/$volumeId"
+                            }
+                        if (relPath.isEmpty()) rootPath else "$rootPath/$relPath"
+                    } else {
+                        romPathOrUri
+                    }
+                return posixPath
             }
         }
     }

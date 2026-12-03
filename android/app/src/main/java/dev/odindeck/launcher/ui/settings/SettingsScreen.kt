@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Extension
@@ -94,6 +95,7 @@ internal enum class SettingsCategory(
     RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star),
     DUAL_SCREEN("Dual-Screen", Icons.Rounded.Splitscreen),
     APPEARANCE("Appearance & Audio", Icons.Rounded.Palette),
+    ROOT_SHIZUKU("Root & Shizuku", Icons.Rounded.AdminPanelSettings),
     SYSTEM("System & Device", Icons.Rounded.Gamepad),
 }
 
@@ -409,7 +411,6 @@ private fun LazyListScope.settingsDetailItems(
         SettingsCategory.STORAGE ->
             storageSettingsItems(
                 prefs = data.prefs,
-                diagnostics = data.diagnostics,
                 storageBreakdown = data.storageBreakdown,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
@@ -460,6 +461,8 @@ private fun LazyListScope.settingsDetailItems(
             )
         SettingsCategory.APPEARANCE ->
             appearanceSettingsItems(data.prefs, data.availableThemes, detailFirstFocus, actions)
+        SettingsCategory.ROOT_SHIZUKU ->
+            rootShizukuSettingsItems(data.prefs, data.diagnostics, detailFirstFocus, actions)
         SettingsCategory.SYSTEM ->
             systemSettingsItems(data.prefs, detailFirstFocus, actions)
     }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -46,7 +47,6 @@ import dev.odindeck.launcher.ui.systems.SystemIconBadge
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.storageSettingsItems(
     prefs: LauncherPreferences,
-    diagnostics: SaveStorageDiagnostics,
     storageBreakdown: List<StorageSystemBreakdown> = emptyList(),
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
@@ -107,27 +107,126 @@ internal fun LazyListScope.storageSettingsItems(
             actions.onUpdatePrefs { it.copy(biosFlatLayout = v) }
         }
     }
-    item(key = "storage_root_saves") {
-        ConsoleToggleRow("Use Root Access for Protected Game Saves", prefs.allowRootSaves) { v ->
-            actions.onUpdatePrefs { it.copy(allowRootSaves = v) }
-        }
-    }
-    item(key = "storage_shizuku_saves") {
-        ConsoleToggleRow("Use Shizuku for Protected Game Saves", prefs.allowShizukuSaves) { v ->
-            actions.onUpdatePrefs { it.copy(allowShizukuSaves = v) }
-        }
-    }
-    item(key = "storage_diag") {
-        Text(
-            text =
-                "Save Bridge Mode: ${diagnostics.activeLockedTier.name} " +
-                    "(Root: ${if (diagnostics.rootGranted) "Ready" else "Off"}, " +
-                    "Shizuku: ${if (diagnostics.shizukuAvailable) "Ready" else "Off"})",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    smartStorageBreakdownItems(storageBreakdown = storageBreakdown, onOffloadSystem = actions.onOffloadSystemRoms)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+internal fun LazyListScope.rootShizukuSettingsItems(
+    prefs: LauncherPreferences,
+    diagnostics: SaveStorageDiagnostics,
+    firstFocus: FocusRequester,
+    actions: SettingsActions,
+) {
+    item(key = "root_shizuku_header") {
+        SettingsSectionHeader(
+            title = "Root & Shizuku",
+            subtitle =
+                "Magisk, KernelSU, APatch root shell (libsu) and Shizuku elevated storage bridge " +
+                    "for protected Android/data game saves & emulator configs.",
         )
     }
-    smartStorageBreakdownItems(storageBreakdown = storageBreakdown, onOffloadSystem = actions.onOffloadSystemRoms)
+    item(key = "root_shizuku_status_card") {
+        RootShizukuStatusCard(diagnostics = diagnostics)
+    }
+    item(key = "root_saves_toggle") {
+        ConsoleToggleRow(
+            label = "Use Root Access (libsu) for Protected Game Saves",
+            checked = prefs.allowRootSaves,
+            focusRequester = firstFocus,
+            onCheckedChange = { enabled ->
+                actions.onUpdatePrefs { it.copy(allowRootSaves = enabled) }
+            },
+        )
+    }
+    item(key = "shizuku_saves_toggle") {
+        ConsoleToggleRow(
+            label = "Use Shizuku for Protected Game Saves",
+            checked = prefs.allowShizukuSaves,
+            onCheckedChange = { enabled ->
+                actions.onUpdatePrefs { it.copy(allowShizukuSaves = enabled) }
+            },
+        )
+    }
+    item(key = "root_shizuku_actions") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleButton(onClick = actions.onTestRootAccess) {
+                Text("Test Root Access")
+            }
+            ConsoleOutlinedButton(onClick = actions.onRequestShizukuPermission) {
+                Text("Request Shizuku Permission")
+            }
+        }
+    }
+    item(key = "root_shizuku_unlocks_card") {
+        RootShizukuUnlocksCard()
+    }
+}
+
+@Composable
+private fun RootShizukuStatusCard(diagnostics: SaveStorageDiagnostics) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Active Save Bridge: ${diagnostics.activeLockedTier.name}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text =
+                    "Root (Magisk/KernelSU/APatch): ${if (diagnostics.rootGranted) "Granted" else "Not Granted"}  •  " +
+                        "Shizuku Binder: ${if (diagnostics.shizukuAvailable) "Ready" else "Unavailable"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text =
+                    "Direct POSIX /storage/emulated/0: " +
+                        if (diagnostics.directStorageAvailable) "Writable" else "Restricted",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RootShizukuUnlocksCard() {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "What Root & Shizuku Unlock",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text =
+                    "• Cross-device Save Sync inside /Android/data/<emulator> without scoped-storage prompts\n" +
+                        "• Automatic RetroArch & standalone emulator save-state backup/restore\n" +
+                        "• Direct dual-screen display & external emulator launcher privilege fallback",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 private fun LazyListScope.smartStorageBreakdownItems(

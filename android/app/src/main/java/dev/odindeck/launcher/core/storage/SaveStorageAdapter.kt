@@ -89,6 +89,11 @@ class RootLibsuAdapter
                 Shell.isAppGrantedRoot() == true
             }.getOrDefault(false)
 
+        fun probeRootBlocking(): Boolean =
+            runCatching {
+                Shell.getShell().isRoot
+            }.getOrDefault(false)
+
         override fun exists(path: String): Boolean =
             runCatching {
                 SuFile.open(path).exists()
@@ -129,6 +134,18 @@ class ShizukuAdapter
         override fun isAvailable(): Boolean =
             runCatching {
                 Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
+
+        fun requestShizukuPermission(): Boolean =
+            runCatching {
+                if (!Shizuku.pingBinder()) {
+                    false
+                } else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                    true
+                } else {
+                    Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
+                    Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+                }
             }.getOrDefault(false)
 
         override fun exists(path: String): Boolean = File(path).exists()
@@ -199,4 +216,10 @@ class SaveStorageRouter
                 activeLockedTier = tier,
             )
         }
+
+        fun probeRootBlocking(): Boolean = rootAdapter.probeRootBlocking()
+
+        fun requestShizukuPermission(): Boolean = shizukuAdapter.requestShizukuPermission()
     }
+
+private const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001

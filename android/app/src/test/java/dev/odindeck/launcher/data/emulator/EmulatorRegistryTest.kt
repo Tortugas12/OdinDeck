@@ -55,4 +55,30 @@ class EmulatorRegistryTest {
         val xendroid = specs.first { it.id == "xendroid" }
         assertEquals(RomArgType.APP_ONLY, xendroid.romArgType)
     }
+
+    @Test
+    fun `resolvePosixPathFromSafUri converts primary tree document uri`() {
+        val safUri =
+            "content://com.android.externalstorage.documents/tree/primary%3AROMs%2FSNES/document/primary%3AROMs%2FSNES%2FSuperMetroid.sfc"
+        assertEquals(
+            "/storage/emulated/0/ROMs/SNES/SuperMetroid.sfc",
+            EmulatorIntentBuilder.resolvePosixPathFromSafUri(safUri),
+        )
+    }
+
+    @Test
+    fun `resolvePosixPathFromSafUri converts external sd volume and url encoded spaces`() {
+        val safUri =
+            "content://com.android.externalstorage.documents/document/9C33-6BBD%3AROMs%2FN64%2FSuper%20Mario%2064.z64"
+        assertEquals(
+            "/storage/9C33-6BBD/ROMs/N64/Super Mario 64.z64",
+            EmulatorIntentBuilder.resolvePosixPathFromSafUri(safUri),
+        )
+    }
+
+    @Test
+    fun `resolvePosixPathFromSafUri preserves existing posix paths`() {
+        val posix = "/storage/emulated/0/ROMs/GBA/Minish Cap.gba"
+        assertEquals(posix, EmulatorIntentBuilder.resolvePosixPathFromSafUri(posix))
+    }
 }

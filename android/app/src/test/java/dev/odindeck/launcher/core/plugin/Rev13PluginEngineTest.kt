@@ -103,6 +103,7 @@ class Rev13PluginEngineTest {
                 ConsoleNavState.SECTION_EMULATORS,
                 ConsoleNavState.SECTION_SCRAPERS,
                 ConsoleNavState.SECTION_APPEARANCE,
+                ConsoleNavState.SECTION_ROOT_SHIZUKU,
                 ConsoleNavState.SECTION_SYSTEM,
             ),
             coreOnly,

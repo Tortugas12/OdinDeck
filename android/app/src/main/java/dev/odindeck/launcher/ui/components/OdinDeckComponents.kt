@@ -6,7 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -778,7 +779,11 @@ fun GamepadHintBar(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        modifier = modifier.fillMaxWidth().focusProperties { canFocus = false },
+        modifier =
+            modifier.fillMaxWidth().focusProperties {
+                canFocus = false
+                onEnter = { cancelFocusChange() }
+            },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
@@ -860,7 +865,7 @@ private fun GamepadHintItem(
                         .heightIn(min = 32.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .focusProperties { canFocus = false }
-                        .clickable { onHintAction(secondaryAction) }
+                        .pointerInput(secondaryAction) { detectTapGestures { onHintAction(secondaryAction) } }
                         .padding(horizontal = 4.dp, vertical = 6.dp),
             )
         }
@@ -871,7 +876,7 @@ private fun GamepadHintItem(
                     .heightIn(min = 32.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .focusProperties { canFocus = false }
-                    .clickable { onHintAction(primaryAction) }
+                    .pointerInput(primaryAction) { detectTapGestures { onHintAction(primaryAction) } }
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             } else {
                 Modifier
@@ -905,7 +910,7 @@ private fun GamepadKeycapBadge(
                 .heightIn(min = 32.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .focusProperties { canFocus = false }
-                .clickable(onClick = onClick)
+                .pointerInput(onClick) { detectTapGestures { onClick() } }
         } else {
             Modifier.focusProperties { canFocus = false }
         }

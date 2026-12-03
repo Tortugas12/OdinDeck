@@ -104,6 +104,7 @@ fun BoxScope.QuickConsoleDrawer(
                 activeDownloadCount = activeDownloadCount,
                 freeStorageBytes = freeStorageBytes,
                 firstFocus = firstFocus,
+                isActiveDrawer = isActiveDrawer,
                 isCompanionBlackedOut = isCompanionBlackedOut,
                 callbacks = callbacks,
             )
@@ -119,6 +120,7 @@ private fun QuickDrawerContent(
     activeDownloadCount: Int,
     freeStorageBytes: Long,
     firstFocus: FocusRequester,
+    isActiveDrawer: Boolean,
     isCompanionBlackedOut: Boolean,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
@@ -132,7 +134,13 @@ private fun QuickDrawerContent(
             Modifier
                 .fillMaxSize()
                 .focusGroup()
-                .verticalScroll(rememberScrollState())
+                .focusProperties {
+                    onExit = {
+                        if (isActiveDrawer) {
+                            cancelFocusChange()
+                        }
+                    }
+                }.verticalScroll(rememberScrollState())
                 .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

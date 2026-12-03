@@ -90,6 +90,7 @@ data class ConsoleNavState(
         const val SECTION_RETROACHIEVEMENTS = "RETROACHIEVEMENTS"
         const val SECTION_DUAL_SCREEN = "DUAL_SCREEN"
         const val SECTION_APPEARANCE = "APPEARANCE"
+        const val SECTION_ROOT_SHIZUKU = "ROOT_SHIZUKU"
         const val SECTION_SYSTEM = "SYSTEM"
 
         val SETTINGS_SECTIONS: List<String> =
@@ -105,6 +106,7 @@ data class ConsoleNavState(
                 SECTION_RETROACHIEVEMENTS,
                 SECTION_DUAL_SCREEN,
                 SECTION_APPEARANCE,
+                SECTION_ROOT_SHIZUKU,
                 SECTION_SYSTEM,
             )
 

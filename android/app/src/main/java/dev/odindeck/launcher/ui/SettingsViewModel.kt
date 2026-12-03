@@ -259,14 +259,38 @@ class SettingsViewModel
         private val _scraperConnectionStates = MutableStateFlow<Map<String, ScraperConnectionStatus>>(emptyMap())
         val scraperConnectionStates: StateFlow<Map<String, ScraperConnectionStatus>> = _scraperConnectionStates.asStateFlow()
 
-        val storageDiagnostics: SaveStorageDiagnostics
-            get() {
-                val prefs = preferences.value
-                return storageRouter.diagnostics(prefs.allowRootSaves, prefs.allowShizukuSaves)
-            }
+        private val _storageDiagnostics =
+            MutableStateFlow(
+                SaveStorageDiagnostics(
+                    directStorageAvailable = false,
+                    rootGranted = false,
+                    shizukuAvailable = false,
+                    activeLockedTier = dev.odindeck.launcher.core.storage.SaveAccessTier.LOCKED_UNAVAILABLE,
+                ),
+            )
+        val storageDiagnostics: StateFlow<SaveStorageDiagnostics> = _storageDiagnostics.asStateFlow()
 
         init {
-            refreshRegistries()
+            launchSettingsCollectors(
+                scope = viewModelScope,
+                emulatorRegistry = emulatorRegistry,
+                themeRepository = themeRepository,
+                appsRepository = appsRepository,
+                storageRouter = storageRouter,
+                onEmulators = { _detectedEmulators.value = it },
+                onThemes = { _availableThemes.value = it },
+                onApps = { _installedApps.value = it },
+                onDiagnostics = { _storageDiagnostics.value = it },
+            )
+        }
+
+        fun verifyElevatedSaveAccess(probeRoot: Boolean) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val (diagnostics, bannerMsg, granted) =
+                    runElevatedBridgeProbe(probeRoot, preferences.value, themeRepository, storageRouter)
+                _storageDiagnostics.value = diagnostics
+                emitBanner(bannerMsg, isError = !granted)
+            }
         }
 
         fun saveRommConfig(
@@ -532,7 +556,7 @@ class SettingsViewModel
                 scraperRepository.saveScreenScraperCredentials(ssUser, ssPass, ssDevId, ssDevPass)
                 scraperRepository.saveIgdbCredentials(igdbClientId, igdbClientSecret)
                 secretRevisionFlow.value += 1
-                verifyProviders(includeScrapers = true, includeRa = false)
+                verifyScrapersAndRa(includeScrapers = true, includeRa = false)
             }
         }
 
@@ -545,7 +569,7 @@ class SettingsViewModel
                 if (raUser.isNotBlank() || effectiveKey.isNotBlank()) {
                     raRepository.saveCredentials(raUser, effectiveKey)
                     secretRevisionFlow.value += 1
-                    verifyProviders(includeScrapers = false, includeRa = true)
+                    verifyScrapersAndRa(includeScrapers = false, includeRa = true)
                 } else {
                     emitBanner("Enter a RetroAchievements username or API key.", isError = true)
                 }
@@ -554,11 +578,11 @@ class SettingsViewModel
 
         fun testScraperAndRaConnections() {
             viewModelScope.launch(Dispatchers.IO) {
-                verifyProviders(includeScrapers = true, includeRa = true)
+                verifyScrapersAndRa(includeScrapers = true, includeRa = true)
             }
         }
 
-        private suspend fun verifyProviders(
+        private suspend fun verifyScrapersAndRa(
             includeScrapers: Boolean,
             includeRa: Boolean,
         ) {
@@ -574,12 +598,8 @@ class SettingsViewModel
                     fallbackRaUser = raState.value.raUsername,
                 )
             _scraperConnectionStates.value = updated
-            if (tested.isEmpty()) {
-                emitBanner("No API keys configured yet. Libretro Thumbnails works without a key.")
-            } else {
-                val summary = tested.joinToString(" • ") { "${it.provider}: ${it.detail}" }
-                emitBanner(summary, isError = tested.any { !it.isConnected })
-            }
+            val (msg, isError) = formatProviderVerificationBanner(tested)
+            emitBanner(msg, isError = isError)
         }
 
         fun observeGameEmulatorState(
@@ -709,32 +729,96 @@ class SettingsViewModel
         ) {
             _statusBanner.value = message?.let { StatusBanner(id = System.nanoTime(), message = it, isError = isError) }
         }
+    }
 
-        private fun refreshRegistries() {
-            viewModelScope.launch(Dispatchers.IO) {
-                _detectedEmulators.value = emulatorRegistry.detectInstalledEmulators()
+private fun launchSettingsCollectors(
+    scope: kotlinx.coroutines.CoroutineScope,
+    emulatorRegistry: EmulatorRegistryRepository,
+    themeRepository: ThemePackRepository,
+    appsRepository: InstalledAppsRepository,
+    storageRouter: SaveStorageRouter,
+    onEmulators: (List<ResolvedEmulator>) -> Unit,
+    onThemes: (List<ThemePack>) -> Unit,
+    onApps: (List<InstalledAppItem>) -> Unit,
+    onDiagnostics: (SaveStorageDiagnostics) -> Unit,
+) {
+    scope.launch(Dispatchers.IO) {
+        onEmulators(emulatorRegistry.detectInstalledEmulators())
+    }
+    scope.launch(Dispatchers.IO) {
+        themeRepository
+            .observePreferences()
+            .map { it.themesTreeUri }
+            .distinctUntilChanged()
+            .collect { themesTreeUri ->
+                onThemes(themeRepository.scanExternalThemePacks(themesTreeUri))
             }
-            viewModelScope.launch(Dispatchers.IO) {
-                themeRepository
-                    .observePreferences()
-                    .map { it.themesTreeUri }
-                    .distinctUntilChanged()
-                    .collect { themesTreeUri ->
-                        _availableThemes.value = themeRepository.scanExternalThemePacks(themesTreeUri)
-                    }
-            }
-            viewModelScope.launch(Dispatchers.IO) {
-                combine(
-                    appsRepository.observePinnedPackages(),
-                    appsRepository.observeHiddenPackages(),
-                    appsRepository.observeCategoryOverrides(),
-                ) { pinned, hidden, overrides ->
-                    Triple(pinned, hidden, overrides)
-                }.collect { (pinned, hidden, overrides) ->
-                    _installedApps.value = appsRepository.loadLaunchableApps(pinned, hidden, overrides)
-                }
-            }
+    }
+    scope.launch(Dispatchers.IO) {
+        combine(
+            appsRepository.observePinnedPackages(),
+            appsRepository.observeHiddenPackages(),
+            appsRepository.observeCategoryOverrides(),
+        ) { pinned, hidden, overrides ->
+            Triple(pinned, hidden, overrides)
+        }.collect { (pinned, hidden, overrides) ->
+            onApps(appsRepository.loadLaunchableApps(pinned, hidden, overrides))
         }
+    }
+    scope.launch(Dispatchers.IO) {
+        themeRepository
+            .observePreferences()
+            .map { it.allowRootSaves to it.allowShizukuSaves }
+            .distinctUntilChanged()
+            .collect { (allowRoot, allowShizuku) ->
+                if (allowRoot) {
+                    storageRouter.probeRootBlocking()
+                }
+                onDiagnostics(storageRouter.diagnostics(allowRoot, allowShizuku))
+            }
+    }
+}
+
+private suspend fun runElevatedBridgeProbe(
+    probeRoot: Boolean,
+    prefs: LauncherPreferences,
+    themeRepository: ThemePackRepository,
+    storageRouter: SaveStorageRouter,
+): Triple<SaveStorageDiagnostics, String, Boolean> =
+    if (probeRoot) {
+        val granted = storageRouter.probeRootBlocking()
+        if (granted && !prefs.allowRootSaves) {
+            themeRepository.updatePreferences { it.copy(allowRootSaves = true) }
+        }
+        val diag = storageRouter.diagnostics(granted || prefs.allowRootSaves, prefs.allowShizukuSaves)
+        val msg =
+            if (granted) {
+                "Root access granted (Magisk/KernelSU/APatch)."
+            } else {
+                "Root access not granted. Authorize OdinDeck in Magisk/KernelSU and retry."
+            }
+        Triple(diag, msg, granted)
+    } else {
+        val granted = storageRouter.requestShizukuPermission()
+        if (granted && !prefs.allowShizukuSaves) {
+            themeRepository.updatePreferences { it.copy(allowShizukuSaves = true) }
+        }
+        val diag = storageRouter.diagnostics(prefs.allowRootSaves, granted || prefs.allowShizukuSaves)
+        val msg =
+            if (granted) {
+                "Shizuku permission granted."
+            } else {
+                "Shizuku binder unavailable or permission pending."
+            }
+        Triple(diag, msg, granted)
+    }
+
+private fun formatProviderVerificationBanner(tested: List<ScraperConnectionStatus>): Pair<String, Boolean> =
+    if (tested.isEmpty()) {
+        "No API keys configured yet. Libretro Thumbnails works without a key." to false
+    } else {
+        val summary = tested.joinToString(" • ") { "${it.provider}: ${it.detail}" }
+        summary to tested.any { !it.isConnected }
     }
 
 private suspend fun verifyConfiguredScraperAndRaProviders(
