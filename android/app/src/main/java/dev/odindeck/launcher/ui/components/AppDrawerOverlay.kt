@@ -7,8 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,9 +17,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
@@ -38,6 +42,7 @@ fun BoxScope.AppDrawerOverlay(
     onRequestAppOptions: (InstalledAppItem) -> Unit,
     onDismissExternalMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    isActiveDrawer: Boolean = visible,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -50,6 +55,13 @@ fun BoxScope.AppDrawerOverlay(
                 .fillMaxHeight()
                 .fillMaxWidth(0.56f),
     ) {
+        val drawerFirstFocus = remember { FocusRequester() }
+        LaunchedEffect(visible, isActiveDrawer) {
+            if (visible && isActiveDrawer) {
+                withFrameNanos { }
+                runCatching { drawerFirstFocus.requestFocus() }
+            }
+        }
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -57,11 +69,8 @@ fun BoxScope.AppDrawerOverlay(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .focusProperties { canFocus = false },
         ) {
             AppDrawerContent(
                 apps = apps,
@@ -72,6 +81,7 @@ fun BoxScope.AppDrawerOverlay(
                 externalMenuApp = externalMenuApp,
                 onRequestAppOptions = onRequestAppOptions,
                 onDismissExternalMenu = onDismissExternalMenu,
+                initialFocusRequester = drawerFirstFocus,
             )
         }
     }

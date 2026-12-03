@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -90,6 +92,7 @@ internal enum class SettingsCategory(
     EMULATORS("Emulators", Icons.Rounded.Memory),
     SCRAPERS("Artwork Scrapers", Icons.Rounded.Image),
     RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star),
+    DUAL_SCREEN("Dual-Screen", Icons.Rounded.Splitscreen),
     APPEARANCE("Appearance & Audio", Icons.Rounded.Palette),
     SYSTEM("System & Device", Icons.Rounded.Gamepad),
 }
@@ -108,6 +111,7 @@ internal data class SettingsScreenData(
     val storageBreakdown: List<StorageSystemBreakdown> = emptyList(),
     val scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     val libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
+    val detectedDisplays: List<ClassifiedDisplay> = emptyList(),
 )
 
 internal class RommFormState(
@@ -154,11 +158,19 @@ internal class RaFormState(
     var raKey by mutableStateOf("")
 }
 
+internal class DualScreenFormState(
+    initialPort: Int,
+) {
+    var retroArchPortText by mutableStateOf(initialPort.toString())
+    var exclusionInput by mutableStateOf("")
+}
+
 internal data class SettingsFormStates(
     val romm: RommFormState,
     val pcStreaming: PcStreamingFormState,
     val scraper: ScraperFormState,
     val ra: RaFormState,
+    val dualScreen: DualScreenFormState,
 )
 
 @Composable
@@ -182,8 +194,9 @@ private fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormSt
             ScraperFormState(data.scraperState)
         }
     val raForm = remember(data.raState.raUsername) { RaFormState(data.raState.raUsername) }
-    return remember(rommForm, pcForm, scraperForm, raForm) {
-        SettingsFormStates(rommForm, pcForm, scraperForm, raForm)
+    val dualScreenForm = remember(data.prefs.dualScreenRetroArchPort) { DualScreenFormState(data.prefs.dualScreenRetroArchPort) }
+    return remember(rommForm, pcForm, scraperForm, raForm, dualScreenForm) {
+        SettingsFormStates(rommForm, pcForm, scraperForm, raForm, dualScreenForm)
     }
 }
 
@@ -202,6 +215,7 @@ fun SettingsScreen(
     storageBreakdown: List<StorageSystemBreakdown> = emptyList(),
     scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
+    detectedDisplays: List<ClassifiedDisplay> = emptyList(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -248,6 +262,7 @@ fun SettingsScreen(
             storageBreakdown = storageBreakdown,
             scraperConnectionStates = scraperConnectionStates,
             libraryScrapeProgress = libraryScrapeProgress,
+            detectedDisplays = detectedDisplays,
         )
 
     Column(
@@ -428,6 +443,16 @@ private fun LazyListScope.settingsDetailItems(
             retroAchievementsSettingsItems(
                 data = data,
                 form = forms.ra,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
+            )
+        SettingsCategory.DUAL_SCREEN ->
+            dualScreenSettingsItems(
+                prefs = data.prefs,
+                detectedDisplays = data.detectedDisplays,
+                form = forms.dualScreen,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,

@@ -7,8 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Brightness3
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -38,10 +39,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -61,6 +66,8 @@ fun BoxScope.QuickConsoleDrawer(
     freeStorageBytes: Long,
     callbacks: QuickConsoleDrawerCallbacks,
     modifier: Modifier = Modifier,
+    isActiveDrawer: Boolean = visible,
+    isCompanionBlackedOut: Boolean = false,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -73,7 +80,13 @@ fun BoxScope.QuickConsoleDrawer(
                 .fillMaxHeight()
                 .width(316.dp),
     ) {
-        val firstFocus = rememberDialogInitialFocusRequester("quick_console_drawer")
+        val firstFocus = remember { FocusRequester() }
+        LaunchedEffect(visible, isActiveDrawer) {
+            if (visible && isActiveDrawer) {
+                withFrameNanos { }
+                runCatching { firstFocus.requestFocus() }
+            }
+        }
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -81,11 +94,8 @@ fun BoxScope.QuickConsoleDrawer(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .focusProperties { canFocus = false },
         ) {
             QuickDrawerContent(
                 tailscaleConnected = tailscaleConnected,
@@ -94,6 +104,7 @@ fun BoxScope.QuickConsoleDrawer(
                 activeDownloadCount = activeDownloadCount,
                 freeStorageBytes = freeStorageBytes,
                 firstFocus = firstFocus,
+                isCompanionBlackedOut = isCompanionBlackedOut,
                 callbacks = callbacks,
             )
         }
@@ -108,23 +119,19 @@ private fun QuickDrawerContent(
     activeDownloadCount: Int,
     freeStorageBytes: Long,
     firstFocus: FocusRequester,
+    isCompanionBlackedOut: Boolean,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
-    val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
-    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
-    val firstAction =
-        when {
-            showTailscale -> PluginQuickActionId.TAILSCALE_TOGGLE
-            showWakePc -> PluginQuickActionId.WAKE_PC
-            showUsbAnywhere -> PluginQuickActionId.OPEN_USB_ANYWHERE
-            else -> null
-        }
-
+    val hasAnyPluginAction =
+        PluginQuickActionId.TAILSCALE_TOGGLE in quickActions ||
+            PluginQuickActionId.WAKE_PC in quickActions ||
+            PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions ||
+            PluginQuickActionId.COMPANION_BLACKOUT in quickActions
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
+                .focusGroup()
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -139,41 +146,14 @@ private fun QuickDrawerContent(
                 Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
             }
         }
-        if (showTailscale) {
-            ConsoleToggleRow(
-                label = "Tailscale VPN",
-                checked = tailscaleConnected,
-                focusRequester = if (firstAction == PluginQuickActionId.TAILSCALE_TOGGLE) firstFocus else null,
-                onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
+        if (hasAnyPluginAction) {
+            QuickDrawerPluginActions(
+                tailscaleConnected = tailscaleConnected,
+                quickActions = quickActions,
+                firstFocus = firstFocus,
+                isCompanionBlackedOut = isCompanionBlackedOut,
+                callbacks = callbacks,
             )
-        }
-        if (showWakePc) {
-            ConsoleButton(
-                onClick = {
-                    callbacks.onWakePc()
-                    callbacks.onDismiss()
-                },
-                focusRequester = if (firstAction == PluginQuickActionId.WAKE_PC) firstFocus else null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Wake Gaming PC")
-            }
-        }
-        if (showUsbAnywhere) {
-            ConsoleTonalButton(
-                onClick = {
-                    callbacks.onDismiss()
-                    callbacks.onOpenUsbAnywhere()
-                },
-                focusRequester = if (firstAction == PluginQuickActionId.OPEN_USB_ANYWHERE) firstFocus else null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Open USBAnywhere")
-            }
         }
         if (scrapeProgress.isRunning) {
             QuickDrawerScrapeCard(scrapeProgress = scrapeProgress, onCancel = callbacks.onCancelScrape)
@@ -181,13 +161,82 @@ private fun QuickDrawerContent(
         QuickDrawerStorageAndDownloads(
             activeDownloadCount = activeDownloadCount,
             freeStorageBytes = freeStorageBytes,
-            downloadsFocusRequester = if (firstAction == null) firstFocus else null,
+            downloadsFocusRequester = if (!hasAnyPluginAction) firstFocus else null,
             onOpenDownloads = {
                 callbacks.onDismiss()
                 callbacks.onOpenDownloads()
             },
         )
         QuickDrawerShortcuts(callbacks = callbacks)
+    }
+}
+
+@Composable
+private fun QuickDrawerPluginActions(
+    tailscaleConnected: Boolean,
+    quickActions: Set<PluginQuickActionId>,
+    firstFocus: FocusRequester,
+    isCompanionBlackedOut: Boolean,
+    callbacks: QuickConsoleDrawerCallbacks,
+) {
+    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
+    val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
+    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
+    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions
+    val firstAction =
+        when {
+            showTailscale -> PluginQuickActionId.TAILSCALE_TOGGLE
+            showWakePc -> PluginQuickActionId.WAKE_PC
+            showUsbAnywhere -> PluginQuickActionId.OPEN_USB_ANYWHERE
+            showCompanionBlackout -> PluginQuickActionId.COMPANION_BLACKOUT
+            else -> null
+        }
+    if (showTailscale) {
+        ConsoleToggleRow(
+            label = "Tailscale VPN",
+            checked = tailscaleConnected,
+            focusRequester = if (firstAction == PluginQuickActionId.TAILSCALE_TOGGLE) firstFocus else null,
+            onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
+        )
+    }
+    if (showWakePc) {
+        ConsoleButton(
+            onClick = {
+                callbacks.onWakePc()
+                callbacks.onDismiss()
+            },
+            focusRequester = if (firstAction == PluginQuickActionId.WAKE_PC) firstFocus else null,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Wake Gaming PC")
+        }
+    }
+    if (showUsbAnywhere) {
+        ConsoleTonalButton(
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onOpenUsbAnywhere()
+            },
+            focusRequester = if (firstAction == PluginQuickActionId.OPEN_USB_ANYWHERE) firstFocus else null,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Open USBAnywhere")
+        }
+    }
+    if (showCompanionBlackout) {
+        ConsoleTonalButton(
+            onClick = callbacks.onToggleCompanionBlackout,
+            focusRequester = if (firstAction == PluginQuickActionId.COMPANION_BLACKOUT) firstFocus else null,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (isCompanionBlackedOut) "Wake Bottom Screen" else "Blackout Bottom Screen")
+        }
     }
 }
 

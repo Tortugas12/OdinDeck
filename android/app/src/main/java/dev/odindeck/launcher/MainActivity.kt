@@ -18,11 +18,15 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
+import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.OdinDeckAppHost
+import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
@@ -49,6 +53,15 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var platformDao: PlatformDao
+
+    @Inject
+    lateinit var companionRuntime: CompanionRuntime
+
+    @Inject
+    lateinit var database: OdinDeckDatabase
+
+    @Inject
+    lateinit var telemetryReader: DeviceTelemetryReader
 
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
@@ -134,6 +147,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyImmersiveFullscreen()
         ensureNotificationPermission()
+        companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
+            SecondaryDisplayPresentation(
+                context = ctx,
+                display = display,
+                sessionBus = companionRuntime.sessionBus,
+                themePackRepository = themePackRepository,
+                database = database,
+                telemetryReader = telemetryReader,
+                retroArchUdpClient = companionRuntime.retroArchUdpClient,
+            )
+        }
+        companionRuntime.orchestrator.start()
 
         lifecycleScope.launch {
             themePackRepository.observePreferences().collect { prefs ->
@@ -197,7 +222,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        companionRuntime.orchestrator.returnToBrowsingMode()
+        companionRuntime.orchestrator.refreshDisplays()
         resumeEvents.tryEmit(System.currentTimeMillis())
+    }
+
+    override fun onDestroy() {
+        companionRuntime.orchestrator.stop()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

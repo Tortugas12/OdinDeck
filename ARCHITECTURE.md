@@ -1,187 +1,129 @@
-# OdinDeck Architecture & Invariants (`rev_12` / v1.0.0 on `main`)
+# OdinDeck Architecture & Invariants (`rev_14` / `v1.2.0` on `feature/thor-dual-screen`)
 
-`OdinDeck` (`dev.odindeck.launcher`, debug app ID `dev.odindeck.launcher.debug` labeled `"OdinDeck Debug"`) is an Android 15 handheld gaming launcher designed for the AYN Odin 3 Pro (16:9 landscape, 120Hz) running in true fullscreen immersive mode (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`) with gamepad-first navigation, an anchored 3-zone touchscreen bottom bar, unified game & system-folder favoriting (`FavoriteMiniBadge` + DataStore `favoritePlatformSlugs`), wide non-wrapping landscape action popups, least-privilege SAF storage (with direct-to-SAF ROM streaming, real SD card volume free-space tracking, and 1-tap ROM Offload), RomM + Local ROM + Artemis/Moonlight PC streaming libraries, optional LAN + Tailscale USBAnywhere USB/IP companion integration, Tailscale VPN-compatible UIDT downloads and dual-endpoint failover across all RomM clients, a 6-service Streaming Apps Hub with 4 bundled 256×256 WebP icon packs (144 assets + procedural `Canvas` fallback), OLED True Black theming + `OLED_NEON` icon pack, Backlog & Collections lifecycle, symmetric simultaneous floating Left App Drawer (`Select`) + Right Quick Console Drawer (`Start`), hardware Home button (`onNewIntent` + `KEYCODE_BUTTON_MODE` → `GO_HOME`), Playtime & Achievements Stats Dashboard, a 4-source artwork scraper pipeline, Coil 3 `SingletonImageLoader` RAM/disk caching (`OdinDeckApp`), Room `version = 2` (`MIGRATION_1_2`), and deterministic UI state machines.
+`OdinDeck` (`dev.odindeck.launcher`, debug app ID `dev.odindeck.launcher.debug` labeled `"OdinDeck Debug"`) is a modular, visuals-first, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro** (Android 15, 16:9 120Hz), **AYN Thor Pro** (Android 13, dual-OLED clamshell: 6" 1080p 120Hz top + 3.92" 1240×1080 60Hz bottom), and modern Android handhelds. It combines a Tier 1 baked-in **Plugin Engine** (`Settings → Plugins`), a **Unified Multi-Display & AYN Thor Pro Dual-Screen Companion** (`DisplayOrchestrator` + `SecondaryDisplayActivity` + zero-root telemetry & RetroArch UDP), true fullscreen immersive mode, gamepad-trapped simultaneous side drawers, least-privilege SAF storage, RomM + Local ROM + Artemis/Apollo/Playnite PC streaming, Tailscale dual-endpoint failover, a 6-service Streaming Hub, 4 bundled WebP icon packs (144 assets), 4-source artwork scraping, Coil 3 RAM/disk caching, Room `version = 2` (`MIGRATION_1_2`), and automated GitHub Actions CI release signing.
 
 ---
 
 ## 1. Navigation, Immersive Fullscreen, Side Drawers & Back Hierarchy
 
 ### True Fullscreen Immersive Mode (`MainActivity` + `OdinDeckAppHost`)
-- `MainActivity.applyImmersiveFullscreen()` configures `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` (Android 11+, `SHORT_EDGES` on P/Q) and hides `WindowInsetsCompat.Type.systemBars()` via `WindowInsetsControllerCompat` with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, invoked in both `onCreate()` (immediately after `enableEdgeToEdge()`) and `onWindowFocusChanged(hasFocus = true)` so returning from emulators or Artemis always re-hides system bars.
-- `OdinDeckShell` omits `.statusBarsPadding().navigationBarsPadding()` so `ConsoleHudBar` sits flush at the top edge and the bottom legend bar sits flush at the bottom edge.
+- `MainActivity.applyImmersiveFullscreen()` configures `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` (Android 11+, `SHORT_EDGES` on P/Q) and hides `WindowInsetsCompat.Type.systemBars()` via `WindowInsetsControllerCompat` with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` in both `onCreate()` and `onWindowFocusChanged(hasFocus = true)`.
+- `OdinDeckShell` omits `.statusBarsPadding().navigationBarsPadding()` so `ConsoleHudBar` sits flush at the top edge and `GamepadHintBar` sits flush at the bottom edge.
 
 ### Cold-Start Preferences Readiness Gate (`SettingsViewModel` + `OdinDeckAppHost`)
-- `SettingsViewModel` exposes `preferencesLoaded: StateFlow<Boolean>` backed by a nullable `StateFlow<LauncherPreferences?>` (`initialValue = null`).
-- `OdinDeckAppHost` renders only a clean themed background `Surface` until `preferencesLoaded == true`, then initializes `navState` directly from the persisted `onboardingCompleted` and `defaultStartupTab` values — eliminating any cold-start Onboarding flash.
+- `SettingsViewModel` exposes `preferencesLoaded: StateFlow<Boolean>` backed by a nullable `StateFlow<LauncherPreferences?>` (`initialValue = null`). `OdinDeckAppHost` renders only a clean themed background `Surface` until `preferencesLoaded == true`, eliminating cold-start Onboarding flashes.
 - Zero-data-loss upgrade: legacy `default_startup_tab = "APPS"` is sanitized transparently to `"HOME"` in `ThemePackRepository.observePreferences()` and `ConsoleNavReducer.resolveTab()`.
 
 ### `AnimatedContent` Target Capture (`OdinDeckAppHost`)
-- `OdinDeckShell` passes `targetState = navState` with `contentKey = { it.screenKey }` into `AnimatedContent`, and renders `ConsoleScreenStage(state = state.copy(navState = stageNavState), ...)` from the lambda's `stageNavState` parameter (never ignoring `targetState` with `_ ->`), preventing exiting and entering screens from double-mounting or racing focus.
+- `OdinDeckShell` passes `targetState = navState` with `contentKey = { it.screenKey }` into `AnimatedContent`, rendering `ConsoleScreenStage(state = state.copy(navState = stageNavState), ...)` from the lambda parameter so exiting and entering screens never double-mount or race focus.
 
-### Pinned `L1` / `R1` 6-Tab HUD (`ConsoleHudBar`) & Simultaneous Floating Drawers (`Select` / `Start`)
-- Located in `ui/components/ConsoleHudBar.kt`, `ui/components/AppDrawerOverlay.kt`, `ui/apps/AndroidAppsScreen.kt`, and `ui/components/QuickConsoleDrawer.kt`.
-- Left-aligned `TabStrip` (no `BrandWordmark`) pins clickable, non-focusable `HudShoulderChip("L1")` and `HudShoulderChip("R1")` (`.focusProperties { canFocus = false }.clickable(...)` routing through `onPrevTab` / `onNextTab` → `HostNavCoordinator.handleGlobalGamepadAction`) *outside* the horizontally scrollable **6-tab** strip (`Home`, `All Games`, `Systems`, `Streaming`, `BIOS`, `Downloads`) so all 6 tabs, `L1`/`R1`, the emerald `TS` badge, and system status icons never truncate on 16:9 landscape.
-- `SystemStatusCluster` renders one unified activity status pill via `resolveHudActivityLabel(...)` in strict priority order: active downloads (`"$activeDownloadCount DL"`) > active artwork scrape (`"Scraping X/Y"` or `"Scraping..."`) > active sync (`"Syncing"`).
-- HUD `activeDownloadCount` counts strictly active download states (`QUEUED`, `DOWNLOADING`, `EXTRACTING`) — never completed or failed entries.
+### Dynamic Pinned `L1` / `R1` HUD (`ConsoleHudBar`) & Gamepad-Trapped Floating Drawers (`Select` / `Start`)
+- `ConsoleHudBar` renders `visibleTabs` from `PluginRegistry.visibleTabs(prefs.enabledPluginIds)` (hiding `Streaming` when `STREAMING_HUB` is disabled and `BIOS` when `ROMM` is disabled), pinning non-focusable `HudShoulderChip("L1")` and `HudShoulderChip("R1")` outside the tab strip.
+- `SystemStatusCluster` renders one unified activity pill via `resolveHudActivityLabel(...)` in strict priority order: active downloads (`"$activeDownloadCount DL"`) > active artwork scrape (`"Scraping X/Y"`) > active sync (`"Syncing"`).
 - **Hardware Control Remap (`GamepadInput.kt` + `KeyDispatchHelper.kt` + `MainActivity.kt`)**:
-  - `KEYCODE_BUTTON_SELECT` → `GamepadAction.APP_DRAWER` (toggles Left App Drawer independently).
-  - `KEYCODE_BUTTON_START` → `GamepadAction.QUICK_MENU` (toggles Right Quick Console Drawer independently).
-  - `KEYCODE_BUTTON_MODE` and `MainActivity.onNewIntent()` (`ACTION_MAIN` + `CATEGORY_HOME`) → `GamepadAction.GO_HOME` (dismisses drawers/dialogs, resets Settings focus, calls `ConsoleNavReducer.goHome()`).
+  - `KEYCODE_BUTTON_SELECT` → `GamepadAction.APP_DRAWER` (toggles Left App Drawer).
+  - `KEYCODE_BUTTON_START` → `GamepadAction.QUICK_MENU` (toggles Right Quick Console Drawer).
+  - `KEYCODE_BUTTON_MODE` and `MainActivity.onNewIntent()` (`ACTION_MAIN` + `CATEGORY_HOME`) → `GamepadAction.GO_HOME`.
   - `KEYCODE_BUTTON_THUMBL` / `KEYCODE_BUTTON_THUMBR` (`L3`/`R3`) remain unmapped (`PassThrough`).
-- **Symmetric Non-Overlapping Floating Side Drawers (`HostModalState` + `ActiveDrawer`)**:
-  - **Left App Drawer (`AppDrawerOverlay` / `AppDrawerContent`)**: `fillMaxWidth(0.56f)` with `16.dp` top/bottom/start padding, `RoundedCornerShape(22.dp)`, `surfaceContainerHigh` + `outlineVariant` border, category filter `LazyRow`, 4-column squircle `LazyVerticalGrid`, `FocusMemoryStore("drawer:APPS")`, non-focusable top-right Close (`X`) `IconButton` in `AppDrawerHeader`, and `X` / long-press `AppOptionsDialog` (Pin to Home, Move Category, Hide/Unhide).
-  - **Right Quick Console Drawer (`QuickConsoleDrawer`)**: `width(316.dp)` with matching `16.dp` top/bottom/end padding and `RoundedCornerShape(22.dp)`, featuring 1-tap **Tailscale VPN** toggle, **Wake Gaming PC**, optional **Open USBAnywhere** button (when `usbAnywhereEnabled == true`), live scrape cancel, **Active Downloads**, **Free Storage**, and **Stats & Achievements**, **OdinDeck Settings**, and **Android Device Settings**.
-  - Both drawers can remain open simultaneously with guaranteed horizontal clearance behind a single shared dimming scrim (`Color.Black.copy(alpha = 0.48f)`). Pressing `B` closes `menuApp` first if open, otherwise closes `lastOpenedDrawer` first and preserves the remaining drawer.
+- **Drawer Gamepad Focus Trapping & Handoff (`rev_14` Invariant):**
+  - While `state.modalState.hasAnyOpen` is `true`, `OdinDeckShell`'s main content `Column` sets `.focusProperties { canFocus = false }` so D-pad input cannot escape behind open drawers or dialogs.
+  - Non-interactive backdrop scrims (`OdinDeckAppHost.kt`) and outer drawer `Surface` click-blockers (`QuickConsoleDrawer.kt`, `AppDrawerOverlay.kt`) MUST use `Modifier.pointerInput(Unit) { detectTapGestures { ... } }.focusProperties { canFocus = false }` — NEVER `.clickable(indication = null)`.
+  - Both drawers wrap their contents in `.focusGroup()` and resolve active focus ownership deterministically via `resolveActiveDrawerFocusTarget(showAppDrawer, showQuickDrawer, lastOpenedDrawer)`, handing focus cleanly between simultaneous drawers and restoring focus to the main stage on dismissal.
 
-### Tab-Isolated Navigation (`ConsoleNavReducer`)
-- Located in `ui/ConsoleNavState.kt` (also hosting canonical `SECTION_*` constants; legacy `ConsoleNavigation.kt` removed in `rev_07`).
-- Every top-level `ConsoleTab` (`HOME`, `ALL_GAMES`, `SYSTEMS`, `STREAMING`, `BIOS`, `DOWNLOADS`) owns an isolated backstack inside `ConsoleNavState.tabStacks`, supporting subscreens `TabDestination.SystemCatalog`, `TabDestination.GameDetail`, and `TabDestination.StatsDashboard` (opened via `ConsoleNavReducer.openStatsDashboard`), plus `ConsoleNavReducer.goHome(state)`.
-- `supportsFilterBar` is enabled strictly on `ConsoleTab.ALL_GAMES` and `TabDestination.SystemCatalog` (including `"pc_artemis"` under `Systems → PC Streaming`), and disabled on `ConsoleTab.STREAMING` and `TabDestination.StatsDashboard`.
-- Switching tabs via `L1` / `R1` or HUD pills **never** stacks one tab onto another.
-- Pressing `B` / Back at any tab root is a strict no-op (`BackEffect.CONSUMED_AT_TAB_ROOT`) and never jumps back to Home.
-- `OdinDeckSideEffects` wraps `shellState`, `focusState`, `prefs`, and `callbacks` in `rememberUpdatedState` so `LaunchedEffect(gamepadActions)` always evaluates live `settingsFocusState`, `modalState`, and `filterEditingFieldKey`.
-
-### 10-Page Settings, Multi-Item `LazyColumn` & 3-Level Back Hierarchy (`SettingsFocusReducer`)
-- Located in `ui/settings/SettingsFocusState.kt`, `ui/settings/SettingsScreen.kt`, `ui/settings/SettingsIntegrationSections.kt`, and `ui/settings/SettingsSystemSections.kt`.
-- Settings is organized into **10 dedicated pages** (`ConsoleNavState.SETTINGS_SECTIONS`):
-  `ROMM` (`RomM Server`), `STORAGE` (`Storage & Library` — folder pickers + **Smart Storage Manager** per-console footprint & 1-tap **Offload ROM**), `PC_STREAMING` (`PC Streaming` — incl. optional **USBAnywhere USB/IP Companion** toggle, live LAN/Tailscale endpoints, Auto-Handoff port `3242`, and Open/Download button), `STREAMING_SERVICES` (`Streaming Services`), `TAILSCALE` (`Tailscale VPN`), `EMULATORS` (`Emulators`), `SCRAPERS` (`Artwork Scrapers`), `RETROACHIEVEMENTS` (`RetroAchievements`), `APPEARANCE` (`Appearance & Audio` — Themes incl. `OdinDeck OLED Black`, System Icon Pack selector incl. `OLED Pure Neon`, Library Layout `Grid`/`Single Row`, Grid Columns `4–8` default `6`, tile badge toggle, blur/dim/haptics/SFX), and `SYSTEM` (`System & Device`, including **Open Android Device Settings** via `Settings.ACTION_SETTINGS` and `BuildConfig.VERSION_NAME`).
-- `SettingsFocusState.DEFAULT_CATEGORY = "ROMM"`, with legacy aliases `"ROMM_BIOS"` → `"ROMM"` and `"SCRAPERS_RA"` → `"SCRAPERS"` normalized in both `SettingsFocusReducer` and `ConsoleNavReducer`.
-- Settings is split into two explicit `focusGroup()` zones:
-  - `SettingsFocusZone.CATEGORY_RAIL` — left navigation rail with per-category `FocusRequester` map, `railListState`, and live emerald/muted status dots for `ROMM`, `PC_STREAMING`, `TAILSCALE`, `SCRAPERS`, and `RETROACHIEVEMENTS`. Before requesting focus on `selected`, `SettingsCategoryRail` calls `railListState.scrollToItem(selectedIndex)` so off-screen categories are always composed and visible.
-  - `SettingsFocusZone.DETAIL_PANE` — right **multi-item `LazyColumn`** (`detailListState` + `ConsoleScreenChrome.ListContentPadding` + `focusGroup()`) where each header, text field, toggle row, stepper, button row, and service/emulator/storage item is an individual `LazyListScope.item(key = ...)` so Compose `BeyondBoundsLayout` scrolls smoothly with D-pad Up/Down from top to bottom of every page.
-- **Hoisted Form State Invariant**: All mutable Settings form holders (`RommFormState`, `PcStreamingFormState`, `ScraperFormState`, `RaFormState`) are held in `rememberSettingsFormStates(data)` *above* the `LazyColumn` inside `SettingsDetailScrollPane`, guaranteeing that scrolling inputs off-screen and recycling them never clears unsaved text.
-- **Zone-Locked Rail Focus & Non-Hijacking Right-Pane Taps**: `SettingsCategoryRail` and every rail item apply `Modifier.focusProperties { canFocus = isRailZoneActive }`, and `onPreviewFocus` is guarded by `focused && isRailZoneActive`. `SettingsFocusState.focusFirstDetailControl` is set `true` only by `onCategoryActivated` (and consumed after `detailListState.scrollToItem(0)` + `detailFirstFocus.requestFocus()`).
-- Both `GamepadAction.BACK` (`B`) and Android `BackHandler` route through `SettingsFocusReducer.onBack`, while tapping the top-left Back arrow invokes 1-tap `performExitSettings` (`ConsoleScreenStage` → `SettingsStage`):
-  1. **Level 1 (`editingFieldKey != null`)** → closes the IME, deselects the field (`CLOSED_KEYBOARD_AND_DESELECTED_FIELD`), and restores the focus ring to that field's outer container.
-  2. **Level 2 (`zone == DETAIL_PANE`)** → returns focus to the active category in `CATEGORY_RAIL` (`RETURNED_TO_CATEGORY_RAIL`).
-  3. **Level 3 (`zone == CATEGORY_RAIL`)** → exits Settings (`EXIT_SETTINGS`) and restores the exact prior tab, focused item/control, and scroll offset.
-- `UnifiedFilterBar` follows the same gated IME contract: pressing `B` while editing the search `ConsoleTextField` closes the keyboard & deselects the search field first; a second `B` closes the filter bar.
+### Tab-Isolated Navigation (`ConsoleNavReducer`) & Multi-Page Settings (`SettingsFocusReducer`)
+- Each `ConsoleTab` maintains its own isolated backstack in `ConsoleNavState.tabStacks`; switching tabs never stacks one tab onto another.
+- `SettingsScreen` renders only plugin-enabled sections via `PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds)` (including `Plugins` and `Dual-Screen`) with zone-locked `CATEGORY_RAIL` / `DETAIL_PANE` focus and 3-level Back hierarchy (`EDITING_FIELD` → `DETAIL_PANE` → `CATEGORY_RAIL` → close Settings).
 
 ---
 
 ## 2. Universal Focus Outline, Anchored Bottom Bar, Action Popups & Banned Anti-Patterns
 
-### Shared Controls (`ConsoleControls.kt`) & Anchored 3-Zone Touch Legend (`GamepadHintBar`)
-- Located in `ui/components/ConsoleControls.kt`, `ui/components/OdinDeckComponents.kt`, and `ui/OdinDeckHostOverlays.kt`.
-- Every focusable interactive control across every screen, modal, drawer, and onboarding view MUST render the identical `consoleFocusRing` gradient outline (`2.5.dp`, `Brush.linearGradient(primary, secondary)`) used by game and system tiles.
-- Standard primitives:
-  - `ConsoleButton`, `ConsoleTonalButton`, `ConsoleOutlinedButton`, `ConsoleTextButton`
-  - `ConsoleSelectableButton(selected: Boolean, ...)` — single stable `Button` composable that only swaps `ButtonDefaults.buttonColors` on selection changes so Compose never unmounts/remounts the focused node when toggling Themes, System Icon Packs, Library Layout, Startup Tab, Completion Status, Collection assignment, or Tailscale Routing Mode.
-  - `ConsoleFilterChip`, `ConsoleToggleRow`, `ConsoleStepperRow`, `ConsoleTextField` (symmetric two-phase focus handoff).
-  - `FavoriteMiniBadge` (`22.dp`, `RoundedCornerShape(7.dp)`, `Color.Black.copy(alpha = 0.74f)`, `FavoriteHeartColor = Color(0xFFEF4444)`) — shared dark-backed red heart badge rendered at `TopStart` on both `SquareGameTile` and `SystemIconTile`.
-- **Anchored 3-Zone, Non-Focusable Bottom Legend (`GamepadHintBar` & `GamepadHintBarLayout`)**:
-  - `resolveHintBarLayout(...)` (`ui/OdinDeckHostOverlays.kt`) partitions hints into `leftPinned`, `contextual`, and `rightPinned`:
-    - **Left-pinned**: `L1 / R1 Tabs` across all 6 top-level tabs (`L1 / R1 Categories` in Settings; `BACK Done` during text edit) — locked at the far-left so tab scrolling never shifts `L1`/`R1`.
-    - **Center contextual** (`Modifier.weight(1f).horizontalScroll(...)`): `CONFIRM`, `BACK` (when applicable), `X`, `Y`.
-    - **Right-pinned**: `Select Apps`, `Start Quick Menu`, `Home` — locked at the far-right across all 6 tabs and subscreens.
-  - Every `GamepadHintBar`, `GamepadHintItem`, `GamepadKeycapBadge`, `HudShoulderChip`, and `AppDrawerHeader` Close button places `Modifier.focusProperties { canFocus = false }` immediately before `.clickable(...)` and enforces a `32.dp` minimum touch height on clickable bottom-bar items.
-- **Wide Non-Wrapping Landscape Action Popups (`QuickActionsModal` & `SystemIconActionDialog`)**:
-  - Both dialogs use `DialogProperties(usePlatformDefaultWidth = false)` with `Modifier.fillMaxWidth(0.60f–0.62f).widthIn(min = 420.dp, max = 520.dp)`, single-line `maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis` on every button label, live state resolution by ID in `OdinDeckAppHost`, and `verticalScroll(rememberScrollState())` on the body column strictly as a landscape overflow safeguard.
-
-### Bounded-Height Scroll Guard, Home Hero Row, Grid Parity & Viewport Padding (`ConsoleScreenChrome.kt`)
-- Located in `ui/components/ConsoleScreenChrome.kt` (`ScreenTopPadding = 10.dp`, `GridSpacing = 12.dp`, and shared `resolveEffectiveGridColumns(...)`).
-- **Home 2-Column Hero Overview, Unified Favorites, Stats & Collections Shelf (`HomeScreen.kt`)**: When active games exist, renders a `178.dp` top Hero Row combining `SpotlightQuickResumeBanner` (`weight(0.56f)`) on the left and `CompactLibraryOverviewPanel` (`weight(0.44f)`, compact `Stats` + `Sync` buttons and 2×2 stats grid) on the right, followed by **Favorites** (favorited games + favorited system folders + pinned apps), **Continue Playing**, and the **Collections** `LazyRow` chip shelf. `listState.animateScrollToItem(0, 0)` runs whenever Spotlight or Sync gains focus.
-- **Full `4–8` Grid Column Parity & Single-Row Systems**: `SystemsScreen`, `StreamingScreen`, and `SystemLibraryScreen` bind `resolveEffectiveGridColumns(prefs.gridColumns)` (`4..8`); `SystemsScreen` also supports `LIBRARY_LAYOUT_SINGLE_ROW` via `SystemsSingleRowCarousel`. `AppDrawerContent` renders native floating `RoundedCornerShape(percent = 26)` squircles in a 4-column grid inside the left App Drawer with focus rings hugging the squircle and memoized category counts. Both `Grid` and `Single Row` restore exact item focus and scroll offsets via `FocusMemoryStore`.
-- **Bounded-Height Scroll Guard**: Never attach unconditional `Modifier.verticalScroll` inside reusable cards. `ConsoleEmptyStateCard` uses `BoxWithConstraints` and enables `Modifier.verticalScroll(rememberScrollState())` **only** when `shouldEnableEmptyStateScroll(constraints.hasBoundedHeight, scrollable)` is `true` (and `HomeScreen`'s `LazyColumn` explicitly passes `scrollable = false, fillViewport = false`), mathematically preventing Compose `Constraints.Infinity` crash loops.
-- Focus-scaled tiles (`1.045f`–`1.06f` + `2.5.dp` ring) require viewport breathing room inside `LazyVerticalGrid`, `LazyColumn`, and `LazyRow`:
-  - `GridContentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 6.dp, end = 6.dp)`
-  - `ListContentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, start = 4.dp, end = 4.dp)`
-  - `RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)`
-
-### Banned Anti-Patterns (Enforced by CI / Static Audit)
-- **Banned**: `NetworkRequest.Builder()` for `JobScheduler` without `.removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)` (breaks Tailscale VPN downloads) or discarding `JobScheduler.schedule()`'s return code without a tracked coroutine fallback.
-- **Banned**: `String.toRequestBody(...)` or `"application/json; charset=utf-8"` for Apollo/Sunshine or Playnite Bridge JSON POST bodies (OkHttp appends `; charset=utf-8` which triggers Apollo HTTP 400). Always send `payload.toByteArray(Charsets.UTF_8).toRequestBody("application/json".toMediaType())`.
-- **Banned**: Hardcoding `config.baseUrl` directly in any RomM network caller (`RommAuthManager`, `RommSyncRepository`, `DownloadQueueManager`, `RomDownloadEngine`, `BiosRepository`, `SaveSyncEngine`). Always resolve ordered LAN/Tailscale candidates via `RommAuthManager.resolveCandidateBaseUrls(config)`.
-- **Banned**: Calling `Environment.getExternalStorageDirectory()` for user storage or theme pack scanning (fails on Android 15 scoped storage). Always use SAF tree URIs (`themesTreeUri`, `baseRomTreeUri`, `baseBiosTreeUri`) or `StorageManager.storageVolumes`.
-- **Banned**: Attaching `.consoleClickable(...)` directly to Material3's non-clickable `Surface(...)` overload (breaks D-pad directional focus traversal). Every focusable card, tile, or row MUST use an outer `Box` or `Column` carrying `.consoleClickable(...)` wrapping a purely visual `Surface`.
-- **Banned**: Wrapping `SettingsDetailScrollPane` in a single-item `LazyColumn` or a plain `Column(verticalScroll)` or keeping form `remember` state inside recycled `LazyColumn` items.
-- **Banned**: Unconditional `Modifier.verticalScroll` inside reusable cards or any component that may be placed inside a `LazyColumn`.
-- **Banned**: Ignoring `AnimatedContent`'s `targetState` lambda parameter (`{ _ -> ... }`).
-- **Banned**: Raw focusable Material3 `Button`, `FilledTonalButton`, `OutlinedButton`, `TextButton`, `FilterChip`, `Switch`, or `OutlinedTextField` outside `ConsoleControls.kt` (only touch-only header/row badges explicitly marked `Modifier.focusProperties { canFocus = false }` are exempt).
-- **Banned**: Swapping composable types (`if (selected) ConsoleButton else ConsoleTonalButton`) for stateful toggle buttons — always use `ConsoleSelectableButton`.
-- **Banned**: Rendering `GamepadHintBar` as a single unanchored shifting `Row`, using bare unbacked pink `Color(0xFFFF5C8A)` favorite hearts on tiles, or using `"Unfavorite"` instead of `"Favorited"`.
-- **Banned**: Using zero-top/zero-side `ListBottomPadding` on any focusable `LazyVerticalGrid` or `LazyColumn`.
-- **Banned**: Clearing `focusedGame` / `focusedPlatform` / `focusedApp` when closing Settings.
-- **Banned**: Logging or persisting raw credentialed ScreenScraper URLs, requesting `MANAGE_EXTERNAL_STORAGE`, or incorporating GPL-licensed code into OdinDeck's MIT codebase.
+- **Shared Controls (`ConsoleControls.kt`):** All buttons, toggles, segmented chips, and text fields share `consoleFocusRing` / `consoleClickable` with consistent focus rings and haptics/SFX.
+- **Anchored 3-Zone Bottom Hint Bar (`GamepadHintBar`):** Pins `L1 / R1` on far-left, contextual actions (`A`, `B`, `X`, `Y`) in center, and `Select` · `Start` · `Home` on far-right.
+- **Banned Anti-Patterns (Enforced by CI / Static Audit):**
+  - Zero `.clickable(indication = null)` on backdrop scrims or outer drawer containers (causes invisible focus traps).
+  - Zero `MANAGE_EXTERNAL_STORAGE` or wallpaper mutation before emulator launches.
+  - Zero `NET_CAPABILITY_NOT_VPN` on UIDT download jobs (breaks Tailscale VPN downloads).
+  - Zero raw `Int` `AppId` extras on Artemis `ShortcutTrampoline` intents (must strictly be `String`).
+  - Zero `detekt` or `ktlint` suppressions masking real complexity or line-length violations (`maxIssues: 0`).
 
 ---
 
 ## 3. Focus & Scroll Restoration (`FocusMemoryStore`)
 
-- Located in `ui/input/InitialFocusHelper.kt` and provided via `LocalFocusMemoryStore` (alongside `LocalSystemIconPack`).
-- Every tab and the floating App Drawer persist both `lastFocusedItemId` and `(firstVisibleItemIndex, firstVisibleItemScrollOffset)`:
-  - `HomeScreen` (`"tab:HOME"`) — restores spotlight buttons, Sync button, favorite games (`"fav:<id>"`), favorite systems (`"fav_sys:<id>"`), recent games (`"recent:<id>"`), or pinned apps (`"app:<pkg>"`) plus `LazyColumn` scroll offset.
-  - `SystemLibraryScreen` (`"tab:ALL_GAMES"` and `"system:<platformId>"`) — restores exact game tile and grid or single-row carousel scroll offset.
-  - `SystemsScreen` (`"tab:SYSTEMS"`) — restores exact canonical system tile (including `"PC Streaming"` folder) and grid or single-row scroll offset.
-  - `StreamingScreen` (`"tab:STREAMING"`) — restores focus across streaming service tiles (`"svc:<id>"`) and `"action:wake_pc"` plus grid scroll offset.
-  - `AppDrawerContent` (`"drawer:APPS"`) — restores exact app tile and grid scroll offset inside the left App Drawer.
-  - `BiosBrowserScreen` (`"tab:BIOS"`) — restores exact BIOS row and `LazyColumn` scroll offset.
-  - `DownloadQueueScreen` (`"tab:DOWNLOADS"`) — restores exact download task card and `LazyColumn` scroll offset.
+- `FocusMemoryStore` persists focused item keys and scroll offsets per screen/drawer key (`tab:*`, `system:*`, `drawer:APPS`), restoring focus cleanly across tab switches, Game Detail returns, and dialog dismissals.
 
 ---
 
 ## 4. Tailscale Integration, Dual-Endpoint Failover, Room v2, DataStore Favorites & SAF Offload
 
-- **`core/network/TailscaleManager.kt`**:
-  - Detects the official Tailscale Android app (`com.tailscale.ipn`), tracks active `TRANSPORT_VPN` interfaces with IPv4 addresses in Tailscale's CGNAT range (`100.64.0.0/10`) via `ConnectivityManager.NetworkCallback`, exposes `observeStatus(): Flow<TailscaleStatus>`, and explicitly targets `com.tailscale.ipn.IPNReceiver` via `setClassName(...)` on `CONNECT_VPN` / `DISCONNECT_VPN` broadcasts.
-- **`core/network/EndpointResolver.kt`**:
-  - Pure deterministic `resolveOrderedEndpoints(lanEndpoint, tailscaleEndpoint, isTailscaleConnected, mode, isOnWifi)` supporting `TailscaleRoutingMode` (`AUTO`, `PREFER_LAN`, `FORCE_TAILSCALE`), persisted in `LauncherPreferences.tailscaleRoutingMode`.
-- **Lossless Room Database `version = 2` (`MIGRATION_1_2`) & DataStore System Favorites**:
-  - `OdinDeckDatabase` (`version = 2`, exported `schemas/.../2.json`) upgrades in place via `MIGRATION_1_2`, supporting 6-state `CompletionStatus`, 5 dynamic `SmartCollectionType`s, and custom collections with a complete 5-touchpoint lifecycle.
-  - System folder favorites are persisted via `LauncherPreferences.favoritePlatformSlugs: Set<String>` in DataStore (normalized through `PlatformCanonicalizer.canonicalSlug`), requiring zero Room migrations and surviving RomM/Local/Playnite re-syncs and database pruning cleanly.
-- **VPN-Compatible UIDT Downloads, SAF Direct Streaming & 1-Tap ROM Offload (`RomDownloadJobService.kt`, `RomDownloadEngine.kt`, `DiskSpaceGuard.kt`, `SafDirectoryHelper.kt`)**:
-  - `DownloadQueueManager.scheduleUidtJob()` removes `NET_CAPABILITY_NOT_VPN` so Android 15 `JobScheduler` runs over Tailscale VPN, checks `JobScheduler.schedule()`'s return code, and falls back to a tracked `ConcurrentHashMap<String, Job>` coroutine on `RESULT_FAILURE`.
-  - `DiskSpaceGuard.availableBytesForSafTree()` measures real free space on the selected SAF `baseRomTreeUri` volume; **Smart Storage Manager** 1-tap offloading deletes local payloads while preserving saves, playtime, RetroAchievements, and completion status.
+- `EndpointResolver.resolveOrderedEndpoints(...)` supports `TailscaleRoutingMode` (`AUTO`, `PREFER_LAN`, `FORCE_TAILSCALE`) across RomM, Playnite Bridge, Apollo, and USBAnywhere.
+- `OdinDeckDatabase` (`version = 2`, `MIGRATION_1_2`) stores platforms, games, collections, downloads, save sync state, server configs, and RetroAchievements (`RetroAchievementEntity`).
+- System folder favorites (`favoritePlatformSlugs`), plugin states (`enabledPluginIds`), and dual-screen settings live in Preferences DataStore with idempotent upgrade flags (`plugins_v1_migrated`, `plugins_v2_dual_screen_migrated`), requiring zero Room migrations.
+- `DiskSpaceGuard.availableBytesForSafTree()` tracks real SAF volume free space; **Smart Storage Manager** 1-tap ROM Offload deletes local payloads while preserving saves, playtime, RetroAchievements, and backlog status.
 
 ---
 
-## 5. Systems vs. Streaming Reorganization, USBAnywhere Companion, Apollo Exact-JSON & `:47989/serverinfo`
+## 5. Systems vs. Streaming, USBAnywhere, Apollo Exact-JSON & Playnite Bridge
 
-- **Systems Tab (`SystemsScreen.kt` + `SystemLibraryScreen.kt`)**:
-  - Synced Playnite/Apollo PC games (`SourceType.PLAYNITE_PC`, `id = "pc_artemis"`) appear inside **Systems** as **`"PC Streaming"`** (`abbreviation = "STR"`, canonical slug `"pc_streaming"`, distinct from local `"pc"` / `"Local PC"`) alongside consoles, displaying an online/offline dot next to the count badge on `SystemIconTile`.
-  - Favorited systems (console or `PC Streaming`) display `FavoriteMiniBadge` at `TopStart`, pin to the top of the **Systems** tab, appear in **Home → Favorites**, and can be toggled from `SystemIconActionDialog` (`X` / long-press) or the 1-tap header heart inside `SystemLibraryScreen`.
-- **Optional LAN + Tailscale USBAnywhere USB/IP Companion (`UsbAnywhereClient.kt`)**:
-  - Disabled by default (`usbAnywhereEnabled = false`, `usbAnywhereAutoHandoff = false`, `usbAnywherePort = 3242`). Zero GPL code is included; communication uses Android launch intents and best-effort local HTTP webhooks (`800ms` timeout on `Dispatchers.IO`).
-- **Streaming Tab (`StreamingScreen.kt` & `StreamingServiceIcons.kt`)**:
-  - Dedicated `LazyVerticalGrid` of built-in **Streaming Apps** (`Artemis`, `PXPlay`, `XBXPlay`, `Xbox Cloud`, `Steam Link`, optional `USBAnywhere`) rendered with `StreamingServiceIconBadge` across all 4 `SystemIconPack` styles.
-- **Apollo Exact-JSON, Sunshine Basic Auth & `:47989/serverinfo` UUID Capture (`ApolloAdminClient.kt` + `ArtemisLauncher.kt`)**:
-  - Encodes JSON payloads as explicit UTF-8 `ByteArray` with `"application/json".toMediaType()` (preventing Apollo HTTP 400), supports Sunshine HTTP Basic Auth fallback, and auto-fetches `hostUuid` via `:47989/serverinfo` (`:47984` fallback).
-- **Playnite Bridge Easy Setup (`playnite-bridge/` + `data/pc/PcDiscoveryClient.kt`)**:
-  - UDP LAN Discovery (`LanDiscoveryResponder.cs`, port `47996`), 6-digit pairing (`POST /api/v1/pair`), and 1-click Windows Firewall rule (`-Profile Any` for TCP `47995` & UDP `47996`).
+- Synced PC games (`SourceType.PLAYNITE_PC`, `id = "pc_artemis"`) appear in **Systems** as **`"PC Streaming"`** (`abbreviation = "STR"`, canonical slug `"pc_streaming"`, distinct from `"pc"` / `"Local PC"`).
+- **Streaming Tab (`StreamingScreen.kt`)**: Built-in `LazyVerticalGrid` of `Artemis`, `PXPlay`, `XBXPlay`, `Xbox Cloud`, `Steam Link`, and optional `USBAnywhere`, dynamically gated by `PluginId.STREAMING_HUB`.
+- **Apollo (`ApolloAdminClient.kt`) & Playnite Bridge (`playnite-bridge/`):** Exact UTF-8 JSON payloads, Sunshine Basic Auth fallback, `:47989/serverinfo` host UUID capture, UDP LAN discovery (`47996`), and 6-digit pairing (`POST /api/v1/pair`).
 
 ---
 
-## 6. 4-Source Artwork Scraper Pipeline, Live Key Verification, Unified Scrape Pill & Coil Cache
+## 6. 4-Source Artwork Scraper Pipeline, Unified Scrape Pill & Coil 3 Cache
 
-- Located in `data/scraper/ArtworkScraperRepository.kt` and `data/scraper/ScraperProviders.kt`, gated per-source by `LauncherPreferences.enabledScraperIds`:
-  1. **SteamGridDB API v2** (`512x512`/`1024x1024` square covers + widescreen heroes).
-  2. **ScreenScraper API v2** (downloads volatile credentialed media directly to `filesDir/custom_art/`).
-  3. **IGDB API v4 via Twitch OAuth2**.
-  4. **Libretro Thumbnails (29 Canonical Systems)** (zero-key fallback).
-- **Coil 3 Caching (`OdinDeckApp`)**: 25% memory cache + `150MB` disk cache under `cacheDir/coil_art_cache` + `.crossfade(150)`.
-- **Unified Cancellable Artwork Scrape**: Shares one cancellable `libraryScrapeJob`, routes live `Scraping X/Y` progress to `ConsoleHudBar`, and emits at most one summary/cancel banner.
+- `ArtworkScraperRepository.kt` + `ScraperProviders.kt` orchestrate **SteamGridDB v2**, **ScreenScraper v2**, **IGDB v4**, and **Libretro Thumbnails (29 Canonical Systems)**, gated per-source by `enabledScraperIds` and backed by Coil 3 (`25%` RAM cache + `150MB` disk cache).
 
 ---
 
-## 7. Canonical Platform Unification (`PlatformCanonicalizer`) & Unified Stats Dashboard
+## 7. Canonical Platform Unification (`PlatformCanonicalizer`) & Stats Dashboard
 
-- Located in `core/model/PlatformCanonicalizer.kt`.
-- Single source of truth for all 29 canonical console/platform slugs separating `"pc"` (`"Local PC"`, `"PC"`) and `"pc_streaming"` (`"PC Streaming"`, `"STR"`), plus console aliases and formal display names.
-- `LauncherViewModel.platforms` combines `PlatformDao.observeAll()`, `GameDao.observeAllVisible()`, and `LauncherPreferences.favoritePlatformSlugs` through `PlatformCanonicalizer.mergePlatforms(...)`, setting `isFavorite` and sorting favorited systems to the top.
-- **Playtime & Achievements Dashboard (`StatsDashboardScreen.kt`)**: Accessible from `HomeScreen`'s **Stats** button and **Quick-Access Console Drawer → Stats & Achievements**.
+- `PlatformCanonicalizer.kt` is the single source of truth for all 29 canonical console/platform slugs, aliases, and formal display names.
+- `StatsDashboardScreen.kt` summarizes playtime, completion status, and RetroAchievements progress.
 
 ---
 
-## 8. 4 Bundled WebP Icon Packs (144 Assets), Vector Fallbacks, OLED Black & Dynamic Console Theme
+## 8. 4 Bundled WebP Icon Packs (144 Assets), Vector Fallbacks & Built-In Themes
 
-- All 29 canonical systems + `default` + all 6 streaming services ship with bundled `256×256` WebP artwork under `android/app/src/main/assets/icon_packs/{silhouette,emblems,blueprint,oled_neon}/*.webp` (144 files total), loaded via Coil 3 `AsyncImage` with procedural `Canvas` fallback.
-- **Game & System Tile Badges**: `SquareGameTile` renders `FavoriteMiniBadge` + `CompletionStatus` pill at `TopStart`, cloud download badge at `TopEnd`, playtime at `BottomStart`, and `SystemMiniBadge` + RA counter at `BottomEnd`. `SystemIconTile` renders `FavoriteMiniBadge` at `TopStart` and count/online pill at `TopEnd`.
-- **Built-In Themes**: `OdinDeck Dark`, `OdinDeck OLED Black` (`#000000` AMOLED), `OdinDeck Light`, and `OdinDeck Dynamic Console`.
+- Bundled `256×256` WebP icon packs (`silhouette`, `emblems`, `blueprint`, `oled_neon`) under `android/app/src/main/assets/icon_packs/` with procedural `Canvas` fallback.
+- Built-in themes: `OdinDeck Dark`, `OdinDeck OLED Black` (`#000000`), `OdinDeck Light`, and `OdinDeck Dynamic Console`.
 
 ---
 
-## 9. Release Artifact Retention Policy
+## 9. Tier 1 Plugin Engine & GitHub Actions CI Release Signing (`rev_13` / `v1.1.0`)
 
-- Signed release APKs live directly under `releases/` (`releases/OdinDeck-v1.0.0-release.apk`), pruning superseded release APKs on each version bump.
-- `releases/debug/` retains **at most the 2 newest debug APKs** when iterating on debug builds.
-- `releases/` also distributes the matching Playnite Bridge `.pext` package (`releases/OdinDeckPlayniteBridge-v0.7.0.pext`) and raw release binaries in `releases/playnite-bridge/`. Whenever any file under `playnite-bridge/` is modified, `playnite-bridge/` MUST be rebuilt in Release mode (`dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release`), `releases/playnite-bridge/` and `releases/OdinDeckPlayniteBridge-v<version>.pext` updated, and committed/pushed together with the source change.
+- **Contracts (`core/plugin/PluginContracts.kt` & `PluginRegistry.kt`):**
+  - Built-in Tier 1 plugins: `romm`, `pc_streaming`, `streaming_hub`, `tailscale`, `usbanywhere`, `retroachievements`, and `dual_screen_companion`.
+  - Declares `PluginTier` (`BUILTIN`, `EXTERNAL_APK`), `PluginCapability` (`LIBRARY_SOURCE`, `HUD_TAB`, `HUD_BADGE`, `QUICK_CONSOLE_ACTION`, `SETTINGS_PAGE`, `LAUNCH_HOOK`, `SESSION_HOOK`, `COMPANION_CARD`), and `CompanionCardSpec` (pre-wired for `rev_15` Tier 2 external APK plugins).
+  - Non-destructive disabling: toggling off a plugin hides its tabs, settings section, quick actions, and library sources without deleting Room rows or credentials.
+- **Automated CI (`.github/workflows/build-release-apk.yml`):**
+  - Runs on `push` to `main` and `feature/**`, `pull_request` to `main`, and `workflow_dispatch`.
+  - Executes `./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest`, decodes `RELEASE_KEYSTORE_BASE64` when configured, signs `:app:assembleRelease` (or falls back to `:app:assembleDebug`), and uploads the APK artifact.
+
+---
+
+## 10. Unified Multi-Display & AYN Thor Pro Dual-Screen Companion (`rev_14` / `v1.2.0`)
+
+- **Display Classification & Future XR Readiness (`core/display/DisplayClassifier.kt`):**
+  - Classifies every connected Android display into `MAIN`, `BUILTIN_COMPANION` (AYN Thor Pro 3.92" `1240×1080` bottom OLED), `EXTERNAL_DISPLAY` (USB-C monitors / VITURE Beast XR for `rev_15`), or `VIRTUAL_OVERLAY` using `Display.deviceProductInfo?.connectionToSinkType` (API 31+), `Display.flags`, and aspect/model heuristics + manual display override in `Settings → Dual-Screen`.
+  - Single-screen devices incur zero overhead (no companion activity launch, no telemetry polling, no UDP sockets).
+- **Reactive Cross-Display State (`core/display/CompanionSessionBus.kt` & `DisplayOrchestrator.kt`):**
+  - `DisplayOrchestrator` listens to `DisplayManager.DisplayListener`, launches `SecondaryDisplayActivity` onto the companion display via `ActivityOptions.makeBasic().setLaunchDisplayId(displayId)` (guarded by `ActivityManager.isActivityStartAllowedOnDisplay()`), and falls back to `SecondaryDisplayPresentation` (`android.app.Presentation`) on presentation-only panels.
+  - `SecondaryDisplayActivity` sets `WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE` so bottom-screen taps and swipes never steal top-screen gamepad focus from OdinDeck, emulators, or Artemis.
+- **Modes & OLED Hardware Safety (`ui/companion/`):**
+  - **Browsing Mode (`CompanionBrowsingInspector.kt`):** Live Game Inspector showing focused game cover/hero art, synopsis, playtime, RA progress, and 1-tap touch controls (`Launch / Download`, `Favorite`, `Backlog Status`).
+  - **In-Game Mode (`CompanionInGameDeck.kt`):** Swipeable 4-card `HorizontalPager` deck: (1) OLED-Safe Muted Cover Art (`#000000` vignette + 3dp orbital anti-burn-in pixel shift every 60s + compact telemetry strip), (2) Full Hardware & Emulation Telemetry Dashboard, (3) Live Unearned RetroAchievements Checklist (`RetroAchievementDao.observeForGame`), and (4) Quick Touch Controls (RetroArch UDP 1-tap hotkeys + Artemis PC Trackpad & hotkeys).
+  - **Auto-Yield (`DualScreenAutoYieldPolicy`):** Automatically blanks/yields the bottom screen when launching dual-screen systems (`nds`, `ds`, `3ds`, `n3ds`, `wiiu`) or dual-screen emulator packages (`Azahar`, `Citra`, `melonDS`, `DraStic`, `Cemu`, plus user-editable exclusions in `Settings → Dual-Screen`). Includes a 1-tap **Dim / Blackout** toggle on both the companion edge pill and `QuickConsoleDrawer`.
+- **Zero-Root Telemetry & Optional Shizuku/Root Hooks (`data/telemetry/`):**
+  - `DeviceTelemetryReader.kt` reads zero-root `BatteryManager` live wattage (auto-normalizing µA vs mA fuel gauges) & temp, RAM (`ActivityManager.MemoryInfo`), and Snapdragon CPU cluster clocks (`/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq`), with optional Shizuku/Root hooks for SurfaceFlinger FPS and Adreno GPU load/clock.
+  - `RetroArchUdpClient.kt` communicates over `127.0.0.1:55355` (configurable) for live `GET_STATUS` and 1-tap hotkeys (`SAVE_STATE`, `LOAD_STATE`, `STATE_SLOT_MINUS`, `STATE_SLOT_PLUS`, `FAST_FORWARD`, `SCREENSHOT`, `PAUSE_TOGGLE`, `MENU_TOGGLE`).
+
+---
+
+## 11. Release Artifact Retention Policy
+
+- Signed release APKs live under `releases/` (`releases/OdinDeck-v<version>-release.apk`) or GitHub Actions CI artifacts, pruning superseded release APKs on each version bump.
+- `releases/debug/` retains at most the 2 newest debug APKs when iterating locally.
+- Whenever any file under `playnite-bridge/` is modified, rebuild in Release mode (`dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release`) and update `releases/playnite-bridge/` and `releases/OdinDeckPlayniteBridge-v<version>.pext`.

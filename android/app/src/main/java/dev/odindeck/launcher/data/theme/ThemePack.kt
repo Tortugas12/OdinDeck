@@ -81,6 +81,12 @@ data class LauncherPreferences(
     val enabledScraperIds: Set<String> = DEFAULT_ENABLED_SCRAPERS,
     val favoritePlatformSlugs: Set<String> = emptySet(),
     val enabledPluginIds: Set<String> = PluginId.DEFAULT_UPGRADE_ENABLED,
+    val dualScreenAutoLaunch: Boolean = true,
+    val dualScreenOledShift: Boolean = true,
+    val dualScreenBlackoutOnIdle: Boolean = false,
+    val dualScreenDisplayOverrideId: Int = -1,
+    val dualScreenRetroArchPort: Int = DEFAULT_RETROARCH_UDP_PORT,
+    val dualScreenYieldExclusions: Set<String> = emptySet(),
 ) {
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
@@ -92,6 +98,7 @@ data class LauncherPreferences(
         const val DEFAULT_STARTUP_TAB = "HOME"
         const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
         const val DEFAULT_USB_ANYWHERE_PORT = 3242
+        const val DEFAULT_RETROARCH_UDP_PORT = 55355
         const val MIN_GRID_COLUMNS = 4
         const val MAX_GRID_COLUMNS = 8
         const val DEFAULT_GRID_COLUMNS = 6
@@ -172,6 +179,13 @@ class ThemePackRepository {
     private val keyFavoritePlatforms = stringSetPreferencesKey("favorite_platform_slugs")
     private val keyEnabledPlugins = stringSetPreferencesKey("enabled_plugin_ids")
     private val keyPluginsMigrated = booleanPreferencesKey("plugins_v1_migrated")
+    private val keyDualScreenAutoLaunch = booleanPreferencesKey("dual_screen_auto_launch")
+    private val keyDualScreenOledShift = booleanPreferencesKey("dual_screen_oled_shift")
+    private val keyDualScreenBlackoutOnIdle = booleanPreferencesKey("dual_screen_blackout_on_idle")
+    private val keyDualScreenDisplayOverrideId = intPreferencesKey("dual_screen_display_override_id")
+    private val keyDualScreenRetroArchPort = intPreferencesKey("dual_screen_retroarch_port")
+    private val keyDualScreenYieldExclusions = stringSetPreferencesKey("dual_screen_yield_exclusions")
+    private val keyDualScreenMigrated = booleanPreferencesKey("plugins_v2_dual_screen_migrated")
 
     val builtinDark =
         ThemePack(
@@ -389,6 +403,42 @@ class ThemePackRepository {
             p[keyFavoritePlatforms] = updated.favoritePlatformSlugs
             p[keyEnabledPlugins] = finalPlugins
             p[keyPluginsMigrated] = true
+            writeDualScreenPreferences(p, updated)
+        }
+    }
+
+    private fun writeDualScreenPreferences(
+        p: androidx.datastore.preferences.core.MutablePreferences,
+        updated: LauncherPreferences,
+    ) {
+        p[keyDualScreenAutoLaunch] = updated.dualScreenAutoLaunch
+        p[keyDualScreenOledShift] = updated.dualScreenOledShift
+        p[keyDualScreenBlackoutOnIdle] = updated.dualScreenBlackoutOnIdle
+        p[keyDualScreenDisplayOverrideId] = updated.dualScreenDisplayOverrideId
+        p[keyDualScreenRetroArchPort] = sanitizeRetroArchPort(updated.dualScreenRetroArchPort)
+        p[keyDualScreenYieldExclusions] = updated.dualScreenYieldExclusions
+        p[keyDualScreenMigrated] = true
+    }
+
+    private fun sanitizeRetroArchPort(port: Int): Int = port.takeIf { it in 1024..65535 } ?: LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT
+
+    private fun readEnabledPluginIds(p: androidx.datastore.preferences.core.Preferences): Set<String> {
+        val legacyUsbAnywhere = p.orDefault(keyUsbAnywhereEnabled, false)
+        val rawPlugins = p[keyEnabledPlugins]
+        val pluginsMigrated = p.orDefault(keyPluginsMigrated, false)
+        val dualScreenMigrated = p.orDefault(keyDualScreenMigrated, false)
+        return if (rawPlugins == null && !pluginsMigrated) {
+            PluginRegistry.resolveUpgradeDefaults(
+                storedPluginIds = null,
+                legacyUsbAnywhereEnabled = legacyUsbAnywhere,
+                dualScreenPluginMigrated = true,
+            )
+        } else {
+            PluginRegistry.resolveUpgradeDefaults(
+                storedPluginIds = rawPlugins,
+                legacyUsbAnywhereEnabled = legacyUsbAnywhere,
+                dualScreenPluginMigrated = dualScreenMigrated,
+            )
         }
     }
 
@@ -412,15 +462,7 @@ class ThemePackRepository {
                     rawStreaming + dev.odindeck.launcher.data.pc.StreamingServicesRegistry.SERVICE_ARTEMIS
                 else -> rawStreaming
             }
-        val legacyUsbAnywhere = p.orDefault(keyUsbAnywhereEnabled, false)
-        val rawPlugins = p[keyEnabledPlugins]
-        val pluginsMigrated = p.orDefault(keyPluginsMigrated, false)
-        val resolvedPlugins =
-            if (rawPlugins == null && !pluginsMigrated) {
-                PluginRegistry.resolveUpgradeDefaults(null, legacyUsbAnywhere)
-            } else {
-                PluginRegistry.resolveUpgradeDefaults(rawPlugins, legacyUsbAnywhere)
-            }
+        val resolvedPlugins = readEnabledPluginIds(p)
         val resolvedUsbAnywhere = PluginId.USB_ANYWHERE in resolvedPlugins
         val visibleTabs = PluginRegistry.visibleTabs(resolvedPlugins)
         val gridColumns =
@@ -478,6 +520,15 @@ class ThemePackRepository {
             enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
             favoritePlatformSlugs = p.orDefault(keyFavoritePlatforms, emptySet()),
             enabledPluginIds = resolvedPlugins,
+            dualScreenAutoLaunch = p.orDefault(keyDualScreenAutoLaunch, true),
+            dualScreenOledShift = p.orDefault(keyDualScreenOledShift, true),
+            dualScreenBlackoutOnIdle = p.orDefault(keyDualScreenBlackoutOnIdle, false),
+            dualScreenDisplayOverrideId = p.orDefault(keyDualScreenDisplayOverrideId, -1),
+            dualScreenRetroArchPort =
+                sanitizeRetroArchPort(
+                    p.orDefault(keyDualScreenRetroArchPort, LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT),
+                ),
+            dualScreenYieldExclusions = p.orDefault(keyDualScreenYieldExclusions, emptySet()),
         )
     }
 }

@@ -47,6 +47,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.companion.SecondaryDisplayActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity=".companion" />
+
         <!-- FileProvider for ROM content:// URIs and Artemis .art shortcut handoff -->
         <provider
             android:name="androidx.core.content.FileProvider"

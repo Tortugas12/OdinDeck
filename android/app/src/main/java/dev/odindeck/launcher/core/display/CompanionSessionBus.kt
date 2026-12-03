@@ -1,0 +1,126 @@
+package dev.odindeck.launcher.core.display
+
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.data.telemetry.RetroArchCommand
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import javax.inject.Inject
+import javax.inject.Singleton
+
+enum class CompanionMode {
+    BROWSING,
+    IN_GAME,
+    YIELDED,
+    BLACKOUT,
+    DISCONNECTED,
+}
+
+enum class PcHotkey(
+    val label: String,
+    val keyEventCode: Int,
+) {
+    ESC("Esc", 111),
+    ALT_TAB("Alt+Tab", 61),
+    WIN("Win", 117),
+    ENTER("Enter", 66),
+    F11("F11", 141),
+}
+
+data class CompanionDisplayState(
+    val mode: CompanionMode = CompanionMode.DISCONNECTED,
+    val focusedGame: GameItem? = null,
+    val activeGame: GameItem? = null,
+    val activeEmulatorPackage: String? = null,
+    val isPcStreamingSession: Boolean = false,
+    val isRetroArchSession: Boolean = false,
+    val yieldReason: String? = null,
+    val isBlackedOut: Boolean = false,
+    val isDimmed: Boolean = false,
+    val activeCardIndex: Int = 0,
+    val detectedDisplays: List<ClassifiedDisplay> = emptyList(),
+    val activeCompanionDisplayId: Int? = null,
+    val oledShiftEnabled: Boolean = true,
+    val elevatedInputAvailable: Boolean = false,
+    val retroArchPort: Int = LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT,
+)
+
+sealed interface CompanionCommand {
+    data class LaunchOrDownload(
+        val gameId: String,
+    ) : CompanionCommand
+
+    data class ToggleFavorite(
+        val gameId: String,
+    ) : CompanionCommand
+
+    data class CycleBacklogStatus(
+        val gameId: String,
+    ) : CompanionCommand
+
+    data class RefreshRetroAchievements(
+        val gameId: String,
+    ) : CompanionCommand
+
+    data class SendRetroArchCommand(
+        val command: RetroArchCommand,
+    ) : CompanionCommand
+
+    data class SendPcHotkey(
+        val hotkey: PcHotkey,
+    ) : CompanionCommand
+
+    data class SendPcTrackpadDelta(
+        val dx: Float,
+        val dy: Float,
+    ) : CompanionCommand
+
+    data class SendPcClick(
+        val rightClick: Boolean = false,
+    ) : CompanionCommand
+
+    data object WakePc : CompanionCommand
+
+    data object ReturnToLauncher : CompanionCommand
+
+    data object ToggleBlackout : CompanionCommand
+
+    data object ToggleDim : CompanionCommand
+
+    data object WakeFromYield : CompanionCommand
+}
+
+@Singleton
+class CompanionSessionBus
+    @Inject
+    constructor() {
+        private val mutableState = MutableStateFlow(CompanionDisplayState())
+        val state: StateFlow<CompanionDisplayState> = mutableState.asStateFlow()
+
+        private val mutableCommands = MutableSharedFlow<CompanionCommand>(extraBufferCapacity = 16)
+        val commands: SharedFlow<CompanionCommand> = mutableCommands.asSharedFlow()
+
+        fun updateState(transform: (CompanionDisplayState) -> CompanionDisplayState) {
+            mutableState.update(transform)
+        }
+
+        fun updateFocusedGame(game: GameItem?) {
+            mutableState.update { current ->
+                if (current.focusedGame == game) current else current.copy(focusedGame = game)
+            }
+        }
+
+        fun updateActiveCardIndex(index: Int) {
+            val clamped = index.coerceIn(0, 3)
+            mutableState.update { current ->
+                if (current.activeCardIndex == clamped) current else current.copy(activeCardIndex = clamped)
+            }
+        }
+
+        fun dispatchCommand(command: CompanionCommand): Boolean = mutableCommands.tryEmit(command)
+    }

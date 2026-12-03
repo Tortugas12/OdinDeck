@@ -108,8 +108,9 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `L1 and R1 cycle all 11 settings categories cleanly with wrap-around and legacy alias support`() {
-        assertEquals(11, ConsoleNavState.SETTINGS_SECTIONS.size)
+    fun `L1 and R1 cycle all 12 settings categories cleanly with wrap-around and legacy alias support`() {
+        assertEquals(12, ConsoleNavState.SETTINGS_SECTIONS.size)
+        assertTrue(ConsoleNavState.SECTION_DUAL_SCREEN in ConsoleNavState.SETTINGS_SECTIONS)
         assertEquals(ConsoleNavState.SECTION_PLUGINS, ConsoleNavState.SETTINGS_SECTIONS.first())
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         state = ConsoleNavReducer.openSettings(state, "ROMM_BIOS")

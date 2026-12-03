@@ -139,6 +139,7 @@ class Rev13PluginEngineTest {
                 PluginQuickActionId.TAILSCALE_TOGGLE,
                 PluginQuickActionId.WAKE_PC,
                 PluginQuickActionId.OPEN_USB_ANYWHERE,
+                PluginQuickActionId.COMPANION_BLACKOUT,
             ),
             allActions,
         )

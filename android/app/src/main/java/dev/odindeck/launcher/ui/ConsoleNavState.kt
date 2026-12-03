@@ -88,6 +88,7 @@ data class ConsoleNavState(
         const val SECTION_EMULATORS = "EMULATORS"
         const val SECTION_SCRAPERS = "SCRAPERS"
         const val SECTION_RETROACHIEVEMENTS = "RETROACHIEVEMENTS"
+        const val SECTION_DUAL_SCREEN = "DUAL_SCREEN"
         const val SECTION_APPEARANCE = "APPEARANCE"
         const val SECTION_SYSTEM = "SYSTEM"
 
@@ -102,6 +103,7 @@ data class ConsoleNavState(
                 SECTION_EMULATORS,
                 SECTION_SCRAPERS,
                 SECTION_RETROACHIEVEMENTS,
+                SECTION_DUAL_SCREEN,
                 SECTION_APPEARANCE,
                 SECTION_SYSTEM,
             )

@@ -9,8 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -79,36 +80,6 @@ import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
-
-private enum class ActiveDrawer {
-    APPS,
-    QUICK_CONSOLE,
-}
-
-private data class HostDeps(
-    val onLaunchIntent: (Intent) -> Unit,
-    val onRequestHomeRole: () -> Unit,
-    val onOpenDeviceSettings: () -> Unit,
-    val onPickRomFolder: () -> Unit,
-    val onPickBiosFolder: () -> Unit,
-    val onPickThemesFolder: () -> Unit,
-    val onEnsureNotificationPermission: () -> Unit,
-    val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
-    val onMarkPcStreamLaunch: () -> Unit = {},
-    val launcherViewModel: LauncherViewModel,
-    val settingsViewModel: SettingsViewModel,
-    val streamingServicesViewModel: StreamingServicesViewModel,
-) {
-    fun launchOrDownload(game: GameItem) {
-        if (!game.isInstalled && game.sourceType != SourceType.PLAYNITE_PC) {
-            onEnsureNotificationPermission()
-        }
-        if (game.sourceType == SourceType.PLAYNITE_PC) {
-            onMarkPcStreamLaunch()
-        }
-        launcherViewModel.launchGame(game, onLaunchIntent)
-    }
-}
 
 private data class HostModalState(
     val quickActionsGame: GameItem? = null,
@@ -650,12 +621,36 @@ private fun OdinDeckSideEffects(
     callbacks: HostSideEffectCallbacks,
 ) {
     val rootView = LocalView.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val latestShellState by androidx.compose.runtime.rememberUpdatedState(shellState)
     val latestFocusState by androidx.compose.runtime.rememberUpdatedState(focusState)
     val latestLastLaunchWasPcStream by androidx.compose.runtime.rememberUpdatedState(lastLaunchWasPcStream)
     val latestPrefs by androidx.compose.runtime.rememberUpdatedState(prefs)
     val latestCallbacks by androidx.compose.runtime.rememberUpdatedState(callbacks)
+    val companionRuntime = deps.launcherViewModel.companionRuntime
+    val sessionBus = companionRuntime.sessionBus
     BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onBack() }
+    LaunchedEffect(focusState.focusedGame) {
+        sessionBus.updateFocusedGame(focusState.focusedGame)
+    }
+    LaunchedEffect(deps.launcherViewModel.companionEffects) {
+        deps.launcherViewModel.companionEffects.collect { effect ->
+            when (effect) {
+                is CompanionHostEffect.LaunchIntent -> deps.onLaunchIntent(effect.intent)
+                CompanionHostEffect.ReturnToLauncher -> {
+                    val intent =
+                        Intent(context, dev.odindeck.launcher.MainActivity::class.java).apply {
+                            addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                            )
+                        }
+                    runCatching { context.startActivity(intent) }
+                }
+            }
+        }
+    }
     LaunchedEffect(shellState.activeBanner?.id) {
         val banner = shellState.activeBanner ?: return@LaunchedEffect
         if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
@@ -723,7 +718,7 @@ private fun OdinDeckShell(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             HeroBackdrop(heroUrl = state.heroUrl)
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().focusProperties { canFocus = !state.modalState.hasAnyOpen }) {
                 if (navState.isHudVisible) {
                     ConsoleHudBar(
                         activeTab = navState.activeTab,
@@ -1252,23 +1247,28 @@ private fun SettingsStage(
     onUpdateFocusState: (SettingsFocusState) -> Unit,
     onBack: () -> Unit,
 ) {
-    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
-    val themes by deps.settingsViewModel.availableThemes.collectAsStateWithLifecycle()
-    val emulators by deps.settingsViewModel.detectedEmulators.collectAsStateWithLifecycle()
+    val settingsVm = deps.settingsViewModel
+    val launcherVm = deps.launcherViewModel
+    val sessionBus = launcherVm.companionRuntime.sessionBus
+    val prefs by settingsVm.preferences.collectAsStateWithLifecycle()
+    val themes by settingsVm.availableThemes.collectAsStateWithLifecycle()
+    val emulators by settingsVm.detectedEmulators.collectAsStateWithLifecycle()
     val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
-    val rommState by deps.settingsViewModel.rommConnectionState.collectAsStateWithLifecycle()
-    val pcStreamingState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
-    val scraperState by deps.settingsViewModel.scraperState.collectAsStateWithLifecycle()
-    val raState by deps.settingsViewModel.raState.collectAsStateWithLifecycle()
-    val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
-    val storageBreakdown by deps.launcherViewModel.storageBreakdown.collectAsStateWithLifecycle()
-    val scraperConnectionStates by deps.settingsViewModel.scraperConnectionStates.collectAsStateWithLifecycle()
-    val libraryScrapeProgress by deps.launcherViewModel.libraryScrapeProgress.collectAsStateWithLifecycle()
+    val rommState by settingsVm.rommConnectionState.collectAsStateWithLifecycle()
+    val pcStreamingState by settingsVm.pcStreamingState.collectAsStateWithLifecycle()
+    val scraperState by settingsVm.scraperState.collectAsStateWithLifecycle()
+    val raState by settingsVm.raState.collectAsStateWithLifecycle()
+    val tailscaleStatus by settingsVm.tailscaleStatus.collectAsStateWithLifecycle()
+    val storageBreakdown by launcherVm.storageBreakdown.collectAsStateWithLifecycle()
+    val scraperConnectionStates by settingsVm.scraperConnectionStates.collectAsStateWithLifecycle()
+    val libraryScrapeProgress by launcherVm.libraryScrapeProgress.collectAsStateWithLifecycle()
+    val companionState by sessionBus.state.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     SettingsScreen(
         prefs = prefs,
         availableThemes = themes,
         emulators = emulators,
-        diagnostics = deps.settingsViewModel.storageDiagnostics,
+        diagnostics = settingsVm.storageDiagnostics,
         streamingServices = streamingServices,
         rommState = rommState,
         pcStreamingState = pcStreamingState,
@@ -1278,61 +1278,12 @@ private fun SettingsStage(
         storageBreakdown = storageBreakdown,
         scraperConnectionStates = scraperConnectionStates,
         libraryScrapeProgress = libraryScrapeProgress,
+        detectedDisplays = companionState.detectedDisplays,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,
         onUpdateFocusState = onUpdateFocusState,
-        actions =
-            SettingsActions(
-                onSaveRomm = { url, token, trust, tsUrl ->
-                    deps.launcherViewModel.postBanner(null)
-                    deps.settingsViewModel.saveRommConfig(url, token, trust, tsUrl)
-                },
-                onPairRommCode = { url, code, trust, tsUrl ->
-                    deps.launcherViewModel.postBanner(null)
-                    deps.settingsViewModel.pairRommWithCode(url, code, trust, tsUrl)
-                },
-                onTestRomm = deps.settingsViewModel::testRommConnection,
-                onSyncRommNow = {
-                    deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves)
-                },
-                onDisconnectRomm = deps.settingsViewModel::disconnectRomm,
-                onSavePcStreaming = deps.settingsViewModel::savePcStreamingConfig,
-                onDiscoverPc = deps.settingsViewModel::discoverPcOnLan,
-                onPairPcCode = deps.settingsViewModel::pairPcWithCode,
-                onTestPcConnection = deps.settingsViewModel::testPcStreamingConnection,
-                onLaunchStreamingService = { service ->
-                    deps.streamingServicesViewModel.launchService(
-                        service = service,
-                        onLaunchIntent = deps.onLaunchIntent,
-                        onBanner = { msg, err -> deps.settingsViewModel.emitBanner(msg, err) },
-                    )
-                },
-                onOpenUsbAnywhere = { deps.launcherViewModel.launchUsbAnywhere(deps.onLaunchIntent) },
-                onConnectTailscale = { deps.settingsViewModel.manageTailscale("connect", deps.onLaunchIntent) },
-                onDisconnectTailscale = { deps.settingsViewModel.manageTailscale("disconnect") },
-                onOpenTailscaleApp = { deps.settingsViewModel.manageTailscale("open", deps.onLaunchIntent) },
-                onSaveScrapers = deps.settingsViewModel::saveScraperConfig,
-                onSaveRa = deps.settingsViewModel::saveRaConfig,
-                onTestScraperConnections = deps.settingsViewModel::testScraperAndRaConnections,
-                onStartLibraryScrape = { forceAll ->
-                    deps.launcherViewModel.dispatchScrape(ScrapeCommand.Library(forceAll, prefs.enabledScraperIds))
-                },
-                onCancelLibraryScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
-                onSelectTheme = deps.settingsViewModel::selectTheme,
-                onUpdatePrefs = deps.settingsViewModel::updatePreferences,
-                onRequestHomeRole = deps.onRequestHomeRole,
-                onOpenDeviceSettings = deps.onOpenDeviceSettings,
-                onOffloadSystemRoms = { slug -> deps.launcherViewModel.offloadLocalRom(canonicalSlug = slug) },
-                onPickRomFolder = deps.onPickRomFolder,
-                onPickBiosFolder = deps.onPickBiosFolder,
-                onPickThemesFolder = deps.onPickThemesFolder,
-                onScanLocalRoms = { deps.launcherViewModel.syncAllLibraries(localOnly = true) },
-                onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.BIOS)) },
-                onTogglePlugin = deps.settingsViewModel::togglePlugin,
-                onResetPluginsToDefault = deps.settingsViewModel::resetPluginsToDefault,
-                onBack = onBack,
-            ),
+        actions = buildHostSettingsActions(navState, prefs, deps, scope, onUpdateNav, onBack),
     )
 }
 
@@ -1397,6 +1348,12 @@ private fun ShellOverlays(
             )
         }
         HostDialogOverlays(state, prefs, collections, deps, onUpdateNav, onUpdateModal, onDismissModal)
+        val activeDrawer =
+            resolveActiveDrawerFocusTarget(
+                showAppDrawer = state.modalState.showAppDrawer,
+                showQuickDrawer = state.modalState.showQuickDrawer,
+                lastOpenedDrawer = state.modalState.lastOpenedDrawer,
+            )
         AnimatedVisibility(
             visible = state.modalState.hasDrawerOpen,
             enter = fadeIn(tween(180)),
@@ -1407,15 +1364,26 @@ private fun ShellOverlays(
                     Modifier
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.48f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onDismissDrawers,
-                        ),
+                        .pointerInput(Unit) { detectTapGestures { onDismissDrawers() } }
+                        .focusProperties { canFocus = false },
             )
         }
-        HostAppDrawerOverlay(state, deps, onUpdateModal, onFocusApp)
-        HostQuickDrawerOverlay(state, prefs, deps, onUpdateNav, onUpdateModal, onDismissDrawers)
+        HostAppDrawerOverlay(
+            state = state,
+            deps = deps,
+            isActiveDrawer = activeDrawer == ActiveDrawer.APPS && !state.modalState.hasBlockingDialog,
+            onUpdateModal = onUpdateModal,
+            onFocusApp = onFocusApp,
+        )
+        HostQuickDrawerOverlay(
+            state = state,
+            prefs = prefs,
+            deps = deps,
+            isActiveDrawer = activeDrawer == ActiveDrawer.QUICK_CONSOLE && !state.modalState.hasBlockingDialog,
+            onUpdateNav = onUpdateNav,
+            onUpdateModal = onUpdateModal,
+            onDismissDrawers = onDismissDrawers,
+        )
     }
 }
 
@@ -1475,12 +1443,14 @@ private fun HostDialogOverlays(
 private fun androidx.compose.foundation.layout.BoxScope.HostAppDrawerOverlay(
     state: ShellUiState,
     deps: HostDeps,
+    isActiveDrawer: Boolean,
     onUpdateModal: (HostModalState) -> Unit,
     onFocusApp: (InstalledAppItem?) -> Unit,
 ) {
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
     AppDrawerOverlay(
         visible = state.modalState.showAppDrawer,
+        isActiveDrawer = isActiveDrawer,
         apps = apps,
         initialCategory = state.modalState.appDrawerCategory,
         actions =
@@ -1512,13 +1482,19 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
     state: ShellUiState,
     prefs: LauncherPreferences,
     deps: HostDeps,
+    isActiveDrawer: Boolean,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
     onDismissDrawers: () -> Unit,
 ) {
     val quickActions = remember(prefs.enabledPluginIds) { PluginRegistry.resolveQuickActions(prefs.enabledPluginIds) }
+    val companionRuntime = deps.launcherViewModel.companionRuntime
+    val sessionBus = companionRuntime.sessionBus
+    val companionState by sessionBus.state.collectAsStateWithLifecycle()
     QuickConsoleDrawer(
         visible = state.modalState.showQuickDrawer,
+        isActiveDrawer = isActiveDrawer,
+        isCompanionBlackedOut = companionState.isBlackedOut,
         tailscaleConnected = state.tailscaleConnected,
         quickActions = quickActions,
         scrapeProgress = state.scrapeProgress,
@@ -1534,6 +1510,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
                 },
                 onWakePc = deps.launcherViewModel::wakePcHost,
                 onOpenUsbAnywhere = { deps.launcherViewModel.launchUsbAnywhere(deps.onLaunchIntent) },
+                onToggleCompanionBlackout = companionRuntime.orchestrator::toggleBlackout,
                 onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
                 onOpenDownloads = {
                     onDismissDrawers()

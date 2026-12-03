@@ -139,6 +139,8 @@ data class SettingsActions(
     val onOffloadSystemRoms: (canonicalSlug: String) -> Unit = {},
     val onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onResetPluginsToDefault: () -> Unit = {},
+    val onTestRetroArchUdp: (port: Int) -> Unit = {},
+    val onRefreshDisplays: () -> Unit = {},
     val onBack: () -> Unit,
 )
 
@@ -185,6 +187,7 @@ data class QuickConsoleDrawerCallbacks(
     val onToggleTailscale: (connect: Boolean) -> Unit,
     val onWakePc: () -> Unit,
     val onOpenUsbAnywhere: () -> Unit = {},
+    val onToggleCompanionBlackout: () -> Unit = {},
     val onCancelScrape: () -> Unit,
     val onOpenDownloads: () -> Unit,
     val onOpenStats: () -> Unit,

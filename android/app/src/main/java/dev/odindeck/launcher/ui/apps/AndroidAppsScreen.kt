@@ -4,6 +4,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +89,7 @@ fun AppDrawerContent(
     externalMenuApp: InstalledAppItem? = null,
     onRequestAppOptions: ((InstalledAppItem) -> Unit)? = null,
     onDismissExternalMenu: () -> Unit = {},
+    initialFocusRequester: FocusRequester? = null,
 ) {
     var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var showHidden by remember { mutableStateOf(false) }
@@ -111,6 +113,7 @@ fun AppDrawerContent(
         modifier =
             modifier
                 .fillMaxSize()
+                .focusGroup()
                 .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         AppDrawerHeader(
@@ -126,6 +129,7 @@ fun AppDrawerContent(
             selectedCategory = selectedCategory,
             showHidden = showHidden,
             onSelectCategory = { selectedCategory = it },
+            firstChipFocusRequester = if (visibleApps.isEmpty()) initialFocusRequester else null,
         )
         Spacer(Modifier.height(10.dp))
 
@@ -144,6 +148,7 @@ fun AppDrawerContent(
                 onLaunchApp = actions.onLaunchApp,
                 onOpenOptions = openOptions,
                 onFocusApp = onFocusApp,
+                externalInitialFocus = initialFocusRequester,
             )
         }
     }
@@ -235,6 +240,7 @@ private fun AppsGrid(
     onLaunchApp: (String) -> Unit,
     onOpenOptions: (InstalledAppItem) -> Unit,
     onFocusApp: (InstalledAppItem?) -> Unit,
+    externalInitialFocus: FocusRequester? = null,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember { focusMemory.get(APPS_DRAWER_KEY) }
@@ -254,7 +260,8 @@ private fun AppsGrid(
     }
     val appKeys = remember(apps) { apps.map { it.packageName } }
     val targetIndex = remember(appKeys) { focusMemory.resolveTargetIndex(APPS_DRAWER_KEY, appKeys) }
-    val initialFocus = remember { FocusRequester() }
+    val internalFocus = remember { FocusRequester() }
+    val initialFocus = externalInitialFocus ?: internalFocus
     RequestInitialFocus(focusRequester = initialFocus, key = apps.size, enabled = apps.isNotEmpty())
 
     LazyVerticalGrid(
@@ -287,6 +294,7 @@ private fun CategoryFilterBar(
     selectedCategory: AppCategory?,
     showHidden: Boolean,
     onSelectCategory: (AppCategory?) -> Unit,
+    firstChipFocusRequester: FocusRequester? = null,
 ) {
     val allCount =
         remember(apps, showHidden) {
@@ -306,6 +314,7 @@ private fun CategoryFilterBar(
             ConsoleFilterChip(
                 selected = selectedCategory == null,
                 onClick = { onSelectCategory(null) },
+                focusRequester = firstChipFocusRequester,
                 label = { Text("All ($allCount)") },
             )
         }
