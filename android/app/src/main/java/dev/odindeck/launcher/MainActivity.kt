@@ -228,6 +228,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.orchestrator.returnToBrowsingMode()
         resumeEvents.tryEmit(System.currentTimeMillis())
     }

@@ -90,10 +90,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-        )
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveFullscreen()
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
 
@@ -104,6 +101,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 database = database,
                 telemetryReader = telemetryReader,
                 retroArchUdpClient = retroArchUdpClient,
+                isActivityHost = true,
                 onDisconnectFinish = { finish() },
             )
         }
@@ -165,6 +163,7 @@ class SecondaryDisplayPresentation(
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         window?.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
         )
         val composeView =
@@ -178,6 +177,7 @@ class SecondaryDisplayPresentation(
                         database = database,
                         telemetryReader = telemetryReader,
                         retroArchUdpClient = retroArchUdpClient,
+                        isActivityHost = false,
                         onDisconnectFinish = { dismiss() },
                     )
                 }
@@ -199,6 +199,21 @@ class SecondaryDisplayPresentation(
     }
 }
 
+internal fun shouldFinishCompanionHost(
+    isActivityHost: Boolean,
+    state: CompanionDisplayState,
+): Boolean =
+    if (isActivityHost) {
+        state.mode == CompanionMode.DISCONNECTED ||
+            state.mode == CompanionMode.YIELDED ||
+            state.mode == CompanionMode.BROWSING ||
+            (state.mode == CompanionMode.BLACKOUT && state.activeGame == null)
+    } else {
+        state.mode == CompanionMode.DISCONNECTED ||
+            state.mode == CompanionMode.YIELDED ||
+            (state.mode == CompanionMode.IN_GAME && state.activeCompanionDisplayId != null)
+    }
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 internal fun CompanionScreenHost(
@@ -207,6 +222,7 @@ internal fun CompanionScreenHost(
     database: OdinDeckDatabase,
     telemetryReader: DeviceTelemetryReader,
     retroArchUdpClient: RetroArchUdpClient,
+    isActivityHost: Boolean,
     onDisconnectFinish: () -> Unit,
 ) {
     val state by sessionBus.state.collectAsStateWithLifecycle()
@@ -225,8 +241,8 @@ internal fun CompanionScreenHost(
     var telemetry by remember { mutableStateOf(DeviceTelemetrySnapshot()) }
     var retroArchStatus by remember { mutableStateOf(RetroArchStatus()) }
 
-    LaunchedEffect(state.mode, state.activeCompanionDisplayId) {
-        if (state.mode == CompanionMode.DISCONNECTED && state.activeCompanionDisplayId == null) {
+    LaunchedEffect(state.mode, state.activeCompanionDisplayId, state.activeGame) {
+        if (shouldFinishCompanionHost(isActivityHost, state)) {
             onDisconnectFinish()
         }
     }

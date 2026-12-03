@@ -6,6 +6,7 @@ import dev.odindeck.launcher.data.telemetry.RetroArchPlayState
 import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
 import dev.odindeck.launcher.data.telemetry.TelemetryMath
 import dev.odindeck.launcher.ui.ActiveDrawer
+import dev.odindeck.launcher.ui.companion.shouldFinishCompanionHost
 import dev.odindeck.launcher.ui.resolveActiveDrawerFocusTarget
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -240,5 +241,42 @@ class Rev14DualScreenAndDrawerFocusTest {
                 lastLaunchAttemptMs = 1_000L,
             ),
         )
+    }
+
+    @Test
+    fun `resolveDesiredCompanionSurface maps modes to presentation, activity, or none`() {
+        assertEquals(CompanionSurfaceKind.PRESENTATION, resolveDesiredCompanionSurface(CompanionMode.BROWSING, false))
+        assertEquals(CompanionSurfaceKind.ACTIVITY, resolveDesiredCompanionSurface(CompanionMode.IN_GAME, true))
+        assertEquals(CompanionSurfaceKind.NONE, resolveDesiredCompanionSurface(CompanionMode.YIELDED, true))
+        assertEquals(CompanionSurfaceKind.NONE, resolveDesiredCompanionSurface(CompanionMode.DISCONNECTED, false))
+        assertEquals(CompanionSurfaceKind.PRESENTATION, resolveDesiredCompanionSurface(CompanionMode.BLACKOUT, false))
+        assertEquals(CompanionSurfaceKind.ACTIVITY, resolveDesiredCompanionSurface(CompanionMode.BLACKOUT, true))
+    }
+
+    @Test
+    fun `shouldAttachCompanionSurface honors desired surface kind`() {
+        assertFalse(
+            shouldAttachCompanionSurface(1, null, null, false, 100L, 0L, CompanionSurfaceKind.NONE),
+        )
+        // Returning from IN_GAME to BROWSING ignores the lingering activity and attaches the Presentation.
+        assertTrue(
+            shouldAttachCompanionSurface(1, 1, null, false, 100L, 99L, CompanionSurfaceKind.PRESENTATION),
+        )
+        assertFalse(
+            shouldAttachCompanionSurface(1, null, 1, true, 100L, 0L, CompanionSurfaceKind.PRESENTATION),
+        )
+        assertFalse(
+            shouldAttachCompanionSurface(1, 1, null, false, 10_000L, 0L, CompanionSurfaceKind.ACTIVITY),
+        )
+    }
+
+    @Test
+    fun `shouldFinishCompanionHost closes activity on browsing and presentation on in-game`() {
+        val browsing = CompanionDisplayState(mode = CompanionMode.BROWSING, activeCompanionDisplayId = 1)
+        val inGame = CompanionDisplayState(mode = CompanionMode.IN_GAME, activeCompanionDisplayId = 1)
+        assertTrue(shouldFinishCompanionHost(isActivityHost = true, state = browsing))
+        assertFalse(shouldFinishCompanionHost(isActivityHost = true, state = inGame))
+        assertFalse(shouldFinishCompanionHost(isActivityHost = false, state = browsing))
+        assertTrue(shouldFinishCompanionHost(isActivityHost = false, state = inGame))
     }
 }

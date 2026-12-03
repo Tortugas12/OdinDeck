@@ -34,6 +34,24 @@ import javax.inject.Singleton
 
 private const val LAUNCH_COOLDOWN_MS = 1_500L
 
+enum class CompanionSurfaceKind {
+    NONE,
+    PRESENTATION,
+    ACTIVITY,
+}
+
+internal fun resolveDesiredCompanionSurface(
+    mode: CompanionMode,
+    hasActiveGame: Boolean,
+): CompanionSurfaceKind =
+    when (mode) {
+        CompanionMode.DISCONNECTED, CompanionMode.YIELDED -> CompanionSurfaceKind.NONE
+        CompanionMode.IN_GAME -> CompanionSurfaceKind.ACTIVITY
+        CompanionMode.BROWSING -> CompanionSurfaceKind.PRESENTATION
+        CompanionMode.BLACKOUT ->
+            if (hasActiveGame) CompanionSurfaceKind.ACTIVITY else CompanionSurfaceKind.PRESENTATION
+    }
+
 internal fun shouldAttachCompanionSurface(
     targetDisplayId: Int,
     activeActivityDisplayId: Int?,
@@ -41,13 +59,18 @@ internal fun shouldAttachCompanionSurface(
     isPresentationShowing: Boolean,
     nowMs: Long,
     lastLaunchAttemptMs: Long,
+    desiredSurface: CompanionSurfaceKind = CompanionSurfaceKind.ACTIVITY,
     cooldownMs: Long = LAUNCH_COOLDOWN_MS,
-): Boolean {
-    val activityAlreadyAttached = activeActivityDisplayId == targetDisplayId
-    val presentationAlreadyShowing = activePresentationDisplayId == targetDisplayId && isPresentationShowing
-    val inCooldown = lastLaunchAttemptMs > 0L && (nowMs - lastLaunchAttemptMs) in 0 until cooldownMs
-    return !activityAlreadyAttached && !presentationAlreadyShowing && !inCooldown
-}
+): Boolean =
+    when (desiredSurface) {
+        CompanionSurfaceKind.NONE -> false
+        CompanionSurfaceKind.PRESENTATION ->
+            !(activePresentationDisplayId == targetDisplayId && isPresentationShowing)
+        CompanionSurfaceKind.ACTIVITY -> {
+            val inCooldown = lastLaunchAttemptMs > 0L && (nowMs - lastLaunchAttemptMs) in 0 until cooldownMs
+            activeActivityDisplayId != targetDisplayId && !inCooldown
+        }
+    }
 
 @Singleton
 class CompanionRuntime
@@ -222,6 +245,8 @@ class DisplayOrchestrator
                     isPresentationShowing = activePresentation?.isShowing == true,
                     nowMs = SystemClock.elapsedRealtime(),
                     lastLaunchAttemptMs = lastLaunchAttemptMs,
+                    desiredSurface =
+                        sessionBus.state.value.let { resolveDesiredCompanionSurface(it.mode, it.activeGame != null) },
                 )
             ) {
                 launchOrAttachSurface(targetDisplay)
@@ -285,6 +310,26 @@ class DisplayOrchestrator
                     yieldReason = yieldReason,
                 )
             }
+            if (yieldReason != null) {
+                stopCompanionSurface()
+                return
+            }
+            val displayId = sessionBus.state.value.activeCompanionDisplayId ?: return
+            scope.launch {
+                val display = displayManager?.getDisplay(displayId) ?: return@launch
+                val snapshot = sessionBus.state.value
+                val shouldAttach =
+                    shouldAttachCompanionSurface(
+                        targetDisplayId = displayId,
+                        activeActivityDisplayId = activeActivityDisplayId,
+                        activePresentationDisplayId = activePresentation?.display?.displayId,
+                        isPresentationShowing = activePresentation?.isShowing == true,
+                        nowMs = SystemClock.elapsedRealtime(),
+                        lastLaunchAttemptMs = lastLaunchAttemptMs,
+                        desiredSurface = resolveDesiredCompanionSurface(snapshot.mode, snapshot.activeGame != null),
+                    )
+                if (shouldAttach) launchOrAttachSurface(display)
+            }
         }
 
         fun returnToBrowsingMode() {
@@ -311,6 +356,7 @@ class DisplayOrchestrator
                     )
                 }
             }
+            scope.launch { refreshDisplays() }
         }
 
         fun toggleBlackout() {
@@ -375,6 +421,15 @@ class DisplayOrchestrator
             }
 
         private fun launchOrAttachSurface(targetDisplay: Display) {
+            val current = sessionBus.state.value
+            when (resolveDesiredCompanionSurface(current.mode, current.activeGame != null)) {
+                CompanionSurfaceKind.NONE -> stopCompanionSurface()
+                CompanionSurfaceKind.PRESENTATION -> showPresentationFallback(targetDisplay)
+                CompanionSurfaceKind.ACTIVITY -> launchCompanionActivity(targetDisplay)
+            }
+        }
+
+        private fun launchCompanionActivity(targetDisplay: Display) {
             val intent =
                 Intent().apply {
                     setClassName(context.packageName, COMPANION_ACTIVITY_CLASS)
@@ -384,12 +439,13 @@ class DisplayOrchestrator
             val allowedOnDisplay =
                 am?.isActivityStartAllowedOnDisplay(context, targetDisplay.displayId, intent) == true
             lastLaunchAttemptMs = SystemClock.elapsedRealtime()
+            activePresentation?.dismiss()
+            activePresentation = null
             if (allowedOnDisplay) {
-                activePresentation?.dismiss()
-                activePresentation = null
                 val options = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplay.displayId)
                 val started = runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess
                 activeActivityDisplayId = if (started) targetDisplay.displayId else null
+                if (!started) showPresentationFallback(targetDisplay)
             } else {
                 activeActivityDisplayId = null
                 showPresentationFallback(targetDisplay)
