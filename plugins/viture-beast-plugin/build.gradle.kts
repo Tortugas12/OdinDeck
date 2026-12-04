@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -15,6 +16,27 @@ val keystoreProperties =
         }
     }
 
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties =
+    Properties().apply {
+        if (localPropertiesFile.exists()) {
+            localPropertiesFile.inputStream().use { load(it) }
+        }
+    }
+
+val rawVitureSdkDir: String? =
+    (providers.gradleProperty("vitureSdkDir").orNull ?: localProperties.getProperty("vitureSdkDir"))
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+val resolvedVitureSdkDir: File? =
+    rawVitureSdkDir
+        ?.let { File(it) }
+        ?.takeIf { dir ->
+            File(dir, "include/viture_glasses_provider.h").isFile &&
+                File(dir, "android/arm64-v8a/libglasses.so").isFile
+        }
+
 android {
     namespace = "dev.odindeck.plugin.viturebeast"
     compileSdk {
@@ -29,8 +51,34 @@ android {
         applicationId = "dev.odindeck.plugin.viturebeast"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        if (resolvedVitureSdkDir != null) {
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
+            externalNativeBuild {
+                cmake {
+                    cppFlags += "-std=c++17"
+                    arguments += "-DVITURE_SDK_DIR=${resolvedVitureSdkDir.absolutePath}"
+                }
+            }
+        }
+    }
+
+    if (resolvedVitureSdkDir != null) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+        sourceSets {
+            getByName("main") {
+                jniLibs.directories.add(File(resolvedVitureSdkDir, "android").absolutePath)
+            }
+        }
     }
 
     signingConfigs {
@@ -50,6 +98,7 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
             )
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
@@ -90,8 +139,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    // User-supplied VITURE SDK (proprietary, never committed). Optional at build time and runtime.
-    compileOnly(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
 
     testImplementation(libs.junit5.jupiter)
     testRuntimeOnly(libs.junit5.platform.launcher)

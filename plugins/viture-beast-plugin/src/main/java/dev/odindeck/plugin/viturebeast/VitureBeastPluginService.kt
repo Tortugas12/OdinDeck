@@ -29,7 +29,7 @@ class VitureBeastPluginService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val hardware = ReflectiveVitureSdkAdapter(applicationContext)
+        val hardware = NativeVitureSdkAdapter(applicationContext)
         hardware.onStateChanged = ::broadcastState
         hardware.setImuListener(::onImuSample)
         hardware.connect()
@@ -194,7 +194,7 @@ class VitureBeastPluginService : Service() {
         ExternalPluginManifestDto(
             id = PLUGIN_ID,
             name = "VITURE Beast XR",
-            versionName = "1.0.0",
+            versionName = "1.1.0",
             summary = "3D SBS, UltraWide 32:9, 3DoF, sizing and glance-down transparency for VITURE Beast glasses.",
             category = "XR",
             capabilities = setOf("xr_display", "3d_sbs", "ultrawide", "glance_down_tint"),
