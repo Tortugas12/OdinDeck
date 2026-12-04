@@ -1,87 +1,106 @@
 # AYN Thor Dual-Screen Companion Setup & Testing Guide
 
-The **Dual-Screen Companion** plugin (`v1.2.0+`) turns the **AYN Thor Pro**'s bottom 3.92" OLED display (or another attached secondary display) into a live, zero-root console companion while automatically yielding the bottom screen whenever you launch dual-screen emulators like Nintendo DS, 3DS, or Wii U.
+The **Dual-Screen Companion** plugin (`v1.2.0+`) turns the **AYN Thor Pro**'s bottom 3.92" OLED display (`1240×1080 @ 60Hz`)—or another secondary display—into a live, zero-root console companion while automatically yielding the bottom screen whenever you launch dual-screen emulators like Nintendo DS, 3DS, or Wii U.
 
-On single-screen handhelds like the **AYN Odin 3 Pro**, the companion automatically stays idle with zero overhead unless a secondary display is detected.
+On single-screen handhelds like the **AYN Odin 3 Pro**, the companion stays idle with zero overhead unless a secondary display is detected (or you activate Companion Deck mode while connected to an external monitor/XR glasses).
 
 ---
 
-## What It Does
+## How It Works Under the Hood
 
-- **Live Browsing Inspector:** While you browse your library on the top screen, the bottom OLED displays the highlighted game's cover art, system/source details, playtime, favorite status, and touch quick-actions.
-- **4-Card Swipeable In-Game Companion Deck:** Once a game is running on the top screen, swipe horizontally across four OLED-friendly cards on the bottom screen:
-  1. **Artwork:** Muted true-black cover art with optional **OLED Anti-Burn-In Pixel Shift**.
-  2. **Telemetry:** Live zero-root device telemetry (battery, temperature, memory) and live RetroArch session status.
-  3. **RA:** RetroAchievements progress and unearned achievements for the current game.
+- **Zero Focus Stealing While Browsing:** While you navigate OdinDeck on the top screen (`BROWSING` mode), OdinDeck renders the bottom screen via a non-focusable `Presentation` window (`FLAG_NOT_FOCUSABLE`) so your D-pad and analog sticks stay locked on the top screen.
+- **Persistent In-Game Deck:** When you launch a single-screen game (`IN_GAME` mode), OdinDeck hands off the bottom screen to `SecondaryDisplayActivity` so the companion stays alive while your emulator or Artemis runs on the top screen.
+- **4-Card Swipeable In-Game Deck:** Swipe horizontally on the bottom OLED across four dark, OLED-safe cards:
+  1. **Artwork:** True-black cover art with optional **OLED Anti-Burn-In Pixel Shift**.
+  2. **Telemetry:** Live zero-root device telemetry (battery, temperature, memory) and live RetroArch status.
+  3. **RA:** RetroAchievements progress and unearned achievements for the active game.
   4. **Controls:** Touch controls for **RetroArch UDP** (`Save State`, `Load State`, `Slot -/+`, `Fast Forward`, `Screenshot`, `Pause`, `Menu`) and PC streaming quick hotkeys.
-- **Automatic Dual-Screen Emulator Yield:** Automatically steps aside when launching `NDS`, `DS`, `3DS`, `N3DS`, or `WIIU` titles (Azahar, Lime3DS, Citra, melonDS, DraStic, Cemu) so the emulator can use both screens natively—plus support for custom package or system exclusions.
-- **1-Tap OLED Blackout:** Toggle **Blackout Bottom Screen** / **Wake Bottom Screen** anytime from the Right **Quick Console** (`Start`), or enable automatic idle blackout.
+- **Automatic Dual-Screen Emulator Yield:** Steps aside automatically for `NDS`, `DS`, `3DS`, `N3DS`, and `WIIU` titles (`Azahar`, `Lime3DS`, `Citra`, `melonDS`, `DraStic`, `Cemu`) plus any custom exclusions you add.
 
 ---
 
-## What You Need
+## Before You Start (Checklist)
 
-- An **AYN Thor Pro** (or an Android handheld connected to a secondary display).
-- The **Dual-Screen Companion** plugin enabled in OdinDeck under **Settings → Plugins** (enabled by default in `v1.2.0+`).
+- An **AYN Thor Pro** (or another Android handheld with a secondary display).
+- **Dual-Screen Companion** toggled **On** in **Settings → Plugins** (enabled by default).
 - *(Optional, for RetroArch in-game controls & live status)* **RetroArch** installed with **Network Commands** enabled on UDP port **`55355`**.
+- *(Optional, for PC streaming shell hotkeys on the Controls card)* Root access enabled in [Root & Shizuku Guide](root-and-shizuku.md).
 
 ---
 
 ## Step-by-Step Setup
 
-### 1. Verify Display Detection in OdinDeck
-1. Press **`Start`** → **OdinDeck Settings** → **Dual-Screen Companion**.
-2. Check the **Detected Displays** card at the top (tap **Refresh** if you just connected a display).
-   - On the **AYN Thor Pro**, you should see Display `#0` (`MAIN`) and your secondary OLED listed as **`BUILTIN_COMPANION`** (e.g., `1240x1080 @ 60Hz`).
-3. Leave **Companion Display Override** set to **Auto (Built-in Companion)** unless you want to pin the companion to a specific external display ID.
+### Step 1 — Verify Your Bottom Screen Is Detected
+1. Press **`Start`** → **OdinDeck Settings** → **Dual-Screen & XR**.
+2. Look at the **Detected Displays** card at the top and tap **Refresh**.
+3. On an **AYN Thor Pro**, confirm you see:
+   - `#0 ... • MAIN` (your top 6" 1080p 120Hz display)
+   - `#<id> ... • 1240x1080 @ 60Hz • BUILTIN_COMPANION` (your bottom 3.92" OLED)
+4. Leave **Companion Display Override** set to **`Auto (Built-in Companion)`** unless you want to pin the companion to a specific display ID.
 
-### 2. Configure OLED Protection & Launch Behavior
-In **Settings → Dual-Screen Companion**, set your preferred defaults:
-- **Auto-Launch Companion on Secondary Screen:** Keep **On** so the bottom screen wakes automatically with OdinDeck.
-- **OLED Anti-Burn-In Pixel Shift:** Keep **On** to subtly shift static artwork and HUD elements on the bottom OLED during long sessions.
-- **Blackout Bottom Screen When Idle:** Turn **On** if you want the bottom OLED to go completely true-black when idle.
+### Step 2 — Configure OLED Protection & Launch Behavior
+Still in **Settings → Dual-Screen & XR**, set your preferred toggles:
+- **Auto-Launch Companion on Secondary Screen:** Keep **On** so the bottom screen wakes automatically whenever OdinDeck opens.
+- **OLED Anti-Burn-In Pixel Shift:** Keep **On** to gently nudge static artwork and HUD elements on the bottom OLED during long sessions.
+- **Blackout Bottom Screen When Idle:** Turn **On** if you want the bottom OLED to rest in pure black when idle (you can always toggle blackout manually via **`Start`** → **Blackout Bottom Screen** / **Wake Bottom Screen**).
 
-### 3. Enable RetroArch UDP Controls (Optional)
-To use the **Controls** card (Save/Load State, Fast Forward, Screenshot, Pause, Menu) and live RetroArch status on the **Telemetry** card:
+### Step 3 — Enable RetroArch UDP Controls (Optional)
+Follow these exact steps inside **RetroArch** so the bottom-screen **Controls** card and **Telemetry** card can talk to RetroArch locally on `127.0.0.1:55355`:
 
 1. Open **RetroArch** on your handheld.
-2. Go to **Settings → Network** (you may need **Settings → User Interface → Menu Item Visibility → Settings → Show 'Network'** enabled first).
-3. Turn **Network Commands** **On** and confirm **Network Command Port** is set to **`55355`** (the default).
-4. Return to RetroArch's **Main Menu → Configuration File → Save Current Configuration**.
-5. In **OdinDeck → Settings → Dual-Screen Companion**, confirm **RetroArch UDP Network Command Port** matches **`55355`** and tap **Save Port**.
+2. If you don't see **Network** in RetroArch's Settings menu, first go to **Settings → User Interface → Menu Item Visibility → Settings** and turn **Show 'Network'** **On**.
+3. Go to **Settings → Network**:
+   - Turn **Network Commands** **On**.
+   - Confirm **Network Command Port** is **`55355`**.
+4. **Important:** Go to **Main Menu → Configuration File → Save Current Configuration** (if you skip this, RetroArch forgets the setting next time it closes).
+5. Return to **OdinDeck → Settings → Dual-Screen & XR**, confirm **RetroArch UDP Network Command Port** is **`55355`**, and tap **Save Port**.
 
-### 4. Add Custom Auto-Yield Exclusions (Optional)
-OdinDeck already yields the bottom screen automatically for **NDS, DS, 3DS, N3DS, and Wii U** (Azahar, Lime3DS, Citra, melonDS, DraStic, and Cemu).
-- If another app or emulator needs direct control of the bottom screen, enter its Android package name (e.g., `com.example.emu`) or system slug (e.g., `ps2`) under **Auto-Yield Systems & Packages** and tap **Add Auto-Yield Exclusion**.
+### Step 4 — Add Custom Auto-Yield Exclusions (Optional)
+OdinDeck already yields the bottom screen automatically for **NDS, DS, 3DS, N3DS, and Wii U** (`org.azahar_emu.azahar`, `io.github.lime3ds.android`, `org.citra.citra_emu`, `org.citra.citra_emu.canary`, `me.magnum.melonds`, `me.magnum.melonds.nightly`, `me.magnum.melonds.dev`, `com.dsemu.drastic`, `info.cemu.cemu`).
+
+If another app or emulator needs the bottom screen for itself:
+1. In **Settings → Dual-Screen & XR**, scroll to **Auto-Yield Systems & Packages**.
+2. Type the app's Android package name (e.g., `com.example.emu`) or console slug (e.g., `ps2`) into **Add Custom Package or System Slug**.
+3. Tap **Add Auto-Yield Exclusion**. To remove it later, tap its **`Remove <entry>`** button below.
 
 ---
 
 ## How to Test & Verify It's Working
 
-Run through these five quick checks on your **AYN Thor Pro**:
+Run these five checks on your **AYN Thor Pro**:
 
-1. **Test Display Detection:**
-   - Open **Settings → Dual-Screen Companion** and tap **Refresh**.
-   - Confirm your bottom screen appears with **`BUILTIN_COMPANION`** highlighted.
-2. **Test Live Browsing Inspector:**
-   - Return to **All Games** or **Systems** on the top screen and move focus across several games with the D-pad.
-   - Confirm the bottom OLED updates live with each game's cover art and details.
-3. **Test the 4-Card In-Game Deck & Quick Console Blackout:**
-   - Launch any single-screen game (such as GBA, SNES, or PS1).
-   - Confirm the bottom screen switches to the **In-Game Deck** and swipe horizontally through **Artwork → Telemetry → RA → Controls**.
-   - Press **`Start`** on the launcher to open the Right **Quick Console**, tap **Blackout Bottom Screen**, confirm the bottom OLED turns completely black, and tap **Wake Bottom Screen** to restore it.
-4. **Test RetroArch UDP Connection:**
-   - While RetroArch is open in the background (or running a game), open **Settings → Dual-Screen Companion** and tap **Test RetroArch UDP**.
-   - Confirm OdinDeck receives a live status reply on `127.0.0.1:55355` (rather than `No reply on 127.0.0.1:55355`), then test **Pause** or **Save State** from the **Controls** card during gameplay.
-5. **Test Auto-Yield on DS / 3DS / Wii U:**
+1. **Test 1 — Display Detection:**
+   - Open **Settings → Dual-Screen & XR** and tap **Refresh**.
+   - **Expected result:** Two displays appear, with the bottom OLED highlighted as **`BUILTIN_COMPANION`**.
+2. **Test 2 — Live Browsing Inspector (Zero Focus Loss):**
+   - Go to **All Games** or **Systems** on the top screen and move across several game tiles with the D-pad or left stick.
+   - **Expected result:** The bottom OLED updates live with each game's cover art, metadata, and playtime while gamepad focus stays solidly on the top screen.
+3. **Test 3 — 4-Card In-Game Deck & 1-Tap OLED Blackout:**
+   - Launch any single-screen game (for example, GBA, SNES, or PS1).
+   - **Expected result:** The bottom screen switches to the **In-Game Deck**. Swipe left/right across **Artwork → Telemetry → RA → Controls**.
+   - Return to OdinDeck, press **`Start`** to open the **Quick Console**, and tap **Blackout Bottom Screen**.
+   - **Expected result:** The bottom OLED turns completely true-black. Tap **Wake Bottom Screen** to restore it.
+4. **Test 4 — RetroArch UDP Controls:**
+   - Launch a RetroArch game, then switch briefly to **OdinDeck → Settings → Dual-Screen & XR** (keeping RetroArch open in the background) and tap **Test RetroArch UDP**.
+   - **Expected result:** OdinDeck reports a live status reply on `127.0.0.1:55355`. Switch back into your RetroArch game and tap **Pause** or **Save State** on the bottom-screen **Controls** card to confirm it triggers inside the game.
+5. **Test 5 — Dual-Screen Auto-Yield:**
    - Launch a Nintendo DS or 3DS game (via melonDS, DraStic, Azahar, or Citra).
-   - Confirm OdinDeck's companion yields the bottom screen cleanly so the emulator renders its own bottom screen without overlap.
+   - **Expected result:** OdinDeck's companion yields the bottom screen automatically so the emulator draws its own bottom touch screen with zero overlap.
 
 ---
 
 ## Troubleshooting
 
-- **"Only primary display active" on an AYN Thor Pro:** Tap **Refresh** in **Settings → Dual-Screen Companion** and verify your bottom screen is turned on in AYN's system display settings. If it appears under a different display role, select it explicitly under **Companion Display Override**.
-- **`Test RetroArch UDP` says "No reply on 127.0.0.1:55355":** RetroArch only listens on UDP `55355` while RetroArch is actively running and **Settings → Network → Network Commands** is saved **On**. Make sure you saved the RetroArch config and that the port number matches in both apps.
-- **Companion overlaps a dual-screen emulator:** Add that emulator's exact package name (or system slug) under **Auto-Yield Systems & Packages** in **Settings → Dual-Screen Companion**.
-- **Want to disable dual-screen completely:** Open **Settings → Plugins** and toggle **Dual-Screen Companion** **Off**.
+- **Detected Displays says "Only primary display active" on an AYN Thor Pro:**
+  - Make sure your bottom screen is enabled in AYN's system display settings, then tap **Refresh**.
+  - If the bottom screen shows up under another display role, pick it explicitly under **Companion Display Override**.
+- **`Test RetroArch UDP` says "No reply on 127.0.0.1:55355":**
+  - RetroArch only listens on UDP `55355` while RetroArch is actively running.
+  - Re-open RetroArch → **Settings → Network → Network Commands** (confirm **On**) and **Main Menu → Configuration File → Save Current Configuration**.
+  - Confirm both apps use the exact same port number (`55355`).
+- **Bottom companion overlaps a dual-screen emulator:**
+  - Add that emulator's exact package name (or system slug) under **Auto-Yield Systems & Packages** in **Settings → Dual-Screen & XR**.
+- **Using an external USB-C monitor or VITURE Beast glasses too?**
+  - See the [VITURE Beast XR & External Monitor Guide](viture-beast-xr.md) for external display routing, Couch Mode TV scaling, and Pure OLED Black vs. Companion Deck settings.
+- **Want to turn dual-screen off completely?**
+  - Open **Settings → Plugins** and toggle **Dual-Screen Companion** **Off**.

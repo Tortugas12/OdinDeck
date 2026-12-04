@@ -1,12 +1,12 @@
 # Streaming Services Hub Setup & Testing Guide
 
-The **Streaming Services Hub** adds a dedicated **Streaming** tab to OdinDeck's top HUD so you can launch your console, cloud, and PC streaming apps from one clean console-style shelf.
+The **Streaming Services Hub** adds a dedicated **Streaming** tab to OdinDeck's top HUD so you can launch all of your PC, PlayStation, Xbox, and cloud streaming apps from one clean console shelf.
 
 ---
 
-## Supported Services
+## Supported Services & Package Detection
 
-OdinDeck automatically detects installed packages (and provides a built-in web fallback for Xbox Cloud):
+OdinDeck automatically detects installed Android apps (and provides a built-in web fallback for Xbox Cloud):
 
 | Service | Purpose | Detected Android Packages | Web Fallback |
 |---|---|---|---|
@@ -17,41 +17,52 @@ OdinDeck automatically detects installed packages (and provides a built-in web f
 | **Steam Link** | Valve PC Streaming | `com.valvesoftware.steamlink` | — |
 | **USBAnywhere** *(Optional)* | USB-over-IP Controller Bridge | Any `usbanywhere` package | [GitHub Releases](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases) |
 
-> **Note:** Only services that are **enabled** and either **installed** on your handheld or have a **web fallback** (like Xbox Cloud) appear on the **Streaming** tab.
+> **Visibility Rule:** Only services that are toggled **On** AND either **Installed** or **Web Ready** (like Xbox Cloud) appear on the **Streaming** tab—keeping your shelf clutter-free.
+
+---
+
+## Before You Start (Checklist)
+
+- **Streaming Services** toggled **On** in **Settings → Plugins** (enabled by default).
+- The streaming apps you actually use installed on your handheld and signed in / paired once inside each app.
 
 ---
 
 ## Step-by-Step Setup
 
-1. **Enable the Plugin:**
-   - Open **Settings → Plugins** and make sure **Streaming Services** is turned **On** (enabled by default).
-   - Turning it off removes the **Streaming** tab from the top HUD cleanly.
-2. **Install Your Preferred Apps:**
-   - Install the streaming apps you use (for example, Artemis, PXPlay, XBXPlay, Better xCloud, or Steam Link) from the Play Store or GitHub Releases.
-   - Sign in and pair each app with your console or PC once inside that app.
-3. **Choose Which Services Appear:**
+1. **Confirm the Plugin Is Enabled:**
+   - Press **`Start`** → **OdinDeck Settings** → **Plugins** and confirm **Streaming Services** is **On**.
+   - *(Turning it Off cleanly hides the **Streaming** tab from the top bar.)*
+2. **Choose Which Services Appear:**
    - Open **Settings → Streaming Services**.
-   - Toggle each service **On** or **Off** to control whether it appears in the **Streaming** tab.
-   - For any service marked **Install**, tap its action button to jump straight to its store/download page.
+   - Toggle each service **On** or **Off**.
+   - Check the status card underneath each toggle:
+     - **`Installed`** + **`Open <Service>`** — Ready to launch immediately.
+     - **`Web Ready`** + **`Open Web App`** — Launches `https://www.xbox.com/play` in your browser.
+     - **`Not Installed`** + **`Install on Google Play`** — Tap to jump straight to its install page.
+3. **Sign In & Pair Each App Once:**
+   - Launch each installed app once (for example, pair PXPlay with your PS5, XBXPlay with your Xbox, or Artemis with Apollo) so future launches from OdinDeck jump straight in.
 
 ---
 
 ## How to Test & Verify It's Working
 
-1. **Check Detection Status:**
-   - In **Settings → Streaming Services**, confirm every app you installed shows **`Installed`** (or **`Web`** for Xbox Cloud if you use the browser fallback).
-2. **Check the Streaming Tab:**
-   - Return to the main launcher and press **`L1` / `R1`** to navigate to the **Streaming** tab.
-   - Confirm only your enabled services are displayed with crisp icons matching your selected icon pack.
-3. **Test Launch & Return:**
-   - Highlight a service tile and press **`A`** to launch it.
-   - Confirm the app (or `xbox.com/play` in your browser) opens cleanly.
-   - Press your handheld's **Home** button and confirm OdinDeck returns immediately in fullscreen immersive mode.
+1. **Test 1 — Detection Check:**
+   - In **Settings → Streaming Services**, confirm every streaming app you installed displays a green **`Installed`** pill (or **`Web Ready`** for Xbox Cloud).
+2. **Test 2 — Streaming Tab Check:**
+   - Exit Settings and press **`L1` / `R1`** to switch to the **Streaming** tab.
+   - **Expected result:** Only your enabled & installed/web-ready services appear with icons matching your active System Icon Pack.
+3. **Test 3 — Launch & Home Return:**
+   - Highlight a service tile and press **`A`**.
+   - **Expected result:** The app (or Xbox Cloud web page) launches cleanly. Press your handheld's **Home** button and confirm you return immediately to OdinDeck in fullscreen mode.
 
 ---
 
 ## Troubleshooting
 
-- **The Streaming tab isn't visible:** Open **Settings → Plugins** and verify **Streaming Services** is enabled.
-- **An installed app still shows "Install":** Make sure you installed one of the supported package IDs listed in the table above (for example, Better xCloud or official PXPlay/XBXPlay/Artemis builds).
-- **USBAnywhere doesn't show up:** USBAnywhere is opt-in. Enable **USBAnywhere** under **Settings → Plugins** (or toggle **USBAnywhere USB/IP Companion** inside **Settings → PC Streaming**). See the [USBAnywhere Setup Guide](usbanywhere.md).
+- **The Streaming tab is missing from the top bar:**
+  - Open **Settings → Plugins** and toggle **Streaming Services** **On**.
+- **An app I installed still says `Not Installed`:**
+  - Verify the installed app matches one of the supported package IDs in the table above (for example, Better xCloud or official PXPlay/XBXPlay/Artemis builds).
+- **USBAnywhere is not listed:**
+  - USBAnywhere is opt-in. Enable **USBAnywhere** under **Settings → Plugins** (or toggle **USBAnywhere USB/IP Companion (USB OTG)** in **Settings → PC Streaming**). See the [USBAnywhere Setup Guide](usbanywhere.md).

@@ -1,45 +1,44 @@
 # USBAnywhere (USB/IP Companion) Setup & Testing Guide
 
-**USBAnywhere** is an optional USB-over-IP companion integration that lets you forward a wired USB OTG controller plugged into your handheld (or USB dongle) straight to your Windows gaming PC over **LAN** or **Tailscale**—giving you native USB controller features like full **Steam Input**, gyro, back paddles, or proprietary dongles while streaming with Artemis.
+**USBAnywhere** is an optional USB-over-IP integration that forwards a wired USB-C controller (or 2.4 GHz USB wireless dongle) plugged into your handheld straight to your Windows gaming PC over **Home LAN** or **Tailscale**—giving you native PC USB features like full **Steam Input**, gyro, back paddles, or proprietary dongles while streaming via Artemis.
 
 ---
 
-## What You Need
+## Before You Start (Checklist)
 
 - **Android Handheld** with:
-  - The standalone [USBAnywhere-Android](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases) app installed.
-  - A USB-C OTG controller or 2.4 GHz USB receiver connected to your handheld.
-- **Windows PC** with:
-  - A compatible Windows USB/IP client (such as `usbipd-win` / `usbip-win2` as documented by USBAnywhere-Android).
+  - [USBAnywhere-Android](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases) installed.
+  - A USB-C OTG controller or 2.4 GHz USB dongle plugged into your handheld.
+- **Windows Gaming PC** with:
+  - A Windows USB/IP client (`usbip-win2` / `usbipd-win`, per USBAnywhere-Android's instructions).
   - Working [PC Streaming](pc-streaming.md) (Apollo/Sunshine + Artemis).
-- The **USBAnywhere** plugin enabled in OdinDeck (disabled by default).
+- **USBAnywhere** plugin enabled in OdinDeck (disabled by default — opt-in).
 
 ---
 
 ## Step-by-Step Setup
 
-### 1. Install & Prepare USBAnywhere on Your Handheld
+### Step 1 — Install & Start USBAnywhere on Your Handheld
 1. Download and install the latest APK from [USBAnywhere-Android Releases](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases).
-2. Plug your USB controller or wireless dongle into your handheld's USB-C port.
-3. Open **USBAnywhere**, grant Android's USB device permission prompt, and confirm your controller appears in the device list.
-4. Start the USB/IP server in USBAnywhere (default USB/IP port is **`3240`**).
+2. Plug your wired USB controller or wireless dongle into your handheld's USB-C port.
+3. Open **USBAnywhere**, accept Android's USB permission dialog, and verify your controller appears in the device list.
+4. Start the USB/IP server inside USBAnywhere (default USB/IP port is **`3240`**).
 
-### 2. Enable USBAnywhere in OdinDeck
-1. Open **Settings → Plugins** and toggle **USBAnywhere** **On** *(or go directly to **Settings → PC Streaming** and toggle **USBAnywhere USB/IP Companion (USB OTG)** **On**)*.
-2. In **Settings → PC Streaming**, review the live endpoints line displayed under the toggle:
+### Step 2 — Enable USBAnywhere in OdinDeck
+1. Press **`Start`** → **OdinDeck Settings** → **Plugins** and toggle **USBAnywhere** **On** *(or go straight to **Settings → PC Streaming** and toggle **USBAnywhere USB/IP Companion (USB OTG)** **On**)*.
+2. Open **Settings → PC Streaming** and check the live endpoints line underneath the toggle:
    - **`USB/IP Endpoints • LAN: <handheld-lan-ip>:3240 • Tailscale: <handheld-ts-ip>:3240`**
-3. *(Optional)* Turn on **Auto-Handoff on Artemis Launch** if you run a local USBAnywhere HTTP handoff webhook (default port configured in OdinDeck; sends `/do` on Artemis launch and `/undo` when returning).
-   - OdinDeck tries loopback (`127.0.0.1`) first, then your ordered LAN / Tailscale endpoints using a short non-blocking timeout so Artemis never hangs if the webhook is off.
-4. You can now launch USBAnywhere anytime from:
+3. *(Optional)* Toggle **Auto-Handoff on Artemis Launch** **On** if you run a local HTTP handoff webhook (sends `/do` when Artemis launches and `/undo` when you return). OdinDeck checks loopback (`127.0.0.1`) first, then LAN/Tailscale with a short non-blocking timeout so Artemis never stalls if the webhook isn't running.
+4. Once enabled, you can open USBAnywhere anytime from:
    - **Settings → PC Streaming** → **Open USBAnywhere**
-   - Right **Quick Console** (`Start`) → **USBAnywhere** shortcut
-   - **Streaming** tab (if **Streaming Services** is enabled)
+   - Right **Quick Console** (`Start`) → **Open USBAnywhere**
+   - The **Streaming** tab (when **Streaming Services** is enabled)
 
-### 3. Attach the Controller on Your Windows PC
-Using your Windows USB/IP client, list and attach the exported USB device using the handheld's LAN IP (at home) or Tailscale IP (away from home) shown in OdinDeck:
+### Step 3 — Attach the Forwarded Controller on Your Windows PC
+On your Windows PC, open PowerShell / Command Prompt and attach the exported USB device using the LAN IP (at home) or Tailscale IP (remote) displayed in OdinDeck:
 
 ```powershell
-# Example using usbip on Windows (replace <HANDHELD_IP> and <BUS_ID>)
+# Replace <HANDHELD_IP> and <BUS_ID> with the values from your handheld
 usbip list -r <HANDHELD_IP>
 usbip attach -r <HANDHELD_IP> -b <BUS_ID>
 ```
@@ -48,21 +47,26 @@ usbip attach -r <HANDHELD_IP> -b <BUS_ID>
 
 ## How to Test & Verify It's Working
 
-1. **Verify App Detection & Endpoints in OdinDeck:**
+1. **Test 1 — Detection & Live Endpoints in OdinDeck:**
    - Open **Settings → PC Streaming** with **USBAnywhere USB/IP Companion (USB OTG)** turned **On**.
-   - Confirm the button label reads **`Open USBAnywhere`** (not `Download USBAnywhere APK`) and your handheld's LAN IP (and Tailscale IP if connected) appears next to `:3240`.
-2. **Verify Quick Console Shortcut:**
-   - Press **`Start`** to open the Right **Quick Console** and confirm the **USBAnywhere** shortcut is visible and opens the app.
-3. **Verify USB/IP Attachment on Windows:**
-   - Run `usbip list -r <HANDHELD_IP>` on your Windows PC and confirm your controller's Bus ID and device name appear.
-   - Attach it and open **Windows Game Controllers (`joy.cpl`)** or **Steam → Settings → Controller** on your PC to confirm button presses register natively.
-4. **Verify Auto-Handoff (if enabled):**
-   - Launch any PC game from OdinDeck so Artemis opens, and confirm your controller attaches cleanly without blocking the Artemis launch.
+   - **Expected result:** The button reads **`Open USBAnywhere`** (not `Download USBAnywhere APK`), and your handheld's live LAN IP (and Tailscale IP if connected) shows next to `:3240`.
+2. **Test 2 — Quick Console Shortcut:**
+   - Press **`Start`** to open the **Quick Console**.
+   - **Expected result:** **Open USBAnywhere** appears in the drawer and launches the app cleanly.
+3. **Test 3 — Native Windows USB Attachment:**
+   - Run `usbip list -r <HANDHELD_IP>` on Windows and confirm your controller's Bus ID and name appear.
+   - Run `usbip attach -r <HANDHELD_IP> -b <BUS_ID>`, then open **Windows Game Controllers (`joy.cpl`)** or **Steam → Settings → Controller**.
+   - **Expected result:** Button presses, analog sticks, and special features (gyro/paddles) register natively as a local USB controller on Windows.
+4. **Test 4 — Auto-Handoff Check (If Enabled):**
+   - Launch any PC game from OdinDeck and confirm Artemis opens immediately without hanging while your controller attaches.
 
 ---
 
 ## Troubleshooting
 
-- **Button still says "Download USBAnywhere APK":** Make sure USBAnywhere-Android is installed on the same Android user profile. Tapping the button opens the official [USBAnywhere-Android Releases](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases) page.
-- **Windows `usbip list` times out:** Confirm USBAnywhere's server is actively running on port `3240`, your handheld is not asleep, and both devices are on the same LAN or Tailscale tailnet.
-- **Controller double-inputs in Artemis:** When forwarding a controller over USB/IP, disable Artemis's built-in gamepad forwarding (or use the forwarded controller exclusively) so games don't receive duplicate inputs.
+- **Button still says `Download USBAnywhere APK`:**
+  - Confirm USBAnywhere-Android is installed on the same Android user profile. Tapping the button opens [USBAnywhere-Android Releases](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases).
+- **Windows `usbip list` times out or refuses connection:**
+  - Verify USBAnywhere's server is actively running on port `3240`, your handheld screen hasn't put the app to sleep (set USBAnywhere battery usage to **Unrestricted**), and both devices are on the same LAN or Tailscale tailnet.
+- **Games receive double button presses in Artemis:**
+  - Disable Artemis's built-in virtual gamepad forwarding (or use only the USB-forwarded controller) so your PC doesn't receive both Artemis input and raw USB/IP input at the same time.
