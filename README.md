@@ -8,12 +8,12 @@ No desktop widgets. No tiny touch targets. No fighting Android just to start a g
 
 ---
 
-## What OdinDeck Does Today (`v1.3.3`)
+## What OdinDeck Does Today (`v1.3.4`)
 
 - **One Shelf for Everything You Play:** Browse your local ROMs, your self-hosted **RomM** collection, and your **Playnite** PC games side by side across **Home**, **All Games**, **Systems**, **Streaming**, **BIOS**, and **Downloads**.
 - **Built for Thumbs First:** Every screen, drawer, dialog, and settings menu is driven by D-pad, left stick, and shoulder buttons. Prefer Nintendo's A/B layout over Xbox? Flip one switch in **Settings → System & Device**.
 - **AYN Thor Pro Dual-Screen Companion:** Your bottom OLED becomes a live **Browsing Inspector** while you pick a game, then shifts into a 4-card swipeable **In-Game Deck** (**Artwork** with anti-burn-in pixel shift, **Telemetry**, **RetroAchievements**, and **RetroArch / PC Controls**). Launch a DS, 3DS, or Wii U game and OdinDeck steps out of the way automatically.
-- **Big-Screen, Docked & VITURE Beast XR Ready:** Plug in a USB-C monitor, a living-room TV, or **VITURE Beast XR glasses** and OdinDeck routes your games to the external screen while turning your handheld's display into either **Pure OLED Black** or a touch **Companion Deck**. Pair it with the standalone **VITURE Beast XR Plugin** for **Glance-Down Auto-Transparency**, a **2D-default + 3D SBS (`3840×1080`)** pre-launch chooser, **32:9 UltraWide** Apollo PC streaming, and live XR controls right inside the Quick Console.
+- **Big-Screen, Docked & VITURE Beast XR Ready:** Plug in a USB-C monitor, a living-room TV, or **VITURE Beast XR glasses** and OdinDeck automatically displays the main launcher and launched games on the external screen while immediately turning your handheld's built-in display into either **Pure OLED Black** or a touch **Companion Deck** (switchable live anytime). Pair it with the standalone **VITURE Beast XR Plugin** for **Glance-Down Auto-Transparency**, a **2D-default + 3D SBS (`3840×1080`)** pre-launch chooser, **32:9 UltraWide** Apollo PC streaming, and live XR controls right inside the Quick Console.
 - **Modular by Design:** Don't use RomM? Don't stream from a PC? Turn off any integration in **Settings → Plugins** and its tabs, shortcuts, and settings pages disappear cleanly—without deleting a single saved setting if you change your mind later.
 - **Zero-Root Friendly (With Optional Power-User Superpowers):** Everything works completely stock out of the box using Android's standard folder picker. If you ever want cloud save sync for emulators that lock saves inside `/Android/data/`, **Shizuku** or **Magisk/KernelSU/APatch root** unlocks it cleanly.
 

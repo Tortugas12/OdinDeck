@@ -82,6 +82,7 @@ val LocalSwapNintendoButtons = compositionLocalOf { false }
 val LocalShowSystemBadgeOnTiles = compositionLocalOf { true }
 val LocalSystemIconPack = compositionLocalOf { SystemIconPack.SILHOUETTE }
 val LocalStageFocusRestoreEpoch = compositionLocalOf { 0 }
+val LocalExternalPresentationHost = compositionLocalOf { false }
 
 internal fun shouldRequestInitialFocus(
     alreadyAcquired: Boolean,
@@ -179,10 +180,12 @@ fun RequestInitialFocus(
     val stageEpoch = if (restoreWithStageEpoch) LocalStageFocusRestoreEpoch.current else 0
     val effectiveEpoch = stageEpoch * 1024 + extraRestoreEpoch
     val windowInfo = LocalWindowInfo.current
+    val isExternalPresentation = LocalExternalPresentationHost.current
+    val effectiveWindowFocused = windowInfo.isWindowFocused || isExternalPresentation
     val inputModeManager = LocalInputModeManager.current
     var acquiredForEpoch by remember(key) { mutableIntStateOf(-1) }
-    LaunchedEffect(key, enabled, effectiveEpoch, windowInfo.isWindowFocused) {
-        if (!shouldAttemptFocusAcquire(acquiredForEpoch, effectiveEpoch, enabled, windowInfo.isWindowFocused)) {
+    LaunchedEffect(key, enabled, effectiveEpoch, effectiveWindowFocused) {
+        if (!shouldAttemptFocusAcquire(acquiredForEpoch, effectiveEpoch, enabled, effectiveWindowFocused)) {
             return@LaunchedEffect
         }
         if (acquireFocusWithRetry(focusRequester, inputModeManager)) {

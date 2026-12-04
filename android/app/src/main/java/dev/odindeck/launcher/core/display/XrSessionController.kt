@@ -137,6 +137,15 @@ class XrSessionController
 
         fun sendCommand(command: XrCommandDto) {
             scope.launch {
+                if (command.type == XrCommandDto.SET_3D_SBS && command.boolValue == true) {
+                    themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = false) }
+                    bridge.sendXrCommand(
+                        XrCommandDto(
+                            type = XrCommandDto.SET_ASPECT_MODE,
+                            stringValue = XrDisplayAspectMode.STANDARD.name,
+                        ),
+                    )
+                }
                 val result = bridge.sendXrCommand(command)
                 if (result.ok && command.type == XrCommandDto.SET_3D_SBS) {
                     sessionBus.updateState { it.copy(isSession3dSbsActive = command.boolValue == true) }
@@ -147,12 +156,22 @@ class XrSessionController
         fun setUltraWide(enabled: Boolean) {
             scope.launch {
                 themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = enabled) }
+                if (enabled) {
+                    bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
+                    sessionBus.updateState { it.copy(isSession3dSbsActive = false) }
+                }
                 bridge.sendXrCommand(
                     XrCommandDto(
                         type = XrCommandDto.SET_ASPECT_MODE,
                         stringValue = (if (enabled) XrDisplayAspectMode.ULTRAWIDE_32_9 else XrDisplayAspectMode.STANDARD).name,
                     ),
                 )
+            }
+        }
+
+        fun setGlanceDownEnabled(enabled: Boolean) {
+            scope.launch {
+                themePackRepository.updatePreferences { it.copy(xrGlanceDownEnabled = enabled) }
             }
         }
 

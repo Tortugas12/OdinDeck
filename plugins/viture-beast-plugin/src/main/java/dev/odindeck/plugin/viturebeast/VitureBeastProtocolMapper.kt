@@ -44,7 +44,19 @@ object VitureBeastProtocolMapper {
     fun isNativeOperatingMode(
         threeDofMode: Xr3DofMode,
         aspectMode: XrDisplayAspectMode,
-    ): Boolean = threeDofMode != Xr3DofMode.ZERO_DOF || aspectMode == XrDisplayAspectMode.ULTRAWIDE_32_9
+    ): Boolean =
+        when (aspectMode) {
+            XrDisplayAspectMode.ULTRAWIDE_32_9 -> true
+            XrDisplayAspectMode.STANDARD ->
+                when (threeDofMode) {
+                    Xr3DofMode.ZERO_DOF,
+                    Xr3DofMode.ANCHOR,
+                    Xr3DofMode.SMOOTH_FOLLOW,
+                    Xr3DofMode.ULTRAWIDE,
+                    Xr3DofMode.SIDE,
+                    -> true
+                }
+        }
 
     fun resolveNativeDof(mode: Xr3DofMode): Int =
         when (mode) {

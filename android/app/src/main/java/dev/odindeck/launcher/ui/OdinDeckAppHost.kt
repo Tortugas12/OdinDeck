@@ -1617,9 +1617,16 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
         isActiveDrawer = isActiveDrawer,
         hasCompanionDisplay = companionState.activeCompanionDisplayId != null,
         isCompanionBlackedOut = companionState.isBlackedOut,
+        hasExternalDisplay = companionState.activeExternalDisplayId != null,
+        handheldExternalMode = companionState.handheldExternalMode,
         xrUi =
             companionState.xrState?.takeIf { it.isConnected }?.let {
-                QuickConsoleXrUiState(it, prefs.xrUltraWideModeEnabled, companionState.handheldExternalMode)
+                QuickConsoleXrUiState(
+                    xrState = it,
+                    ultraWideEnabled = prefs.xrUltraWideModeEnabled,
+                    handheldMode = companionState.handheldExternalMode,
+                    glanceDownEnabled = prefs.xrGlanceDownEnabled,
+                )
             },
         tailscaleConnected = state.tailscaleConnected,
         quickActions = quickActions,
@@ -1639,6 +1646,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
                 onToggleCompanionBlackout = companionRuntime.orchestrator::toggleBlackout,
                 onXrCommand = companionRuntime.xrSession::sendCommand,
                 onToggleUltraWide = companionRuntime.xrSession::setUltraWide,
+                onToggleGlanceDown = companionRuntime.xrSession::setGlanceDownEnabled,
                 onToggleHandheldScreen = companionRuntime.orchestrator::toggleHandheldExternalMode,
                 onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
                 onOpenDownloads = {

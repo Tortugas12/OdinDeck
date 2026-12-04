@@ -67,13 +67,14 @@ OdinDeck treats **Nintendo 3DS (`3ds`, `n3ds`)** and **Virtual Boy (`vb`)** game
 
 ### Step 5 — Use Quick Console XR Controls Anytime
 Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`** opens the Right **Quick Console** with a contextual **VITURE Beast Controls** card (hidden automatically when glasses are unplugged):
-- **3DoF Mode:** Cycles through **0DoF → Anchor → Smooth Follow → UltraWide → Side**.
+- **3DoF Mode:** Cycles through **0DoF → Anchor → Smooth Follow** (all running in Beast Native Mode so Display Size and Distance stay active in every mode).
 - **3D SBS (3840×1080):** Manually toggle Side-by-Side 3D mode on or off.
 - **UltraWide 32:9:** Toggle the 32:9 aspect mode and Apollo UltraWide PC streaming profile.
-- **Display Size (`−` / `+`):** Adjust virtual screen size in `5%` steps from **`70%`** to **`120%`**.
-- **Distance (`−` / `+`):** Adjust virtual screen depth from **`1`** to **`9`**.
-- **Dimming (`−` / `+`):** Adjust electrochromic lens tint from **`0`** (clear) to **`9`** (darkest). Shows **`Dimming (Auto-Transparent)`** while Glance-Down Transparency is active.
-- **Handheld Screen:** 1-tap toggle between **`Pure OLED Black`** and **`Companion Deck`**.
+- **Auto-Transparency (Glance-Down):** Toggle automatic glance-down electrochromic transparency on or off directly from Quick Console (active anytime glasses are plugged in, both while browsing and in-game).
+- **Display Size (`−` / `+`):** Step cleanly through Beast's 5 native virtual screen sizes (**Small**, **Medium**, **Large**, **Extra**, **Ultra**).
+- **Distance (`−` / `+`):** Adjust virtual screen depth across Beast's full **`1`–`10`** range.
+- **Dimming (`−` / `+`):** Adjust electrochromic lens tint across Beast's **`0`** (clear) to **`8`** (darkest) levels. Shows **`Dimming (Auto-Transparent)`** while Glance-Down Transparency is active.
+- **Handheld Screen:** 1-tap live toggle between **`Pure OLED Black`** and **`Companion Deck`** (also shown whenever any standard USB-C/HDMI external monitor or TV is connected).
 
 ---
 
@@ -108,7 +109,7 @@ Run through these six checks in order:
    - **Expected result:** A second display appears with role **`EXTERNAL_DISPLAY`** and the glasses' resolution (e.g., `1920x1080` or `1920x1200`).
 3. **Test 3 — Contextual Quick Console XR Card:**
    - With glasses plugged in, press **`Start`** to open the **Quick Console**.
-   - **Expected result:** The **VITURE Beast Controls** section appears. Tap **3DoF Mode** and verify the label cycles (`0DoF` → `Anchor` → `Smooth Follow` → `UltraWide` → `Side`), and tap **`+` / `−`** on Display Size, Distance, and Dimming to confirm values update immediately.
+   - **Expected result:** The **VITURE Beast Controls** section appears. Tap **3DoF Mode** and verify the label cycles strictly (`0DoF` → `Anchor` → `Smooth Follow`), and tap **`+` / `−`** on Display Size, Distance, and Dimming to confirm values update immediately.
    - Unplug the glasses and press **`Start`** again.
    - **Expected result:** The **VITURE Beast Controls** section disappears cleanly.
 4. **Test 4 — External Display Game Routing & Handheld Blackout:**

@@ -82,6 +82,9 @@ class NativeVitureSdkAdapter(
 
     override fun set3dSbs(enabled: Boolean) {
         fallback.set3dSbs(enabled)
+        if (enabled && fallback.currentState().aspectMode == XrDisplayAspectMode.ULTRAWIDE_32_9) {
+            fallback.setAspectMode(XrDisplayAspectMode.STANDARD)
+        }
         syncDisplayStateAsync()
     }
 
@@ -92,6 +95,9 @@ class NativeVitureSdkAdapter(
 
     override fun setAspectMode(mode: XrDisplayAspectMode) {
         fallback.setAspectMode(mode)
+        if (mode == XrDisplayAspectMode.ULTRAWIDE_32_9 && fallback.currentState().is3dSbsActive) {
+            fallback.set3dSbs(false)
+        }
         syncDisplayStateAsync()
     }
 
@@ -183,6 +189,7 @@ class NativeVitureSdkAdapter(
             usbConnection = conn
             nativeSessionOpen = true
             startImuPollingLocked()
+            executor.execute(::syncDisplayStateAsync)
         } else {
             conn.close()
         }

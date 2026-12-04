@@ -26,7 +26,8 @@ internal fun HandheldExternalScreenOverlay(
     onToggleHandheldMode: () -> Unit,
 ) {
     val state by sessionBus.state.collectAsStateWithLifecycle()
-    if (!state.isInGameOnExternalDisplay) return
+    if (!state.isHandheldExternalOverlayActive) return
+    val modeOverride = if (state.isInGameOnExternalDisplay) CompanionMode.IN_GAME else CompanionMode.BROWSING
     if (state.handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT) {
         CompanionBlackoutSurface(onTapToWake = onToggleHandheldMode)
     } else {
@@ -38,7 +39,7 @@ internal fun HandheldExternalScreenOverlay(
             retroArchUdpClient = retroArchUdpClient,
             isActivityHost = false,
             onDisconnectFinish = {},
-            modeOverride = CompanionMode.IN_GAME,
+            modeOverride = modeOverride,
         )
     }
 }

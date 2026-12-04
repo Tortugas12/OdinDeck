@@ -17,12 +17,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
@@ -33,7 +37,10 @@ import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.launcher.ui.LauncherViewModel
 import dev.odindeck.launcher.ui.OdinDeckAppHost
+import dev.odindeck.launcher.ui.SettingsViewModel
+import dev.odindeck.launcher.ui.companion.ExternalMainPresentation
 import dev.odindeck.launcher.ui.companion.HandheldExternalScreenOverlay
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.GamepadAction
@@ -41,6 +48,7 @@ import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
 import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
+import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -75,6 +83,10 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var telemetryReader: DeviceTelemetryReader
+
+    private val launcherViewModel: LauncherViewModel by viewModels()
+    private val settingsViewModel: SettingsViewModel by viewModels()
+    private val streamingServicesViewModel: StreamingServicesViewModel by viewModels()
 
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
@@ -163,17 +175,7 @@ class MainActivity : ComponentActivity() {
         ensureNotificationPermission()
         companionRuntime.externalPluginBridge.start()
         companionRuntime.orchestrator.attachHostActivity(this)
-        companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
-            SecondaryDisplayPresentation(
-                context = ctx,
-                display = display,
-                sessionBus = companionRuntime.sessionBus,
-                themePackRepository = themePackRepository,
-                database = database,
-                telemetryReader = telemetryReader,
-                retroArchUdpClient = companionRuntime.retroArchUdpClient,
-            )
-        }
+        registerPresentationFactories()
 
         lifecycleScope.launch {
             themePackRepository.observePreferences().collect { prefs ->
@@ -193,23 +195,11 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
             Box(modifier = Modifier.fillMaxSize()) {
-                OdinDeckAppHost(
-                    gamepadActions = gamepadActions,
-                    resumeEvents = resumeEvents,
-                    focusRecoveryEvents = focusRecoveryEvents,
-                    onLaunchIntent = ::launchExternalIntentSafely,
-                    onRequestHomeRole = ::requestDefaultHomeRole,
-                    onOpenDeviceSettings = ::openAndroidDeviceSettings,
-                    onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                    onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                    onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                    onEnsureNotificationPermission = ::ensureNotificationPermission,
-                    onPickSystemIcon = { platformId, slug ->
-                        pendingSystemIconTarget = platformId to slug
-                        pickSystemIconLauncher.launch(arrayOf("image/*"))
-                    },
-                )
+                if (!companionState.isExternalMainPresentationShowing) {
+                    RenderMainAppHost()
+                }
                 HandheldExternalScreenOverlay(
                     sessionBus = companionRuntime.sessionBus,
                     themePackRepository = themePackRepository,
@@ -226,6 +216,50 @@ class MainActivity : ComponentActivity() {
                 companionRuntime.orchestrator.start()
             }
         }
+    }
+
+    private fun registerPresentationFactories() {
+        companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
+            SecondaryDisplayPresentation(
+                context = ctx,
+                display = display,
+                sessionBus = companionRuntime.sessionBus,
+                themePackRepository = themePackRepository,
+                database = database,
+                telemetryReader = telemetryReader,
+                retroArchUdpClient = companionRuntime.retroArchUdpClient,
+            )
+        }
+        companionRuntime.orchestrator.registerExternalMainPresentationFactory { activity, display ->
+            ExternalMainPresentation(
+                hostActivity = activity as ComponentActivity,
+                display = display,
+                content = { RenderMainAppHost() },
+            )
+        }
+    }
+
+    @Composable
+    private fun RenderMainAppHost() {
+        OdinDeckAppHost(
+            gamepadActions = gamepadActions,
+            resumeEvents = resumeEvents,
+            focusRecoveryEvents = focusRecoveryEvents,
+            onLaunchIntent = ::launchExternalIntentSafely,
+            onRequestHomeRole = ::requestDefaultHomeRole,
+            onOpenDeviceSettings = ::openAndroidDeviceSettings,
+            onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+            onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+            onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+            onEnsureNotificationPermission = ::ensureNotificationPermission,
+            onPickSystemIcon = { platformId, slug ->
+                pendingSystemIconTarget = platformId to slug
+                pickSystemIconLauncher.launch(arrayOf("image/*"))
+            },
+            launcherViewModel = launcherViewModel,
+            settingsViewModel = settingsViewModel,
+            streamingServicesViewModel = streamingServicesViewModel,
+        )
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -324,14 +358,21 @@ class MainActivity : ComponentActivity() {
         ) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
                 val remapped = KeyDispatchHelper.buildRemappedDpadCenterEvent(event)
-                super.dispatchKeyEvent(remapped)
+                if (!companionRuntime.orchestrator.dispatchExternalMainKeyEvent(remapped)) {
+                    super.dispatchKeyEvent(remapped)
+                }
                 true
             }
             is KeyDispatchDecision.EmitAndConsume -> {
                 if (decision.shouldEmit) gamepadActions.tryEmit(decision.action)
                 true
             }
-            is KeyDispatchDecision.PassThrough -> super.dispatchKeyEvent(event)
+            is KeyDispatchDecision.PassThrough ->
+                if (companionRuntime.orchestrator.hasActiveExternalMainPresentation()) {
+                    companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event) || super.dispatchKeyEvent(event)
+                } else {
+                    super.dispatchKeyEvent(event)
+                }
         }
     }
 
@@ -346,6 +387,11 @@ class MainActivity : ComponentActivity() {
             )
         ) {
             focusRecoveryEvents.tryEmit(Unit)
+        }
+        if (companionRuntime.orchestrator.hasActiveExternalMainPresentation() &&
+            companionRuntime.orchestrator.dispatchExternalMainMotionEvent(ev)
+        ) {
+            return true
         }
         return super.dispatchGenericMotionEvent(ev)
     }

@@ -55,17 +55,13 @@ object DisplayClassifier {
             return DisplayRole.VIRTUAL_OVERLAY
         }
         val isThorInternalSize =
-            (deviceModel.contains("Thor", ignoreCase = true) || deviceModel.contains("AYN", ignoreCase = true)) &&
+            deviceModel.contains("Thor", ignoreCase = true) &&
                 descriptor.widthPx in 1000..1400 &&
                 descriptor.heightPx in 900..1400
         if (descriptor.isInternalSink == true || isThorInternalSize) {
             return DisplayRole.BUILTIN_COMPANION
         }
-        val isPresentationFlag = (descriptor.flags and DISPLAY_FLAG_PRESENTATION) != 0
-        if (descriptor.isDirectExternalSink == true || isPresentationFlag) {
-            return DisplayRole.EXTERNAL_DISPLAY
-        }
-        return DisplayRole.BUILTIN_COMPANION
+        return DisplayRole.EXTERNAL_DISPLAY
     }
 
     fun selectCompanionDisplay(

@@ -54,9 +54,11 @@ data class CompanionDisplayState(
     val handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
     val couchModeActive: Boolean = false,
     val isSession3dSbsActive: Boolean = false,
+    val isExternalMainPresentationShowing: Boolean = false,
     val xrState: XrDeviceStateDto? = null,
 ) {
     val isInGameOnExternalDisplay: Boolean get() = activeExternalDisplayId != null && activeGame != null
+    val isHandheldExternalOverlayActive: Boolean get() = isInGameOnExternalDisplay || isExternalMainPresentationShowing
 }
 
 sealed interface CompanionCommand {

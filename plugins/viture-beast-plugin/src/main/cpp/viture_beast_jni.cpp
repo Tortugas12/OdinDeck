@@ -1,4 +1,5 @@
 #include <android/log.h>
+#include <cmath>
 #include <jni.h>
 #include <atomic>
 #include <mutex>
@@ -14,26 +15,48 @@
 
 namespace {
 
+constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f;
+constexpr float kPitchEmaAlpha = 0.2f;
+
 std::mutex g_sdk_mtx;
 XRDeviceProviderHandle g_handle = nullptr;
 std::atomic<float> g_latest_pitch_deg{0.0f};
 std::atomic<bool> g_has_pitch_sample{false};
+std::atomic<bool> g_logged_first_raw{false};
 
-void imu_pose_cb(float* data, uint64_t /*timestamp*/) {
+void imu_raw_cb(float* data, uint64_t /*timestamp*/, uint64_t /*vsync*/) {
     if (!data) return;
-    // Gen1/Gen2 NWU pose layout: [roll, pitch, yaw, qw, qx, qy, qz]
-    g_latest_pitch_deg.store(data[1], std::memory_order_relaxed);
+    // Beast raw IMU layout: [gx, gy, gz, ax, ay, az, mx, my, mz, temp] in NWU frame.
+    const float ax = data[3];
+    const float ay = data[4];
+    const float az = data[5];
+    const float horiz = std::sqrt(ay * ay + az * az);
+    const float norm = std::sqrt(ax * ax + horiz * horiz);
+    if (!std::isfinite(norm) || norm < 0.01f) return;
+
+    // In NWU (X forward, Y left, Z up), tilting nose down yields negative ax -> negative pitch_deg.
+    const float raw_pitch = std::atan2(ax, horiz) * kRadToDeg;
+    const bool had_sample = g_has_pitch_sample.load(std::memory_order_relaxed);
+    const float filtered =
+        had_sample
+            ? (g_latest_pitch_deg.load(std::memory_order_relaxed) * (1.0f - kPitchEmaAlpha) + raw_pitch * kPitchEmaAlpha)
+            : raw_pitch;
+    g_latest_pitch_deg.store(filtered, std::memory_order_relaxed);
     g_has_pitch_sample.store(true, std::memory_order_release);
+    if (!g_logged_first_raw.exchange(true, std::memory_order_relaxed)) {
+        LOGI("First Beast raw IMU sample: accel=(%.3f, %.3f, %.3f) pitch=%.1f deg", ax, ay, az, filtered);
+    }
 }
 
 void destroy_handle_locked() {
     if (!g_handle) return;
-    xr_device_provider_close_imu(g_handle, VITURE_IMU_MODE_POSE);
+    xr_device_provider_close_imu(g_handle, VITURE_IMU_MODE_RAW);
     xr_device_provider_stop(g_handle);
     xr_device_provider_shutdown(g_handle);
     xr_device_provider_destroy(g_handle);
     g_handle = nullptr;
     g_has_pitch_sample.store(false, std::memory_order_relaxed);
+    g_logged_first_raw.store(false, std::memory_order_relaxed);
 }
 
 }  // namespace
@@ -71,9 +94,13 @@ Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeOpen(JNIEnv*, jobj
     }
 
     g_handle = handle;
-    xr_device_provider_register_imu_pose_callback(g_handle, imu_pose_cb);
-    int imu_rc = xr_device_provider_open_imu(g_handle, VITURE_IMU_MODE_POSE, VITURE_IMU_FREQUENCY_LOW);
-    LOGI("Opened VITURE Beast pid=0x%04x fd=%d imu_rc=%d", productId, fd, imu_rc);
+    g_has_pitch_sample.store(false, std::memory_order_relaxed);
+    g_logged_first_raw.store(false, std::memory_order_relaxed);
+    // Keep Beast in native mode (1) so 0DoF/3DoF/Follow, Display Size, Distance, 3D SBS & UltraWide all work.
+    int mode_rc = xr_device_provider_native_set_mode(g_handle, 1);
+    xr_device_provider_register_imu_raw_callback(g_handle, imu_raw_cb);
+    int imu_rc = xr_device_provider_open_imu(g_handle, VITURE_IMU_MODE_RAW, VITURE_IMU_FREQUENCY_LOW);
+    LOGI("Opened VITURE Beast pid=0x%04x fd=%d native_rc=%d raw_imu_rc=%d", productId, fd, mode_rc, imu_rc);
     return JNI_TRUE;
 }
 

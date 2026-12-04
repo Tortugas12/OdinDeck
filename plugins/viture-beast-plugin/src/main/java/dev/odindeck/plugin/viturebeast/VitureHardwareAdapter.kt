@@ -164,7 +164,7 @@ class UsbStateFallbackAdapter(
     private companion object {
         const val DISPLAY_SIZE_MIN = 70
         const val DISPLAY_SIZE_MAX = 120
-        const val DISTANCE_MAX = 9
-        const val DIMMING_MAX = 9
+        const val DISTANCE_MAX = 10
+        const val DIMMING_MAX = 8
     }
 }
