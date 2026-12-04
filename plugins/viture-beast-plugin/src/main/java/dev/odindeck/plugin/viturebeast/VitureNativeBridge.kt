@@ -42,4 +42,8 @@ object VitureNativeBridge {
     external fun nativeSetFilmVoltage(voltage: Float): Int
 
     external fun nativeRecenterDof(): Int
+
+    external fun nativeFallbackToRawImu(): Boolean
+
+    external fun nativeGetFilmVoltage(): Float
 }

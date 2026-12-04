@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
@@ -195,9 +196,13 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
+            val showExternalMain by remember {
+                companionRuntime.sessionBus.state
+                    .map { it.isExternalMainPresentationShowing }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = false)
             Box(modifier = Modifier.fillMaxSize()) {
-                if (!companionState.isExternalMainPresentationShowing) {
+                if (!showExternalMain) {
                     RenderMainAppHost()
                 }
                 HandheldExternalScreenOverlay(
@@ -206,7 +211,6 @@ class MainActivity : ComponentActivity() {
                     database = database,
                     telemetryReader = telemetryReader,
                     retroArchUdpClient = companionRuntime.retroArchUdpClient,
-                    onToggleHandheldMode = companionRuntime.orchestrator::toggleHandheldExternalMode,
                 )
             }
         }
@@ -266,7 +270,11 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveFullscreen()
-            if (!companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
+            val snapshot = companionRuntime.sessionBus.state.value
+            if (snapshot.isInGameOnExternalDisplay) {
+                applyExternalGameTouchOnlyWindowMode(true)
+                refocusExternalGameIfNeeded(snapshot.activeEmulatorPackage, snapshot.activeExternalDisplayId)
+            } else {
                 focusRecoveryEvents.tryEmit(Unit)
             }
         }
@@ -278,11 +286,37 @@ class MainActivity : ComponentActivity() {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
             )
+            window.decorView.isFocusable = false
+            window.decorView.isFocusableInTouchMode = false
         } else {
             window.clearFlags(
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
             )
+            window.decorView.isFocusable = true
+            window.decorView.isFocusableInTouchMode = true
+        }
+    }
+
+    private fun refocusExternalGameIfNeeded(
+        packageName: String?,
+        displayId: Int?,
+    ) {
+        if (packageName.isNullOrBlank() || displayId == null) return
+        val launchIntent =
+            packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
+            } ?: return
+        val allowed =
+            getSystemService(ActivityManager::class.java)
+                ?.isActivityStartAllowedOnDisplay(this, displayId, launchIntent) == true
+        if (allowed) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+            runCatching { startActivity(launchIntent, options.toBundle()) }
         }
     }
 

@@ -436,6 +436,4 @@ fun ConsoleTextField(
     }
 }
 
-private fun isExitEditKey(native: KeyEvent): Boolean =
-    native.action == KeyEvent.ACTION_DOWN &&
-        (native.keyCode == KeyEvent.KEYCODE_ESCAPE || native.keyCode == KeyEvent.KEYCODE_BACK)
+private fun isExitEditKey(native: KeyEvent): Boolean = native.action == KeyEvent.ACTION_DOWN && native.keyCode == KeyEvent.KEYCODE_ESCAPE

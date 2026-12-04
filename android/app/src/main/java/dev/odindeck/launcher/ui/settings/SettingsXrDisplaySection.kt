@@ -14,11 +14,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
+import dev.odindeck.plugin.XrDeviceStateDto
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private val GlancePitchOptions = listOf(-15, -22, -30)
 private val GlanceDebounceOptions = listOf(150, 250, 400)
@@ -36,8 +40,12 @@ internal fun XrDisplaySettingsBlock(
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     actions: SettingsActions,
+    xrState: XrDeviceStateDto? = null,
+    livePitchFlow: StateFlow<Float?>? = null,
 ) {
     var uuidText by remember(prefs.apolloUltraWideAppUuid) { mutableStateOf(prefs.apolloUltraWideAppUuid) }
+    val pitchFlow = remember(livePitchFlow) { livePitchFlow ?: MutableStateFlow(null) }
+    val livePitch by pitchFlow.collectAsStateWithLifecycle(initialValue = null)
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsSectionHeader(
             title = "External Monitor & XR",
@@ -73,9 +81,14 @@ internal fun XrDisplaySettingsBlock(
             label = "Apollo 32:9 App UUID",
             placeholder = "Auto-detect when blank",
         )
-        ConsoleToggleRow("Glance-Down Dimming", prefs.xrGlanceDownEnabled) { on ->
+        ConsoleToggleRow("Auto-Transparency (Glance-Down)", prefs.xrGlanceDownEnabled) { on ->
             actions.onUpdatePrefs { it.copy(xrGlanceDownEnabled = on) }
         }
+        Text(
+            text = formatGlanceStatusText(xrState = xrState, livePitch = livePitch),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text("Trigger Pitch", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlancePitchOptions.forEach { deg ->
@@ -96,3 +109,20 @@ internal fun XrDisplaySettingsBlock(
         }
     }
 }
+
+private fun formatGlanceStatusText(
+    xrState: XrDeviceStateDto?,
+    livePitch: Float?,
+): String =
+    when {
+        xrState?.isConnected == true && xrState.sdkBackingMode == "VITURE_SDK_NO_USB_PERM" ->
+            "USB permission needed — unplug and replug glasses, then tap Always Allow."
+        xrState?.isConnected == true && xrState.sdkBackingMode == "VITURE_SDK_OPEN_FAILED" ->
+            "Beast SDK failed to open USB session — unplug and replug glasses."
+        xrState?.isConnected == true && livePitch != null ->
+            "Active in Anchor mode • Live pitch: ${livePitch.toInt()}° (center: ${xrState.anchorBaselinePitchDeg.toInt()}°)"
+        xrState?.isConnected == true ->
+            "Active in Anchor mode • Waiting for Beast IMU sensor..."
+        else ->
+            "Active only in Anchor (3DoF) mode. Recenter with the bottom-right button or Quick Console."
+    }

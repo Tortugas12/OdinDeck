@@ -35,6 +35,8 @@ object KeyDispatchHelper {
             confirmKey -> KeyDispatchDecision.RemapToDpadCenter
             backKey, KeyEvent.KEYCODE_ESCAPE ->
                 KeyDispatchDecision.EmitAndConsume(GamepadAction.BACK, shouldEmit = isFreshDown)
+            KeyEvent.KEYCODE_BACK ->
+                KeyDispatchDecision.EmitAndConsume(GamepadAction.RECENTER_XR_ANCHOR, shouldEmit = isFreshDown)
             KeyEvent.KEYCODE_BUTTON_X ->
                 KeyDispatchDecision.EmitAndConsume(GamepadAction.QUICK_ACTIONS, shouldEmit = isFreshDown)
             KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L2 ->

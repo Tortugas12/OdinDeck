@@ -238,6 +238,7 @@ internal fun CompanionScreenHost(
     isActivityHost: Boolean,
     onDisconnectFinish: () -> Unit,
     modeOverride: CompanionMode? = null,
+    onBlackoutNow: (() -> Unit)? = null,
 ) {
     val busState by sessionBus.state.collectAsStateWithLifecycle()
     val state = if (modeOverride != null) busState.copy(mode = modeOverride) else busState
@@ -280,13 +281,20 @@ internal fun CompanionScreenHost(
     }
 
     OdinDeckTheme(themePack = themePack) {
+        val dispatchCommand: (CompanionCommand) -> Unit = { cmd ->
+            if (cmd == CompanionCommand.ToggleBlackout && onBlackoutNow != null) {
+                onBlackoutNow()
+            } else {
+                sessionBus.dispatchCommand(cmd)
+            }
+        }
         CompanionRootScreen(
             state = state,
             telemetry = telemetry,
             retroArchStatus = retroArchStatus,
             achievements = achievements,
             onPageChanged = sessionBus::updateActiveCardIndex,
-            onCommand = sessionBus::dispatchCommand,
+            onCommand = dispatchCommand,
         )
     }
 }

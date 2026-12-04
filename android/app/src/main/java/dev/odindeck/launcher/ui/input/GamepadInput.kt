@@ -12,6 +12,7 @@ enum class GamepadAction {
     APP_DRAWER,
     QUICK_MENU,
     GO_HOME,
+    RECENTER_XR_ANCHOR,
 }
 
 /**
@@ -29,7 +30,8 @@ object GamepadKeyMapper {
             KeyEvent.KEYCODE_BUTTON_B ->
                 if (swapNintendoButtons) GamepadAction.CONFIRM else GamepadAction.BACK
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> GamepadAction.CONFIRM
-            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> GamepadAction.BACK
+            KeyEvent.KEYCODE_ESCAPE -> GamepadAction.BACK
+            KeyEvent.KEYCODE_BACK -> GamepadAction.RECENTER_XR_ANCHOR
             KeyEvent.KEYCODE_BUTTON_X -> GamepadAction.QUICK_ACTIONS
             KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L2 -> GamepadAction.FILTER_BAR
             KeyEvent.KEYCODE_BUTTON_L1 -> GamepadAction.PREV_TAB

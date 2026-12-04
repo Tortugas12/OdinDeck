@@ -150,6 +150,9 @@ class LauncherViewModel
                         CompanionCommand.ToggleBlackout -> companionRuntime.orchestrator.toggleBlackout()
                         CompanionCommand.ToggleDim -> companionRuntime.orchestrator.toggleDim()
                         CompanionCommand.WakeFromYield -> companionRuntime.orchestrator.wakeFromYield()
+                        is CompanionCommand.SendXrCommand -> companionRuntime.xrSession.sendCommand(cmd.command)
+                        is CompanionCommand.SetXrUltraWide -> companionRuntime.xrSession.setUltraWide(cmd.enabled)
+                        is CompanionCommand.SetXrGlanceDown -> companionRuntime.xrSession.setGlanceDownEnabled(cmd.enabled)
                     }
                 }
             }

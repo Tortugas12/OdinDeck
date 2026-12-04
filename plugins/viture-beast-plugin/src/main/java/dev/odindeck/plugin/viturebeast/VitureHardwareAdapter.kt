@@ -31,6 +31,12 @@ interface VitureHardwareAdapter {
 
     fun setElectrochromicTransparent(transparent: Boolean)
 
+    fun setManualTransparent(transparent: Boolean)
+
+    fun setAnchorBaselinePitch(pitchDegrees: Float)
+
+    fun recenterDof()
+
     fun setImuListener(listener: ((Float, Long) -> Unit)?)
 
     fun currentState(): XrDeviceStateDto
@@ -103,10 +109,23 @@ class UsbStateFallbackAdapter(
                 }
             }.getOrNull()
         updateState { current ->
-            current.copy(
-                isConnected = device != null,
-                deviceName = if (device != null) "VITURE Beast" else "",
-            )
+            if (device != null) {
+                current.copy(
+                    isConnected = true,
+                    deviceName = "VITURE Beast",
+                )
+            } else {
+                current.copy(
+                    isConnected = false,
+                    deviceName = "",
+                    isAutoTransparent = false,
+                    isManualTransparent = false,
+                    imuSampleReceived = false,
+                    lastPitchDegrees = 0f,
+                    anchorBaselinePitchDeg = 0f,
+                    dimmingLevel = savedDimming,
+                )
+            }
         }
     }
 
@@ -132,18 +151,26 @@ class UsbStateFallbackAdapter(
 
     override fun setDimmingLevel(level: Int) {
         savedDimming = level.coerceIn(0, DIMMING_MAX)
-        updateState { current ->
-            if (current.isAutoTransparent) current else current.copy(dimmingLevel = savedDimming)
-        }
+        updateState { it.copy(dimmingLevel = savedDimming, isManualTransparent = false) }
     }
 
     override fun setElectrochromicTransparent(transparent: Boolean) {
-        updateState { current ->
-            current.copy(
-                isAutoTransparent = transparent,
-                dimmingLevel = if (transparent) 0 else savedDimming,
-            )
-        }
+        updateState { it.copy(isAutoTransparent = transparent, dimmingLevel = savedDimming) }
+    }
+
+    override fun setManualTransparent(transparent: Boolean) {
+        updateState { it.copy(isManualTransparent = transparent, dimmingLevel = savedDimming) }
+    }
+
+    override fun setAnchorBaselinePitch(pitchDegrees: Float) {
+        updateState { it.copy(anchorBaselinePitchDeg = pitchDegrees) }
+    }
+
+    override fun recenterDof() = Unit
+
+    internal fun syncSavedDimmingFromHardware(level: Int) {
+        savedDimming = level.coerceIn(0, DIMMING_MAX)
+        updateState { it.copy(dimmingLevel = savedDimming) }
     }
 
     override fun setImuListener(listener: ((Float, Long) -> Unit)?) {
@@ -157,7 +184,7 @@ class UsbStateFallbackAdapter(
         pitchDegrees: Float,
         timestampMs: Long,
     ) {
-        updateState { it.copy(lastPitchDegrees = pitchDegrees) }
+        updateState { it.copy(lastPitchDegrees = pitchDegrees, imuSampleReceived = true) }
         imuListener?.invoke(pitchDegrees, timestampMs)
     }
 

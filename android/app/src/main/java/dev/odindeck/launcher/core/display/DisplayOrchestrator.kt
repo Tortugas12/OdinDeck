@@ -220,7 +220,8 @@ class DisplayOrchestrator
             }
             val pluginEnabled = PluginId.DUAL_SCREEN_COMPANION in latestPrefs.enabledPluginIds
             val selected = inventory.selectedCompanion
-            if (!pluginEnabled || !latestPrefs.dualScreenAutoLaunch || selected == null) {
+            val companionAllowed = pluginEnabled && latestPrefs.dualScreenAutoLaunch && inventory.selectedExternal == null
+            if (!companionAllowed || selected == null) {
                 companionSurface.stop()
                 sessionBus.updateState { current ->
                     current

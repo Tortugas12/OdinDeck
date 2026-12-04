@@ -1,8 +1,8 @@
 package dev.odindeck.launcher.ui.components
 
-import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
@@ -13,10 +13,13 @@ import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 
+val LocalXrAnchorRecenter = staticCompositionLocalOf<() -> Unit> { {} }
+
 /**
  * Dialog-window gamepad key handler.
  * Android Dialog windows bypass MainActivity.dispatchKeyEvent, so dialogs attach this modifier
- * to symmetrically remap confirm (`A`/swapped `B`) to DPAD_CENTER and dismiss cleanly on `B`/Escape.
+ * to symmetrically remap confirm (`A`/swapped `B`) to DPAD_CENTER, dismiss cleanly on `B`/Escape,
+ * and route the dedicated bottom-right button exclusively to XR Anchor recenter.
  */
 fun Modifier.consoleDialogKeys(
     swapNintendoButtons: Boolean,
@@ -24,6 +27,7 @@ fun Modifier.consoleDialogKeys(
 ): Modifier =
     composed {
         val rootView = LocalView.current.rootView
+        val onRecenterXrAnchor = LocalXrAnchorRecenter.current
         this.onPreviewKeyEvent { keyEvent ->
             val native = keyEvent.nativeKeyEvent
             when (
@@ -41,19 +45,16 @@ fun Modifier.consoleDialogKeys(
                     true
                 }
                 is KeyDispatchDecision.EmitAndConsume -> {
-                    if (decision.action == GamepadAction.BACK && decision.shouldEmit) {
-                        onDismiss()
+                    if (decision.shouldEmit) {
+                        when (decision.action) {
+                            GamepadAction.BACK -> onDismiss()
+                            GamepadAction.RECENTER_XR_ANCHOR -> onRecenterXrAnchor()
+                            else -> Unit
+                        }
                     }
                     true
                 }
-                is KeyDispatchDecision.PassThrough -> {
-                    if (native.keyCode == KeyEvent.KEYCODE_BACK && native.action == KeyEvent.ACTION_DOWN) {
-                        onDismiss()
-                        true
-                    } else {
-                        false
-                    }
-                }
+                is KeyDispatchDecision.PassThrough -> false
             }
         }
     }

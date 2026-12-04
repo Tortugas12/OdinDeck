@@ -41,6 +41,7 @@ object DisplayClassifier {
     const val DISPLAY_FLAG_PRESENTATION = 8
 
     private val VIRTUAL_NAME_TOKENS = listOf("virtual", "overlay", "scrcpy", "mirror", "cast")
+    private val EXTERNAL_NAME_TOKENS = listOf("hdmi", "displayport", "viture", "beast", "external")
 
     fun classify(
         descriptor: DisplayDescriptor,
@@ -54,11 +55,15 @@ object DisplayClassifier {
         if (isPrivateFlag || VIRTUAL_NAME_TOKENS.any { token -> lowerName.contains(token) }) {
             return DisplayRole.VIRTUAL_OVERLAY
         }
+        if (EXTERNAL_NAME_TOKENS.any { token -> lowerName.contains(token) }) {
+            return DisplayRole.EXTERNAL_DISPLAY
+        }
+        val isThorDevice = deviceModel.contains("Thor", ignoreCase = true)
         val isThorInternalSize =
-            deviceModel.contains("Thor", ignoreCase = true) &&
+            isThorDevice &&
                 descriptor.widthPx in 1000..1400 &&
                 descriptor.heightPx in 900..1400
-        if (descriptor.isInternalSink == true || isThorInternalSize) {
+        if ((descriptor.isInternalSink == true && isThorDevice) || isThorInternalSize) {
             return DisplayRole.BUILTIN_COMPANION
         }
         return DisplayRole.EXTERNAL_DISPLAY
@@ -88,7 +93,10 @@ object DisplayClassifier {
     ): DisplayInventorySnapshot {
         val classified = descriptors.map { ClassifiedDisplay(it, classify(it, deviceModel)) }
         val selected = selectCompanionDisplay(classified, overrideDisplayId)
-        val external = classified.firstOrNull { it.role == DisplayRole.EXTERNAL_DISPLAY }
+        val external =
+            classified.firstOrNull {
+                it.role == DisplayRole.EXTERNAL_DISPLAY && it.descriptor.displayId != selected?.descriptor?.displayId
+            }
         val externalKind =
             external
                 ?.let { UsbDisplayDetector.detectExternalDisplayKind(it.descriptor, attachedUsbVidPids) }

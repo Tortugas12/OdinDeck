@@ -19,7 +19,7 @@ import dev.odindeck.plugin.XrDisplayAspectMode
 /** Tier 2 OdinDeck plugin exposing VITURE Beast XR controls over the `dev.odindeck.PLUGIN` AIDL bridge. */
 class VitureBeastPluginService : Service() {
     private val callbacks = RemoteCallbackList<IOdinDeckPluginCallback>()
-    private val glance = GlanceDownTintController()
+    private val glance = GlanceDownTintController(initialAnchorActive = false)
     private var glanceConfig = GlanceDownConfig()
     private var adapter: VitureHardwareAdapter? = null
     private var revertSbsOnExit = false
@@ -54,9 +54,12 @@ class VitureBeastPluginService : Service() {
     ) {
         val hardware = adapter ?: return
         val transition = synchronized(lock) { glance.onPitchSample(pitchDegrees, timestampMs) }
+        if (transition.baselineUpdated) {
+            hardware.setAnchorBaselinePitch(synchronized(lock) { glance.currentBaselinePitchDeg() })
+        }
         if (transition.changed) hardware.setElectrochromicTransparent(transition.isTransparent)
         dispatch { it.onImuPitchUpdated(PLUGIN_ID, pitchDegrees, timestampMs) }
-        if (transition.changed) broadcastState()
+        if (transition.changed || transition.baselineUpdated) broadcastState()
     }
 
     private fun broadcastState() {
@@ -97,18 +100,58 @@ class VitureBeastPluginService : Service() {
         when (command.type) {
             XrCommandDto.GET_XR_STATE -> true
             XrCommandDto.SET_3D_SBS -> command.boolValue?.let(hardware::set3dSbs) != null
-            XrCommandDto.SET_3DOF_MODE -> parseEnum<Xr3DofMode>(command.stringValue)?.let(hardware::set3DofMode) != null
+            XrCommandDto.SET_3DOF_MODE ->
+                parseEnum<Xr3DofMode>(command.stringValue)?.let { mode ->
+                    hardware.set3DofMode(mode)
+                    syncAnchorMode(hardware, mode)
+                } != null
             XrCommandDto.SET_ASPECT_MODE ->
                 parseEnum<XrDisplayAspectMode>(command.stringValue)?.let(hardware::setAspectMode) != null
             XrCommandDto.SET_DISPLAY_SIZE -> command.intValue?.let(hardware::setDisplaySize) != null
             XrCommandDto.SET_DISPLAY_DISTANCE -> command.intValue?.let(hardware::setDisplayDistance) != null
             XrCommandDto.SET_DIMMING_LEVEL -> command.intValue?.let(hardware::setDimmingLevel) != null
+            XrCommandDto.SET_MANUAL_TRANSPARENT -> command.boolValue?.let(hardware::setManualTransparent) != null
+            XrCommandDto.RECENTER_DOF -> {
+                recenterDof(hardware)
+                true
+            }
             XrCommandDto.SET_GLANCE_DOWN_CONFIG -> {
                 applyGlanceConfig(command)
                 true
             }
             else -> false
         }
+
+    private fun syncAnchorMode(
+        hardware: VitureHardwareAdapter,
+        mode: Xr3DofMode,
+    ) {
+        val state = hardware.currentState()
+        val transition =
+            synchronized(lock) {
+                glance.setAnchorModeActive(
+                    active = mode == Xr3DofMode.ANCHOR,
+                    currentPitchDeg = state.lastPitchDegrees,
+                    hasImuSample = state.imuSampleReceived,
+                )
+            }
+        if (transition.baselineUpdated) {
+            hardware.setAnchorBaselinePitch(synchronized(lock) { glance.currentBaselinePitchDeg() })
+        }
+        if (transition.changed) hardware.setElectrochromicTransparent(transition.isTransparent)
+    }
+
+    private fun recenterDof(hardware: VitureHardwareAdapter) {
+        hardware.recenterDof()
+        val state = hardware.currentState()
+        if (state.threeDofMode == Xr3DofMode.ANCHOR) {
+            val transition = synchronized(lock) { glance.recenter(state.lastPitchDegrees) }
+            if (transition.baselineUpdated) {
+                hardware.setAnchorBaselinePitch(synchronized(lock) { glance.currentBaselinePitchDeg() })
+            }
+            if (transition.changed) hardware.setElectrochromicTransparent(transition.isTransparent)
+        }
+    }
 
     /** `boolValue` = enabled, `intValue` = trigger pitch degrees, `stringValue` = debounce milliseconds. */
     private fun applyGlanceConfig(command: XrCommandDto) {
@@ -194,7 +237,7 @@ class VitureBeastPluginService : Service() {
         ExternalPluginManifestDto(
             id = PLUGIN_ID,
             name = "VITURE Beast XR",
-            versionName = "1.1.0",
+            versionName = "1.2.0",
             summary = "3D SBS, UltraWide 32:9, 3DoF, sizing and glance-down transparency for VITURE Beast glasses.",
             category = "XR",
             capabilities = setOf("xr_display", "3d_sbs", "ultrawide", "glance_down_tint"),

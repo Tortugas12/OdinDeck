@@ -100,6 +100,7 @@ class ExternalPluginBridge
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val _plugins = MutableStateFlow<List<DiscoveredExternalPlugin>>(emptyList())
         private val _xrState = MutableStateFlow<XrDeviceStateDto?>(null)
+        private val _livePitchDegrees = MutableStateFlow<Float?>(null)
         private val connections = java.util.concurrent.ConcurrentHashMap<String, PluginConnection>()
         private var prefsJob: Job? = null
 
@@ -111,6 +112,7 @@ class ExternalPluginBridge
 
         val plugins: StateFlow<List<DiscoveredExternalPlugin>> = _plugins.asStateFlow()
         val xrState: StateFlow<XrDeviceStateDto?> = _xrState.asStateFlow()
+        val livePitchDegrees: StateFlow<Float?> = _livePitchDegrees.asStateFlow()
 
         private class PluginConnection(
             val connection: ServiceConnection,
@@ -137,6 +139,7 @@ class ExternalPluginBridge
             prefsJob = null
             connections.keys.toList().forEach(::unbind)
             _xrState.value = null
+            _livePitchDegrees.value = null
             xrSourcePackage = null
         }
 
@@ -284,6 +287,9 @@ class ExternalPluginBridge
                                 .onSuccess {
                                     xrSourcePackage = pkg
                                     _xrState.value = it
+                                    if (!it.isConnected) {
+                                        _livePitchDegrees.value = null
+                                    }
                                 }.onFailure { Log.w(TAG, "Bad state payload from $pkg", it) }
                         }
 
@@ -292,7 +298,12 @@ class ExternalPluginBridge
                             pitchDegrees: Float,
                             timestampMs: Long,
                         ) {
-                            _xrState.update { current -> current?.copy(lastPitchDegrees = pitchDegrees) }
+                            _livePitchDegrees.value = pitchDegrees
+                            if (_xrState.value?.imuSampleReceived != true) {
+                                _xrState.update { current ->
+                                    current?.copy(lastPitchDegrees = pitchDegrees, imuSampleReceived = true)
+                                }
+                            }
                         }
 
                         override fun onPluginError(
@@ -354,6 +365,7 @@ class ExternalPluginBridge
             if (xrSourcePackage == pkg) {
                 xrSourcePackage = null
                 _xrState.value = null
+                _livePitchDegrees.value = null
             }
         }
 

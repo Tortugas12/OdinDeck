@@ -48,7 +48,10 @@ data class XrDeviceStateDto(
     val displayDistanceLevel: Int = 2,
     val dimmingLevel: Int = 6,
     val isAutoTransparent: Boolean = false,
+    val isManualTransparent: Boolean = false,
     val lastPitchDegrees: Float = 0f,
+    val anchorBaselinePitchDeg: Float = 0f,
+    val imuSampleReceived: Boolean = false,
     val sdkBackingMode: String = "ADAPTER_FALLBACK",
 )
 
@@ -67,6 +70,8 @@ data class XrCommandDto(
         const val SET_DISPLAY_DISTANCE = "SET_DISPLAY_DISTANCE"
         const val SET_DIMMING_LEVEL = "SET_DIMMING_LEVEL"
         const val SET_GLANCE_DOWN_CONFIG = "SET_GLANCE_DOWN_CONFIG"
+        const val SET_MANUAL_TRANSPARENT = "SET_MANUAL_TRANSPARENT"
+        const val RECENTER_DOF = "RECENTER_DOF"
         const val GET_XR_STATE = "GET_XR_STATE"
     }
 }

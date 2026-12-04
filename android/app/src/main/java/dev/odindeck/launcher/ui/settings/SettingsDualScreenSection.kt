@@ -30,6 +30,8 @@ import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.plugin.XrDeviceStateDto
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.dualScreenSettingsItems(
@@ -40,6 +42,8 @@ internal fun LazyListScope.dualScreenSettingsItems(
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
+    xrState: XrDeviceStateDto? = null,
+    livePitchFlow: StateFlow<Float?>? = null,
 ) {
     item(key = "dual_screen_header") {
         SettingsSectionHeader(
@@ -95,7 +99,7 @@ internal fun LazyListScope.dualScreenSettingsItems(
         )
     }
     item(key = "xr_display_block") {
-        XrDisplaySettingsBlock(prefs, activeEditingFieldKey, onRequestTextEdit, actions)
+        XrDisplaySettingsBlock(prefs, activeEditingFieldKey, onRequestTextEdit, actions, xrState, livePitchFlow)
     }
 }
 

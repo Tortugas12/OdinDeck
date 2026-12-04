@@ -1,5 +1,6 @@
 package dev.odindeck.plugin.viturebeast
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -59,5 +60,61 @@ class GlanceDownTintControllerTest {
         assertFalse(t.changed)
         c.updateConfig(GlanceDownConfig(enabled = true))
         assertFalse(c.onPitchSample(-40f, 600).changed)
+    }
+
+    @Test
+    fun `anchor only gating ignores pitch when inactive and restores on exit`() {
+        val c = GlanceDownTintController(initialAnchorActive = false)
+        assertFalse(c.onPitchSample(-35f, 0).changed)
+        assertFalse(c.onPitchSample(-35f, 500).isTransparent)
+
+        val entered = c.setAnchorModeActive(active = true, currentPitchDeg = 0f, hasImuSample = true)
+        assertTrue(entered.baselineUpdated)
+        c.onPitchSample(-25f, 1000)
+        val triggered = c.onPitchSample(-25f, 1250)
+        assertTrue(triggered.changed)
+        assertTrue(triggered.isTransparent)
+
+        val exited = c.setAnchorModeActive(active = false)
+        assertTrue(exited.changed)
+        assertFalse(exited.isTransparent)
+    }
+
+    @Test
+    fun `reclined recenter shifts baseline and evaluates relative pitch`() {
+        val c = GlanceDownTintController(initialAnchorActive = true)
+        val recentered = c.recenter(currentPitchDeg = 20f)
+        assertTrue(recentered.baselineUpdated)
+        assertEquals(20f, c.currentBaselinePitchDeg())
+
+        // -10 deg absolute is -30 deg relative to +20 deg baseline -> triggers glance-down.
+        assertFalse(c.onPitchSample(-10f, 0).changed)
+        val down = c.onPitchSample(-10f, 250)
+        assertTrue(down.changed)
+        assertTrue(down.isTransparent)
+
+        // +6 deg absolute is -14 deg relative -> meets release threshold (-22 + 8 = -14).
+        assertFalse(c.onPitchSample(6f, 500).changed)
+        val up = c.onPitchSample(6f, 750)
+        assertTrue(up.changed)
+        assertFalse(up.isTransparent)
+    }
+
+    @Test
+    fun `entering anchor before first imu sample captures baseline on first sample`() {
+        val c = GlanceDownTintController(initialAnchorActive = false)
+        val entered = c.setAnchorModeActive(active = true, currentPitchDeg = 0f, hasImuSample = false)
+        assertTrue(entered.baselineUpdated)
+
+        val first = c.onPitchSample(15f, 100)
+        assertTrue(first.baselineUpdated)
+        assertFalse(first.isTransparent)
+        assertEquals(15f, c.currentBaselinePitchDeg())
+
+        // -10 deg absolute is -25 deg relative to +15 deg baseline -> triggers after debounce.
+        assertFalse(c.onPitchSample(-10f, 200).changed)
+        val triggered = c.onPitchSample(-10f, 450)
+        assertTrue(triggered.changed)
+        assertTrue(triggered.isTransparent)
     }
 }

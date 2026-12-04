@@ -55,10 +55,11 @@ class XrSessionController
                             Triple(p.xrGlanceDownEnabled, p.xrGlanceDownTriggerPitchDeg, p.xrGlanceDownDebounceMs)
                         },
                         bridge.xrState.map { it?.isConnected == true }.distinctUntilChanged(),
-                    ) { cfg, connected -> cfg.takeIf { connected } }
+                    ) { cfg, connected -> cfg to connected }
                         .distinctUntilChanged()
-                        .collect { cfg ->
-                            cfg ?: return@collect
+                        .collect { (cfg, connected) ->
+                            sessionBus.updateState { it.copy(xrGlanceDownEnabled = cfg.first) }
+                            if (!connected) return@collect
                             bridge.sendXrCommand(
                                 XrCommandDto(
                                     type = XrCommandDto.SET_GLANCE_DOWN_CONFIG,
@@ -173,6 +174,10 @@ class XrSessionController
             scope.launch {
                 themePackRepository.updatePreferences { it.copy(xrGlanceDownEnabled = enabled) }
             }
+        }
+
+        fun recenterAnchor() {
+            sendCommand(XrCommandDto(type = XrCommandDto.RECENTER_DOF))
         }
 
         fun toggleHandheldMode(current: HandheldExternalMode) {

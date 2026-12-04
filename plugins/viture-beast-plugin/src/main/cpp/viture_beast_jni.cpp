@@ -16,26 +16,18 @@
 namespace {
 
 constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f;
-constexpr float kPitchEmaAlpha = 0.2f;
+constexpr float kPitchEmaAlpha = 0.25f;
 
 std::mutex g_sdk_mtx;
 XRDeviceProviderHandle g_handle = nullptr;
+int g_active_imu_mode = -1;
+int g_active_product_id = 0;
 std::atomic<float> g_latest_pitch_deg{0.0f};
 std::atomic<bool> g_has_pitch_sample{false};
-std::atomic<bool> g_logged_first_raw{false};
+std::atomic<bool> g_logged_first_imu{false};
 
-void imu_raw_cb(float* data, uint64_t /*timestamp*/, uint64_t /*vsync*/) {
-    if (!data) return;
-    // Beast raw IMU layout: [gx, gy, gz, ax, ay, az, mx, my, mz, temp] in NWU frame.
-    const float ax = data[3];
-    const float ay = data[4];
-    const float az = data[5];
-    const float horiz = std::sqrt(ay * ay + az * az);
-    const float norm = std::sqrt(ax * ax + horiz * horiz);
-    if (!std::isfinite(norm) || norm < 0.01f) return;
-
-    // In NWU (X forward, Y left, Z up), tilting nose down yields negative ax -> negative pitch_deg.
-    const float raw_pitch = std::atan2(ax, horiz) * kRadToDeg;
+void record_pitch_sample(float raw_pitch, const char* source) {
+    if (!std::isfinite(raw_pitch)) return;
     const bool had_sample = g_has_pitch_sample.load(std::memory_order_relaxed);
     const float filtered =
         had_sample
@@ -43,20 +35,85 @@ void imu_raw_cb(float* data, uint64_t /*timestamp*/, uint64_t /*vsync*/) {
             : raw_pitch;
     g_latest_pitch_deg.store(filtered, std::memory_order_relaxed);
     g_has_pitch_sample.store(true, std::memory_order_release);
-    if (!g_logged_first_raw.exchange(true, std::memory_order_relaxed)) {
-        LOGI("First Beast raw IMU sample: accel=(%.3f, %.3f, %.3f) pitch=%.1f deg", ax, ay, az, filtered);
+    if (!g_logged_first_imu.exchange(true, std::memory_order_relaxed)) {
+        LOGI("First Beast IMU sample (%s): pitch=%.1f deg", source, filtered);
     }
+}
+
+void imu_pose_cb(float* data, uint64_t /*timestamp*/) {
+    if (!data) return;
+    const float qw = data[3];
+    const float qx = data[4];
+    const float qy = data[5];
+    const float qz = data[6];
+    const float qnorm = qw * qw + qx * qx + qy * qy + qz * qz;
+    float pitch_deg;
+    if (std::isfinite(qnorm) && qnorm > 0.5f) {
+        const float inv = 1.0f / std::sqrt(qnorm);
+        const float nw = qw * inv;
+        const float nx = qx * inv;
+        const float ny = qy * inv;
+        const float nz = qz * inv;
+        float fwd_z = 2.0f * (nx * nz - nw * ny);
+        if (fwd_z > 1.0f) fwd_z = 1.0f;
+        if (fwd_z < -1.0f) fwd_z = -1.0f;
+        pitch_deg = std::asin(fwd_z) * kRadToDeg;
+    } else {
+        pitch_deg = -data[1];
+    }
+    record_pitch_sample(pitch_deg, "pose");
+}
+
+void imu_raw_cb(float* data, uint64_t /*timestamp*/, uint64_t /*vsync*/) {
+    if (!data) return;
+    const float ax = data[3];
+    const float ay = data[4];
+    const float az = data[5];
+    const float horiz = std::sqrt(ay * ay + az * az);
+    const float norm = std::sqrt(ax * ax + horiz * horiz);
+    if (!std::isfinite(norm) || norm < 0.01f) return;
+    const float raw_pitch = std::atan2(ax, horiz) * kRadToDeg;
+    record_pitch_sample(raw_pitch, "raw");
+}
+
+int try_open_imu_mode(XRDeviceProviderHandle handle, int product_id, int imu_mode) {
+    const uint8_t freqs[] = {
+        VITURE_IMU_FREQUENCY_LOW,
+        VITURE_IMU_FREQUENCY_MEDIUM_LOW,
+        VITURE_IMU_FREQUENCY_MEDIUM,
+        VITURE_IMU_FREQUENCY_MEDIUM_HIGH,
+        VITURE_IMU_FREQUENCY_HIGH,
+    };
+    for (uint8_t freq : freqs) {
+        if (xr_device_provider_is_product_support_imu_frequency(product_id, imu_mode, freq) == 1) {
+            int rc = xr_device_provider_open_imu(handle, static_cast<uint8_t>(imu_mode), freq);
+            if (rc == VITURE_GLASSES_SUCCESS) {
+                LOGI("Opened Beast IMU mode=%d freq=%u", imu_mode, static_cast<unsigned>(freq));
+                return VITURE_GLASSES_SUCCESS;
+            }
+            LOGE("open_imu failed mode=%d freq=%u rc=%d", imu_mode, static_cast<unsigned>(freq), rc);
+        }
+    }
+    int fallback_rc = xr_device_provider_open_imu(handle, static_cast<uint8_t>(imu_mode), VITURE_IMU_FREQUENCY_LOW);
+    if (fallback_rc == VITURE_GLASSES_SUCCESS) {
+        LOGI("Opened Beast IMU mode=%d with default LOW freq", imu_mode);
+    }
+    return fallback_rc;
 }
 
 void destroy_handle_locked() {
     if (!g_handle) return;
-    xr_device_provider_close_imu(g_handle, VITURE_IMU_MODE_RAW);
+    if (g_active_imu_mode >= 0) {
+        xr_device_provider_close_imu(g_handle, static_cast<uint8_t>(g_active_imu_mode));
+        g_active_imu_mode = -1;
+    }
     xr_device_provider_stop(g_handle);
     xr_device_provider_shutdown(g_handle);
     xr_device_provider_destroy(g_handle);
     g_handle = nullptr;
+    g_active_product_id = 0;
     g_has_pitch_sample.store(false, std::memory_order_relaxed);
-    g_logged_first_raw.store(false, std::memory_order_relaxed);
+    g_logged_first_imu.store(false, std::memory_order_relaxed);
 }
 
 }  // namespace
@@ -79,6 +136,9 @@ Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeOpen(JNIEnv*, jobj
         LOGE("xr_device_provider_create failed pid=0x%04x fd=%d", productId, fd);
         return JNI_FALSE;
     }
+    xr_device_provider_register_imu_pose_callback(handle, imu_pose_cb);
+    xr_device_provider_register_imu_raw_callback(handle, imu_raw_cb);
+
     int rc = xr_device_provider_initialize(handle, nullptr, nullptr);
     if (rc != VITURE_GLASSES_SUCCESS) {
         LOGE("xr_device_provider_initialize failed rc=%d", rc);
@@ -94,13 +154,22 @@ Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeOpen(JNIEnv*, jobj
     }
 
     g_handle = handle;
+    g_active_product_id = productId;
     g_has_pitch_sample.store(false, std::memory_order_relaxed);
-    g_logged_first_raw.store(false, std::memory_order_relaxed);
-    // Keep Beast in native mode (1) so 0DoF/3DoF/Follow, Display Size, Distance, 3D SBS & UltraWide all work.
+    g_logged_first_imu.store(false, std::memory_order_relaxed);
     int mode_rc = xr_device_provider_native_set_mode(g_handle, 1);
-    xr_device_provider_register_imu_raw_callback(g_handle, imu_raw_cb);
-    int imu_rc = xr_device_provider_open_imu(g_handle, VITURE_IMU_MODE_RAW, VITURE_IMU_FREQUENCY_LOW);
-    LOGI("Opened VITURE Beast pid=0x%04x fd=%d native_rc=%d raw_imu_rc=%d", productId, fd, mode_rc, imu_rc);
+
+    int imu_rc = try_open_imu_mode(g_handle, productId, VITURE_IMU_MODE_POSE);
+    if (imu_rc == VITURE_GLASSES_SUCCESS) {
+        g_active_imu_mode = VITURE_IMU_MODE_POSE;
+    } else {
+        imu_rc = try_open_imu_mode(g_handle, productId, VITURE_IMU_MODE_RAW);
+        if (imu_rc == VITURE_GLASSES_SUCCESS) {
+            g_active_imu_mode = VITURE_IMU_MODE_RAW;
+        }
+    }
+    LOGI("Opened VITURE Beast pid=0x%04x fd=%d native_rc=%d imu_mode=%d imu_rc=%d",
+         productId, fd, mode_rc, g_active_imu_mode, imu_rc);
     return JNI_TRUE;
 }
 
@@ -181,6 +250,33 @@ Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeRecenterDof(JNIEnv
     std::lock_guard<std::mutex> lock(g_sdk_mtx);
     if (!g_handle) return VITURE_GLASSES_ERROR_USB_UNAVAILABLE;
     return xr_device_provider_native_recenter_dof(g_handle);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeFallbackToRawImu(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_sdk_mtx);
+    if (!g_handle || g_has_pitch_sample.load(std::memory_order_acquire) || g_active_imu_mode != VITURE_IMU_MODE_POSE) {
+        return JNI_FALSE;
+    }
+    xr_device_provider_close_imu(g_handle, VITURE_IMU_MODE_POSE);
+    g_active_imu_mode = -1;
+    int rc = try_open_imu_mode(g_handle, g_active_product_id, VITURE_IMU_MODE_RAW);
+    if (rc == VITURE_GLASSES_SUCCESS) {
+        g_active_imu_mode = VITURE_IMU_MODE_RAW;
+        LOGI("Switched Beast IMU from silent POSE to RAW fallback");
+        return JNI_TRUE;
+    }
+    LOGE("Beast RAW IMU fallback failed rc=%d", rc);
+    return JNI_FALSE;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeGetFilmVoltage(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_sdk_mtx);
+    if (!g_handle) return -1.0f;
+    float voltage = -1.0f;
+    int rc = xr_device_provider_get_film_mode(g_handle, &voltage);
+    return (rc == VITURE_GLASSES_SUCCESS && std::isfinite(voltage)) ? voltage : -1.0f;
 }
 
 }  // extern "C"

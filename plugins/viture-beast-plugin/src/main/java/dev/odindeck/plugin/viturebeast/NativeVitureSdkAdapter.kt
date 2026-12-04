@@ -17,6 +17,7 @@ import dev.odindeck.plugin.XrDisplayAspectMode
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /**
  * Hardware adapter backed by VITURE XR Glasses SDK v2.4.x via [VitureNativeBridge] when present,
@@ -29,7 +30,22 @@ class NativeVitureSdkAdapter(
     private val lock = Any()
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private var usbConnection: UsbDeviceConnection? = null
+
+    @Volatile
     private var nativeSessionOpen = false
+
+    @Volatile
+    private var backingStatus = "VITURE_SDK"
+
+    @Volatile
+    private var nativeOpenedAtMs = 0L
+
+    @Volatile
+    private var rawFallbackAttempted = false
+
+    @Volatile
+    private var clientOnStateChanged: (() -> Unit)? = null
+
     private var imuPollTask: ScheduledFuture<*>? = null
     private var permissionReceiverRegistered = false
 
@@ -39,17 +55,24 @@ class NativeVitureSdkAdapter(
                 ctx: Context?,
                 intent: Intent?,
             ) {
-                if (intent?.action != ACTION_USB_PERMISSION) return
-                val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                if (granted) {
-                    executor.execute(::ensureNativeSession)
+                when (intent?.action) {
+                    ACTION_USB_PERMISSION -> {
+                        val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                        if (granted) {
+                            executor.execute(::ensureNativeSession)
+                        }
+                    }
+                    UsbAttachTrampolineActivity.ACTION_USB_ATTACHED_PING -> {
+                        executor.execute(::ensureNativeSession)
+                    }
                 }
             }
         }
 
     override var onStateChanged: (() -> Unit)?
-        get() = fallback.onStateChanged
+        get() = clientOnStateChanged
         set(value) {
+            clientOnStateChanged = value
             fallback.onStateChanged = {
                 if (fallback.currentState().isConnected) {
                     executor.execute(::ensureNativeSession)
@@ -77,7 +100,7 @@ class NativeVitureSdkAdapter(
 
     override fun currentState(): XrDeviceStateDto =
         fallback.currentState().copy(
-            sdkBackingMode = if (VitureNativeBridge.isAvailable) "VITURE_SDK" else "ADAPTER_FALLBACK",
+            sdkBackingMode = if (VitureNativeBridge.isAvailable) backingStatus else "ADAPTER_FALLBACK",
         )
 
     override fun set3dSbs(enabled: Boolean) {
@@ -115,18 +138,31 @@ class NativeVitureSdkAdapter(
 
     override fun setDimmingLevel(level: Int) {
         fallback.setDimmingLevel(level)
-        val effective = fallback.currentState().dimmingLevel
-        val voltage = VitureBeastProtocolMapper.dimmingToFilmVoltage(effective)
-        runNative { VitureNativeBridge.nativeSetFilmVoltage(voltage) }
+        syncFilmVoltageAsync()
     }
 
     override fun setElectrochromicTransparent(transparent: Boolean) {
         fallback.setElectrochromicTransparent(transparent)
+        syncFilmVoltageAsync()
+    }
+
+    override fun setManualTransparent(transparent: Boolean) {
+        fallback.setManualTransparent(transparent)
+        syncFilmVoltageAsync()
+    }
+
+    override fun recenterDof() {
+        fallback.recenterDof()
+        runNative { VitureNativeBridge.nativeRecenterDof() }
+    }
+
+    private fun syncFilmVoltageAsync() {
+        val state = fallback.currentState()
         val voltage =
-            if (transparent) {
+            if (state.isAutoTransparent || state.isManualTransparent) {
                 0.0f
             } else {
-                VitureBeastProtocolMapper.dimmingToFilmVoltage(fallback.currentState().dimmingLevel)
+                VitureBeastProtocolMapper.dimmingToFilmVoltage(state.dimmingLevel)
             }
         runNative { VitureNativeBridge.nativeSetFilmVoltage(voltage) }
     }
@@ -180,18 +216,35 @@ class NativeVitureSdkAdapter(
         val manager = context.getSystemService(UsbManager::class.java) ?: return
         val device = findBeastUsbDevice(manager) ?: return
         if (!manager.hasPermission(device)) {
+            backingStatus = "VITURE_SDK_NO_USB_PERM"
             requestUsbPermission(manager, device)
+            clientOnStateChanged?.invoke()
             return
         }
-        val conn = manager.openDevice(device) ?: return
+        val conn = manager.openDevice(device)
+        if (conn == null) {
+            backingStatus = "VITURE_SDK_OPEN_FAILED"
+            clientOnStateChanged?.invoke()
+            return
+        }
         val opened = runCatching { VitureNativeBridge.nativeOpen(device.productId, conn.fileDescriptor) }.getOrDefault(false)
         if (opened) {
             usbConnection = conn
+            backingStatus = "VITURE_SDK"
             nativeSessionOpen = true
+            nativeOpenedAtMs = SystemClock.elapsedRealtime()
+            rawFallbackAttempted = false
+            val v = runCatching { VitureNativeBridge.nativeGetFilmVoltage() }.getOrDefault(-1f)
+            if (v in 0f..1f) {
+                fallback.syncSavedDimmingFromHardware((v * DIMMING_MAX_FLOAT).roundToInt())
+            }
             startImuPollingLocked()
             executor.execute(::syncDisplayStateAsync)
+            clientOnStateChanged?.invoke()
         } else {
+            backingStatus = "VITURE_SDK_OPEN_FAILED"
             conn.close()
+            clientOnStateChanged?.invoke()
         }
     }
 
@@ -203,6 +256,7 @@ class NativeVitureSdkAdapter(
                 runCatching { VitureNativeBridge.nativeClose() }
             }
             nativeSessionOpen = false
+            rawFallbackAttempted = false
             runCatching { usbConnection?.close() }
             usbConnection = null
         }
@@ -213,9 +267,16 @@ class NativeVitureSdkAdapter(
         imuPollTask =
             executor.scheduleWithFixedDelay(
                 {
-                    if (nativeSessionOpen && VitureNativeBridge.nativeHasPitchSample()) {
+                    if (!nativeSessionOpen) return@scheduleWithFixedDelay
+                    if (VitureNativeBridge.nativeHasPitchSample()) {
                         val pitch = VitureNativeBridge.nativeGetLatestPitchDegrees()
                         fallback.emitPitch(pitch, SystemClock.elapsedRealtime())
+                    } else if (
+                        !rawFallbackAttempted &&
+                        SystemClock.elapsedRealtime() - nativeOpenedAtMs >= RAW_FALLBACK_DELAY_MS
+                    ) {
+                        rawFallbackAttempted = true
+                        runCatching { VitureNativeBridge.nativeFallbackToRawImu() }
                     }
                 },
                 IMU_POLL_MS,
@@ -243,10 +304,15 @@ class NativeVitureSdkAdapter(
 
     private fun registerPermissionReceiver() {
         if (permissionReceiverRegistered) return
+        val filter =
+            IntentFilter().apply {
+                addAction(ACTION_USB_PERMISSION)
+                addAction(UsbAttachTrampolineActivity.ACTION_USB_ATTACHED_PING)
+            }
         ContextCompat.registerReceiver(
             context,
             permissionReceiver,
-            IntentFilter(ACTION_USB_PERMISSION),
+            filter,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         permissionReceiverRegistered = true
@@ -261,5 +327,7 @@ class NativeVitureSdkAdapter(
     private companion object {
         const val ACTION_USB_PERMISSION = "dev.odindeck.plugin.viturebeast.USB_PERMISSION"
         const val IMU_POLL_MS = 50L
+        const val RAW_FALLBACK_DELAY_MS = 2_000L
+        const val DIMMING_MAX_FLOAT = 8f
     }
 }

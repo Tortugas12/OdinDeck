@@ -56,6 +56,7 @@ import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
 import dev.odindeck.launcher.ui.components.Launch3dModeDialog
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
+import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.QuickActionsModal
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
@@ -87,6 +88,7 @@ import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconPack
 import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
+import dev.odindeck.plugin.Xr3DofMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -305,6 +307,7 @@ private object HostNavCoordinator {
         onBack: () -> Unit,
         onTabFeedback: () -> Unit,
         onConfirmFeedback: () -> Unit,
+        onRecenterXrAnchor: () -> Unit = {},
     ) {
         if (navState.showOnboarding) return
         when (action) {
@@ -327,6 +330,7 @@ private object HostNavCoordinator {
             GamepadAction.QUICK_ACTIONS ->
                 triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.BACK -> onBack()
+            GamepadAction.RECENTER_XR_ANCHOR -> onRecenterXrAnchor()
             GamepadAction.FILTER_BAR ->
                 if (!modalState.hasAnyOpen && navState.supportsFilterBar) {
                     onConfirmFeedback()
@@ -344,6 +348,17 @@ private object HostNavCoordinator {
                     )
                 }
             GamepadAction.CONFIRM -> Unit
+        }
+    }
+
+    fun recenterXrAnchorIfAnchored(
+        deps: HostDeps,
+        xrSession: dev.odindeck.launcher.core.display.XrSessionController,
+    ) {
+        val xr = deps.launcherViewModel.companionRuntime.sessionBus.state.value.xrState
+        if (xr?.isConnected == true && xr.threeDofMode == Xr3DofMode.ANCHOR) {
+            xrSession.recenterAnchor()
+            deps.launcherViewModel.postBanner("VITURE Anchor recentered")
         }
     }
 
@@ -474,6 +489,7 @@ private fun buildGamepadActionDispatcher(
             onBack = callbacks.onBack,
             onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
             onConfirmFeedback = { feedback.onConfirm(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+            onRecenterXrAnchor = callbacks.onRecenterXrAnchor,
         )
     }
 
@@ -484,6 +500,7 @@ private fun OdinDeckLoadedLocals(
     prefs: LauncherPreferences,
     focusMemoryStore: FocusMemoryStore,
     stageFocusRestoreEpoch: Int,
+    onRecenterXrAnchor: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     OdinDeckTheme(themePack = themePack, activeConsoleSlug = activeConsoleSlug) {
@@ -494,6 +511,7 @@ private fun OdinDeckLoadedLocals(
             LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
             LocalShowRetroAchievements provides prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
             LocalStageFocusRestoreEpoch provides stageFocusRestoreEpoch,
+            LocalXrAnchorRecenter provides onRecenterXrAnchor,
             content = content,
         )
     }
@@ -563,6 +581,7 @@ private fun OdinDeckLoadedHost(
             onBackFeedback = { feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
         )
     }
+    val recenterXrAnchor: () -> Unit = { HostNavCoordinator.recenterXrAnchorIfAnchored(deps, xrSession) }
     val sideCallbacks =
         HostSideEffectCallbacks(
             onClearPcStreamLaunch = { fromPcStream = false },
@@ -571,11 +590,13 @@ private fun OdinDeckLoadedHost(
             onResetSettingsFocus = { settingsFocusState = SettingsFocusReducer.initial() },
             onBack = performBack,
             onRecoverStageFocus = { recoveryCount += 1 },
+            onRecenterXrAnchor = recenterXrAnchor,
         )
     val dispatchGamepadAction = buildGamepadActionDispatcher(shellState, focusState, sideCallbacks, feedback, rootView, prefs)
     val streams = HostEventStreams(gamepadActions, resumeEvents, focusRecoveryEvents)
     OdinDeckSideEffects(trackedDeps, shellState, focusState, fromPcStream, streams, mainStageHasFocus, prefs, feedback, sideCallbacks)
-    OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, remember { FocusMemoryStore() }, stageFocusRestoreEpoch) {
+    val memoryStore = remember { FocusMemoryStore() }
+    OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, memoryStore, stageFocusRestoreEpoch, recenterXrAnchor) {
         OdinDeckShell(
             deps = trackedDeps,
             state = shellState,
@@ -605,6 +626,7 @@ private data class HostSideEffectCallbacks(
     val onResetSettingsFocus: () -> Unit,
     val onBack: () -> Unit,
     val onRecoverStageFocus: () -> Unit = {},
+    val onRecenterXrAnchor: () -> Unit = {},
 )
 
 @Composable
@@ -757,6 +779,7 @@ private fun OdinDeckSideEffects(
                 onBack = latestCallbacks.onBack,
                 onTabFeedback = { feedback.onTabSwitch(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
                 onConfirmFeedback = { feedback.onConfirm(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
+                onRecenterXrAnchor = latestCallbacks.onRecenterXrAnchor,
             )
         }
     }
@@ -1378,6 +1401,8 @@ private fun SettingsStage(
         libraryScrapeProgress = libraryScrapeProgress,
         detectedDisplays = companionState.detectedDisplays,
         externalPlugins = externalPlugins,
+        xrState = companionState.xrState,
+        livePitchFlow = launcherVm.companionRuntime.externalPluginBridge.livePitchDegrees,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,

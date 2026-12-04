@@ -1,6 +1,6 @@
 # VITURE Beast XR Plugin & External Monitor Setup Guide
 
-Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **OdinDeck** (`v1.3.3+`). OdinDeck automatically detects external displays, routes games and emulators onto the big screen, optionally enables **10-Foot Couch Mode TV Scaling**, and pairs with the standalone **VITURE Beast XR Plugin APK** (`dev.odindeck.plugin.viturebeast`) over Android's bound-service AIDL bridge (`dev.odindeck.PLUGIN`) for full XR controls.
+Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **OdinDeck** (`v1.3.5+`). OdinDeck automatically detects external displays, routes games and emulators onto the big screen, optionally enables **10-Foot Couch Mode TV Scaling**, and pairs with the standalone **VITURE Beast XR Plugin APK** (`dev.odindeck.plugin.viturebeast`) over Android's bound-service AIDL bridge (`dev.odindeck.PLUGIN`) for full XR controls.
 
 ---
 
@@ -41,7 +41,7 @@ You only need to install the plugin APK once. It has **no home-screen launcher i
 3. Scroll down to **External APK Plugins (`dev.odindeck.PLUGIN`)**.
 4. Tap **Refresh External Plugins** if the plugin does not appear immediately.
 5. Confirm **VITURE Beast XR** is listed with its toggle switched **On** and its status line reads:
-   `dev.odindeck.plugin.viturebeast • v1.0.0 • Bound`
+   `dev.odindeck.plugin.viturebeast • v1.2.0 • Bound`
 
 ### Step 3 — Configure External Display & XR Settings
 1. In **OdinDeck Settings**, open **Dual-Screen & XR** from the left rail.
@@ -55,7 +55,7 @@ You only need to install the plugin APK once. It has **no home-screen launcher i
      - **Companion Deck** *(shows the 4-card Artwork / Telemetry / RA / Controls deck on your handheld screen)*
    - **UltraWide 32:9 Mode:** Toggle **On** if you want PC streaming via Apollo/Artemis to launch your 32:9 UltraWide Apollo profile when glasses are connected.
    - **Apollo 32:9 App UUID:** Leave blank for **Auto-detect** (OdinDeck automatically looks for an Apollo app whose name contains `32:9`, `ultrawide`, or `viture`), or paste a specific Apollo App UUID manually.
-   - **Glance-Down Dimming:** Turn **On** if you want the glasses' electrochromic lenses to switch to transparent automatically when you look down at your handheld/controls or surroundings:
+   - **Auto-Transparency (Glance-Down):** Turn **On** if you want the glasses' electrochromic lenses to switch to transparent automatically when you look down while in **Anchor (3DoF)** mode (a live pitch readout appears directly below the toggle when glasses are connected, automatically falling back from Pose to Raw IMU after 2 seconds on older Beast firmware):
      - **Trigger Pitch:** Choose **`-15°`** (slight nod down), **`-22°`** *(default, balanced)*, or **`-30°`** (deliberate look down). Looking back up by `8°` (hysteresis band) restores your saved dimming level cleanly without flickering.
      - **Debounce:** Choose **`150 ms`** (snappy), **`250 ms`** *(default)*, or **`400 ms`** (ignores quick head bobs).
 
@@ -70,10 +70,12 @@ Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`*
 - **3DoF Mode:** Cycles through **0DoF → Anchor → Smooth Follow** (all running in Beast Native Mode so Display Size and Distance stay active in every mode).
 - **3D SBS (3840×1080):** Manually toggle Side-by-Side 3D mode on or off.
 - **UltraWide 32:9:** Toggle the 32:9 aspect mode and Apollo UltraWide PC streaming profile.
-- **Auto-Transparency (Glance-Down):** Toggle automatic glance-down electrochromic transparency on or off directly from Quick Console (active anytime glasses are plugged in, both while browsing and in-game).
+- **Recenter Anchor:** Appears while in **Anchor** mode (also triggered anytime in Anchor mode by pressing the dedicated physical **bottom-right button** below the right joystick on the AYN Odin 3 Pro—its Back function is disabled in OdinDeck so it only recenters Anchor). Recenters hardware 3DoF and updates the Auto-Transparency pitch baseline.
+- **Auto-Transparency (Glance-Down):** Toggle automatic glance-down electrochromic transparency on or off directly from Quick Console (runs only in **Anchor** mode and adjusts automatically when you recenter).
+- **Instant Clear Lenses / Restore Lens Tint:** 1-tap toggle right next to Dimming to clear the electrochromic lenses immediately or restore your saved dimming level.
 - **Display Size (`−` / `+`):** Step cleanly through Beast's 5 native virtual screen sizes (**Small**, **Medium**, **Large**, **Extra**, **Ultra**).
 - **Distance (`−` / `+`):** Adjust virtual screen depth across Beast's full **`1`–`10`** range.
-- **Dimming (`−` / `+`):** Adjust electrochromic lens tint across Beast's **`0`** (clear) to **`8`** (darkest) levels. Shows **`Dimming (Auto-Transparent)`** while Glance-Down Transparency is active.
+- **Dimming (`−` / `+`):** Adjust electrochromic lens tint across Beast's **`0`** (clear) to **`8`** (darkest) levels. Shows **`Dimming (Cleared)`** while Instant Clear is active and **`Dimming (Auto-Transparent)`** while Glance-Down Transparency is active.
 - **Handheld Screen:** 1-tap live toggle between **`Pure OLED Black`** and **`Companion Deck`** (also shown whenever any standard USB-C/HDMI external monitor or TV is connected).
 
 ---
@@ -82,12 +84,9 @@ Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`*
 
 Because the official VITURE Android SDK is proprietary, it is **not** committed to this MIT repository. If you have the official VITURE Android SDK `.aar` / `.jar` and want direct hardware control instead of `ADAPTER_FALLBACK`:
 
-1. Place the official VITURE SDK `.aar` (or `.jar`) inside `plugins/viture-beast-plugin/libs/`.
-2. Open `plugins/viture-beast-plugin/build.gradle.kts` and change the `libs` dependency line from `compileOnly` to `implementation` so Gradle packages the SDK into the plugin APK:
-   ```kotlin
-   implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
-   ```
-3. Confirm the SDK exposes `com.viture.sdk.VitureSdk` or `com.viture.glasses.VitureManager` (the class names probed by `ReflectiveVitureSdkAdapter.kt`). If VITURE's SDK version uses different class/method names, update `ReflectiveVitureSdkAdapter.kt` to match.
+1. Extract the official **VITURE XR Glasses SDK for Android** (`include/viture_glasses_provider.h` and `android/arm64-v8a/libglasses.so`) to a local folder (kept outside Git).
+2. Add `vitureSdkDir=/path/to/VITURE_XR_Glasses_SDK_for_Android` to `local.properties` (gitignored) or pass `-PvitureSdkDir=...` to Gradle.
+3. Gradle automatically enables the CMake JNI bridge (`plugins/viture-beast-plugin/src/main/cpp/viture_beast_jni.cpp`) and packages `libglasses.so` into `:viture-beast-plugin`.
 4. Rebuild and install `:viture-beast-plugin`:
    ```bash
    ./gradlew :viture-beast-plugin:assembleDebug
@@ -102,7 +101,7 @@ Run through these six checks in order:
 
 1. **Test 1 — Plugin Discovery & AIDL Binding (No Glasses Needed Yet):**
    - Open **Settings → Plugins** → **External APK Plugins**.
-   - **Expected result:** `VITURE Beast XR` appears with toggle **On** and status **`dev.odindeck.plugin.viturebeast • v1.0.0 • Bound`** (not `Error` or `Disconnected`).
+   - **Expected result:** `VITURE Beast XR` appears with toggle **On** and status **`dev.odindeck.plugin.viturebeast • v1.2.0 • Bound`** (not `Error` or `Disconnected`).
 2. **Test 2 — USB & Display Detection:**
    - Plug your VITURE Beast glasses (or USB-C monitor) into your handheld's USB-C port.
    - Open **Settings → Dual-Screen & XR** and tap **Refresh** on **Detected Displays**.

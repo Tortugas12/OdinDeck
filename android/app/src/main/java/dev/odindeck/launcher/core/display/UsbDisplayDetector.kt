@@ -9,7 +9,7 @@ object UsbDisplayDetector {
     val VITURE_BEAST_PRODUCT_IDS: Set<Int> = setOf(0x1201, 0x1211, 0x1221)
 
     private val VITURE_NAME_TOKENS = listOf("viture", "beast")
-    private val TV_NAME_TOKENS = setOf("tv", "hdmi", "lg", "samsung", "sony", "hisense", "tcl")
+    private val TV_NAME_TOKENS = setOf("tv", "lg", "samsung", "sony", "hisense", "tcl")
     private const val TV_4K_MIN_WIDTH_PX = 3840
     private const val ASPECT_TOLERANCE = 0.02f
 

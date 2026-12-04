@@ -85,6 +85,8 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import dev.odindeck.plugin.XrDeviceStateDto
+import kotlinx.coroutines.flow.StateFlow
 
 internal enum class SettingsCategory(
     val title: String,
@@ -121,6 +123,8 @@ internal data class SettingsScreenData(
     val libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     val detectedDisplays: List<ClassifiedDisplay> = emptyList(),
     val externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
+    val xrState: XrDeviceStateDto? = null,
+    val livePitchFlow: StateFlow<Float?>? = null,
 )
 
 internal class RommFormState(
@@ -226,6 +230,8 @@ fun SettingsScreen(
     libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     detectedDisplays: List<ClassifiedDisplay> = emptyList(),
     externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
+    xrState: XrDeviceStateDto? = null,
+    livePitchFlow: StateFlow<Float?>? = null,
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -274,8 +280,35 @@ fun SettingsScreen(
             libraryScrapeProgress = libraryScrapeProgress,
             detectedDisplays = detectedDisplays,
             externalPlugins = externalPlugins,
+            xrState = xrState,
+            livePitchFlow = livePitchFlow,
         )
 
+    SettingsScreenLayout(
+        visibleCategories = visibleCategories,
+        selectedCategory = selectedCategory,
+        data = data,
+        activeFocusState = activeFocusState,
+        updateFocusState = updateFocusState,
+        onSelectSection = onSelectSection,
+        detailFirstFocus = detailFirstFocus,
+        actions = actions,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SettingsScreenLayout(
+    visibleCategories: List<SettingsCategory>,
+    selectedCategory: SettingsCategory,
+    data: SettingsScreenData,
+    activeFocusState: SettingsFocusState,
+    updateFocusState: (SettingsFocusState) -> Unit,
+    onSelectSection: ((String) -> Unit)?,
+    detailFirstFocus: FocusRequester,
+    actions: SettingsActions,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier =
             modifier
@@ -480,6 +513,8 @@ private fun LazyListScope.settingsDetailItems(
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
+                xrState = data.xrState,
+                livePitchFlow = data.livePitchFlow,
             )
         SettingsCategory.APPEARANCE ->
             appearanceSettingsItems(data.prefs, data.availableThemes, detailFirstFocus, actions)
