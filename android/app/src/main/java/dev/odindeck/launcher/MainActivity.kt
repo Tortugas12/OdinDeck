@@ -37,9 +37,12 @@ import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity() {
 
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
+    private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
@@ -173,12 +177,24 @@ class MainActivity : ComponentActivity() {
                 swapNintendoButtons = prefs.swapNintendoButtons
             }
         }
+        lifecycleScope.launch {
+            companionRuntime.sessionBus.state
+                .map { it.isInGameOnExternalDisplay }
+                .distinctUntilChanged()
+                .collect { inGameExternal ->
+                    applyExternalGameTouchOnlyWindowMode(inGameExternal)
+                    if (!inGameExternal) {
+                        focusRecoveryEvents.tryEmit(Unit)
+                    }
+                }
+        }
 
         setContent {
             Box(modifier = Modifier.fillMaxSize()) {
                 OdinDeckAppHost(
                     gamepadActions = gamepadActions,
                     resumeEvents = resumeEvents,
+                    focusRecoveryEvents = focusRecoveryEvents,
                     onLaunchIntent = ::launchExternalIntentSafely,
                     onRequestHomeRole = ::requestDefaultHomeRole,
                     onOpenDeviceSettings = ::openAndroidDeviceSettings,
@@ -213,6 +229,23 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveFullscreen()
+            if (!companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
+                focusRecoveryEvents.tryEmit(Unit)
+            }
+        }
+    }
+
+    private fun applyExternalGameTouchOnlyWindowMode(touchOnly: Boolean) {
+        if (touchOnly) {
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+            )
+        } else {
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+            )
         }
     }
 
@@ -273,8 +306,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        when (
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+        return when (
             val decision =
                 KeyDispatchHelper.decide(
                     keyCode = event.keyCode,
@@ -294,6 +330,7 @@ class MainActivity : ComponentActivity() {
             }
             is KeyDispatchDecision.PassThrough -> super.dispatchKeyEvent(event)
         }
+    }
 
     private fun launchExternalIntentSafely(intent: Intent) {
         // Game launches carry an internal target-display extra; strip it so emulators never see it.

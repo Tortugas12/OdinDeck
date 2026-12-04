@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.input
 
+import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -10,7 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import dev.odindeck.launcher.ui.systems.SystemIconPack
 
 data class FocusMemoryEntry(
@@ -83,31 +88,53 @@ internal fun shouldRequestFocusForEpoch(
     enabled: Boolean,
 ): Boolean = enabled && acquiredForEpoch != currentEpoch
 
+internal fun shouldAttemptFocusAcquire(
+    acquiredForEpoch: Int,
+    currentEpoch: Int,
+    enabled: Boolean,
+    isWindowFocused: Boolean,
+): Boolean = isWindowFocused && shouldRequestFocusForEpoch(acquiredForEpoch, currentEpoch, enabled)
+
+internal fun shouldTriggerStageFocusRecovery(
+    hasOverlayOpen: Boolean,
+    mainStageHasFocus: Boolean,
+    isInGameOnExternalDisplay: Boolean,
+): Boolean = !hasOverlayOpen && !mainStageHasFocus && !isInGameOnExternalDisplay
+
+internal fun isDirectionalNavigationKey(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+        keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+        keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+
 /**
- * Increments a monotonic epoch whenever [hasOverlayOpen] transitions from `true` back to `false`,
- * signaling mounted main-stage screens to restore gamepad focus cleanly after drawers/dialogs close.
+ * Increments a monotonic epoch whenever [hasOverlayOpen] transitions from `true` back to `false`
+ * or when [recoveryCount] increments (cold-start window focus, D-pad recovery after touch).
  */
 @Composable
-fun rememberStageFocusRestoreEpoch(hasOverlayOpen: Boolean): Int {
-    var epoch by remember { mutableIntStateOf(0) }
+fun rememberStageFocusRestoreEpoch(
+    hasOverlayOpen: Boolean,
+    recoveryCount: Int = 0,
+): Int {
+    var overlayEpoch by remember { mutableIntStateOf(0) }
     var wasOpen by remember { mutableStateOf(hasOverlayOpen) }
     LaunchedEffect(hasOverlayOpen) {
         if (wasOpen && !hasOverlayOpen) {
-            epoch += 1
+            overlayEpoch += 1
         }
         wasOpen = hasOverlayOpen
     }
-    return epoch
+    return overlayEpoch + recoveryCount
 }
 
 /**
  * Epoch-aware one-shot focus acquisition:
- * - Acquires focus once per `(key, restoreEpoch)` pair; later unrelated state updates never steal focus.
- * - Retries up to 3 frames if a lazy item has not attached its [FocusRequester] yet, and only marks
- *   the epoch acquired when `requestFocus()` actually succeeds.
- * - When [restoreWithStageEpoch] is `true`, closing any drawer or blocking dialog increments
- *   [LocalStageFocusRestoreEpoch] and cleanly hands focus back to the active screen.
+ * - Waits until the host window actually has focus (`LocalWindowInfo.current.isWindowFocused`).
+ * - Requests `InputMode.Keyboard` so cold-start Android Touch Mode does not reject button focus.
+ * - Retries up to 6 frames if a lazy item has not attached its [FocusRequester] yet, and only marks
+ *   the epoch acquired when `requestFocus()` succeeds (checking Boolean return if present).
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RequestInitialFocus(
     focusRequester: FocusRequester,
@@ -118,12 +145,17 @@ fun RequestInitialFocus(
 ) {
     val stageEpoch = if (restoreWithStageEpoch) LocalStageFocusRestoreEpoch.current else 0
     val effectiveEpoch = stageEpoch * 1024 + extraRestoreEpoch
+    val windowInfo = LocalWindowInfo.current
+    val inputModeManager = LocalInputModeManager.current
     var acquiredForEpoch by remember(key) { mutableIntStateOf(-1) }
-    LaunchedEffect(key, enabled, effectiveEpoch) {
-        if (!shouldRequestFocusForEpoch(acquiredForEpoch, effectiveEpoch, enabled)) return@LaunchedEffect
+    LaunchedEffect(key, enabled, effectiveEpoch, windowInfo.isWindowFocused) {
+        if (!shouldAttemptFocusAcquire(acquiredForEpoch, effectiveEpoch, enabled, windowInfo.isWindowFocused)) {
+            return@LaunchedEffect
+        }
         repeat(MAX_FOCUS_ATTACH_RETRIES) {
             withFrameNanos { }
-            val acquired = runCatching { focusRequester.requestFocus() }.isSuccess
+            runCatching { inputModeManager.requestInputMode(InputMode.Keyboard) }
+            val acquired = runCatching { focusRequester.requestFocus() }.getOrDefault(false)
             if (acquired) {
                 acquiredForEpoch = effectiveEpoch
                 return@LaunchedEffect
@@ -132,4 +164,4 @@ fun RequestInitialFocus(
     }
 }
 
-private const val MAX_FOCUS_ATTACH_RETRIES = 3
+private const val MAX_FOCUS_ATTACH_RETRIES = 6

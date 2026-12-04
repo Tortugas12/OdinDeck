@@ -6,7 +6,7 @@ It replaces your stock Android home screen with a fullscreen console interface u
 
 ---
 
-## Highlights (`v1.3.1`)
+## Highlights (`v1.3.2`)
 
 - **Fullscreen Console Interface:** True immersive landscape mode with a clean top HUD (battery, Wi-Fi, Tailscale `TS` badge, clock, and live activity pill), `L1`/`R1` tab switching, epoch-aware analog-stick/D-pad focus restoration across cold start, slide-out drawers, dialogs, filter bars, and Settings, gamepad-trapped floating **App Drawer** (`Select`) and **Quick Console** (`Start`), and a touch-friendly 3-zone bottom hint bar.
 - **External Monitor, Docked Couch Mode & Handheld Screen Toggle (`v1.3.0`):** Auto-detects USB-C monitors, TVs, and VITURE Beast XR glasses (`DisplayManager` + USB VID `0x35CA`), routes emulators and Artemis to the external display with 10-foot Couch Mode TV scaling, and lets you toggle the handheld's built-in display between **Pure OLED Black (Screen-Off)** and **Companion Deck Mode**.
@@ -23,7 +23,7 @@ It replaces your stock Android home screen with a fullscreen console interface u
 Download the latest release APK from the [releases/](releases/) folder (or from GitHub Actions artifacts / GitHub Releases) and install it on your handheld.
 
 ```bash
-adb install -r OdinDeck-v1.3.1-release.apk
+adb install -r OdinDeck-v1.3.2-release.apk
 ```
 
 ### First-Launch Setup

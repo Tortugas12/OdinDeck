@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -90,7 +92,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+        )
         applyImmersiveFullscreen()
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
 
@@ -111,6 +117,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
         displayOrchestrator.onCompanionActivityDetached(currentDisplayId())
         super.onDestroy()
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = false
 
     @Suppress("DEPRECATION")
     private fun currentDisplayId(): Int =
@@ -166,6 +174,10 @@ class SecondaryDisplayPresentation(
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
         )
+        window?.decorView?.apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
         val composeView =
             ComposeView(context).apply {
                 setViewTreeLifecycleOwner(this@SecondaryDisplayPresentation)
@@ -288,7 +300,17 @@ internal fun CompanionRootScreen(
     onCommand: (CompanionCommand) -> Unit,
 ) {
     val contentAlpha = if (state.isDimmed) 0.45f else 1f
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black).alpha(contentAlpha)) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .alpha(contentAlpha)
+                .focusProperties {
+                    canFocus = false
+                    onEnter = { cancelFocusChange() }
+                },
+    ) {
         when (state.mode) {
             CompanionMode.BLACKOUT, CompanionMode.DISCONNECTED ->
                 CompanionBlackoutSurface(onTapToWake = { onCommand(CompanionCommand.ToggleBlackout) })

@@ -1,4 +1,4 @@
-# OdinDeck Architecture & Invariants (`rev_16` / `v1.3.1` on `feature/viture-beast-xr`)
+# OdinDeck Architecture & Invariants (`rev_17` / `v1.3.2` on `feature/viture-beast-xr`)
 
 `OdinDeck` (`dev.odindeck.launcher`, debug ID `dev.odindeck.launcher.debug`) is a modular, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, and modern Android handhelds. The workspace is organized into three Gradle modules—`:app` (main launcher), `:plugin-api` (MIT AIDL/JSON IPC contract), and `:viture-beast-plugin` (MIT-clean companion plugin APK)—backed by Room `version = 2` (`MIGRATION_1_2`), Preferences DataStore, least-privilege SAF storage, Coil 3 caching, and GitHub Actions CI release signing.
 
@@ -8,6 +8,9 @@
 
 - **True Fullscreen Immersive Mode (`MainActivity` + `OdinDeckAppHost`):** Configures `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` and hides system bars via `WindowInsetsControllerCompat` with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`.
 - **Cold-Start Preferences Gate (`SettingsViewModel` + `OdinDeckAppHost`):** Renders only a themed background `Surface` until `preferencesLoaded == true`, eliminating cold-start Onboarding flashes.
+- **Cold-Start Touch-Mode Exit, Self-Healing Focus Recovery & Touch-Only Companion Invariants (`InitialFocusHelper.kt`, `MainActivity.kt`, `SecondaryDisplayActivity.kt`):**
+  - `RequestInitialFocus` waits for `LocalWindowInfo.current.isWindowFocused`, requests `InputMode.Keyboard` to exit Android cold-start Touch Mode, and checks `requestFocus()`'s return value across up to 6 frames. `MainActivity` emits `focusRecoveryEvents` on window focus / directional D-pad presses, which is a strict NO-OP whenever `mainStageHasFocus == true`.
+  - All secondary/companion surfaces (`SecondaryDisplayActivity`, `SecondaryDisplayPresentation`, `CompanionRootScreen`, and `MainActivity` while `isInGameOnExternalDisplay == true`) enforce `FLAG_NOT_FOCUSABLE | FLAG_ALT_FOCUSABLE_IM` and `.focusProperties { canFocus = false }` so secondary screens stay strictly touch-only and never steal gamepad focus from the main screen or running game.
 - **Epoch-Aware One-Shot Focus & Overlay Restoration Invariant (`InitialFocusHelper.kt` & `FocusMemoryStore`):**
   - `OdinDeckAppHost` provides `LocalStageFocusRestoreEpoch` via `rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen)` (including `SaveConflictDialog`), incrementing whenever any slide-out drawer or blocking dialog closes so mounted main-stage screens cleanly reclaim focus on the last-focused item from `FocusMemoryStore`.
   - `RequestInitialFocus` tracks `acquiredForEpoch` (`shouldRequestFocusForEpoch`), retries up to 3 frames for lazy items, and only marks acquired when `requestFocus()` succeeds. Overlays (`ConsoleDialog`, `AppDrawerOverlay`) pass `restoreWithStageEpoch = false`.

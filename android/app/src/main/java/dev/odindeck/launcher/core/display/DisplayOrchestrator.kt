@@ -441,7 +441,11 @@ class DisplayOrchestrator
             val intent =
                 Intent().apply {
                     setClassName(context.packageName, COMPANION_ACTIVITY_CLASS)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_NO_USER_ACTION,
+                    )
                 }
             val am = context.getSystemService(ActivityManager::class.java)
             val allowedOnDisplay =

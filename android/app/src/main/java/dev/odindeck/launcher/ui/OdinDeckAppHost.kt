@@ -20,12 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -71,6 +73,7 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.shouldTriggerStageFocusRecovery
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
@@ -85,9 +88,11 @@ import dev.odindeck.launcher.ui.systems.SystemIconPack
 import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 private data class HostModalState(
     val quickActionsGame: GameItem? = null,
@@ -398,6 +403,7 @@ fun OdinDeckAppHost(
     onPickRomFolder: () -> Unit,
     onPickBiosFolder: () -> Unit,
     onPickThemesFolder: () -> Unit,
+    focusRecoveryEvents: SharedFlow<Unit> = remember { MutableSharedFlow() },
     onEnsureNotificationPermission: () -> Unit = {},
     onOpenDeviceSettings: () -> Unit = {},
     onPickSystemIcon: (platformId: String, slug: String) -> Unit = { _, _ -> },
@@ -442,6 +448,7 @@ fun OdinDeckAppHost(
         themePack = if (couchModeActive) themePack.copy(fontScale = couchFontScale) else themePack,
         gamepadActions = gamepadActions,
         resumeEvents = resumeEvents,
+        focusRecoveryEvents = focusRecoveryEvents,
     )
 }
 
@@ -492,6 +499,12 @@ private fun OdinDeckLoadedLocals(
     }
 }
 
+private data class HostEventStreams(
+    val gamepadActions: SharedFlow<GamepadAction>,
+    val resumeEvents: SharedFlow<Long>,
+    val focusRecoveryEvents: SharedFlow<Unit>,
+)
+
 @Composable
 private fun OdinDeckLoadedHost(
     deps: HostDeps,
@@ -499,6 +512,7 @@ private fun OdinDeckLoadedHost(
     themePack: dev.odindeck.launcher.data.theme.ThemePack,
     gamepadActions: SharedFlow<GamepadAction>,
     resumeEvents: SharedFlow<Long>,
+    focusRecoveryEvents: SharedFlow<Unit>,
 ) {
     val focusedGame by deps.launcherViewModel.focusedGame.collectAsStateWithLifecycle()
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
@@ -511,12 +525,14 @@ private fun OdinDeckLoadedHost(
         mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs))
     }
     var modalState by remember { mutableStateOf(HostModalState()) }
-    var lastLaunchWasPcStream by remember { mutableStateOf(false) }
+    var fromPcStream by remember { mutableStateOf(false) }
     var focusedPlatform by remember { mutableStateOf<PlatformItem?>(null) }
     var focusedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
     var settingsFocusState by remember { mutableStateOf(SettingsFocusReducer.initial()) }
     var filterEditingFieldKey by remember { mutableStateOf<String?>(null) }
-    val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { lastLaunchWasPcStream = true }) }
+    var mainStageHasFocus by remember { mutableStateOf(false) }
+    var recoveryCount by remember { mutableIntStateOf(0) }
+    val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { fromPcStream = true }) }
     val applyNav: (ConsoleNavState) -> Unit = { updated ->
         if (updated.activeTab != navState.activeTab) {
             trackedDeps.launcherViewModel.updateFocusedGame(null)
@@ -529,7 +545,7 @@ private fun OdinDeckLoadedHost(
     }
     val focusState = HostFocusState(focusedGame, focusedPlatform, focusedApp)
     val effectiveModalState = modalState.copy(hasPending3dDialog = pending3dGame != null, hasActiveConflict = activeConflict != null)
-    val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen)
+    val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, recoveryCount)
     val shellState =
         collectShellUiState(navState, prefs, effectiveModalState, settingsFocusState, filterEditingFieldKey, focusState, trackedDeps)
     LaunchedEffect(shellState.visibleTabs) {
@@ -549,24 +565,16 @@ private fun OdinDeckLoadedHost(
     }
     val sideCallbacks =
         HostSideEffectCallbacks(
-            onClearPcStreamLaunch = { lastLaunchWasPcStream = false },
+            onClearPcStreamLaunch = { fromPcStream = false },
             onUpdateNav = applyNav,
             onUpdateModal = { modalState = it },
             onResetSettingsFocus = { settingsFocusState = SettingsFocusReducer.initial() },
             onBack = performBack,
+            onRecoverStageFocus = { recoveryCount += 1 },
         )
     val dispatchGamepadAction = buildGamepadActionDispatcher(shellState, focusState, sideCallbacks, feedback, rootView, prefs)
-    OdinDeckSideEffects(
-        deps = trackedDeps,
-        shellState = shellState,
-        focusState = focusState,
-        lastLaunchWasPcStream = lastLaunchWasPcStream,
-        resumeEvents = resumeEvents,
-        gamepadActions = gamepadActions,
-        prefs = prefs,
-        feedback = feedback,
-        callbacks = sideCallbacks,
-    )
+    val streams = HostEventStreams(gamepadActions, resumeEvents, focusRecoveryEvents)
+    OdinDeckSideEffects(trackedDeps, shellState, focusState, fromPcStream, streams, mainStageHasFocus, prefs, feedback, sideCallbacks)
     OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, remember { FocusMemoryStore() }, stageFocusRestoreEpoch) {
         OdinDeckShell(
             deps = trackedDeps,
@@ -577,6 +585,7 @@ private fun OdinDeckLoadedHost(
             onUpdateFilterEditing = { filterEditingFieldKey = it },
             onFocusPlatform = { focusedPlatform = it },
             onFocusApp = { focusedApp = it },
+            onMainStageFocusChanged = { mainStageHasFocus = it },
             onBack = performBack,
             onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
             onGamepadAction = dispatchGamepadAction,
@@ -595,6 +604,7 @@ private data class HostSideEffectCallbacks(
     val onUpdateModal: (HostModalState) -> Unit,
     val onResetSettingsFocus: () -> Unit,
     val onBack: () -> Unit,
+    val onRecoverStageFocus: () -> Unit = {},
 )
 
 @Composable
@@ -659,8 +669,8 @@ private fun OdinDeckSideEffects(
     shellState: ShellUiState,
     focusState: HostFocusState,
     lastLaunchWasPcStream: Boolean,
-    resumeEvents: SharedFlow<Long>,
-    gamepadActions: SharedFlow<GamepadAction>,
+    streams: HostEventStreams,
+    mainStageHasFocus: Boolean,
     prefs: LauncherPreferences,
     feedback: ConsoleFeedbackManager,
     callbacks: HostSideEffectCallbacks,
@@ -670,6 +680,7 @@ private fun OdinDeckSideEffects(
     val latestShellState by androidx.compose.runtime.rememberUpdatedState(shellState)
     val latestFocusState by androidx.compose.runtime.rememberUpdatedState(focusState)
     val latestLastLaunchWasPcStream by androidx.compose.runtime.rememberUpdatedState(lastLaunchWasPcStream)
+    val latestMainStageHasFocus by androidx.compose.runtime.rememberUpdatedState(mainStageHasFocus)
     val latestPrefs by androidx.compose.runtime.rememberUpdatedState(prefs)
     val latestCallbacks by androidx.compose.runtime.rememberUpdatedState(callbacks)
     val companionRuntime = deps.launcherViewModel.companionRuntime
@@ -677,6 +688,19 @@ private fun OdinDeckSideEffects(
     BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onBack() }
     LaunchedEffect(focusState.focusedGame) {
         sessionBus.updateFocusedGame(focusState.focusedGame)
+    }
+    LaunchedEffect(streams.focusRecoveryEvents, sessionBus) {
+        val tabChanges =
+            sessionBus.state
+                .map { it.activeCardIndex }
+                .distinctUntilChanged()
+                .map { Unit }
+        merge(streams.focusRecoveryEvents, tabChanges).collect {
+            val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
+            if (shouldTriggerStageFocusRecovery(latestShellState.modalState.hasAnyOpen, latestMainStageHasFocus, inGameExternal)) {
+                latestCallbacks.onRecoverStageFocus()
+            }
+        }
     }
     LaunchedEffect(deps.launcherViewModel.companionEffects) {
         deps.launcherViewModel.companionEffects.collect { effect ->
@@ -703,8 +727,8 @@ private fun OdinDeckSideEffects(
         deps.launcherViewModel.postBanner(null)
         deps.settingsViewModel.emitBanner(null)
     }
-    LaunchedEffect(resumeEvents) {
-        resumeEvents.collect { nowMs ->
+    LaunchedEffect(streams.resumeEvents) {
+        streams.resumeEvents.collect { nowMs ->
             deps.streamingServicesViewModel.refresh()
             if (latestLastLaunchWasPcStream) {
                 latestCallbacks.onClearPcStreamLaunch()
@@ -718,8 +742,8 @@ private fun OdinDeckSideEffects(
             )
         }
     }
-    LaunchedEffect(gamepadActions) {
-        gamepadActions.collect { action ->
+    LaunchedEffect(streams.gamepadActions) {
+        streams.gamepadActions.collect { action ->
             HostNavCoordinator.handleGlobalGamepadAction(
                 action = action,
                 navState = latestShellState.navState,
@@ -750,6 +774,7 @@ private fun OdinDeckShell(
     onFocusApp: (InstalledAppItem?) -> Unit,
     onBack: () -> Unit,
     onTabFeedback: () -> Unit,
+    onMainStageFocusChanged: (Boolean) -> Unit = {},
     onGamepadAction: (GamepadAction) -> Unit = {},
     onExitSettings: () -> Unit = onBack,
 ) {
@@ -767,6 +792,7 @@ private fun OdinDeckShell(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .onFocusChanged { onMainStageFocusChanged(it.hasFocus) }
                         .focusProperties { canFocus = !state.modalState.hasAnyOpen },
             ) {
                 if (navState.isHudVisible) {
