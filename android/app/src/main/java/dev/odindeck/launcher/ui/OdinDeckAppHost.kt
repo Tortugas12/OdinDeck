@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -72,6 +71,7 @@ import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
+import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.shouldTriggerStageFocusRecovery
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
@@ -792,8 +792,7 @@ private fun OdinDeckShell(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .onFocusChanged { onMainStageFocusChanged(it.hasFocus) }
-                        .focusProperties { canFocus = !state.modalState.hasAnyOpen },
+                        .mainStageFocusBarrier(state.modalState.hasAnyOpen, onMainStageFocusChanged),
             ) {
                 if (navState.isHudVisible) {
                     ConsoleHudBar(

@@ -41,12 +41,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.config.BrandConfig
@@ -56,6 +56,7 @@ import dev.odindeck.launcher.core.plugin.PluginQuickActionId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 
 @Composable
 fun BoxScope.QuickConsoleDrawer(
@@ -84,10 +85,10 @@ fun BoxScope.QuickConsoleDrawer(
                 .width(316.dp),
     ) {
         val firstFocus = remember { FocusRequester() }
+        val inputModeManager = LocalInputModeManager.current
         LaunchedEffect(visible, isActiveDrawer) {
             if (visible && isActiveDrawer) {
-                withFrameNanos { }
-                runCatching { firstFocus.requestFocus() }
+                acquireFocusWithRetry(firstFocus, inputModeManager)
             }
         }
         Surface(
@@ -141,14 +142,15 @@ private fun QuickDrawerContent(
         modifier =
             Modifier
                 .fillMaxSize()
-                .focusGroup()
                 .focusProperties {
+                    canFocus = false
                     onExit = {
                         if (isActiveDrawer) {
                             cancelFocusChange()
                         }
                     }
-                }.verticalScroll(rememberScrollState())
+                }.focusGroup()
+                .verticalScroll(rememberScrollState())
                 .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

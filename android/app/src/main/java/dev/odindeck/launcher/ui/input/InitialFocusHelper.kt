@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.ui.input
 
 import android.view.KeyEvent
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -12,11 +13,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import dev.odindeck.launcher.ui.systems.SystemIconPack
+import kotlin.math.abs
 
 data class FocusMemoryEntry(
     val lastFocusedItemId: String? = null,
@@ -107,6 +113,33 @@ internal fun isDirectionalNavigationKey(keyCode: Int): Boolean =
         keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
         keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 
+internal fun isAnalogStickDeflected(
+    axisX: Float,
+    axisY: Float,
+    hatX: Float,
+    hatY: Float,
+    threshold: Float = ANALOG_RECOVERY_THRESHOLD,
+): Boolean =
+    abs(axisX) >= threshold ||
+        abs(axisY) >= threshold ||
+        abs(hatX) >= threshold ||
+        abs(hatY) >= threshold
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal suspend fun acquireFocusWithRetry(
+    focusRequester: FocusRequester,
+    inputModeManager: InputModeManager,
+    maxAttempts: Int = MAX_FOCUS_ATTACH_RETRIES,
+): Boolean {
+    repeat(maxAttempts) {
+        withFrameNanos { }
+        runCatching { inputModeManager.requestInputMode(InputMode.Keyboard) }
+        val acquired = runCatching { focusRequester.requestFocus() }.getOrDefault(false)
+        if (acquired) return true
+    }
+    return false
+}
+
 /**
  * Increments a monotonic epoch whenever [hasOverlayOpen] transitions from `true` back to `false`
  * or when [recoveryCount] increments (cold-start window focus, D-pad recovery after touch).
@@ -152,16 +185,25 @@ fun RequestInitialFocus(
         if (!shouldAttemptFocusAcquire(acquiredForEpoch, effectiveEpoch, enabled, windowInfo.isWindowFocused)) {
             return@LaunchedEffect
         }
-        repeat(MAX_FOCUS_ATTACH_RETRIES) {
-            withFrameNanos { }
-            runCatching { inputModeManager.requestInputMode(InputMode.Keyboard) }
-            val acquired = runCatching { focusRequester.requestFocus() }.getOrDefault(false)
-            if (acquired) {
-                acquiredForEpoch = effectiveEpoch
-                return@LaunchedEffect
-            }
+        if (acquireFocusWithRetry(focusRequester, inputModeManager)) {
+            acquiredForEpoch = effectiveEpoch
         }
     }
 }
 
+internal fun Modifier.mainStageFocusBarrier(
+    hasModalOpen: Boolean,
+    onMainStageFocusChanged: (Boolean) -> Unit,
+): Modifier =
+    onFocusChanged { onMainStageFocusChanged(it.hasFocus) }
+        .focusProperties {
+            canFocus = false
+            onEnter = {
+                if (hasModalOpen) {
+                    cancelFocusChange()
+                }
+            }
+        }.focusGroup()
+
 private const val MAX_FOCUS_ATTACH_RETRIES = 6
+private const val ANALOG_RECOVERY_THRESHOLD = 0.5f

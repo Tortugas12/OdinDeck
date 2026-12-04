@@ -101,7 +101,7 @@ object SettingsFocusReducer {
         state.copy(
             selectedCategoryName = normalizeCategory(categoryName),
             editingFieldKey = null,
-            focusFirstDetailControl = false,
+            focusFirstDetailControl = state.zone == SettingsFocusZone.DETAIL_PANE,
         )
 
     fun onEnterTextEdit(
@@ -134,4 +134,17 @@ object SettingsFocusReducer {
                     outcome = SettingsBackOutcome.EXIT_SETTINGS,
                 )
         }
+}
+
+internal fun shouldRequestRailFocus(
+    previousZone: SettingsFocusZone?,
+    currentZone: SettingsFocusZone,
+    previousStageEpoch: Int,
+    currentStageEpoch: Int,
+    railItemAlreadyFocused: Boolean,
+): Boolean {
+    if (currentZone != SettingsFocusZone.CATEGORY_RAIL) return false
+    return previousZone != SettingsFocusZone.CATEGORY_RAIL ||
+        previousStageEpoch != currentStageEpoch ||
+        !railItemAlreadyFocused
 }

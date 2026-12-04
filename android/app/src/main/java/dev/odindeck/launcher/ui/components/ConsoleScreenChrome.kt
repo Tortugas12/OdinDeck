@@ -1,7 +1,10 @@
 package dev.odindeck.launcher.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,11 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,12 +94,11 @@ fun ConsoleTabHeader(
             modifier = Modifier.weight(1f),
         ) {
             if (onBack != null) {
-                FilledTonalIconButton(
+                ConsoleHeaderIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
                     onClick = onBack,
-                    modifier = Modifier.focusProperties { canFocus = false },
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
+                )
             }
             if (leadingBadge != null) {
                 leadingBadge()
@@ -137,15 +141,28 @@ fun ConsoleHeaderIconButton(
     modifier: Modifier = Modifier,
     tint: Color = Color.Unspecified,
 ) {
-    FilledTonalIconButton(
-        onClick = onClick,
-        modifier = modifier.focusProperties { canFocus = false },
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier =
+            modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .focusProperties {
+                    canFocus = false
+                    onEnter = { cancelFocusChange() }
+                }.focusGroup()
+                .pointerInput(onClick) { detectTapGestures { onClick() } },
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (tint == Color.Unspecified) LocalContentColor.current else tint,
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (tint == Color.Unspecified) LocalContentColor.current else tint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

@@ -11,6 +11,7 @@ import android.text.format.DateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -111,10 +112,12 @@ fun ConsoleHudBar(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier =
-            modifier.fillMaxWidth().focusProperties {
-                canFocus = false
-                onEnter = { cancelFocusChange() }
-            },
+            modifier
+                .fillMaxWidth()
+                .focusProperties {
+                    canFocus = false
+                    onEnter = { cancelFocusChange() }
+                }.focusGroup(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),

@@ -1,13 +1,22 @@
 package dev.odindeck.launcher.ui
 
 import android.content.Intent
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.saves.ConflictResolution
@@ -199,8 +208,26 @@ internal fun ConsoleSnackbarOverlay(
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
-        modifier = modifier,
-        action = { ConsoleTextButton(onClick = onDismiss) { Text("Dismiss") } },
+        modifier =
+            modifier
+                .focusProperties {
+                    canFocus = false
+                    onEnter = { cancelFocusChange() }
+                }.focusGroup(),
+        action = {
+            Text(
+                text = "Dismiss",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .focusProperties { canFocus = false }
+                        .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        },
     ) { Text(banner.message) }
 }
 

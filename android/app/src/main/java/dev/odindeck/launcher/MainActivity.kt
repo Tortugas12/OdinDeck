@@ -9,7 +9,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -37,6 +39,7 @@ import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
 import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
@@ -330,6 +333,21 @@ class MainActivity : ComponentActivity() {
             }
             is KeyDispatchDecision.PassThrough -> super.dispatchKeyEvent(event)
         }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_MOVE &&
+            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            isAnalogStickDeflected(
+                axisX = ev.getAxisValue(MotionEvent.AXIS_X),
+                axisY = ev.getAxisValue(MotionEvent.AXIS_Y),
+                hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
+                hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
+            )
+        ) {
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     private fun launchExternalIntentSafely(intent: Intent) {

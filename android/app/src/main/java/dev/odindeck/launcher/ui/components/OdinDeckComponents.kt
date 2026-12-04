@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -780,10 +781,12 @@ fun GamepadHintBar(
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
         modifier =
-            modifier.fillMaxWidth().focusProperties {
-                canFocus = false
-                onEnter = { cancelFocusChange() }
-            },
+            modifier
+                .fillMaxWidth()
+                .focusProperties {
+                    canFocus = false
+                    onEnter = { cancelFocusChange() }
+                }.focusGroup(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),

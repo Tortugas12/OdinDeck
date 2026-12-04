@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -309,7 +310,7 @@ internal fun CompanionRootScreen(
                 .focusProperties {
                     canFocus = false
                     onEnter = { cancelFocusChange() }
-                },
+                }.focusGroup(),
     ) {
         when (state.mode) {
             CompanionMode.BLACKOUT, CompanionMode.DISCONNECTED ->
