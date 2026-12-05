@@ -14,6 +14,7 @@ import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -21,8 +22,19 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val EXTERNAL_GAME_REFOCUS_DELAY_MS = 350L
+internal val POST_LAUNCH_REFOCUS_STEP_DELAYS_MS: List<Long> = listOf(700L, 800L)
 private const val MAX_RECENT_COMPANION_APPS = 4
+private val SAFE_COMPONENT_REGEX = Regex("^[A-Za-z0-9._/$]+$")
+
+internal fun buildRootRefocusCommand(
+    displayId: Int,
+    componentShortName: String?,
+): String? {
+    if (displayId < 0 || componentShortName.isNullOrBlank()) return null
+    val trimmed = componentShortName.trim()
+    if (!SAFE_COMPONENT_REGEX.matches(trimmed) || !trimmed.contains('/')) return null
+    return "am start --display $displayId --activity-reorder-to-front --activity-single-top -n $trimmed"
+}
 
 internal fun resolveCompanionTargetDisplayId(state: CompanionDisplayState): Int? =
     when {
@@ -73,6 +85,7 @@ class CompanionAppLauncher
         private val overlayController: CompanionReturnOverlayController,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private var refocusJob: Job? = null
 
         fun launchOnCompanionDisplay(
             packageName: String,
@@ -118,11 +131,27 @@ class CompanionAppLauncher
                     onRefocusGame = { refocusActiveExternalGame() },
                 )
                 if (canRefocus) {
-                    delay(EXTERNAL_GAME_REFOCUS_DELAY_MS)
-                    refocusActiveExternalGame()
+                    schedulePostLaunchRefocus(expectedCompanionPackage = packageName)
                 }
             }
             return true
+        }
+
+        private fun schedulePostLaunchRefocus(expectedCompanionPackage: String) {
+            refocusJob?.cancel()
+            refocusJob =
+                scope.launch {
+                    for (stepDelayMs in POST_LAUNCH_REFOCUS_STEP_DELAYS_MS) {
+                        delay(stepDelayMs)
+                        val current = sessionBus.state.value
+                        if (!current.isInGameOnExternalDisplay ||
+                            current.activeCompanionAppPackage != expectedCompanionPackage
+                        ) {
+                            return@launch
+                        }
+                        refocusActiveExternalGame()
+                    }
+                }
         }
 
         fun returnToCompanionDeck() {
@@ -159,6 +188,8 @@ class CompanionAppLauncher
         }
 
         fun clearActiveCompanionApp() {
+            refocusJob?.cancel()
+            refocusJob = null
             overlayController.dismiss()
             sessionBus.updateState { current ->
                 if (current.activeCompanionAppPackage == null && current.activeCompanionAppDisplayId == null) {
@@ -190,6 +221,11 @@ class CompanionAppLauncher
             if (allowed) {
                 val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
                 runCatching { context.startActivity(intent, options.toBundle()) }
+            }
+            val componentShort = intent.component?.flattenToShortString()
+            val rootCmd = buildRootRefocusCommand(displayId, componentShort)
+            if (rootCmd != null) {
+                scope.launch { displayOrchestrator.dispatchPcInputCommand(rootCmd) }
             }
         }
     }
