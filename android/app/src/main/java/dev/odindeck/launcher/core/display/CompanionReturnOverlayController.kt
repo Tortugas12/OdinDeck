@@ -150,7 +150,7 @@ class CompanionReturnOverlayController
             onOutsideTouch: () -> Unit = {},
         ): View {
             val container =
-                LinearLayout(uiContext).apply {
+                OverlayPillContainer(uiContext, onOutsideTouch).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     alpha = 0.82f
@@ -162,12 +162,6 @@ class CompanionReturnOverlayController
                             setColor(Color.argb(220, 18, 22, 32))
                             setStroke(dp(uiContext, 1), Color.argb(140, 130, 180, 255))
                         }
-                    setOnTouchListener { _, event ->
-                        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                            onOutsideTouch()
-                        }
-                        false
-                    }
                 }
             val deckBtn = createPillActionLabel(uiContext, "Deck", isPrimary = true)
             attachDragAndTapListener(deckBtn, wm, params, onTap = onReturnToCompanion)
@@ -334,3 +328,15 @@ class CompanionReturnOverlayController
             value: Int,
         ): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), uiContext.resources.displayMetrics).toInt()
     }
+
+private class OverlayPillContainer(
+    context: Context,
+    private val onOutsideTouch: () -> Unit,
+) : LinearLayout(context) {
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onOutsideTouch()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+}

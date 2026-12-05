@@ -359,12 +359,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        companionRuntime.companionAppLauncher.clearActiveCompanionApp()
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.externalPluginBridge.refresh()
+        companionRuntime.companionAppLauncher.clearActiveCompanionApp()
         if (!companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
             companionRuntime.orchestrator.returnToBrowsingMode()
             resumeEvents.tryEmit(System.currentTimeMillis())
+        } else {
+            companionRuntime.companionAppLauncher.onHostResumedDuringExternalGame()
         }
     }
 

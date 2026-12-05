@@ -13,7 +13,10 @@ import org.junit.jupiter.api.Test
 class Rev26CompanionDisplayFocusTest {
     @Test
     fun `buildRootDisplayFocusCommand targets external display ids only`() {
-        assertEquals("input -d 13 tap 1 1", buildRootDisplayFocusCommand(13))
+        assertEquals(
+            "input -d 13 motionevent DOWN 960 1079 && input -d 13 motionevent CANCEL 960 1079",
+            buildRootDisplayFocusCommand(13),
+        )
         assertNull(buildRootDisplayFocusCommand(0))
         assertNull(buildRootDisplayFocusCommand(-1))
     }
@@ -47,8 +50,8 @@ class Rev26CompanionDisplayFocusTest {
     }
 
     @Test
-    fun `companionAutoRefocusGame defaults to false with 2500ms debounce`() {
+    fun `companionAutoRefocusGame defaults to false with 350ms debounce`() {
         assertFalse(LauncherPreferences().companionAutoRefocusGame)
-        assertEquals(2_500L, OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS)
+        assertEquals(350L, OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS)
     }
 }

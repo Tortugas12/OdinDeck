@@ -89,6 +89,7 @@ data class LauncherPreferences(
     val dualScreenYieldExclusions: Set<String> = emptySet(),
     val companionReturnPillEnabled: Boolean = true,
     val companionAutoRefocusGame: Boolean = false,
+    val companionAutoRefocusDelayMs: Int = DEFAULT_COMPANION_AUTO_REFOCUS_DELAY_MS,
     val recentCompanionAppPackages: List<String> = emptyList(),
     val externalDisplayAutoRoute: Boolean = true,
     val couchModeTvScaling: Boolean = true,
@@ -121,6 +122,8 @@ data class LauncherPreferences(
         const val HANDHELD_MODE_COMPANION_DECK = "COMPANION_DECK"
         const val DEFAULT_GLANCE_DOWN_PITCH_DEG = -22
         const val DEFAULT_GLANCE_DOWN_DEBOUNCE_MS = 250
+        const val DEFAULT_COMPANION_AUTO_REFOCUS_DELAY_MS = 350
+        val ALLOWED_COMPANION_REFOCUS_DELAYS_MS: List<Int> = listOf(350, 1000, 2500)
         const val BUILTIN_DARK_ID = "odindeck_dark"
         const val BUILTIN_OLED_ID = "odindeck_oled"
         const val BUILTIN_LIGHT_ID = "odindeck_light"
@@ -217,6 +220,7 @@ class ThemePackRepository {
     private val keyDualScreenYieldExclusions = stringSetPreferencesKey("dual_screen_yield_exclusions")
     private val keyCompanionReturnPillEnabled = booleanPreferencesKey("companion_return_pill_enabled")
     private val keyCompanionAutoRefocusGame = booleanPreferencesKey("companion_auto_refocus_game")
+    private val keyCompanionAutoRefocusDelayMs = intPreferencesKey("companion_auto_refocus_delay_ms")
     private val keyRecentCompanionAppPackages = stringPreferencesKey("recent_companion_app_packages")
     private val keyExternalDisplayAutoRoute = booleanPreferencesKey("external_display_auto_route")
     private val keyCouchModeTvScaling = booleanPreferencesKey("couch_mode_tv_scaling")
@@ -490,6 +494,9 @@ class ThemePackRepository {
         p[keyDualScreenYieldExclusions] = updated.dualScreenYieldExclusions
         p[keyCompanionReturnPillEnabled] = updated.companionReturnPillEnabled
         p[keyCompanionAutoRefocusGame] = updated.companionAutoRefocusGame
+        p[keyCompanionAutoRefocusDelayMs] =
+            updated.companionAutoRefocusDelayMs.takeIf { it in LauncherPreferences.ALLOWED_COMPANION_REFOCUS_DELAYS_MS }
+                ?: LauncherPreferences.DEFAULT_COMPANION_AUTO_REFOCUS_DELAY_MS
         p[keyRecentCompanionAppPackages] =
             updated.recentCompanionAppPackages
                 .filter { it.isNotBlank() }
@@ -550,6 +557,33 @@ class ThemePackRepository {
             sbs3dAlwaysGameIds = p.orDefault(keySbs3dAlwaysGameIds, emptySet()),
             sbs3dNeverPromptGameIds = p.orDefault(keySbs3dNeverPromptGameIds, emptySet()),
             disabledExternalPluginIds = p.orDefault(keyDisabledExternalPlugins, emptySet()),
+        )
+
+    private fun LauncherPreferences.withDualScreenPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
+        copy(
+            dualScreenAutoLaunch = p.orDefault(keyDualScreenAutoLaunch, true),
+            dualScreenOledShift = p.orDefault(keyDualScreenOledShift, true),
+            dualScreenBlackoutOnIdle = p.orDefault(keyDualScreenBlackoutOnIdle, false),
+            dualScreenDisplayOverrideId = p.orDefault(keyDualScreenDisplayOverrideId, -1),
+            dualScreenRetroArchPort =
+                sanitizeRetroArchPort(
+                    p.orDefault(keyDualScreenRetroArchPort, LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT),
+                ),
+            dualScreenYieldExclusions = p.orDefault(keyDualScreenYieldExclusions, emptySet()),
+            companionReturnPillEnabled = p.orDefault(keyCompanionReturnPillEnabled, true),
+            companionAutoRefocusGame = p.orDefault(keyCompanionAutoRefocusGame, false),
+            companionAutoRefocusDelayMs =
+                p
+                    .orDefault(keyCompanionAutoRefocusDelayMs, LauncherPreferences.DEFAULT_COMPANION_AUTO_REFOCUS_DELAY_MS)
+                    .takeIf { it in LauncherPreferences.ALLOWED_COMPANION_REFOCUS_DELAYS_MS }
+                    ?: LauncherPreferences.DEFAULT_COMPANION_AUTO_REFOCUS_DELAY_MS,
+            recentCompanionAppPackages =
+                p[keyRecentCompanionAppPackages]
+                    ?.split("|")
+                    ?.filter { it.isNotBlank() }
+                    ?.distinct()
+                    ?.take(4)
+                    ?: emptyList(),
         )
 
     private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences {
@@ -620,25 +654,7 @@ class ThemePackRepository {
             enabledScraperIds = p.orDefault(keyEnabledScrapers, LauncherPreferences.DEFAULT_ENABLED_SCRAPERS),
             favoritePlatformSlugs = p.orDefault(keyFavoritePlatforms, emptySet()),
             enabledPluginIds = resolvedPlugins,
-            dualScreenAutoLaunch = p.orDefault(keyDualScreenAutoLaunch, true),
-            dualScreenOledShift = p.orDefault(keyDualScreenOledShift, true),
-            dualScreenBlackoutOnIdle = p.orDefault(keyDualScreenBlackoutOnIdle, false),
-            dualScreenDisplayOverrideId = p.orDefault(keyDualScreenDisplayOverrideId, -1),
-            dualScreenRetroArchPort =
-                sanitizeRetroArchPort(
-                    p.orDefault(keyDualScreenRetroArchPort, LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT),
-                ),
-            dualScreenYieldExclusions = p.orDefault(keyDualScreenYieldExclusions, emptySet()),
-            companionReturnPillEnabled = p.orDefault(keyCompanionReturnPillEnabled, true),
-            companionAutoRefocusGame = p.orDefault(keyCompanionAutoRefocusGame, false),
-            recentCompanionAppPackages =
-                p[keyRecentCompanionAppPackages]
-                    ?.split("|")
-                    ?.filter { it.isNotBlank() }
-                    ?.distinct()
-                    ?.take(4)
-                    ?: emptyList(),
-        ).withXrPreferences(p)
+        ).withDualScreenPreferences(p).withXrPreferences(p)
     }
 }
 

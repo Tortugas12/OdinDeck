@@ -82,12 +82,7 @@ internal fun LazyListScope.dualScreenSettingsItems(
         }
     }
     item(key = "companion_auto_refocus_game") {
-        ConsoleToggleRow(
-            label = "Auto-Refocus Game After Companion Touch (2.5s)",
-            checked = prefs.companionAutoRefocusGame,
-        ) { enabled ->
-            actions.onUpdatePrefs { it.copy(companionAutoRefocusGame = enabled) }
-        }
+        CompanionAutoRefocusSetting(prefs = prefs, actions = actions)
     }
     item(key = "companion_overlay_permission") {
         CompanionOverlayPermissionCard(onOpenOverlaySettings = actions.onOpenOverlayPermissionSettings)
@@ -119,6 +114,43 @@ internal fun LazyListScope.dualScreenSettingsItems(
     }
     item(key = "xr_display_block") {
         XrDisplaySettingsBlock(prefs, activeEditingFieldKey, onRequestTextEdit, actions, xrState, liveImuFlow)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CompanionAutoRefocusSetting(
+    prefs: LauncherPreferences,
+    actions: SettingsActions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConsoleToggleRow(
+            label = "Auto-Refocus Game After Companion Touch",
+            checked = prefs.companionAutoRefocusGame,
+        ) { enabled ->
+            actions.onUpdatePrefs { it.copy(companionAutoRefocusGame = enabled) }
+        }
+        if (prefs.companionAutoRefocusGame) {
+            val options =
+                listOf(
+                    350 to "0.35s (Fast)",
+                    1000 to "1.0s",
+                    2500 to "2.5s (Typing)",
+                )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { (delayMs, label) ->
+                    ConsoleSelectableButton(
+                        selected = prefs.companionAutoRefocusDelayMs == delayMs,
+                        onClick = { actions.onUpdatePrefs { it.copy(companionAutoRefocusDelayMs = delayMs) } },
+                    ) {
+                        Text(label)
+                    }
+                }
+            }
+        }
     }
 }
 
