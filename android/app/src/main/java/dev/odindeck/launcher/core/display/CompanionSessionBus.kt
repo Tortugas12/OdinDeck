@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,13 +57,15 @@ data class CompanionDisplayState(
     val couchModeActive: Boolean = false,
     val isSession3dSbsActive: Boolean = false,
     val isExternalMainPresentationShowing: Boolean = false,
+    val isExternalMainActivityShowing: Boolean = false,
     val xrGlanceDownEnabled: Boolean = true,
     val xrState: XrDeviceStateDto? = null,
     val activeCompanionAppPackage: String? = null,
     val activeCompanionAppDisplayId: Int? = null,
 ) {
     val isInGameOnExternalDisplay: Boolean get() = activeExternalDisplayId != null && activeGame != null
-    val isHandheldExternalOverlayActive: Boolean get() = isInGameOnExternalDisplay || isExternalMainPresentationShowing
+    val isExternalMainActive: Boolean get() = isExternalMainActivityShowing || isExternalMainPresentationShowing
+    val isHandheldExternalOverlayActive: Boolean get() = isInGameOnExternalDisplay || isExternalMainActive
 }
 
 sealed interface CompanionCommand {
@@ -138,6 +141,18 @@ class CompanionSessionBus
         private val mutableCommands = MutableSharedFlow<CompanionCommand>(extraBufferCapacity = 16)
         val commands: SharedFlow<CompanionCommand> = mutableCommands.asSharedFlow()
 
+        private val activeCommandHost = AtomicReference(COMMAND_HOST_MAIN)
+
+        fun claimCommandHost(hostId: String) {
+            activeCommandHost.set(hostId)
+        }
+
+        fun releaseCommandHost(hostId: String) {
+            activeCommandHost.compareAndSet(hostId, COMMAND_HOST_MAIN)
+        }
+
+        fun isCommandHost(hostId: String): Boolean = activeCommandHost.get() == hostId
+
         fun updateState(transform: (CompanionDisplayState) -> CompanionDisplayState) {
             mutableState.update(transform)
         }
@@ -157,4 +172,9 @@ class CompanionSessionBus
         }
 
         fun dispatchCommand(command: CompanionCommand): Boolean = mutableCommands.tryEmit(command)
+
+        companion object {
+            const val COMMAND_HOST_MAIN = "main"
+            const val COMMAND_HOST_EXTERNAL = "external_main"
+        }
     }

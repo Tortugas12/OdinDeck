@@ -109,7 +109,7 @@ class DisplayOrchestrator
         private var prefsJob: Job? = null
         private var latestPrefs: LauncherPreferences = LauncherPreferences()
         private val companionSurface = CompanionSurfaceHost(context)
-        private val externalMainHost = ExternalMainPresentationHost(sessionBus)
+        internal val externalMainHost = ExternalMainHost(context, sessionBus)
         private var hostActivityRef: WeakReference<Activity>? = null
         private var lastKnownDisplayIds: Set<Int> = emptySet()
         private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
@@ -419,6 +419,7 @@ class DisplayOrchestrator
         companion object {
             const val EXTRA_TARGET_DISPLAY_ID = "dev.odindeck.launcher.extra.TARGET_DISPLAY_ID"
             const val COMPANION_ACTIVITY_CLASS = "dev.odindeck.launcher.ui.companion.SecondaryDisplayActivity"
+            const val EXTERNAL_MAIN_ACTIVITY_CLASS = "dev.odindeck.launcher.ui.companion.ExternalMainActivity"
         }
     }
 
@@ -524,17 +525,52 @@ private class CompanionSurfaceHost(
     }
 }
 
-private class ExternalMainPresentationHost(
+internal fun DisplayOrchestrator.onExternalMainActivityAttached(displayId: Int) {
+    externalMainHost.onActivityAttached(displayId)
+}
+
+internal fun DisplayOrchestrator.onExternalMainActivityDetached(displayId: Int) {
+    externalMainHost.onActivityDetached(displayId)
+}
+
+internal class ExternalMainHost(
+    private val context: Context,
     private val sessionBus: CompanionSessionBus,
 ) {
     private var activePresentation: ExternalMainPresentation? = null
     private var factory: ((Activity, Display) -> ExternalMainPresentation)? = null
+    private var activeActivityDisplayId: Int? = null
+    private var lastLaunchAttemptMs: Long = 0L
 
     fun registerFactory(factory: (Activity, Display) -> ExternalMainPresentation) {
         this.factory = factory
     }
 
     fun isShowing(): Boolean = activePresentation?.isShowing == true
+
+    fun onActivityAttached(displayId: Int) {
+        activeActivityDisplayId = displayId
+        dismissPresentationOnly()
+        sessionBus.updateState {
+            if (it.isExternalMainActivityShowing && !it.isExternalMainPresentationShowing) {
+                it
+            } else {
+                it.copy(
+                    isExternalMainActivityShowing = true,
+                    isExternalMainPresentationShowing = false,
+                )
+            }
+        }
+    }
+
+    fun onActivityDetached(displayId: Int) {
+        if (activeActivityDisplayId == displayId) {
+            activeActivityDisplayId = null
+        }
+        sessionBus.updateState {
+            if (!it.isExternalMainActivityShowing) it else it.copy(isExternalMainActivityShowing = false)
+        }
+    }
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val presentation = activePresentation?.takeIf { it.isShowing } ?: return false
@@ -552,15 +588,77 @@ private class ExternalMainPresentationHost(
         autoRouteEnabled: Boolean,
         hostActivity: Activity?,
     ) {
+        val snapshot = sessionBus.state.value
+        val shouldShowActivity =
+            shouldShowExternalMainActivity(
+                externalDisplayId = externalDisplayId,
+                autoRouteEnabled = autoRouteEnabled,
+                hasActiveGame = snapshot.activeGame != null,
+            )
+        if (!shouldShowActivity || externalDisplayId == null) {
+            stop()
+            return
+        }
+        if (activeActivityDisplayId == externalDisplayId) {
+            dismissPresentationOnly()
+            sessionBus.updateState {
+                if (it.isExternalMainActivityShowing) it else it.copy(isExternalMainActivityShowing = true)
+            }
+            return
+        }
+        if (tryLaunchExternalMainActivity(externalDisplayId)) return
+        syncPresentationFallback(dm, externalDisplayId, autoRouteEnabled, hostActivity)
+    }
+
+    private fun tryLaunchExternalMainActivity(externalDisplayId: Int): Boolean {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (lastLaunchAttemptMs > 0L && (nowMs - lastLaunchAttemptMs) in 0 until LAUNCH_COOLDOWN_MS) {
+            return activeActivityDisplayId == externalDisplayId
+        }
+        val intent =
+            Intent().apply {
+                setClassName(context.packageName, DisplayOrchestrator.EXTERNAL_MAIN_ACTIVITY_CLASS)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+                )
+            }
+        val am = context.getSystemService(ActivityManager::class.java)
+        val allowed = am?.isActivityStartAllowedOnDisplay(context, externalDisplayId, intent) == true
+        if (!allowed) return false
+        lastLaunchAttemptMs = nowMs
+        dismissPresentationOnly()
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(externalDisplayId)
+        val started = runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess
+        if (started) {
+            activeActivityDisplayId = externalDisplayId
+            sessionBus.updateState {
+                it.copy(
+                    isExternalMainActivityShowing = true,
+                    isExternalMainPresentationShowing = false,
+                )
+            }
+        }
+        return started
+    }
+
+    private fun syncPresentationFallback(
+        dm: DisplayManager,
+        externalDisplayId: Int,
+        autoRouteEnabled: Boolean,
+        hostActivity: Activity?,
+    ) {
+        val snapshot = sessionBus.state.value
         val shouldShow =
             shouldShowExternalMainPresentation(
                 externalDisplayId = externalDisplayId,
                 autoRouteEnabled = autoRouteEnabled,
-                hasActiveGame = sessionBus.state.value.activeGame != null,
-                hasActiveCompanionApp = sessionBus.state.value.activeCompanionAppPackage != null,
+                hasActiveGame = snapshot.activeGame != null,
+                hasActiveCompanionApp = snapshot.activeCompanionAppPackage != null,
             )
-        if (!shouldShow || externalDisplayId == null) {
-            stop()
+        if (!shouldShow) {
+            dismissPresentationOnly()
             return
         }
         val current = activePresentation
@@ -572,7 +670,7 @@ private class ExternalMainPresentationHost(
         }
         val activity = hostActivity?.takeIf { !it.isFinishing && !it.isDestroyed } ?: return
         val targetDisplay = dm.getDisplay(externalDisplayId) ?: return
-        stop()
+        dismissPresentationOnly()
         val created =
             runCatching {
                 factory?.invoke(activity, targetDisplay)?.also { it.show() }
@@ -581,11 +679,27 @@ private class ExternalMainPresentationHost(
         sessionBus.updateState { it.copy(isExternalMainPresentationShowing = created?.isShowing == true) }
     }
 
-    fun stop() {
+    private fun dismissPresentationOnly() {
         runCatching { activePresentation?.dismiss() }
         activePresentation = null
         sessionBus.updateState {
             if (!it.isExternalMainPresentationShowing) it else it.copy(isExternalMainPresentationShowing = false)
+        }
+    }
+
+    fun stop() {
+        runCatching { activePresentation?.dismiss() }
+        activePresentation = null
+        activeActivityDisplayId = null
+        sessionBus.updateState {
+            if (!it.isExternalMainPresentationShowing && !it.isExternalMainActivityShowing) {
+                it
+            } else {
+                it.copy(
+                    isExternalMainPresentationShowing = false,
+                    isExternalMainActivityShowing = false,
+                )
+            }
         }
     }
 }
@@ -629,6 +743,12 @@ internal fun shouldReturnToBrowsingOnResume(
     state: CompanionDisplayState,
     forceEndExternalSession: Boolean,
 ): Boolean = forceEndExternalSession || !state.isInGameOnExternalDisplay
+
+internal fun shouldShowExternalMainActivity(
+    externalDisplayId: Int?,
+    autoRouteEnabled: Boolean,
+    hasActiveGame: Boolean,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame
 
 internal fun shouldShowExternalMainPresentation(
     externalDisplayId: Int?,

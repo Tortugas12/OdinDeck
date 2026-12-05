@@ -11,6 +11,7 @@ import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.launcher.ui.companion.ExternalMainActivity
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,33 +29,33 @@ internal const val RESUME_REFOCUS_FOLLOWUP_DELAY_MS = 200L
 private const val DEFAULT_EXTERNAL_WIDTH_PX = 1920
 private const val DEFAULT_EXTERNAL_HEIGHT_PX = 1080
 private const val MAX_RECENT_COMPANION_APPS = 4
-private val SAFE_COMPONENT_REGEX = Regex("^[A-Za-z0-9._/$]+$")
 
 internal fun shouldRefocusExternalGameOnHostResume(state: CompanionDisplayState): Boolean =
     state.isInGameOnExternalDisplay && !state.activeEmulatorPackage.isNullOrBlank()
 
+internal fun shouldRefocusExternalDisplayOnHostResume(state: CompanionDisplayState): Boolean =
+    shouldRefocusExternalGameOnHostResume(state) || state.isExternalMainActivityShowing
+
 internal fun shouldFallbackToActivityRefocus(focusedViaRoot: Boolean): Boolean = !focusedViaRoot
+
+internal fun resolveRefocusTargetDisplayId(state: CompanionDisplayState): Int? =
+    when {
+        state.isInGameOnExternalDisplay -> state.activeExternalDisplayId
+        state.isExternalMainActivityShowing && state.activeExternalDisplayId != null -> state.activeExternalDisplayId
+        state.activeCompanionDisplayId != null -> Display.DEFAULT_DISPLAY
+        else -> null
+    }
 
 internal fun buildRootDisplayFocusCommand(
     displayId: Int,
     widthPx: Int = DEFAULT_EXTERNAL_WIDTH_PX,
     heightPx: Int = DEFAULT_EXTERNAL_HEIGHT_PX,
 ): String? {
-    if (displayId <= 0) return null
+    if (displayId < 0) return null
     val centerX = (widthPx / 2).coerceAtLeast(1)
     val bottomY = (heightPx - 1).coerceAtLeast(1)
     return "input -d $displayId motionevent DOWN $centerX $bottomY && " +
         "input -d $displayId motionevent CANCEL $centerX $bottomY"
-}
-
-internal fun buildRootRefocusCommand(
-    displayId: Int,
-    componentShortName: String?,
-): String? {
-    if (displayId < 0 || componentShortName.isNullOrBlank()) return null
-    val trimmed = componentShortName.trim()
-    if (!SAFE_COMPONENT_REGEX.matches(trimmed) || !trimmed.contains('/')) return null
-    return "am start --display $displayId --activity-reorder-to-front --activity-single-top -n $trimmed"
 }
 
 internal fun resolveCompanionTargetDisplayId(state: CompanionDisplayState): Int? =
@@ -93,6 +94,10 @@ internal fun resolveRecentCompanionApps(
 
 internal fun shouldPreserveExternalGameOnHomeIntent(state: CompanionDisplayState): Boolean =
     state.isInGameOnExternalDisplay && state.activeCompanionAppPackage != null
+
+internal fun shouldPreserveExternalSessionOnHomeIntent(state: CompanionDisplayState): Boolean =
+    (state.isInGameOnExternalDisplay || state.isExternalMainActivityShowing) &&
+        state.activeCompanionAppPackage != null
 
 @Singleton
 class CompanionAppLauncher
@@ -146,18 +151,22 @@ class CompanionAppLauncher
                     prefs.copy(recentCompanionAppPackages = recordRecentCompanionApp(prefs.recentCompanionAppPackages, packageName))
                 }
                 val prefs = themePackRepository.observePreferences().first()
-                val canRefocus = sessionBus.state.value.isInGameOnExternalDisplay
+                val current = sessionBus.state.value
+                val canRefocus = resolveRefocusTargetDisplayId(current) != null
                 overlayController.show(
                     targetDisplayId = targetDisplayId,
                     appLabel = appLabel,
                     pillEnabled = prefs.companionReturnPillEnabled,
-                    canRefocusGame = canRefocus,
+                    canRefocusMainDisplay = canRefocus,
+                    refocusActionLabel = if (current.isInGameOnExternalDisplay) "Refocus Game" else "Refocus Launcher",
                     onReturnToCompanion = { returnToCompanionDeck() },
-                    onRefocusGame = { refocusActiveExternalGame() },
+                    onRefocusMainDisplay = { refocusActiveMainDisplay() },
                     onOutsideTouch = {
                         scope.launch {
                             val livePrefs = themePackRepository.observePreferences().first()
-                            if (livePrefs.companionAutoRefocusGame && sessionBus.state.value.isInGameOnExternalDisplay) {
+                            if (livePrefs.companionAutoRefocusGame &&
+                                resolveRefocusTargetDisplayId(sessionBus.state.value) != null
+                            ) {
                                 scheduleDebouncedOutsideTouchRefocus(
                                     expectedCompanionPackage = packageName,
                                     delayMs = livePrefs.companionAutoRefocusDelayMs.toLong(),
@@ -180,12 +189,12 @@ class CompanionAppLauncher
                     for (stepDelayMs in POST_LAUNCH_REFOCUS_STEP_DELAYS_MS) {
                         delay(stepDelayMs)
                         val current = sessionBus.state.value
-                        if (!current.isInGameOnExternalDisplay ||
+                        if (resolveRefocusTargetDisplayId(current) == null ||
                             current.activeCompanionAppPackage != expectedCompanionPackage
                         ) {
                             return@launch
                         }
-                        refocusActiveExternalGame()
+                        refocusActiveMainDisplay()
                     }
                 }
         }
@@ -199,26 +208,28 @@ class CompanionAppLauncher
                 scope.launch {
                     delay(delayMs)
                     val current = sessionBus.state.value
-                    if (current.isInGameOnExternalDisplay &&
+                    if (resolveRefocusTargetDisplayId(current) != null &&
                         current.activeCompanionAppPackage == expectedCompanionPackage
                     ) {
-                        refocusActiveExternalGame()
+                        refocusActiveMainDisplay()
                     }
                 }
         }
 
-        fun onHostResumedDuringExternalGame() {
-            if (!shouldRefocusExternalGameOnHostResume(sessionBus.state.value)) return
-            refocusActiveExternalGame()
+        fun onHostResumedDuringExternalSession() {
+            if (!shouldRefocusExternalDisplayOnHostResume(sessionBus.state.value)) return
+            refocusActiveMainDisplay()
             refocusJob?.cancel()
             refocusJob =
                 scope.launch {
                     delay(RESUME_REFOCUS_FOLLOWUP_DELAY_MS)
-                    if (shouldRefocusExternalGameOnHostResume(sessionBus.state.value)) {
-                        refocusActiveExternalGame()
+                    if (shouldRefocusExternalDisplayOnHostResume(sessionBus.state.value)) {
+                        refocusActiveMainDisplay()
                     }
                 }
         }
+
+        fun onHostResumedDuringExternalGame() = onHostResumedDuringExternalSession()
 
         fun returnToCompanionDeck() {
             val snapshot = sessionBus.state.value
@@ -253,7 +264,11 @@ class CompanionAppLauncher
             }
         }
 
-        fun clearActiveCompanionApp() {
+        fun clearActiveCompanionApp(onlyIfOnDisplayId: Int? = null) {
+            val currentDisplayId = sessionBus.state.value.activeCompanionAppDisplayId
+            if (onlyIfOnDisplayId != null && currentDisplayId != null && currentDisplayId != onlyIfOnDisplayId) {
+                return
+            }
             refocusJob?.cancel()
             refocusJob = null
             outsideTouchRefocusJob?.cancel()
@@ -269,36 +284,51 @@ class CompanionAppLauncher
             displayOrchestrator.resumeFromCompanionApp()
         }
 
-        fun refocusActiveExternalGame() {
+        fun refocusActiveExternalGame() = refocusActiveMainDisplay()
+
+        fun refocusActiveMainDisplay() {
             val snapshot = sessionBus.state.value
-            val displayId = snapshot.activeExternalDisplayId ?: return
-            displayOrchestrator.dismissExternalMainPresentation()
-            val externalDescriptor =
+            val displayId = resolveRefocusTargetDisplayId(snapshot) ?: return
+            if (snapshot.isInGameOnExternalDisplay) {
+                displayOrchestrator.dismissExternalMainPresentation()
+            }
+            val targetDescriptor =
                 snapshot.detectedDisplays
                     .firstOrNull { it.descriptor.displayId == displayId }
                     ?.descriptor
             val rootFocusCmd =
                 buildRootDisplayFocusCommand(
                     displayId = displayId,
-                    widthPx = externalDescriptor?.widthPx ?: DEFAULT_EXTERNAL_WIDTH_PX,
-                    heightPx = externalDescriptor?.heightPx ?: DEFAULT_EXTERNAL_HEIGHT_PX,
+                    widthPx = targetDescriptor?.widthPx ?: DEFAULT_EXTERNAL_WIDTH_PX,
+                    heightPx = targetDescriptor?.heightPx ?: DEFAULT_EXTERNAL_HEIGHT_PX,
                 )
             scope.launch {
                 val focusedViaRoot =
                     rootFocusCmd != null && displayOrchestrator.dispatchPcInputCommand(rootFocusCmd)
                 if (shouldFallbackToActivityRefocus(focusedViaRoot)) {
-                    refocusExternalGameViaActivityFallback(snapshot.activeEmulatorPackage, displayId)
+                    refocusMainDisplayViaActivityFallback(snapshot, displayId)
                 }
             }
         }
 
-        private fun refocusExternalGameViaActivityFallback(
-            pkg: String?,
+        private fun refocusMainDisplayViaActivityFallback(
+            snapshot: CompanionDisplayState,
             displayId: Int,
         ) {
-            if (pkg.isNullOrBlank()) return
             val intent =
-                context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                when {
+                    snapshot.isInGameOnExternalDisplay ->
+                        snapshot.activeEmulatorPackage
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { context.packageManager.getLaunchIntentForPackage(it) }
+                    snapshot.isExternalMainActivityShowing ->
+                        Intent(context, ExternalMainActivity::class.java)
+                    displayId == Display.DEFAULT_DISPLAY ->
+                        Intent(context, MainActivity::class.java).apply {
+                            putExtra(MainActivity.EXTRA_REFOCUS_MAIN_DISPLAY, true)
+                        }
+                    else -> null
+                }?.apply {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
