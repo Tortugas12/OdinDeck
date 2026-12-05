@@ -57,6 +57,7 @@ fun CompanionBrowsingInspector(
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAppDrawer: () -> Unit = {},
 ) {
     Surface(
         color = Color.Black,
@@ -64,9 +65,18 @@ fun CompanionBrowsingInspector(
         modifier = modifier.fillMaxSize(),
     ) {
         if (game == null) {
-            CompanionEmptyInspector(isDimmed = isDimmed, onCommand = onCommand)
+            CompanionEmptyInspector(
+                isDimmed = isDimmed,
+                onCommand = onCommand,
+                onOpenAppDrawer = onOpenAppDrawer,
+            )
         } else {
-            CompanionPopulatedInspector(game = game, isDimmed = isDimmed, onCommand = onCommand)
+            CompanionPopulatedInspector(
+                game = game,
+                isDimmed = isDimmed,
+                onCommand = onCommand,
+                onOpenAppDrawer = onOpenAppDrawer,
+            )
         }
     }
 }
@@ -75,6 +85,7 @@ fun CompanionBrowsingInspector(
 private fun CompanionEmptyInspector(
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
+    onOpenAppDrawer: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(18.dp),
@@ -114,7 +125,12 @@ private fun CompanionEmptyInspector(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            CompanionAppsButton(onClick = onOpenAppDrawer)
+        }
     }
 }
 
@@ -123,6 +139,7 @@ private fun CompanionPopulatedInspector(
     game: GameItem,
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
+    onOpenAppDrawer: () -> Unit = {},
 ) {
     val (platformName, platformAbbr) = PlatformCanonicalizer.displayNameAndAbbreviation(game.platformSlug)
     Column(
@@ -137,7 +154,11 @@ private fun CompanionPopulatedInspector(
             onCommand = onCommand,
         )
         BrowsingRaAndSynopsis(game = game, modifier = Modifier.weight(1f))
-        BrowsingActionRow(game = game, onCommand = onCommand)
+        BrowsingActionRow(
+            game = game,
+            onCommand = onCommand,
+            onOpenAppDrawer = onOpenAppDrawer,
+        )
     }
 }
 
@@ -264,6 +285,7 @@ private fun BrowsingRaAndSynopsis(
 private fun BrowsingActionRow(
     game: GameItem,
     onCommand: (CompanionCommand) -> Unit,
+    onOpenAppDrawer: () -> Unit = {},
 ) {
     val canLaunchDirectly = game.isInstalled || game.sourceType == SourceType.PLAYNITE_PC
     Row(
@@ -307,6 +329,7 @@ private fun BrowsingActionRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        CompanionAppsButton(onClick = onOpenAppDrawer)
     }
 }
 

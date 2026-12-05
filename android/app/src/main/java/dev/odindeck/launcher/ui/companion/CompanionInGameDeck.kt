@@ -24,6 +24,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -90,6 +92,7 @@ fun CompanionInGameDeck(
     onPageChanged: (Int) -> Unit,
     onCommand: (CompanionCommand) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAppDrawer: () -> Unit = {},
 ) {
     val hasXrBeast = state.xrState?.isConnected == true
     val labels = remember(hasXrBeast) { cardLabelsFor(hasXrBeast) }
@@ -135,6 +138,7 @@ fun CompanionInGameDeck(
                             oledShiftEnabled = state.oledShiftEnabled,
                             telemetry = telemetry,
                             retroArchStatus = retroArchStatus,
+                            onOpenAppDrawer = onOpenAppDrawer,
                         )
                     1 ->
                         TelemetryDashboardCard(
@@ -255,6 +259,7 @@ private fun OledMutedArtCard(
     oledShiftEnabled: Boolean,
     telemetry: DeviceTelemetrySnapshot,
     retroArchStatus: RetroArchStatus,
+    onOpenAppDrawer: () -> Unit = {},
 ) {
     var shiftStep by remember { mutableIntStateOf(0) }
     LaunchedEffect(oledShiftEnabled) {
@@ -316,29 +321,89 @@ private fun OledMutedArtCard(
                         ),
                     ),
         )
-        Column(
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        OledMutedArtFooter(
+            game = game,
+            timeText = timeText,
+            telemetry = telemetry,
+            retroArchStatus = retroArchStatus,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, top = 14.dp, end = 104.dp, bottom = 14.dp),
+        )
+        CompanionAppsButton(
+            onClick = onOpenAppDrawer,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),
+        )
+    }
+}
+
+@Composable
+private fun OledMutedArtFooter(
+    game: GameItem?,
+    timeText: String,
+    telemetry: DeviceTelemetrySnapshot,
+    retroArchStatus: RetroArchStatus,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = game?.title ?: "Active Session",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val fpsPart =
+            telemetry.fps?.let { "${it.roundToInt()} FPS" }
+                ?: if (retroArchStatus.state != RetroArchPlayState.OFFLINE) retroArchStatus.state.name else "Live"
+        val wattsFormatted = String.format(Locale.US, "%.1fW", telemetry.watts)
+        val tempFormatted = String.format(Locale.US, "%.0f°C", telemetry.batteryTempC)
+        Text(
+            text = "$timeText • ${telemetry.batteryPercent}% • $wattsFormatted • $tempFormatted • $fpsPart",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun CompanionAppsButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+        modifier = modifier.focusProperties { canFocus = false },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = game?.title ?: "Active Session",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Icon(
+                imageVector = Icons.Rounded.Apps,
+                contentDescription = "Open Companion Apps",
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(16.dp),
             )
-            val fpsPart =
-                telemetry.fps?.let { "${it.roundToInt()} FPS" }
-                    ?: if (retroArchStatus.state != RetroArchPlayState.OFFLINE) retroArchStatus.state.name else "Live"
-            val wattsFormatted = String.format(Locale.US, "%.1fW", telemetry.watts)
-            val tempFormatted = String.format(Locale.US, "%.0f°C", telemetry.batteryTempC)
             Text(
-                text = "$timeText • ${telemetry.batteryPercent}% • $wattsFormatted • $tempFormatted • $fpsPart",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary,
+                text = "Apps",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
             )
         }
     }

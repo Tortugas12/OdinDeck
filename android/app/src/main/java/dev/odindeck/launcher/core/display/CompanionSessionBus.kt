@@ -58,6 +58,8 @@ data class CompanionDisplayState(
     val isExternalMainPresentationShowing: Boolean = false,
     val xrGlanceDownEnabled: Boolean = true,
     val xrState: XrDeviceStateDto? = null,
+    val activeCompanionAppPackage: String? = null,
+    val activeCompanionAppDisplayId: Int? = null,
 ) {
     val isInGameOnExternalDisplay: Boolean get() = activeExternalDisplayId != null && activeGame != null
     val isHandheldExternalOverlayActive: Boolean get() = isInGameOnExternalDisplay || isExternalMainPresentationShowing
@@ -118,6 +120,12 @@ sealed interface CompanionCommand {
     data class SetXrGlanceDown(
         val enabled: Boolean,
     ) : CompanionCommand
+
+    data class LaunchCompanionApp(
+        val packageName: String,
+    ) : CompanionCommand
+
+    data object DismissCompanionApp : CompanionCommand
 }
 
 @Singleton

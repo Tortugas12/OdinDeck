@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.HandheldExternalMode
+import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
@@ -37,6 +38,7 @@ internal fun HandheldExternalScreenOverlay(
     database: OdinDeckDatabase,
     telemetryReader: DeviceTelemetryReader,
     retroArchUdpClient: RetroArchUdpClient,
+    installedAppsRepository: InstalledAppsRepository? = null,
 ) {
     val state by sessionBus.state.collectAsStateWithLifecycle()
     if (!state.isHandheldExternalOverlayActive) return
@@ -77,6 +79,7 @@ internal fun HandheldExternalScreenOverlay(
                 database = database,
                 telemetryReader = telemetryReader,
                 retroArchUdpClient = retroArchUdpClient,
+                installedAppsRepository = installedAppsRepository,
                 isActivityHost = false,
                 onDisconnectFinish = {},
                 modeOverride = modeOverride,

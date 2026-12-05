@@ -20,6 +20,9 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Optional floating edge pill to return from companion-launched apps (falls back to notification) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <queries>
         <intent>
             <action android:name="dev.odindeck.PLUGIN" />

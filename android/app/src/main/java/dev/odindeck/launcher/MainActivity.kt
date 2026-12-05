@@ -6,6 +6,7 @@ import android.app.ActivityOptions
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -32,8 +33,10 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.core.display.shouldPreserveExternalGameOnHomeIntent
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
@@ -84,6 +87,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var telemetryReader: DeviceTelemetryReader
+
+    @Inject
+    lateinit var installedAppsRepository: InstalledAppsRepository
 
     private val launcherViewModel: LauncherViewModel by viewModels()
     private val settingsViewModel: SettingsViewModel by viewModels()
@@ -211,6 +217,7 @@ class MainActivity : ComponentActivity() {
                     database = database,
                     telemetryReader = telemetryReader,
                     retroArchUdpClient = companionRuntime.retroArchUdpClient,
+                    installedAppsRepository = installedAppsRepository,
                 )
             }
         }
@@ -232,6 +239,7 @@ class MainActivity : ComponentActivity() {
                 database = database,
                 telemetryReader = telemetryReader,
                 retroArchUdpClient = companionRuntime.retroArchUdpClient,
+                installedAppsRepository = installedAppsRepository,
             )
         }
         companionRuntime.orchestrator.registerExternalMainPresentationFactory { activity, display ->
@@ -252,6 +260,7 @@ class MainActivity : ComponentActivity() {
             onLaunchIntent = ::launchExternalIntentSafely,
             onRequestHomeRole = ::requestDefaultHomeRole,
             onOpenDeviceSettings = ::openAndroidDeviceSettings,
+            onOpenOverlayPermissionSettings = ::openOverlayPermissionSettings,
             onPickRomFolder = { pickRomFolderLauncher.launch(null) },
             onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
             onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
@@ -352,9 +361,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.externalPluginBridge.refresh()
+        companionRuntime.companionAppLauncher.clearActiveCompanionApp()
         if (!companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
             companionRuntime.orchestrator.returnToBrowsingMode()
             resumeEvents.tryEmit(System.currentTimeMillis())
+        } else {
+            companionRuntime.companionAppLauncher.onHostResumedDuringExternalGame()
         }
     }
 
@@ -368,8 +380,21 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_REFOCUS_EXTERNAL_GAME, false)) {
+            companionRuntime.companionAppLauncher.refocusActiveExternalGame()
+            return
+        }
+        if (intent.getBooleanExtra(EXTRA_RETURN_TO_COMPANION, false)) {
+            companionRuntime.companionAppLauncher.clearActiveCompanionApp()
+            return
+        }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            if (companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
+            val snapshot = companionRuntime.sessionBus.state.value
+            if (shouldPreserveExternalGameOnHomeIntent(snapshot)) {
+                companionRuntime.companionAppLauncher.clearActiveCompanionApp()
+                return
+            }
+            if (snapshot.isInGameOnExternalDisplay) {
                 companionRuntime.orchestrator.endExternalDisplaySession()
                 resumeEvents.tryEmit(System.currentTimeMillis())
             }
@@ -454,6 +479,15 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
     }
 
+    private fun openOverlayPermissionSettings() {
+        val intent =
+            Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName"),
+            )
+        runCatching { startActivity(intent) }.onFailure { openAndroidDeviceSettings() }
+    }
+
     private fun requestDefaultHomeRole() {
         val roleManager = getSystemService(RoleManager::class.java)
         if (roleManager != null &&
@@ -464,6 +498,11 @@ class MainActivity : ComponentActivity() {
         } else {
             runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
         }
+    }
+
+    companion object {
+        const val EXTRA_RETURN_TO_COMPANION = "dev.odindeck.launcher.extra.RETURN_TO_COMPANION"
+        const val EXTRA_REFOCUS_EXTERNAL_GAME = "dev.odindeck.launcher.extra.REFOCUS_EXTERNAL_GAME"
     }
 }
 

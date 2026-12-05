@@ -87,6 +87,8 @@ class CompanionRuntime
         val externalPluginBridge: ExternalPluginBridge,
         val xrSession: XrSessionController,
         val feedbackManager: ConsoleFeedbackManager,
+        val companionAppLauncher: CompanionAppLauncher,
+        val companionOverlayController: CompanionReturnOverlayController,
     )
 
 @Singleton
@@ -211,10 +213,19 @@ class DisplayOrchestrator
                     overrideDisplayId = latestPrefs.dualScreenDisplayOverrideId,
                     attachedUsbVidPids = UsbDisplayDetector.queryAttachedUsbVidPids(context),
                 )
-            refreshElevatedAvailabilityIfNeeded(
+            syncElevatedAvailabilityIfNeeded(
                 allowRoot = latestPrefs.allowRootSaves,
                 allowShizuku = latestPrefs.allowShizukuSaves,
-            )
+                lastFlags = lastElevatedPrefsFlags,
+                scope = scope,
+                rootAdapter = rootAdapter,
+                shizukuAdapter = shizukuAdapter,
+                sessionBus = sessionBus,
+                onCachedReady = { cachedElevatedReady = it },
+            )?.let { (flags, ready) ->
+                lastElevatedPrefsFlags = flags
+                cachedElevatedReady = ready
+            }
             if (inventory.selectedExternal == null && sessionBus.state.value.isInGameOnExternalDisplay) {
                 endExternalDisplaySession()
             }
@@ -223,17 +234,7 @@ class DisplayOrchestrator
             val companionAllowed = pluginEnabled && latestPrefs.dualScreenAutoLaunch && inventory.selectedExternal == null
             if (!companionAllowed || selected == null) {
                 companionSurface.stop()
-                sessionBus.updateState { current ->
-                    current
-                        .copy(
-                            mode = CompanionMode.DISCONNECTED,
-                            detectedDisplays = inventory.displays,
-                            activeCompanionDisplayId = null,
-                            oledShiftEnabled = latestPrefs.dualScreenOledShift,
-                            retroArchPort = latestPrefs.dualScreenRetroArchPort,
-                            elevatedInputAvailable = cachedElevatedReady,
-                        ).withExternalDisplay(inventory, latestPrefs)
-                }
+                applyDisconnectedCompanionState(sessionBus, inventory, latestPrefs, cachedElevatedReady)
                 externalMainHost.sync(
                     dm = dm,
                     externalDisplayId = inventory.selectedExternal?.descriptor?.displayId,
@@ -281,31 +282,6 @@ class DisplayOrchestrator
                     sessionBus.state.value.let { resolveDesiredCompanionSurface(it.mode, it.activeGame != null) },
                 hostActivity = hostActivityRef?.get(),
             )
-        }
-
-        private fun refreshElevatedAvailabilityIfNeeded(
-            allowRoot: Boolean,
-            allowShizuku: Boolean,
-        ) {
-            val flags = allowRoot to allowShizuku
-            if (flags == lastElevatedPrefsFlags) return
-            lastElevatedPrefsFlags = flags
-            if (!allowRoot && !allowShizuku) {
-                cachedElevatedReady = false
-                sessionBus.updateState { current ->
-                    if (!current.elevatedInputAvailable) current else current.copy(elevatedInputAvailable = false)
-                }
-                return
-            }
-            scope.launch(Dispatchers.IO) {
-                val ready =
-                    (allowRoot && rootAdapter.isAvailable()) ||
-                        (allowShizuku && shizukuAdapter.isAvailable())
-                cachedElevatedReady = ready
-                sessionBus.updateState { current ->
-                    if (current.elevatedInputAvailable == ready) current else current.copy(elevatedInputAvailable = ready)
-                }
-            }
         }
 
         fun enterInGameMode(
@@ -419,16 +395,15 @@ class DisplayOrchestrator
             }
         }
 
-        fun stopCompanion() {
-            companionSurface.stop()
-            sessionBus.updateState { current ->
-                current.copy(
-                    mode = CompanionMode.DISCONNECTED,
-                    activeCompanionDisplayId = null,
-                    activeGame = null,
-                    activeEmulatorPackage = null,
-                    yieldReason = null,
-                )
+        fun suspendPresentationForCompanionApp() {
+            companionSurface.dismissPresentationOnly()
+        }
+
+        fun dismissExternalMainPresentation() = externalMainHost.stop()
+
+        fun resumeFromCompanionApp() {
+            if (sessionBus.state.value.activeCompanionDisplayId != null) {
+                refreshDisplays()
             }
         }
 
@@ -542,6 +517,11 @@ private class CompanionSurfaceHost(
         activePresentation = null
         activeActivityDisplayId = null
     }
+
+    fun dismissPresentationOnly() {
+        activePresentation?.dismiss()
+        activePresentation = null
+    }
 }
 
 private class ExternalMainPresentationHost(
@@ -577,6 +557,7 @@ private class ExternalMainPresentationHost(
                 externalDisplayId = externalDisplayId,
                 autoRouteEnabled = autoRouteEnabled,
                 hasActiveGame = sessionBus.state.value.activeGame != null,
+                hasActiveCompanionApp = sessionBus.state.value.activeCompanionAppPackage != null,
             )
         if (!shouldShow || externalDisplayId == null) {
             stop()
@@ -653,7 +634,8 @@ internal fun shouldShowExternalMainPresentation(
     externalDisplayId: Int?,
     autoRouteEnabled: Boolean,
     hasActiveGame: Boolean,
-): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame
+    hasActiveCompanionApp: Boolean = false,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && !hasActiveCompanionApp
 
 private fun CompanionDisplayState.withExternalDisplay(
     inventory: DisplayInventorySnapshot,
@@ -698,4 +680,54 @@ private fun CompanionDisplayState.withActiveGame(
         isRetroArchSession = targetPackage?.contains("retroarch", ignoreCase = true) == true,
         yieldReason = yieldReason,
     )
+}
+
+private fun syncElevatedAvailabilityIfNeeded(
+    allowRoot: Boolean,
+    allowShizuku: Boolean,
+    lastFlags: Pair<Boolean, Boolean>?,
+    scope: CoroutineScope,
+    rootAdapter: RootLibsuAdapter,
+    shizukuAdapter: ShizukuAdapter,
+    sessionBus: CompanionSessionBus,
+    onCachedReady: (Boolean) -> Unit,
+): Pair<Pair<Boolean, Boolean>, Boolean>? {
+    val flags = allowRoot to allowShizuku
+    if (flags == lastFlags) return null
+    if (!allowRoot && !allowShizuku) {
+        onCachedReady(false)
+        sessionBus.updateState { current ->
+            if (!current.elevatedInputAvailable) current else current.copy(elevatedInputAvailable = false)
+        }
+        return flags to false
+    }
+    scope.launch(Dispatchers.IO) {
+        val ready =
+            (allowRoot && rootAdapter.isAvailable()) ||
+                (allowShizuku && shizukuAdapter.isAvailable())
+        onCachedReady(ready)
+        sessionBus.updateState { current ->
+            if (current.elevatedInputAvailable == ready) current else current.copy(elevatedInputAvailable = ready)
+        }
+    }
+    return flags to false
+}
+
+private fun applyDisconnectedCompanionState(
+    sessionBus: CompanionSessionBus,
+    inventory: DisplayInventorySnapshot,
+    prefs: LauncherPreferences,
+    cachedElevatedReady: Boolean,
+) {
+    sessionBus.updateState { current ->
+        current
+            .copy(
+                mode = CompanionMode.DISCONNECTED,
+                detectedDisplays = inventory.displays,
+                activeCompanionDisplayId = null,
+                oledShiftEnabled = prefs.dualScreenOledShift,
+                retroArchPort = prefs.dualScreenRetroArchPort,
+                elevatedInputAvailable = cachedElevatedReady,
+            ).withExternalDisplay(inventory, prefs)
+    }
 }
