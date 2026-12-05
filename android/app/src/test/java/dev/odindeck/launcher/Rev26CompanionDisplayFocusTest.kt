@@ -1,0 +1,54 @@
+package dev.odindeck.launcher
+
+import dev.odindeck.launcher.core.display.OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS
+import dev.odindeck.launcher.core.display.buildRootDisplayFocusCommand
+import dev.odindeck.launcher.core.display.shouldShowExternalMainPresentation
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class Rev26CompanionDisplayFocusTest {
+    @Test
+    fun `buildRootDisplayFocusCommand targets external display ids only`() {
+        assertEquals("input -d 13 tap 1 1", buildRootDisplayFocusCommand(13))
+        assertNull(buildRootDisplayFocusCommand(0))
+        assertNull(buildRootDisplayFocusCommand(-1))
+    }
+
+    @Test
+    fun `shouldShowExternalMainPresentation stays false while a companion app is active`() {
+        assertTrue(
+            shouldShowExternalMainPresentation(
+                externalDisplayId = 13,
+                autoRouteEnabled = true,
+                hasActiveGame = false,
+                hasActiveCompanionApp = false,
+            ),
+        )
+        assertFalse(
+            shouldShowExternalMainPresentation(
+                externalDisplayId = 13,
+                autoRouteEnabled = true,
+                hasActiveGame = false,
+                hasActiveCompanionApp = true,
+            ),
+        )
+        assertFalse(
+            shouldShowExternalMainPresentation(
+                externalDisplayId = 13,
+                autoRouteEnabled = true,
+                hasActiveGame = true,
+                hasActiveCompanionApp = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `companionAutoRefocusGame defaults to false with 2500ms debounce`() {
+        assertFalse(LauncherPreferences().companionAutoRefocusGame)
+        assertEquals(2_500L, OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS)
+    }
+}

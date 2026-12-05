@@ -56,6 +56,7 @@ class CompanionReturnOverlayController
             canRefocusGame: Boolean,
             onReturnToCompanion: () -> Unit,
             onRefocusGame: () -> Unit,
+            onOutsideTouch: () -> Unit = {},
         ) {
             dismiss()
             if (pillEnabled && canDrawOverlays()) {
@@ -65,6 +66,7 @@ class CompanionReturnOverlayController
                         canRefocusGame = canRefocusGame,
                         onReturnToCompanion = onReturnToCompanion,
                         onRefocusGame = onRefocusGame,
+                        onOutsideTouch = onOutsideTouch,
                     )
                 if (attached) return
             }
@@ -91,6 +93,7 @@ class CompanionReturnOverlayController
             canRefocusGame: Boolean,
             onReturnToCompanion: () -> Unit,
             onRefocusGame: () -> Unit,
+            onOutsideTouch: () -> Unit = {},
         ): Boolean {
             val dm = context.getSystemService(DisplayManager::class.java) ?: return false
             val display = dm.getDisplay(targetDisplayId) ?: return false
@@ -104,6 +107,7 @@ class CompanionReturnOverlayController
                         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                         PixelFormat.TRANSLUCENT,
                     ).apply {
@@ -119,6 +123,7 @@ class CompanionReturnOverlayController
                     canRefocusGame = canRefocusGame,
                     onReturnToCompanion = onReturnToCompanion,
                     onRefocusGame = onRefocusGame,
+                    onOutsideTouch = onOutsideTouch,
                 )
             return runCatching {
                 wm.addView(pillView, params)
@@ -142,6 +147,7 @@ class CompanionReturnOverlayController
             canRefocusGame: Boolean,
             onReturnToCompanion: () -> Unit,
             onRefocusGame: () -> Unit,
+            onOutsideTouch: () -> Unit = {},
         ): View {
             val container =
                 LinearLayout(uiContext).apply {
@@ -156,6 +162,12 @@ class CompanionReturnOverlayController
                             setColor(Color.argb(220, 18, 22, 32))
                             setStroke(dp(uiContext, 1), Color.argb(140, 130, 180, 255))
                         }
+                    setOnTouchListener { _, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                            onOutsideTouch()
+                        }
+                        false
+                    }
                 }
             val deckBtn = createPillActionLabel(uiContext, "Deck", isPrimary = true)
             attachDragAndTapListener(deckBtn, wm, params, onTap = onReturnToCompanion)

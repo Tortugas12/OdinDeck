@@ -23,8 +23,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 internal val POST_LAUNCH_REFOCUS_STEP_DELAYS_MS: List<Long> = listOf(700L, 800L)
+internal const val OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS = 2_500L
 private const val MAX_RECENT_COMPANION_APPS = 4
 private val SAFE_COMPONENT_REGEX = Regex("^[A-Za-z0-9._/$]+$")
+
+internal fun buildRootDisplayFocusCommand(displayId: Int): String? = if (displayId > 0) "input -d $displayId tap 1 1" else null
 
 internal fun buildRootRefocusCommand(
     displayId: Int,
@@ -86,11 +89,15 @@ class CompanionAppLauncher
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var refocusJob: Job? = null
+        private var outsideTouchRefocusJob: Job? = null
 
         fun launchOnCompanionDisplay(
             packageName: String,
             appLabel: String = packageName,
         ): Boolean {
+            outsideTouchRefocusJob?.cancel()
+            outsideTouchRefocusJob = null
+
             val snapshot = sessionBus.state.value
             val targetDisplayId = resolveCompanionTargetDisplayId(snapshot) ?: return false
             val launchIntent = appsRepository.buildLaunchIntent(packageName) ?: return false
@@ -129,6 +136,11 @@ class CompanionAppLauncher
                     canRefocusGame = canRefocus,
                     onReturnToCompanion = { returnToCompanionDeck() },
                     onRefocusGame = { refocusActiveExternalGame() },
+                    onOutsideTouch = {
+                        if (prefs.companionAutoRefocusGame && canRefocus) {
+                            scheduleDebouncedOutsideTouchRefocus(expectedCompanionPackage = packageName)
+                        }
+                    },
                 )
                 if (canRefocus) {
                     schedulePostLaunchRefocus(expectedCompanionPackage = packageName)
@@ -149,6 +161,20 @@ class CompanionAppLauncher
                         ) {
                             return@launch
                         }
+                        refocusActiveExternalGame()
+                    }
+                }
+        }
+
+        private fun scheduleDebouncedOutsideTouchRefocus(expectedCompanionPackage: String) {
+            outsideTouchRefocusJob?.cancel()
+            outsideTouchRefocusJob =
+                scope.launch {
+                    delay(OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS)
+                    val current = sessionBus.state.value
+                    if (current.isInGameOnExternalDisplay &&
+                        current.activeCompanionAppPackage == expectedCompanionPackage
+                    ) {
                         refocusActiveExternalGame()
                     }
                 }
@@ -190,6 +216,8 @@ class CompanionAppLauncher
         fun clearActiveCompanionApp() {
             refocusJob?.cancel()
             refocusJob = null
+            outsideTouchRefocusJob?.cancel()
+            outsideTouchRefocusJob = null
             overlayController.dismiss()
             sessionBus.updateState { current ->
                 if (current.activeCompanionAppPackage == null && current.activeCompanionAppDisplayId == null) {
@@ -202,6 +230,7 @@ class CompanionAppLauncher
         }
 
         fun refocusActiveExternalGame() {
+            displayOrchestrator.dismissExternalMainPresentation()
             val snapshot = sessionBus.state.value
             val pkg = snapshot.activeEmulatorPackage
             val displayId = snapshot.activeExternalDisplayId
@@ -223,9 +252,13 @@ class CompanionAppLauncher
                 runCatching { context.startActivity(intent, options.toBundle()) }
             }
             val componentShort = intent.component?.flattenToShortString()
-            val rootCmd = buildRootRefocusCommand(displayId, componentShort)
-            if (rootCmd != null) {
-                scope.launch { displayOrchestrator.dispatchPcInputCommand(rootCmd) }
+            val rootStartCmd = buildRootRefocusCommand(displayId, componentShort)
+            val rootFocusCmd = buildRootDisplayFocusCommand(displayId)
+            if (rootStartCmd != null || rootFocusCmd != null) {
+                scope.launch {
+                    if (rootStartCmd != null) displayOrchestrator.dispatchPcInputCommand(rootStartCmd)
+                    if (rootFocusCmd != null) displayOrchestrator.dispatchPcInputCommand(rootFocusCmd)
+                }
             }
         }
     }

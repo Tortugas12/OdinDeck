@@ -395,22 +395,11 @@ class DisplayOrchestrator
             }
         }
 
-        fun stopCompanion() {
-            companionSurface.stop()
-            sessionBus.updateState { current ->
-                current.copy(
-                    mode = CompanionMode.DISCONNECTED,
-                    activeCompanionDisplayId = null,
-                    activeGame = null,
-                    activeEmulatorPackage = null,
-                    yieldReason = null,
-                )
-            }
-        }
-
         fun suspendPresentationForCompanionApp() {
             companionSurface.dismissPresentationOnly()
         }
+
+        fun dismissExternalMainPresentation() = externalMainHost.stop()
 
         fun resumeFromCompanionApp() {
             if (sessionBus.state.value.activeCompanionDisplayId != null) {
@@ -568,6 +557,7 @@ private class ExternalMainPresentationHost(
                 externalDisplayId = externalDisplayId,
                 autoRouteEnabled = autoRouteEnabled,
                 hasActiveGame = sessionBus.state.value.activeGame != null,
+                hasActiveCompanionApp = sessionBus.state.value.activeCompanionAppPackage != null,
             )
         if (!shouldShow || externalDisplayId == null) {
             stop()
@@ -644,7 +634,8 @@ internal fun shouldShowExternalMainPresentation(
     externalDisplayId: Int?,
     autoRouteEnabled: Boolean,
     hasActiveGame: Boolean,
-): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame
+    hasActiveCompanionApp: Boolean = false,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && !hasActiveCompanionApp
 
 private fun CompanionDisplayState.withExternalDisplay(
     inventory: DisplayInventorySnapshot,

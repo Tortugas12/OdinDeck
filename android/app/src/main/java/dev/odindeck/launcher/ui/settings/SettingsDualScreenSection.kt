@@ -81,6 +81,14 @@ internal fun LazyListScope.dualScreenSettingsItems(
             actions.onUpdatePrefs { it.copy(companionReturnPillEnabled = enabled) }
         }
     }
+    item(key = "companion_auto_refocus_game") {
+        ConsoleToggleRow(
+            label = "Auto-Refocus Game After Companion Touch (2.5s)",
+            checked = prefs.companionAutoRefocusGame,
+        ) { enabled ->
+            actions.onUpdatePrefs { it.copy(companionAutoRefocusGame = enabled) }
+        }
+    }
     item(key = "companion_overlay_permission") {
         CompanionOverlayPermissionCard(onOpenOverlaySettings = actions.onOpenOverlayPermissionSettings)
     }

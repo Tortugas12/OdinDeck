@@ -88,6 +88,7 @@ data class LauncherPreferences(
     val dualScreenRetroArchPort: Int = DEFAULT_RETROARCH_UDP_PORT,
     val dualScreenYieldExclusions: Set<String> = emptySet(),
     val companionReturnPillEnabled: Boolean = true,
+    val companionAutoRefocusGame: Boolean = false,
     val recentCompanionAppPackages: List<String> = emptyList(),
     val externalDisplayAutoRoute: Boolean = true,
     val couchModeTvScaling: Boolean = true,
@@ -215,6 +216,7 @@ class ThemePackRepository {
     private val keyDualScreenRetroArchPort = intPreferencesKey("dual_screen_retroarch_port")
     private val keyDualScreenYieldExclusions = stringSetPreferencesKey("dual_screen_yield_exclusions")
     private val keyCompanionReturnPillEnabled = booleanPreferencesKey("companion_return_pill_enabled")
+    private val keyCompanionAutoRefocusGame = booleanPreferencesKey("companion_auto_refocus_game")
     private val keyRecentCompanionAppPackages = stringPreferencesKey("recent_companion_app_packages")
     private val keyExternalDisplayAutoRoute = booleanPreferencesKey("external_display_auto_route")
     private val keyCouchModeTvScaling = booleanPreferencesKey("couch_mode_tv_scaling")
@@ -487,6 +489,7 @@ class ThemePackRepository {
         p[keyDualScreenRetroArchPort] = sanitizeRetroArchPort(updated.dualScreenRetroArchPort)
         p[keyDualScreenYieldExclusions] = updated.dualScreenYieldExclusions
         p[keyCompanionReturnPillEnabled] = updated.companionReturnPillEnabled
+        p[keyCompanionAutoRefocusGame] = updated.companionAutoRefocusGame
         p[keyRecentCompanionAppPackages] =
             updated.recentCompanionAppPackages
                 .filter { it.isNotBlank() }
@@ -627,6 +630,7 @@ class ThemePackRepository {
                 ),
             dualScreenYieldExclusions = p.orDefault(keyDualScreenYieldExclusions, emptySet()),
             companionReturnPillEnabled = p.orDefault(keyCompanionReturnPillEnabled, true),
+            companionAutoRefocusGame = p.orDefault(keyCompanionAutoRefocusGame, false),
             recentCompanionAppPackages =
                 p[keyRecentCompanionAppPackages]
                     ?.split("|")
