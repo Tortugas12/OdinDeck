@@ -35,6 +35,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
 import dev.odindeck.launcher.core.display.shouldPreserveExternalSessionOnHomeIntent
+import dev.odindeck.launcher.core.display.verifyExternalGameStillActive
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
@@ -281,7 +282,13 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) {
             applyImmersiveFullscreen()
             val snapshot = companionRuntime.sessionBus.state.value
-            if (snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing) {
+            if (snapshot.isInGameOnExternalDisplay &&
+                isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId)
+            ) {
+                companionRuntime.orchestrator.endExternalDisplaySession()
+                applyExternalGameTouchOnlyWindowMode(false)
+                focusRecoveryEvents.tryEmit(Unit)
+            } else if (snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing) {
                 applyExternalGameTouchOnlyWindowMode(true)
                 companionRuntime.companionAppLauncher.refocusActiveMainDisplay()
             } else {
@@ -340,15 +347,36 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.externalPluginBridge.refresh()
+        val preClearState = companionRuntime.sessionBus.state.value
+        val hadCompanionOnDefault = preClearState.activeCompanionAppDisplayId == Display.DEFAULT_DISPLAY
         companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
         val snapshot = companionRuntime.sessionBus.state.value
-        if (snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing) {
-            companionRuntime.companionAppLauncher.onHostResumedDuringExternalSession()
-        } else {
-            companionRuntime.orchestrator.returnToBrowsingMode()
-            resumeEvents.tryEmit(System.currentTimeMillis())
+        when {
+            snapshot.isInGameOnExternalDisplay &&
+                isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId) -> {
+                companionRuntime.orchestrator.endExternalDisplaySession()
+                resumeEvents.tryEmit(System.currentTimeMillis())
+            }
+            snapshot.isInGameOnExternalDisplay && !hadCompanionOnDefault ->
+                companionRuntime.orchestrator.verifyExternalGameStillActive {
+                    companionRuntime.companionAppLauncher.onHostResumedDuringExternalSession()
+                }
+            snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing ->
+                companionRuntime.companionAppLauncher.onHostResumedDuringExternalSession()
+            else -> {
+                companionRuntime.orchestrator.returnToBrowsingMode()
+                resumeEvents.tryEmit(System.currentTimeMillis())
+            }
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplayId(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            windowManager.defaultDisplay.displayId
+        }
 
     override fun onDestroy() {
         companionRuntime.orchestrator.detachHostActivity(this)
@@ -490,5 +518,10 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_REFOCUS_MAIN_DISPLAY = "dev.odindeck.launcher.extra.REFOCUS_MAIN_DISPLAY"
     }
 }
+
+internal fun isHostActivityOnExternalDisplay(
+    hostDisplayId: Int,
+    externalDisplayId: Int?,
+): Boolean = externalDisplayId != null && hostDisplayId == externalDisplayId
 
 private const val NO_DISPLAY = -1

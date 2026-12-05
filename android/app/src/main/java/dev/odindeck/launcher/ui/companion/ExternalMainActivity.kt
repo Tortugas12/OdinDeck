@@ -129,14 +129,14 @@ class ExternalMainActivity : ComponentActivity() {
                 swapNintendoButtons = prefs.swapNintendoButtons
                 autoRouteEnabled = prefs.externalDisplayAutoRoute
                 if (shouldFinishExternalMainActivity(companionRuntime.sessionBus.state.value, hostedDisplayId, autoRouteEnabled)) {
-                    finish()
+                    finishSafely()
                 }
             }
         }
         lifecycleScope.launch {
             companionRuntime.sessionBus.state.collect { state ->
                 if (shouldFinishExternalMainActivity(state, hostedDisplayId, autoRouteEnabled)) {
-                    finish()
+                    finishSafely()
                 }
             }
         }
@@ -293,6 +293,10 @@ class ExternalMainActivity : ComponentActivity() {
         } else {
             windowManager.defaultDisplay.displayId
         }
+
+    private fun finishSafely() {
+        if (!isFinishing && !isDestroyed) finish()
+    }
 
     private fun applyImmersiveFullscreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
