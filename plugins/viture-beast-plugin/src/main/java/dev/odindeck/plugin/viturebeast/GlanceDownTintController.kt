@@ -13,6 +13,19 @@ data class GlanceDownTransition(
     val baselineUpdated: Boolean = false,
 )
 
+internal fun shortestAngleDeltaDeg(
+    currentDeg: Float,
+    baselineDeg: Float,
+): Float {
+    var delta = (currentDeg - baselineDeg) % FULL_CIRCLE_DEG
+    if (delta > HALF_CIRCLE_DEG) delta -= FULL_CIRCLE_DEG
+    if (delta < -HALF_CIRCLE_DEG) delta += FULL_CIRCLE_DEG
+    return delta
+}
+
+private const val FULL_CIRCLE_DEG = 360f
+private const val HALF_CIRCLE_DEG = 180f
+
 /** Pure IMU pitch hysteresis + debounce state machine; active only in Anchor mode relative to anchor baseline pitch. */
 class GlanceDownTintController(
     private var config: GlanceDownConfig = GlanceDownConfig(),
@@ -85,7 +98,7 @@ class GlanceDownTintController(
             pendingBaselineCapture = false
             baselineUpdated = true
         }
-        val relativePitch = pitchDegrees - baselinePitchDeg
+        val relativePitch = shortestAngleDeltaDeg(pitchDegrees, baselinePitchDeg)
         val releaseThreshold = config.triggerPitchDeg + config.releaseHysteresisDeg
         val desired =
             when {

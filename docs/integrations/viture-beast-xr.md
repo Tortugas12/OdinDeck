@@ -1,6 +1,6 @@
 # VITURE Beast XR Plugin & External Monitor Setup Guide
 
-Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **OdinDeck** (`v1.3.5+`). OdinDeck automatically detects external displays, routes games and emulators onto the big screen, optionally enables **10-Foot Couch Mode TV Scaling**, and pairs with the standalone **VITURE Beast XR Plugin APK** (`dev.odindeck.plugin.viturebeast`) over Android's bound-service AIDL bridge (`dev.odindeck.PLUGIN`) for full XR controls.
+Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **OdinDeck** (`v1.3.6+`). OdinDeck automatically detects external displays, routes games and emulators onto the big screen, optionally enables **10-Foot Couch Mode TV Scaling**, and pairs with the standalone **VITURE Beast XR Plugin APK** (`dev.odindeck.plugin.viturebeast`) over Android's bound-service AIDL bridge (`dev.odindeck.PLUGIN`) for full XR controls.
 
 ---
 
@@ -10,13 +10,13 @@ Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **O
 - **VITURE Beast XR Plugin (`dev.odindeck.plugin.viturebeast`):** A separate, lightweight companion APK that OdinDeck discovers and binds automatically via `dev.odindeck.PLUGIN` (Protocol v1). Keeping it in a separate APK lets OdinDeck stay 100% MIT open source while supporting proprietary XR hardware controls.
 - **Hardware Backing Mode (`ADAPTER_FALLBACK` vs. `VITURE_SDK`):**
   - Out of the box, the plugin runs in **`ADAPTER_FALLBACK`** mode: it detects USB attach/detach of VITURE Beast glasses automatically, tracks all XR state cleanly, drives the **2D / 3D SBS Pre-Launch Popup** (with auto-revert on exit), switches **UltraWide 32:9** Apollo streaming profiles, and exposes all **Quick Console (`Start`) XR Controls** without crashing.
-  - To send live low-level hardware commands (electrochromic lens dimming, 3DoF firmware switching, hardware 3D SBS switching, live IMU pitch sensor feed) directly to the glasses, you can optionally bundle the official proprietary VITURE Android SDK `.aar` into a local plugin build (see **Optional: Enabling Live VITURE SDK Hardware Control** below).
+  - To send live low-level hardware commands (electrochromic lens dimming, 3DoF firmware switching, hardware 3D SBS switching, live raw IMU pitch & `X / Y / Z` sensor feed, and hardware-button state sync) directly to the glasses, bundle the official proprietary VITURE XR Glasses C SDK into a local plugin build (see **Optional: Enabling Live VITURE SDK Hardware Control** below).
 
 ---
 
 ## Before You Start (Checklist)
 
-- **OdinDeck `v1.3.0+`** installed on your handheld (AYN Odin 3 Pro, AYN Thor Pro, or another USB-C DisplayPort Alt-Mode Android handheld).
+- **OdinDeck `v1.3.6+`** installed on your handheld (AYN Odin 3 Pro, AYN Thor Pro, or another USB-C DisplayPort Alt-Mode Android handheld).
 - **VITURE Beast XR glasses** (or a USB-C / HDMI monitor or TV + USB-C hub/cable that supports video out).
 - **The `viture-beast-plugin` APK** (`viture-beast-plugin-release.apk` or `viture-beast-plugin-debug.apk`), built from this repository or downloaded from the GitHub Actions workflow artifact (`odindeck-apk-<run_number>`).
 - *(Optional, for UltraWide 32:9 PC streaming)* **PC Streaming** already set up with Apollo/Sunshine and Artemis (see [PC Streaming Setup Guide](pc-streaming.md)).
@@ -55,7 +55,7 @@ You only need to install the plugin APK once. It has **no home-screen launcher i
      - **Companion Deck** *(shows the 4-card Artwork / Telemetry / RA / Controls deck on your handheld screen)*
    - **UltraWide 32:9 Mode:** Toggle **On** if you want PC streaming via Apollo/Artemis to launch your 32:9 UltraWide Apollo profile when glasses are connected.
    - **Apollo 32:9 App UUID:** Leave blank for **Auto-detect** (OdinDeck automatically looks for an Apollo app whose name contains `32:9`, `ultrawide`, or `viture`), or paste a specific Apollo App UUID manually.
-   - **Auto-Transparency (Glance-Down):** Turn **On** if you want the glasses' electrochromic lenses to switch to transparent automatically when you look down while in **Anchor (3DoF)** mode (a live pitch readout appears directly below the toggle when glasses are connected, automatically falling back from Pose to Raw IMU after 2 seconds on older Beast firmware):
+   - **Auto-Transparency (Glance-Down):** Turn **On** if you want the glasses' electrochromic lenses to clear automatically when you look down while in **Anchor (3DoF)** mode. Directly below the toggle, OdinDeck displays a live diagnostic readout showing **`Pitch`**, **`center`**, and filtered raw **`X`**, **`Y`**, and **`Z`** accelerometer axes (sampled directly from Beast's raw IMU in the `(Y, Z)` sagittal plane, immune to side-to-side head tilt):
      - **Trigger Pitch:** Choose **`-15°`** (slight nod down), **`-22°`** *(default, balanced)*, or **`-30°`** (deliberate look down). Looking back up by `8°` (hysteresis band) restores your saved dimming level cleanly without flickering.
      - **Debounce:** Choose **`150 ms`** (snappy), **`250 ms`** *(default)*, or **`400 ms`** (ignores quick head bobs).
 
@@ -67,10 +67,10 @@ OdinDeck treats **Nintendo 3DS (`3ds`, `n3ds`)** and **Virtual Boy (`vb`)** game
 
 ### Step 5 — Use Quick Console XR Controls Anytime
 Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`** opens the Right **Quick Console** with a contextual **VITURE Beast Controls** card (hidden automatically when glasses are unplugged):
-- **3DoF Mode:** Cycles through **0DoF → Anchor → Smooth Follow** (all running in Beast Native Mode so Display Size and Distance stay active in every mode).
+- **3DoF Mode:** Cycles through **0DoF → Anchor → Smooth Follow** (all running in Beast Native Mode so Display Size and Distance stay active in every mode; hardware-button mode changes on the glasses also sync back automatically).
 - **3D SBS (3840×1080):** Manually toggle Side-by-Side 3D mode on or off.
 - **UltraWide 32:9:** Toggle the 32:9 aspect mode and Apollo UltraWide PC streaming profile.
-- **Recenter Anchor:** Appears while in **Anchor** mode (also triggered anytime in Anchor mode by pressing the dedicated physical **bottom-right button** below the right joystick on the AYN Odin 3 Pro—its Back function is disabled in OdinDeck so it only recenters Anchor). Recenters hardware 3DoF and updates the Auto-Transparency pitch baseline.
+- **Recenter Anchor:** Appears while in **Anchor** mode (also triggered anytime in Anchor mode by pressing the dedicated physical **bottom-right button** below the right joystick on the AYN Odin 3 Pro—Android 15 Predictive Back is disabled for this button so it never navigates back and only recenters Anchor). Recenters hardware 3DoF and updates the Auto-Transparency pitch baseline.
 - **Auto-Transparency (Glance-Down):** Toggle automatic glance-down electrochromic transparency on or off directly from Quick Console (runs only in **Anchor** mode and adjusts automatically when you recenter).
 - **Instant Clear Lenses / Restore Lens Tint:** 1-tap toggle right next to Dimming to clear the electrochromic lenses immediately or restore your saved dimming level.
 - **Display Size (`−` / `+`):** Step cleanly through Beast's 5 native virtual screen sizes (**Small**, **Medium**, **Large**, **Extra**, **Ultra**).
@@ -82,7 +82,7 @@ Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`*
 
 ## Optional: Enabling Live VITURE SDK Hardware Control (Local Build)
 
-Because the official VITURE Android SDK is proprietary, it is **not** committed to this MIT repository. If you have the official VITURE Android SDK `.aar` / `.jar` and want direct hardware control instead of `ADAPTER_FALLBACK`:
+Because the official VITURE Android SDK is proprietary, it is **not** committed to this MIT repository. If you have the official VITURE XR Glasses C SDK (`v2.4.3+`) and want direct hardware control instead of `ADAPTER_FALLBACK`:
 
 1. Extract the official **VITURE XR Glasses SDK for Android** (`include/viture_glasses_provider.h` and `android/arm64-v8a/libglasses.so`) to a local folder (kept outside Git).
 2. Add `vitureSdkDir=/path/to/VITURE_XR_Glasses_SDK_for_Android` to `local.properties` (gitignored) or pass `-PvitureSdkDir=...` to Gradle.
@@ -97,7 +97,7 @@ Because the official VITURE Android SDK is proprietary, it is **not** committed 
 
 ## How to Test & Verify It's Working
 
-Run through these six checks in order:
+Run through these seven checks in order:
 
 1. **Test 1 — Plugin Discovery & AIDL Binding (No Glasses Needed Yet):**
    - Open **Settings → Plugins** → **External APK Plugins**.
@@ -106,23 +106,21 @@ Run through these six checks in order:
    - Plug your VITURE Beast glasses (or USB-C monitor) into your handheld's USB-C port.
    - Open **Settings → Dual-Screen & XR** and tap **Refresh** on **Detected Displays**.
    - **Expected result:** A second display appears with role **`EXTERNAL_DISPLAY`** and the glasses' resolution (e.g., `1920x1080` or `1920x1200`).
-3. **Test 3 — Contextual Quick Console XR Card:**
-   - With glasses plugged in, press **`Start`** to open the **Quick Console**.
-   - **Expected result:** The **VITURE Beast Controls** section appears. Tap **3DoF Mode** and verify the label cycles strictly (`0DoF` → `Anchor` → `Smooth Follow`), and tap **`+` / `−`** on Display Size, Distance, and Dimming to confirm values update immediately.
-   - Unplug the glasses and press **`Start`** again.
-   - **Expected result:** The **VITURE Beast Controls** section disappears cleanly.
-4. **Test 4 — External Display Game Routing & Handheld Blackout:**
+3. **Test 3 — Contextual Quick Console XR Card & Hardware Recenter:**
+   - With glasses plugged in, press **`Start`** to open the **Quick Console** and switch **3DoF Mode** to **Anchor**.
+   - Press the Odin 3 Pro's dedicated **bottom-right hardware button** (below the right stick).
+   - **Expected result:** OdinDeck does **not** navigate back; instead, it displays `"VITURE Anchor recentered"` and updates the `center:` value in **Settings → Dual-Screen & XR**.
+4. **Test 4 — Auto-Transparency & Live `X / Y / Z` Sensor Readout:**
+   - In **Anchor** mode, open **Settings → Dual-Screen & XR** and watch the status line below **Auto-Transparency (Glance-Down)**.
+   - **Expected result:** Live `Pitch`, `center`, and `X / Y / Z` values update continuously. Looking down by `22°+` clears the lenses cleanly; tilting your head side-to-side (`X`) does **not** false-trigger; looking back up restores your saved tint.
+5. **Test 5 — External Display Game Routing & Handheld Blackout:**
    - With **Auto-Route to External Display** turned **On** and **Handheld Screen Mode** set to **Pure OLED Black**, launch any emulator or game.
-   - **Expected result:** The game opens on your glasses/external display while your handheld's built-in screen turns pure OLED black. Tap the black handheld screen once and confirm it switches to the **Companion Deck** (and back again via Quick Console).
-5. **Test 5 — 2D-Default + 3D SBS Pre-Launch Popup & Auto-Revert:**
+   - **Expected result:** The game opens on your glasses/external display while your handheld's built-in screen turns pure OLED black. Tap the black handheld screen once to switch to the **Companion Deck**.
+6. **Test 6 — 2D-Default + 3D SBS Pre-Launch Popup & Auto-Revert:**
    - With glasses connected, select a **Nintendo 3DS** game (or any game toggled **3D SBS Capable** via **`X`**) and press **`A`**.
-   - **Expected result:** The **Choose Display Mode** dialog appears with **`Launch in 2D (Default)`** focused first, **`Launch in 3D SBS (3840×1080)`** below it, and **`Remember choice for this game`** at the bottom.
-   - Choose **Launch in 3D SBS (3840×1080)**, then exit the game back to OdinDeck.
-   - **Expected result:** Returning to OdinDeck automatically reverts 3D SBS back to 2D so your launcher UI stays sharp and readable.
-6. **Test 6 — UltraWide 32:9 PC Streaming (Optional):**
-   - Create an Apollo app entry on your PC named something containing `32:9`, `UltraWide`, or `VITURE` (configured for `3840×1080` or `3840×1200`).
-   - Enable **UltraWide 32:9** in the Quick Console (`Start`) or **Settings → Dual-Screen & XR**, then launch a PC game.
-   - **Expected result:** OdinDeck routes the Artemis launch to your UltraWide Apollo profile automatically and restores standard aspect mode when you exit.
+   - **Expected result:** The **Choose Display Mode** dialog appears with **`Launch in 2D (Default)`** focused first. Choosing **3D SBS** switches modes and exiting reverts back to 2D automatically.
+7. **Test 7 — UltraWide 32:9 PC Streaming (Optional):**
+   - Enable **UltraWide 32:9** in the Quick Console (`Start`) or **Settings → Dual-Screen & XR**, then launch a PC game to confirm Apollo's 32:9 profile launches and standard aspect restores on exit.
 
 ---
 
@@ -131,16 +129,11 @@ Run through these six checks in order:
 - **"No external plugin APKs installed" in Settings → Plugins:**
   - Confirm you installed `viture-beast-plugin-*.apk` on the same Android user profile as OdinDeck, then tap **Refresh External Plugins**.
 - **Plugin shows `Error: Unsupported protocol version`:**
-  - Your OdinDeck APK and VITURE Beast Plugin APK are from mismatched builds. Install both APKs from the same release or GitHub Actions build.
-- **Plugin shows `Bound`, but the Quick Console XR card does not appear when glasses are plugged in:**
-  - The Quick Console XR card only renders when the plugin detects an attached USB device matching VITURE Vendor ID `0x35CA` and Product ID `0x1201`, `0x1211`, or `0x1221`.
-  - Make sure you are using a **data + video USB-C cable** (charge-only cables do not expose USB devices or DisplayPort Alt-Mode).
-  - Verify your glasses' USB VID/PID via `adb shell lsusb` or a USB Device Info app. If a newer VITURE hardware revision uses a different PID, add that PID to `VITURE_PRODUCT_IDS` in `VitureHardwareAdapter.kt` and `UsbDisplayDetector.kt`.
+  - Your OdinDeck APK and VITURE Beast Plugin APK are from mismatched builds. Install both APKs from the same build.
+- **Auto-Transparency doesn't trigger when looking down:**
+  - Confirm **3DoF Mode** is set to **Anchor** (Auto-Transparency intentionally stays off in `0DoF` and `Smooth Follow`).
+  - Open **Settings → Dual-Screen & XR** and check the live `Pitch`, `center`, and `X / Y / Z` readout while looking straight ahead vs. looking down at your handheld. Press **Recenter Anchor** while looking straight ahead to set a fresh baseline, and confirm `Pitch` moves **more negative** than `center` when you look down.
+- **Bottom-right hardware button still goes Back:**
+  - Make sure you installed the updated `v1.3.6+` OdinDeck APK (which disables Android 15 Predictive Back `enableOnBackInvokedCallback="false"` and routes `BackHandler` to Anchor Recenter). Use **`B`** (or swapped **`A`**) to go back inside OdinDeck.
 - **Quick Console toggles update on screen, but the glasses' physical lenses/3DoF don't change:**
-  - This is expected in default **`ADAPTER_FALLBACK`** mode (no proprietary VITURE SDK `.aar` bundled). Follow **Optional: Enabling Live VITURE SDK Hardware Control** above to bundle the official VITURE Android SDK locally.
-- **Games still launch on the handheld screen instead of the external display:**
-  - Confirm **Auto-Route to External Display** is turned **On** under **Settings → Dual-Screen & XR**.
-  - Check **Detected Displays** to confirm your monitor/glasses are classified as `EXTERNAL_DISPLAY` (not `VIRTUAL_OVERLAY`). Note that a few Android apps ignore Android's `ActivityOptions.setLaunchDisplayId()` and force themselves onto Display `#0`; Android's built-in Desktop Mode / External Display setting in **Android Device Settings** can help for stubborn apps.
-- **3D SBS popup never appears for a game:**
-  - Only `3ds`, `n3ds`, and `vb` games prompt by default. Press **`X`** on any other game and toggle **3D SBS Capable** **On**.
-  - If you previously checked **Remember choice for this game**, OdinDeck skips the dialog automatically for that title.
+  - This is expected in default **`ADAPTER_FALLBACK`** mode (no proprietary VITURE SDK bundled). Follow **Optional: Enabling Live VITURE SDK Hardware Control** above.

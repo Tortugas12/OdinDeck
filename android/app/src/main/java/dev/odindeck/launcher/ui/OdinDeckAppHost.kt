@@ -707,7 +707,7 @@ private fun OdinDeckSideEffects(
     val latestCallbacks by androidx.compose.runtime.rememberUpdatedState(callbacks)
     val companionRuntime = deps.launcherViewModel.companionRuntime
     val sessionBus = companionRuntime.sessionBus
-    BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onBack() }
+    BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onRecenterXrAnchor() }
     LaunchedEffect(focusState.focusedGame) {
         sessionBus.updateFocusedGame(focusState.focusedGame)
     }
@@ -1402,7 +1402,7 @@ private fun SettingsStage(
         detectedDisplays = companionState.detectedDisplays,
         externalPlugins = externalPlugins,
         xrState = companionState.xrState,
-        livePitchFlow = launcherVm.companionRuntime.externalPluginBridge.livePitchDegrees,
+        liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,

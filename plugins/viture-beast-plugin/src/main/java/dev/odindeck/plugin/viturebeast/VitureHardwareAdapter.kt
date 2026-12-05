@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrDeviceStateDto
 import dev.odindeck.plugin.XrDisplayAspectMode
+import dev.odindeck.plugin.XrLiveImuSample
 import java.util.concurrent.atomic.AtomicReference
 
 /** Hardware boundary for VITURE Beast glasses. Implementations must never throw into the service. */
@@ -37,12 +38,15 @@ interface VitureHardwareAdapter {
 
     fun recenterDof()
 
-    fun setImuListener(listener: ((Float, Long) -> Unit)?)
+    fun setImuListener(listener: ((XrLiveImuSample) -> Unit)?)
 
     fun currentState(): XrDeviceStateDto
 
     /** Invoked whenever connection or device state changes outside of an explicit command. */
     var onStateChanged: (() -> Unit)?
+
+    /** Invoked whenever the glasses hardware buttons change 3DoF mode. */
+    var onHardwareDofChanged: ((Xr3DofMode) -> Unit)?
 }
 
 internal const val VITURE_VENDOR_ID = 0x35CA
@@ -54,13 +58,16 @@ class UsbStateFallbackAdapter(
 ) : VitureHardwareAdapter {
     @Volatile
     override var onStateChanged: (() -> Unit)? = null
+
+    @Volatile
+    override var onHardwareDofChanged: ((Xr3DofMode) -> Unit)? = null
     private val stateRef = AtomicReference(XrDeviceStateDto(isConnected = false, sdkBackingMode = "ADAPTER_FALLBACK"))
 
     @Volatile
     private var savedDimming = stateRef.get().dimmingLevel
 
     @Volatile
-    private var imuListener: ((Float, Long) -> Unit)? = null
+    private var imuListener: ((XrLiveImuSample) -> Unit)? = null
 
     @Volatile
     private var registered = false
@@ -173,19 +180,30 @@ class UsbStateFallbackAdapter(
         updateState { it.copy(dimmingLevel = savedDimming) }
     }
 
-    override fun setImuListener(listener: ((Float, Long) -> Unit)?) {
+    override fun setImuListener(listener: ((XrLiveImuSample) -> Unit)?) {
         imuListener = listener
     }
 
     override fun currentState(): XrDeviceStateDto = stateRef.get()
 
-    /** Feeds a pitch sample (e.g. from tests or a sensor source) to the registered IMU listener. */
+    /** Feeds a pitch + raw accelerometer axes sample to the registered IMU listener. */
     fun emitPitch(
         pitchDegrees: Float,
         timestampMs: Long,
+        accelX: Float = 0f,
+        accelY: Float = 0f,
+        accelZ: Float = 0f,
     ) {
         updateState { it.copy(lastPitchDegrees = pitchDegrees, imuSampleReceived = true) }
-        imuListener?.invoke(pitchDegrees, timestampMs)
+        imuListener?.invoke(
+            XrLiveImuSample(
+                pitchDegrees = pitchDegrees,
+                accelX = accelX,
+                accelY = accelY,
+                accelZ = accelZ,
+                timestampMs = timestampMs,
+            ),
+        )
     }
 
     private companion object {

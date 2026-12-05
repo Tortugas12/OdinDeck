@@ -97,3 +97,12 @@ data class PluginLifecycleEventDto(
         const val GAME_EXITED = "GAME_EXITED"
     }
 }
+
+/** Live 20 Hz IMU pitch + filtered raw accelerometer axes (`X`, `Y`, `Z`) for Settings diagnostics. */
+data class XrLiveImuSample(
+    val pitchDegrees: Float,
+    val accelX: Float = 0f,
+    val accelY: Float = 0f,
+    val accelZ: Float = 0f,
+    val timestampMs: Long = 0L,
+)

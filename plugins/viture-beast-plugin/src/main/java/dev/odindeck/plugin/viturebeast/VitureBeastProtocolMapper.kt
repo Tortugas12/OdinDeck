@@ -68,6 +68,14 @@ object VitureBeastProtocolMapper {
             Xr3DofMode.SMOOTH_FOLLOW -> NATIVE_DOF_SMOOTH_FOLLOW
         }
 
+    fun decodeNativeDof(rawDof: Int): Xr3DofMode? =
+        when (rawDof) {
+            NATIVE_DOF_0 -> Xr3DofMode.ZERO_DOF
+            NATIVE_DOF_3 -> Xr3DofMode.ANCHOR
+            NATIVE_DOF_SMOOTH_FOLLOW -> Xr3DofMode.SMOOTH_FOLLOW
+            else -> null
+        }
+
     fun resolveNativeDisplayMode(
         is3dSbs: Boolean,
         aspectMode: XrDisplayAspectMode,

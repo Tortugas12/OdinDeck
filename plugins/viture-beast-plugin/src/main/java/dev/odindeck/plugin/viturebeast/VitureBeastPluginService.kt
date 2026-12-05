@@ -15,6 +15,7 @@ import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrCommandDto
 import dev.odindeck.plugin.XrDeviceStateDto
 import dev.odindeck.plugin.XrDisplayAspectMode
+import dev.odindeck.plugin.XrLiveImuSample
 
 /** Tier 2 OdinDeck plugin exposing VITURE Beast XR controls over the `dev.odindeck.PLUGIN` AIDL bridge. */
 class VitureBeastPluginService : Service() {
@@ -31,6 +32,7 @@ class VitureBeastPluginService : Service() {
         super.onCreate()
         val hardware = NativeVitureSdkAdapter(applicationContext)
         hardware.onStateChanged = ::broadcastState
+        hardware.onHardwareDofChanged = { mode -> syncAnchorMode(hardware, mode) }
         hardware.setImuListener(::onImuSample)
         hardware.connect()
         adapter = hardware
@@ -38,6 +40,7 @@ class VitureBeastPluginService : Service() {
 
     override fun onDestroy() {
         adapter?.run {
+            onHardwareDofChanged = null
             setImuListener(null)
             disconnect()
         }
@@ -48,17 +51,23 @@ class VitureBeastPluginService : Service() {
 
     override fun onBind(intent: Intent?): IBinder = binder
 
-    private fun onImuSample(
-        pitchDegrees: Float,
-        timestampMs: Long,
-    ) {
+    private fun onImuSample(sample: XrLiveImuSample) {
         val hardware = adapter ?: return
-        val transition = synchronized(lock) { glance.onPitchSample(pitchDegrees, timestampMs) }
+        val transition = synchronized(lock) { glance.onPitchSample(sample.pitchDegrees, sample.timestampMs) }
         if (transition.baselineUpdated) {
             hardware.setAnchorBaselinePitch(synchronized(lock) { glance.currentBaselinePitchDeg() })
         }
         if (transition.changed) hardware.setElectrochromicTransparent(transition.isTransparent)
-        dispatch { it.onImuPitchUpdated(PLUGIN_ID, pitchDegrees, timestampMs) }
+        dispatch {
+            it.onImuAxesUpdated(
+                PLUGIN_ID,
+                sample.pitchDegrees,
+                sample.accelX,
+                sample.accelY,
+                sample.accelZ,
+                sample.timestampMs,
+            )
+        }
         if (transition.changed || transition.baselineUpdated) broadcastState()
     }
 

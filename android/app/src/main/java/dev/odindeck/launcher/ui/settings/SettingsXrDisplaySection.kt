@@ -21,8 +21,10 @@ import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.plugin.XrDeviceStateDto
+import dev.odindeck.plugin.XrLiveImuSample
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 
 private val GlancePitchOptions = listOf(-15, -22, -30)
 private val GlanceDebounceOptions = listOf(150, 250, 400)
@@ -41,11 +43,11 @@ internal fun XrDisplaySettingsBlock(
     onRequestTextEdit: (String?) -> Unit,
     actions: SettingsActions,
     xrState: XrDeviceStateDto? = null,
-    livePitchFlow: StateFlow<Float?>? = null,
+    liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
 ) {
     var uuidText by remember(prefs.apolloUltraWideAppUuid) { mutableStateOf(prefs.apolloUltraWideAppUuid) }
-    val pitchFlow = remember(livePitchFlow) { livePitchFlow ?: MutableStateFlow(null) }
-    val livePitch by pitchFlow.collectAsStateWithLifecycle(initialValue = null)
+    val imuFlow = remember(liveImuFlow) { liveImuFlow ?: MutableStateFlow(null) }
+    val liveImu by imuFlow.collectAsStateWithLifecycle(initialValue = null)
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsSectionHeader(
             title = "External Monitor & XR",
@@ -85,7 +87,7 @@ internal fun XrDisplaySettingsBlock(
             actions.onUpdatePrefs { it.copy(xrGlanceDownEnabled = on) }
         }
         Text(
-            text = formatGlanceStatusText(xrState = xrState, livePitch = livePitch),
+            text = formatGlanceStatusText(xrState = xrState, liveImu = liveImu),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -110,19 +112,23 @@ internal fun XrDisplaySettingsBlock(
     }
 }
 
-private fun formatGlanceStatusText(
+internal fun formatGlanceStatusText(
     xrState: XrDeviceStateDto?,
-    livePitch: Float?,
+    liveImu: XrLiveImuSample?,
 ): String =
     when {
         xrState?.isConnected == true && xrState.sdkBackingMode == "VITURE_SDK_NO_USB_PERM" ->
             "USB permission needed — unplug and replug glasses, then tap Always Allow."
         xrState?.isConnected == true && xrState.sdkBackingMode == "VITURE_SDK_OPEN_FAILED" ->
             "Beast SDK failed to open USB session — unplug and replug glasses."
-        xrState?.isConnected == true && livePitch != null ->
-            "Active in Anchor mode • Live pitch: ${livePitch.toInt()}° (center: ${xrState.anchorBaselinePitchDeg.toInt()}°)"
+        xrState?.isConnected == true && liveImu != null ->
+            "Active in Anchor mode • Pitch: ${liveImu.pitchDegrees.toInt()}° " +
+                "(center: ${xrState.anchorBaselinePitchDeg.toInt()}°) • " +
+                "X: ${formatAxis(liveImu.accelX)} Y: ${formatAxis(liveImu.accelY)} Z: ${formatAxis(liveImu.accelZ)}"
         xrState?.isConnected == true ->
             "Active in Anchor mode • Waiting for Beast IMU sensor..."
         else ->
             "Active only in Anchor (3DoF) mode. Recenter with the bottom-right button or Quick Console."
     }
+
+private fun formatAxis(value: Float): String = String.format(Locale.US, "%.2f", value)

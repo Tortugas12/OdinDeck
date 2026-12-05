@@ -43,7 +43,13 @@ object VitureNativeBridge {
 
     external fun nativeRecenterDof(): Int
 
-    external fun nativeFallbackToRawImu(): Boolean
+    external fun nativeGetLatestImuAxes(): FloatArray
+
+    external fun nativeGetDof(): Int
+
+    external fun nativeConsumeHardwareDof(): Int
+
+    external fun nativeConsumeHardwareFilm(): Int
 
     external fun nativeGetFilmVoltage(): Float
 }

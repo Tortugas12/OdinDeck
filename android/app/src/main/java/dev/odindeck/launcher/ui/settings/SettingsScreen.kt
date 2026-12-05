@@ -86,6 +86,7 @@ import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.plugin.XrDeviceStateDto
+import dev.odindeck.plugin.XrLiveImuSample
 import kotlinx.coroutines.flow.StateFlow
 
 internal enum class SettingsCategory(
@@ -124,7 +125,7 @@ internal data class SettingsScreenData(
     val detectedDisplays: List<ClassifiedDisplay> = emptyList(),
     val externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
     val xrState: XrDeviceStateDto? = null,
-    val livePitchFlow: StateFlow<Float?>? = null,
+    val liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
 )
 
 internal class RommFormState(
@@ -231,7 +232,7 @@ fun SettingsScreen(
     detectedDisplays: List<ClassifiedDisplay> = emptyList(),
     externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
     xrState: XrDeviceStateDto? = null,
-    livePitchFlow: StateFlow<Float?>? = null,
+    liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -281,7 +282,7 @@ fun SettingsScreen(
             detectedDisplays = detectedDisplays,
             externalPlugins = externalPlugins,
             xrState = xrState,
-            livePitchFlow = livePitchFlow,
+            liveImuFlow = liveImuFlow,
         )
 
     SettingsScreenLayout(
@@ -514,7 +515,7 @@ private fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
                 xrState = data.xrState,
-                livePitchFlow = data.livePitchFlow,
+                liveImuFlow = data.liveImuFlow,
             )
         SettingsCategory.APPEARANCE ->
             appearanceSettingsItems(data.prefs, data.availableThemes, detailFirstFocus, actions)

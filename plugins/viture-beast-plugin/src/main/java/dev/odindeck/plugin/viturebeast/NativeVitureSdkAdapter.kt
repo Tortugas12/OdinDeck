@@ -38,12 +38,6 @@ class NativeVitureSdkAdapter(
     private var backingStatus = "VITURE_SDK"
 
     @Volatile
-    private var nativeOpenedAtMs = 0L
-
-    @Volatile
-    private var rawFallbackAttempted = false
-
-    @Volatile
     private var clientOnStateChanged: (() -> Unit)? = null
 
     private var imuPollTask: ScheduledFuture<*>? = null
@@ -232,14 +226,16 @@ class NativeVitureSdkAdapter(
             usbConnection = conn
             backingStatus = "VITURE_SDK"
             nativeSessionOpen = true
-            nativeOpenedAtMs = SystemClock.elapsedRealtime()
-            rawFallbackAttempted = false
             val v = runCatching { VitureNativeBridge.nativeGetFilmVoltage() }.getOrDefault(-1f)
             if (v in 0f..1f) {
                 fallback.syncSavedDimmingFromHardware((v * DIMMING_MAX_FLOAT).roundToInt())
             }
+            val hwDof = runCatching { VitureNativeBridge.nativeGetDof() }.getOrDefault(-1)
+            VitureBeastProtocolMapper.decodeNativeDof(hwDof)?.let { mode ->
+                fallback.set3DofMode(mode)
+                fallback.onHardwareDofChanged?.invoke(mode)
+            }
             startImuPollingLocked()
-            executor.execute(::syncDisplayStateAsync)
             clientOnStateChanged?.invoke()
         } else {
             backingStatus = "VITURE_SDK_OPEN_FAILED"
@@ -256,7 +252,6 @@ class NativeVitureSdkAdapter(
                 runCatching { VitureNativeBridge.nativeClose() }
             }
             nativeSessionOpen = false
-            rawFallbackAttempted = false
             runCatching { usbConnection?.close() }
             usbConnection = null
         }
@@ -268,21 +263,40 @@ class NativeVitureSdkAdapter(
             executor.scheduleWithFixedDelay(
                 {
                     if (!nativeSessionOpen) return@scheduleWithFixedDelay
+                    drainHardwareStateEvents()
                     if (VitureNativeBridge.nativeHasPitchSample()) {
-                        val pitch = VitureNativeBridge.nativeGetLatestPitchDegrees()
-                        fallback.emitPitch(pitch, SystemClock.elapsedRealtime())
-                    } else if (
-                        !rawFallbackAttempted &&
-                        SystemClock.elapsedRealtime() - nativeOpenedAtMs >= RAW_FALLBACK_DELAY_MS
-                    ) {
-                        rawFallbackAttempted = true
-                        runCatching { VitureNativeBridge.nativeFallbackToRawImu() }
+                        val axes = runCatching { VitureNativeBridge.nativeGetLatestImuAxes() }.getOrNull()
+                        if (axes != null && axes.size >= AXIS_ARRAY_SIZE) {
+                            fallback.emitPitch(
+                                pitchDegrees = axes[0],
+                                timestampMs = SystemClock.elapsedRealtime(),
+                                accelX = axes[1],
+                                accelY = axes[2],
+                                accelZ = axes[AXIS_Z_INDEX],
+                            )
+                        } else {
+                            fallback.emitPitch(VitureNativeBridge.nativeGetLatestPitchDegrees(), SystemClock.elapsedRealtime())
+                        }
                     }
                 },
                 IMU_POLL_MS,
                 IMU_POLL_MS,
                 TimeUnit.MILLISECONDS,
             )
+    }
+
+    private fun drainHardwareStateEvents() {
+        val hwDof = runCatching { VitureNativeBridge.nativeConsumeHardwareDof() }.getOrDefault(-1)
+        VitureBeastProtocolMapper.decodeNativeDof(hwDof)?.let { mode ->
+            fallback.set3DofMode(mode)
+            fallback.onHardwareDofChanged?.invoke(mode)
+            clientOnStateChanged?.invoke()
+        }
+        val hwFilm = runCatching { VitureNativeBridge.nativeConsumeHardwareFilm() }.getOrDefault(-1)
+        if (hwFilm in 0..DIMMING_MAX) {
+            fallback.syncSavedDimmingFromHardware(hwFilm)
+            clientOnStateChanged?.invoke()
+        }
     }
 
     private fun findBeastUsbDevice(manager: UsbManager): UsbDevice? =
@@ -327,7 +341,9 @@ class NativeVitureSdkAdapter(
     private companion object {
         const val ACTION_USB_PERMISSION = "dev.odindeck.plugin.viturebeast.USB_PERMISSION"
         const val IMU_POLL_MS = 50L
-        const val RAW_FALLBACK_DELAY_MS = 2_000L
+        const val DIMMING_MAX = 8
         const val DIMMING_MAX_FLOAT = 8f
+        const val AXIS_ARRAY_SIZE = 4
+        const val AXIS_Z_INDEX = 3
     }
 }

@@ -1,7 +1,9 @@
 package dev.odindeck.plugin.viturebeast
 
+import dev.odindeck.plugin.Xr3DofMode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -116,5 +118,27 @@ class GlanceDownTintControllerTest {
         val triggered = c.onPitchSample(-10f, 450)
         assertTrue(triggered.changed)
         assertTrue(triggered.isTransparent)
+    }
+
+    @Test
+    fun `shortestAngleDeltaDeg wraps cleanly across plus minus 180 boundary`() {
+        assertEquals(-25f, shortestAngleDeltaDeg(currentDeg = 165f, baselineDeg = -170f), 0.001f)
+        assertEquals(25f, shortestAngleDeltaDeg(currentDeg = -170f, baselineDeg = 165f), 0.001f)
+
+        val c = GlanceDownTintController(initialAnchorActive = true)
+        c.recenter(currentPitchDeg = -170f)
+        assertFalse(c.onPitchSample(165f, 0).changed)
+        val triggered = c.onPitchSample(165f, 250)
+        assertTrue(triggered.changed)
+        assertTrue(triggered.isTransparent)
+    }
+
+    @Test
+    fun `decodeNativeDof maps hardware callback integers cleanly`() {
+        assertEquals(Xr3DofMode.ZERO_DOF, VitureBeastProtocolMapper.decodeNativeDof(0))
+        assertEquals(Xr3DofMode.ANCHOR, VitureBeastProtocolMapper.decodeNativeDof(1))
+        assertEquals(Xr3DofMode.SMOOTH_FOLLOW, VitureBeastProtocolMapper.decodeNativeDof(2))
+        assertNull(VitureBeastProtocolMapper.decodeNativeDof(-1))
+        assertNull(VitureBeastProtocolMapper.decodeNativeDof(99))
     }
 }

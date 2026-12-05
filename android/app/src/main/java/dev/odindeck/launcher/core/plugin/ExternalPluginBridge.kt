@@ -22,6 +22,7 @@ import dev.odindeck.plugin.PluginCommandResultDto
 import dev.odindeck.plugin.PluginLifecycleEventDto
 import dev.odindeck.plugin.XrCommandDto
 import dev.odindeck.plugin.XrDeviceStateDto
+import dev.odindeck.plugin.XrLiveImuSample
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,7 +101,7 @@ class ExternalPluginBridge
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val _plugins = MutableStateFlow<List<DiscoveredExternalPlugin>>(emptyList())
         private val _xrState = MutableStateFlow<XrDeviceStateDto?>(null)
-        private val _livePitchDegrees = MutableStateFlow<Float?>(null)
+        private val _liveImuSample = MutableStateFlow<XrLiveImuSample?>(null)
         private val connections = java.util.concurrent.ConcurrentHashMap<String, PluginConnection>()
         private var prefsJob: Job? = null
 
@@ -112,7 +113,7 @@ class ExternalPluginBridge
 
         val plugins: StateFlow<List<DiscoveredExternalPlugin>> = _plugins.asStateFlow()
         val xrState: StateFlow<XrDeviceStateDto?> = _xrState.asStateFlow()
-        val livePitchDegrees: StateFlow<Float?> = _livePitchDegrees.asStateFlow()
+        val liveImuSample: StateFlow<XrLiveImuSample?> = _liveImuSample.asStateFlow()
 
         private class PluginConnection(
             val connection: ServiceConnection,
@@ -139,7 +140,7 @@ class ExternalPluginBridge
             prefsJob = null
             connections.keys.toList().forEach(::unbind)
             _xrState.value = null
-            _livePitchDegrees.value = null
+            _liveImuSample.value = null
             xrSourcePackage = null
         }
 
@@ -288,7 +289,7 @@ class ExternalPluginBridge
                                     xrSourcePackage = pkg
                                     _xrState.value = it
                                     if (!it.isConnected) {
-                                        _livePitchDegrees.value = null
+                                        _liveImuSample.value = null
                                     }
                                 }.onFailure { Log.w(TAG, "Bad state payload from $pkg", it) }
                         }
@@ -298,12 +299,26 @@ class ExternalPluginBridge
                             pitchDegrees: Float,
                             timestampMs: Long,
                         ) {
-                            _livePitchDegrees.value = pitchDegrees
-                            if (_xrState.value?.imuSampleReceived != true) {
-                                _xrState.update { current ->
-                                    current?.copy(lastPitchDegrees = pitchDegrees, imuSampleReceived = true)
-                                }
-                            }
+                            recordImuSample(XrLiveImuSample(pitchDegrees = pitchDegrees, timestampMs = timestampMs))
+                        }
+
+                        override fun onImuAxesUpdated(
+                            pluginId: String?,
+                            pitchDegrees: Float,
+                            accelX: Float,
+                            accelY: Float,
+                            accelZ: Float,
+                            timestampMs: Long,
+                        ) {
+                            recordImuSample(
+                                XrLiveImuSample(
+                                    pitchDegrees = pitchDegrees,
+                                    accelX = accelX,
+                                    accelY = accelY,
+                                    accelZ = accelZ,
+                                    timestampMs = timestampMs,
+                                ),
+                            )
                         }
 
                         override fun onPluginError(
@@ -315,6 +330,15 @@ class ExternalPluginBridge
                     }
                 }
             }
+
+        private fun recordImuSample(sample: XrLiveImuSample) {
+            _liveImuSample.value = sample
+            if (_xrState.value?.imuSampleReceived != true) {
+                _xrState.update { current ->
+                    current?.copy(lastPitchDegrees = sample.pitchDegrees, imuSampleReceived = true)
+                }
+            }
+        }
 
         private fun handshake(
             pkg: String,
@@ -365,7 +389,7 @@ class ExternalPluginBridge
             if (xrSourcePackage == pkg) {
                 xrSourcePackage = null
                 _xrState.value = null
-                _livePitchDegrees.value = null
+                _liveImuSample.value = null
             }
         }
 
