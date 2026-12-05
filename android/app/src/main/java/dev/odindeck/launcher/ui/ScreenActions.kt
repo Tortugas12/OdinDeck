@@ -132,6 +132,7 @@ data class SettingsActions(
     val onUpdatePrefs: ((LauncherPreferences) -> LauncherPreferences) -> Unit,
     val onRequestHomeRole: () -> Unit,
     val onOpenDeviceSettings: () -> Unit = {},
+    val onOpenOverlayPermissionSettings: () -> Unit = {},
     val onPickRomFolder: () -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onPickThemesFolder: () -> Unit = {},

@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.settings
 
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.ClassifiedDisplay
@@ -74,6 +76,14 @@ internal fun LazyListScope.dualScreenSettingsItems(
             actions.onUpdatePrefs { it.copy(dualScreenBlackoutOnIdle = enabled) }
         }
     }
+    item(key = "companion_return_pill") {
+        ConsoleToggleRow("Companion Floating Return Pill", prefs.companionReturnPillEnabled) { enabled ->
+            actions.onUpdatePrefs { it.copy(companionReturnPillEnabled = enabled) }
+        }
+    }
+    item(key = "companion_overlay_permission") {
+        CompanionOverlayPermissionCard(onOpenOverlaySettings = actions.onOpenOverlayPermissionSettings)
+    }
     item(key = "dual_screen_override") {
         DisplayOverrideSelector(
             detectedDisplays = detectedDisplays,
@@ -101,6 +111,36 @@ internal fun LazyListScope.dualScreenSettingsItems(
     }
     item(key = "xr_display_block") {
         XrDisplaySettingsBlock(prefs, activeEditingFieldKey, onRequestTextEdit, actions, xrState, liveImuFlow)
+    }
+}
+
+@Composable
+private fun CompanionOverlayPermissionCard(onOpenOverlaySettings: () -> Unit) {
+    val context = LocalContext.current
+    val hasOverlayPermission = Settings.canDrawOverlays(context)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text =
+                    if (hasOverlayPermission) {
+                        "Floating edge pill active over companion apps (drag edge tab to reposition)."
+                    } else {
+                        "Overlay permission not granted — using ongoing notification fallback."
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!hasOverlayPermission) {
+                ConsoleTonalButton(onClick = onOpenOverlaySettings) {
+                    Text("Grant Overlay Permission")
+                }
+            }
+        }
     }
 }
 

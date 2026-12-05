@@ -6,6 +6,7 @@ build/
 !gradle/wrapper/gradle-wrapper.jar
 
 # Local & IDE configs
+gradle/gradle-daemon-jvm.properties
 local.properties
 .idea/
 *.iml

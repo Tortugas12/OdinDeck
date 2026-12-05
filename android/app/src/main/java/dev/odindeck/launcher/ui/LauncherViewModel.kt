@@ -153,6 +153,13 @@ class LauncherViewModel
                         is CompanionCommand.SendXrCommand -> companionRuntime.xrSession.sendCommand(cmd.command)
                         is CompanionCommand.SetXrUltraWide -> companionRuntime.xrSession.setUltraWide(cmd.enabled)
                         is CompanionCommand.SetXrGlanceDown -> companionRuntime.xrSession.setGlanceDownEnabled(cmd.enabled)
+                        is CompanionCommand.LaunchCompanionApp -> {
+                            val launched = companionRuntime.companionAppLauncher.launchOnCompanionDisplay(cmd.packageName)
+                            if (!launched) {
+                                postBanner("Could not launch app on companion display.", isError = true)
+                            }
+                        }
+                        CompanionCommand.DismissCompanionApp -> companionRuntime.companionAppLauncher.returnToCompanionDeck()
                     }
                 }
             }

@@ -48,11 +48,14 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.core.display.CompanionAppLauncher
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.data.apps.InstalledAppItem
+import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
@@ -90,6 +93,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
     @Inject
     lateinit var retroArchUdpClient: RetroArchUdpClient
 
+    @Inject
+    lateinit var installedAppsRepository: InstalledAppsRepository
+
+    @Inject
+    lateinit var companionAppLauncher: CompanionAppLauncher
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -108,10 +117,16 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 database = database,
                 telemetryReader = telemetryReader,
                 retroArchUdpClient = retroArchUdpClient,
+                installedAppsRepository = installedAppsRepository,
                 isActivityHost = true,
                 onDisconnectFinish = { finish() },
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        companionAppLauncher.clearActiveCompanionApp()
     }
 
     override fun onDestroy() {
@@ -157,6 +172,7 @@ class SecondaryDisplayPresentation(
     private val database: OdinDeckDatabase,
     private val telemetryReader: DeviceTelemetryReader,
     private val retroArchUdpClient: RetroArchUdpClient,
+    private val installedAppsRepository: InstalledAppsRepository? = null,
 ) : Presentation(context, display),
     LifecycleOwner,
     SavedStateRegistryOwner {
@@ -190,6 +206,7 @@ class SecondaryDisplayPresentation(
                         database = database,
                         telemetryReader = telemetryReader,
                         retroArchUdpClient = retroArchUdpClient,
+                        installedAppsRepository = installedAppsRepository,
                         isActivityHost = false,
                         onDisconnectFinish = { dismiss() },
                     )
@@ -237,6 +254,7 @@ internal fun CompanionScreenHost(
     retroArchUdpClient: RetroArchUdpClient,
     isActivityHost: Boolean,
     onDisconnectFinish: () -> Unit,
+    installedAppsRepository: InstalledAppsRepository? = null,
     modeOverride: CompanionMode? = null,
     onBlackoutNow: (() -> Unit)? = null,
 ) {
@@ -256,6 +274,19 @@ internal fun CompanionScreenHost(
     val achievements by raFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     var telemetry by remember { mutableStateOf(DeviceTelemetrySnapshot()) }
     var retroArchStatus by remember { mutableStateOf(RetroArchStatus()) }
+    var isAppDrawerOpen by remember { mutableStateOf(false) }
+    var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
+
+    LaunchedEffect(installedAppsRepository, isAppDrawerOpen) {
+        val repo = installedAppsRepository ?: return@LaunchedEffect
+        installedApps = repo.loadLaunchableApps()
+    }
+
+    LaunchedEffect(state.mode) {
+        if (state.mode == CompanionMode.BLACKOUT || state.mode == CompanionMode.DISCONNECTED) {
+            isAppDrawerOpen = false
+        }
+    }
 
     LaunchedEffect(state.mode, state.activeCompanionDisplayId, state.activeGame) {
         if (shouldFinishCompanionHost(isActivityHost, state)) {
@@ -293,8 +324,17 @@ internal fun CompanionScreenHost(
             telemetry = telemetry,
             retroArchStatus = retroArchStatus,
             achievements = achievements,
+            isAppDrawerOpen = isAppDrawerOpen,
+            installedApps = installedApps,
+            recentAppPackages = prefs.recentCompanionAppPackages,
             onPageChanged = sessionBus::updateActiveCardIndex,
             onCommand = dispatchCommand,
+            onOpenAppDrawer = { isAppDrawerOpen = true },
+            onDismissAppDrawer = { isAppDrawerOpen = false },
+            onLaunchCompanionApp = { pkg ->
+                isAppDrawerOpen = false
+                dispatchCommand(CompanionCommand.LaunchCompanionApp(pkg))
+            },
         )
     }
 }
@@ -307,6 +347,12 @@ internal fun CompanionRootScreen(
     achievements: List<RetroAchievementEntity>,
     onPageChanged: (Int) -> Unit,
     onCommand: (CompanionCommand) -> Unit,
+    isAppDrawerOpen: Boolean = false,
+    installedApps: List<InstalledAppItem> = emptyList(),
+    recentAppPackages: List<String> = emptyList(),
+    onOpenAppDrawer: () -> Unit = {},
+    onDismissAppDrawer: () -> Unit = {},
+    onLaunchCompanionApp: (String) -> Unit = {},
 ) {
     val contentAlpha = if (state.isDimmed) 0.45f else 1f
     Box(
@@ -333,6 +379,7 @@ internal fun CompanionRootScreen(
                     game = state.focusedGame,
                     isDimmed = state.isDimmed,
                     onCommand = onCommand,
+                    onOpenAppDrawer = onOpenAppDrawer,
                 )
             CompanionMode.IN_GAME ->
                 CompanionInGameDeck(
@@ -342,8 +389,16 @@ internal fun CompanionRootScreen(
                     achievements = achievements,
                     onPageChanged = onPageChanged,
                     onCommand = onCommand,
+                    onOpenAppDrawer = onOpenAppDrawer,
                 )
         }
+        CompanionAppDrawerSheet(
+            isOpen = isAppDrawerOpen,
+            apps = installedApps,
+            recentAppPackages = recentAppPackages,
+            onDismiss = onDismissAppDrawer,
+            onLaunchApp = { app -> onLaunchCompanionApp(app.packageName) },
+        )
     }
 }
 

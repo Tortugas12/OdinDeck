@@ -87,6 +87,8 @@ data class LauncherPreferences(
     val dualScreenDisplayOverrideId: Int = -1,
     val dualScreenRetroArchPort: Int = DEFAULT_RETROARCH_UDP_PORT,
     val dualScreenYieldExclusions: Set<String> = emptySet(),
+    val companionReturnPillEnabled: Boolean = true,
+    val recentCompanionAppPackages: List<String> = emptyList(),
     val externalDisplayAutoRoute: Boolean = true,
     val couchModeTvScaling: Boolean = true,
     val handheldExternalScreenMode: String = HANDHELD_MODE_COMPANION_DECK,
@@ -212,6 +214,8 @@ class ThemePackRepository {
     private val keyDualScreenDisplayOverrideId = intPreferencesKey("dual_screen_display_override_id")
     private val keyDualScreenRetroArchPort = intPreferencesKey("dual_screen_retroarch_port")
     private val keyDualScreenYieldExclusions = stringSetPreferencesKey("dual_screen_yield_exclusions")
+    private val keyCompanionReturnPillEnabled = booleanPreferencesKey("companion_return_pill_enabled")
+    private val keyRecentCompanionAppPackages = stringPreferencesKey("recent_companion_app_packages")
     private val keyExternalDisplayAutoRoute = booleanPreferencesKey("external_display_auto_route")
     private val keyCouchModeTvScaling = booleanPreferencesKey("couch_mode_tv_scaling")
     private val keyHandheldExternalScreenMode = stringPreferencesKey("handheld_external_screen_mode")
@@ -482,6 +486,13 @@ class ThemePackRepository {
         p[keyDualScreenDisplayOverrideId] = updated.dualScreenDisplayOverrideId
         p[keyDualScreenRetroArchPort] = sanitizeRetroArchPort(updated.dualScreenRetroArchPort)
         p[keyDualScreenYieldExclusions] = updated.dualScreenYieldExclusions
+        p[keyCompanionReturnPillEnabled] = updated.companionReturnPillEnabled
+        p[keyRecentCompanionAppPackages] =
+            updated.recentCompanionAppPackages
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(4)
+                .joinToString("|")
         p[keyDualScreenMigrated] = true
     }
 
@@ -615,6 +626,14 @@ class ThemePackRepository {
                     p.orDefault(keyDualScreenRetroArchPort, LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT),
                 ),
             dualScreenYieldExclusions = p.orDefault(keyDualScreenYieldExclusions, emptySet()),
+            companionReturnPillEnabled = p.orDefault(keyCompanionReturnPillEnabled, true),
+            recentCompanionAppPackages =
+                p[keyRecentCompanionAppPackages]
+                    ?.split("|")
+                    ?.filter { it.isNotBlank() }
+                    ?.distinct()
+                    ?.take(4)
+                    ?: emptyList(),
         ).withXrPreferences(p)
     }
 }
