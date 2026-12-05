@@ -33,6 +33,8 @@ private val SAFE_COMPONENT_REGEX = Regex("^[A-Za-z0-9._/$]+$")
 internal fun shouldRefocusExternalGameOnHostResume(state: CompanionDisplayState): Boolean =
     state.isInGameOnExternalDisplay && !state.activeEmulatorPackage.isNullOrBlank()
 
+internal fun shouldFallbackToActivityRefocus(focusedViaRoot: Boolean): Boolean = !focusedViaRoot
+
 internal fun buildRootDisplayFocusCommand(
     displayId: Int,
     widthPx: Int = DEFAULT_EXTERNAL_WIDTH_PX,
@@ -268,11 +270,33 @@ class CompanionAppLauncher
         }
 
         fun refocusActiveExternalGame() {
-            displayOrchestrator.dismissExternalMainPresentation()
             val snapshot = sessionBus.state.value
-            val pkg = snapshot.activeEmulatorPackage
-            val displayId = snapshot.activeExternalDisplayId
-            if (pkg.isNullOrBlank() || displayId == null) return
+            val displayId = snapshot.activeExternalDisplayId ?: return
+            displayOrchestrator.dismissExternalMainPresentation()
+            val externalDescriptor =
+                snapshot.detectedDisplays
+                    .firstOrNull { it.descriptor.displayId == displayId }
+                    ?.descriptor
+            val rootFocusCmd =
+                buildRootDisplayFocusCommand(
+                    displayId = displayId,
+                    widthPx = externalDescriptor?.widthPx ?: DEFAULT_EXTERNAL_WIDTH_PX,
+                    heightPx = externalDescriptor?.heightPx ?: DEFAULT_EXTERNAL_HEIGHT_PX,
+                )
+            scope.launch {
+                val focusedViaRoot =
+                    rootFocusCmd != null && displayOrchestrator.dispatchPcInputCommand(rootFocusCmd)
+                if (shouldFallbackToActivityRefocus(focusedViaRoot)) {
+                    refocusExternalGameViaActivityFallback(snapshot.activeEmulatorPackage, displayId)
+                }
+            }
+        }
+
+        private fun refocusExternalGameViaActivityFallback(
+            pkg: String?,
+            displayId: Int,
+        ) {
+            if (pkg.isNullOrBlank()) return
             val intent =
                 context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
                     addFlags(
@@ -288,24 +312,6 @@ class CompanionAppLauncher
             if (allowed) {
                 val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
                 runCatching { context.startActivity(intent, options.toBundle()) }
-            }
-            val componentShort = intent.component?.flattenToShortString()
-            val rootStartCmd = buildRootRefocusCommand(displayId, componentShort)
-            val externalDescriptor =
-                snapshot.detectedDisplays
-                    .firstOrNull { it.descriptor.displayId == displayId }
-                    ?.descriptor
-            val rootFocusCmd =
-                buildRootDisplayFocusCommand(
-                    displayId = displayId,
-                    widthPx = externalDescriptor?.widthPx ?: DEFAULT_EXTERNAL_WIDTH_PX,
-                    heightPx = externalDescriptor?.heightPx ?: DEFAULT_EXTERNAL_HEIGHT_PX,
-                )
-            if (rootStartCmd != null || rootFocusCmd != null) {
-                scope.launch {
-                    if (rootStartCmd != null) displayOrchestrator.dispatchPcInputCommand(rootStartCmd)
-                    if (rootFocusCmd != null) displayOrchestrator.dispatchPcInputCommand(rootFocusCmd)
-                }
             }
         }
     }
