@@ -1,0 +1,212 @@
+package dev.odindeck.launcher.core.display
+
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
+import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.plugin.XrCommandDto
+import dev.odindeck.plugin.XrDisplayAspectMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Coordinates XR glasses sessions: 2D-default / 3D SBS launch decisions, auto-revert to 2D on return,
+ * Quick Console XR commands, and handheld external-screen mode persistence.
+ */
+@Singleton
+class XrSessionController
+    @Inject
+    constructor(
+        private val bridge: ExternalPluginBridge,
+        private val themePackRepository: ThemePackRepository,
+        private val sessionBus: CompanionSessionBus,
+    ) {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val _pendingGame = MutableStateFlow<GameItem?>(null)
+        private var stateJob: Job? = null
+        private var glanceJob: Job? = null
+        private var sessionActive = false
+
+        val pendingGame: StateFlow<GameItem?> = _pendingGame.asStateFlow()
+
+        fun start() {
+            if (stateJob != null) return
+            stateJob =
+                scope.launch {
+                    bridge.xrState.collect { state ->
+                        sessionBus.updateState { it.copy(xrState = state, isSession3dSbsActive = state?.is3dSbsActive == true) }
+                    }
+                }
+            glanceJob =
+                scope.launch {
+                    combine(
+                        themePackRepository.observePreferences().map { p ->
+                            Triple(p.xrGlanceDownEnabled, p.xrGlanceDownTriggerPitchDeg, p.xrGlanceDownDebounceMs)
+                        },
+                        bridge.xrState.map { it?.isConnected == true }.distinctUntilChanged(),
+                    ) { cfg, connected -> cfg to connected }
+                        .distinctUntilChanged()
+                        .collect { (cfg, connected) ->
+                            sessionBus.updateState { it.copy(xrGlanceDownEnabled = cfg.first) }
+                            if (!connected) return@collect
+                            bridge.sendXrCommand(
+                                XrCommandDto(
+                                    type = XrCommandDto.SET_GLANCE_DOWN_CONFIG,
+                                    boolValue = cfg.first,
+                                    intValue = cfg.second,
+                                    stringValue = cfg.third.toString(),
+                                ),
+                            )
+                        }
+                }
+        }
+
+        fun stop() {
+            stateJob?.cancel()
+            stateJob = null
+            glanceJob?.cancel()
+            glanceJob = null
+        }
+
+        suspend fun resolveLaunch(game: GameItem): Launch3dResolution {
+            val prefs = themePackRepository.observePreferences().first()
+            return XrLaunchPolicy.resolve3dLaunchAction(
+                isXrConnected = bridge.xrState.value?.isConnected == true,
+                is3dCapable = XrLaunchPolicy.isGame3dCapable(game.platformSlug, game.id, prefs.sbs3dGameIds),
+                gameId = game.id,
+                always3dIds = prefs.sbs3dAlwaysGameIds,
+                neverPromptIds = prefs.sbs3dNeverPromptGameIds,
+            )
+        }
+
+        suspend fun ultraWideAppUuidOrNull(): String? {
+            val prefs = themePackRepository.observePreferences().first()
+            val connected = bridge.xrState.value?.isConnected == true
+            return if (prefs.xrUltraWideModeEnabled && connected) prefs.apolloUltraWideAppUuid else null
+        }
+
+        fun requestPrompt(game: GameItem) {
+            _pendingGame.value = game
+        }
+
+        fun clearPrompt() {
+            _pendingGame.value = null
+        }
+
+        fun rememberChoice(
+            gameId: String,
+            use3d: Boolean,
+        ) {
+            scope.launch {
+                themePackRepository.updatePreferences { prefs ->
+                    if (use3d) {
+                        prefs.copy(
+                            sbs3dAlwaysGameIds = prefs.sbs3dAlwaysGameIds + gameId,
+                            sbs3dNeverPromptGameIds = prefs.sbs3dNeverPromptGameIds - gameId,
+                        )
+                    } else {
+                        prefs.copy(
+                            sbs3dNeverPromptGameIds = prefs.sbs3dNeverPromptGameIds + gameId,
+                            sbs3dAlwaysGameIds = prefs.sbs3dAlwaysGameIds - gameId,
+                        )
+                    }
+                }
+            }
+        }
+
+        fun toggleGame3dCapable(gameId: String) {
+            scope.launch {
+                themePackRepository.updatePreferences { prefs ->
+                    prefs.copy(
+                        sbs3dGameIds =
+                            if (gameId in prefs.sbs3dGameIds) prefs.sbs3dGameIds - gameId else prefs.sbs3dGameIds + gameId,
+                    )
+                }
+            }
+        }
+
+        fun sendCommand(command: XrCommandDto) {
+            scope.launch {
+                if (command.type == XrCommandDto.SET_3D_SBS && command.boolValue == true) {
+                    themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = false) }
+                    bridge.sendXrCommand(
+                        XrCommandDto(
+                            type = XrCommandDto.SET_ASPECT_MODE,
+                            stringValue = XrDisplayAspectMode.STANDARD.name,
+                        ),
+                    )
+                }
+                val result = bridge.sendXrCommand(command)
+                if (result.ok && command.type == XrCommandDto.SET_3D_SBS) {
+                    sessionBus.updateState { it.copy(isSession3dSbsActive = command.boolValue == true) }
+                }
+            }
+        }
+
+        fun setUltraWide(enabled: Boolean) {
+            scope.launch {
+                themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = enabled) }
+                if (enabled) {
+                    bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
+                    sessionBus.updateState { it.copy(isSession3dSbsActive = false) }
+                }
+                bridge.sendXrCommand(
+                    XrCommandDto(
+                        type = XrCommandDto.SET_ASPECT_MODE,
+                        stringValue = (if (enabled) XrDisplayAspectMode.ULTRAWIDE_32_9 else XrDisplayAspectMode.STANDARD).name,
+                    ),
+                )
+            }
+        }
+
+        fun setGlanceDownEnabled(enabled: Boolean) {
+            scope.launch {
+                themePackRepository.updatePreferences { it.copy(xrGlanceDownEnabled = enabled) }
+            }
+        }
+
+        fun recenterAnchor() {
+            sendCommand(XrCommandDto(type = XrCommandDto.RECENTER_DOF))
+        }
+
+        fun toggleHandheldMode(current: HandheldExternalMode) {
+            val next =
+                if (current == HandheldExternalMode.OLED_BLACKOUT) {
+                    HandheldExternalMode.COMPANION_DECK
+                } else {
+                    HandheldExternalMode.OLED_BLACKOUT
+                }
+            sessionBus.updateState { it.copy(handheldExternalMode = next) }
+            scope.launch {
+                themePackRepository.updatePreferences { it.copy(handheldExternalScreenMode = next.name) }
+            }
+        }
+
+        fun onGameLaunched(
+            game: GameItem,
+            targetPackage: String?,
+            launchIn3dSbs: Boolean,
+            ultraWideRequested: Boolean,
+        ) {
+            sessionActive = true
+            bridge.onGameLaunched(game, targetPackage, launchIn3dSbs, ultraWideRequested)
+        }
+
+        /** Reverts 3D SBS to 2D 1200p and notifies plugins when an XR-aware session ends. */
+        fun onGameExited() {
+            if (!sessionActive) return
+            sessionActive = false
+            bridge.onGameExited()
+        }
+    }

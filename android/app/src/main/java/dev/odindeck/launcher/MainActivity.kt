@@ -1,38 +1,60 @@
 package dev.odindeck.launcher
 
 import android.Manifest
+import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
+import dev.odindeck.launcher.core.display.DisplayOrchestrator
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.launcher.ui.LauncherViewModel
 import dev.odindeck.launcher.ui.OdinDeckAppHost
+import dev.odindeck.launcher.ui.SettingsViewModel
+import dev.odindeck.launcher.ui.companion.ExternalMainPresentation
+import dev.odindeck.launcher.ui.companion.HandheldExternalScreenOverlay
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
+import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
+import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -63,8 +85,13 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var telemetryReader: DeviceTelemetryReader
 
+    private val launcherViewModel: LauncherViewModel by viewModels()
+    private val settingsViewModel: SettingsViewModel by viewModels()
+    private val streamingServicesViewModel: StreamingServicesViewModel by viewModels()
+
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
+    private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
@@ -147,7 +174,55 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyImmersiveFullscreen()
         ensureNotificationPermission()
+        companionRuntime.externalPluginBridge.start()
         companionRuntime.orchestrator.attachHostActivity(this)
+        registerPresentationFactories()
+
+        lifecycleScope.launch {
+            themePackRepository.observePreferences().collect { prefs ->
+                swapNintendoButtons = prefs.swapNintendoButtons
+            }
+        }
+        lifecycleScope.launch {
+            companionRuntime.sessionBus.state
+                .map { it.isInGameOnExternalDisplay }
+                .distinctUntilChanged()
+                .collect { inGameExternal ->
+                    applyExternalGameTouchOnlyWindowMode(inGameExternal)
+                    if (!inGameExternal) {
+                        focusRecoveryEvents.tryEmit(Unit)
+                    }
+                }
+        }
+
+        setContent {
+            val showExternalMain by remember {
+                companionRuntime.sessionBus.state
+                    .map { it.isExternalMainPresentationShowing }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = false)
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (!showExternalMain) {
+                    RenderMainAppHost()
+                }
+                HandheldExternalScreenOverlay(
+                    sessionBus = companionRuntime.sessionBus,
+                    themePackRepository = themePackRepository,
+                    database = database,
+                    telemetryReader = telemetryReader,
+                    retroArchUdpClient = companionRuntime.retroArchUdpClient,
+                )
+            }
+        }
+
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                companionRuntime.orchestrator.start()
+            }
+        }
+    }
+
+    private fun registerPresentationFactories() {
         companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
             SecondaryDisplayPresentation(
                 context = ctx,
@@ -159,42 +234,89 @@ class MainActivity : ComponentActivity() {
                 retroArchUdpClient = companionRuntime.retroArchUdpClient,
             )
         }
-
-        lifecycleScope.launch {
-            themePackRepository.observePreferences().collect { prefs ->
-                swapNintendoButtons = prefs.swapNintendoButtons
-            }
-        }
-
-        setContent {
-            OdinDeckAppHost(
-                gamepadActions = gamepadActions,
-                resumeEvents = resumeEvents,
-                onLaunchIntent = ::launchExternalIntentSafely,
-                onRequestHomeRole = ::requestDefaultHomeRole,
-                onOpenDeviceSettings = ::openAndroidDeviceSettings,
-                onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                onEnsureNotificationPermission = ::ensureNotificationPermission,
-                onPickSystemIcon = { platformId, slug ->
-                    pendingSystemIconTarget = platformId to slug
-                    pickSystemIconLauncher.launch(arrayOf("image/*"))
-                },
+        companionRuntime.orchestrator.registerExternalMainPresentationFactory { activity, display ->
+            ExternalMainPresentation(
+                hostActivity = activity as ComponentActivity,
+                display = display,
+                content = { RenderMainAppHost() },
             )
         }
+    }
 
-        window.decorView.post {
-            if (!isFinishing && !isDestroyed) {
-                companionRuntime.orchestrator.start()
-            }
-        }
+    @Composable
+    private fun RenderMainAppHost() {
+        OdinDeckAppHost(
+            gamepadActions = gamepadActions,
+            resumeEvents = resumeEvents,
+            focusRecoveryEvents = focusRecoveryEvents,
+            onLaunchIntent = ::launchExternalIntentSafely,
+            onRequestHomeRole = ::requestDefaultHomeRole,
+            onOpenDeviceSettings = ::openAndroidDeviceSettings,
+            onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+            onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+            onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+            onEnsureNotificationPermission = ::ensureNotificationPermission,
+            onPickSystemIcon = { platformId, slug ->
+                pendingSystemIconTarget = platformId to slug
+                pickSystemIconLauncher.launch(arrayOf("image/*"))
+            },
+            launcherViewModel = launcherViewModel,
+            settingsViewModel = settingsViewModel,
+            streamingServicesViewModel = streamingServicesViewModel,
+        )
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveFullscreen()
+            val snapshot = companionRuntime.sessionBus.state.value
+            if (snapshot.isInGameOnExternalDisplay) {
+                applyExternalGameTouchOnlyWindowMode(true)
+                refocusExternalGameIfNeeded(snapshot.activeEmulatorPackage, snapshot.activeExternalDisplayId)
+            } else {
+                focusRecoveryEvents.tryEmit(Unit)
+            }
+        }
+    }
+
+    private fun applyExternalGameTouchOnlyWindowMode(touchOnly: Boolean) {
+        if (touchOnly) {
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+            )
+            window.decorView.isFocusable = false
+            window.decorView.isFocusableInTouchMode = false
+        } else {
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+            )
+            window.decorView.isFocusable = true
+            window.decorView.isFocusableInTouchMode = true
+        }
+    }
+
+    private fun refocusExternalGameIfNeeded(
+        packageName: String?,
+        displayId: Int?,
+    ) {
+        if (packageName.isNullOrBlank() || displayId == null) return
+        val launchIntent =
+            packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
+            } ?: return
+        val allowed =
+            getSystemService(ActivityManager::class.java)
+                ?.isActivityStartAllowedOnDisplay(this, displayId, launchIntent) == true
+        if (allowed) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+            runCatching { startActivity(launchIntent, options.toBundle()) }
         }
     }
 
@@ -229,13 +351,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         companionRuntime.orchestrator.attachHostActivity(this)
-        companionRuntime.orchestrator.returnToBrowsingMode()
-        resumeEvents.tryEmit(System.currentTimeMillis())
+        companionRuntime.externalPluginBridge.refresh()
+        if (!companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
+            companionRuntime.orchestrator.returnToBrowsingMode()
+            resumeEvents.tryEmit(System.currentTimeMillis())
+        }
     }
 
     override fun onDestroy() {
         companionRuntime.orchestrator.detachHostActivity(this)
         companionRuntime.orchestrator.stop()
+        companionRuntime.externalPluginBridge.stop()
         super.onDestroy()
     }
 
@@ -243,12 +369,19 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
+                companionRuntime.orchestrator.endExternalDisplaySession()
+                resumeEvents.tryEmit(System.currentTimeMillis())
+            }
             gamepadActions.tryEmit(GamepadAction.GO_HOME)
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        when (
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+        return when (
             val decision =
                 KeyDispatchHelper.decide(
                     keyCode = event.keyCode,
@@ -259,18 +392,61 @@ class MainActivity : ComponentActivity() {
         ) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
                 val remapped = KeyDispatchHelper.buildRemappedDpadCenterEvent(event)
-                super.dispatchKeyEvent(remapped)
+                if (!companionRuntime.orchestrator.dispatchExternalMainKeyEvent(remapped)) {
+                    super.dispatchKeyEvent(remapped)
+                }
                 true
             }
             is KeyDispatchDecision.EmitAndConsume -> {
                 if (decision.shouldEmit) gamepadActions.tryEmit(decision.action)
                 true
             }
-            is KeyDispatchDecision.PassThrough -> super.dispatchKeyEvent(event)
+            is KeyDispatchDecision.PassThrough ->
+                if (companionRuntime.orchestrator.hasActiveExternalMainPresentation()) {
+                    companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event) || super.dispatchKeyEvent(event)
+                } else {
+                    super.dispatchKeyEvent(event)
+                }
         }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_MOVE &&
+            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            isAnalogStickDeflected(
+                axisX = ev.getAxisValue(MotionEvent.AXIS_X),
+                axisY = ev.getAxisValue(MotionEvent.AXIS_Y),
+                hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
+                hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
+            )
+        ) {
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+        if (companionRuntime.orchestrator.hasActiveExternalMainPresentation() &&
+            companionRuntime.orchestrator.dispatchExternalMainMotionEvent(ev)
+        ) {
+            return true
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
 
     private fun launchExternalIntentSafely(intent: Intent) {
+        // Game launches carry an internal target-display extra; strip it so emulators never see it.
+        val targetDisplayId =
+            intent
+                .getIntExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, NO_DISPLAY)
+                .takeIf { it != NO_DISPLAY }
+        intent.removeExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID)
         // Never mutate lockscreen/system wallpaper before launching an emulator or Artemis.
+        val allowedDisplayId =
+            targetDisplayId?.takeIf {
+                getSystemService(ActivityManager::class.java)
+                    ?.isActivityStartAllowedOnDisplay(this, it, intent) == true
+            }
+        if (allowedDisplayId != null) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(allowedDisplayId)
+            if (runCatching { startActivity(intent, options.toBundle()) }.isSuccess) return
+        }
         runCatching { startActivity(intent) }
     }
 
@@ -290,3 +466,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private const val NO_DISPLAY = -1

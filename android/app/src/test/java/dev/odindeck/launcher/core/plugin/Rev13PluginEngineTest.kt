@@ -102,6 +102,7 @@ class Rev13PluginEngineTest {
                 ConsoleNavState.SECTION_STORAGE,
                 ConsoleNavState.SECTION_EMULATORS,
                 ConsoleNavState.SECTION_SCRAPERS,
+                ConsoleNavState.SECTION_DUAL_SCREEN,
                 ConsoleNavState.SECTION_APPEARANCE,
                 ConsoleNavState.SECTION_ROOT_SHIZUKU,
                 ConsoleNavState.SECTION_SYSTEM,

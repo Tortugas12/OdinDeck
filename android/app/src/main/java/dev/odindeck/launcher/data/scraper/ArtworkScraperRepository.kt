@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.db.GameDao
@@ -105,6 +106,7 @@ class ArtworkScraperRepository
         private val secretStore: SecretStore,
         private val gameDao: GameDao,
     ) {
+        @Volatile
         private var lastSgdbCallMs = 0L
         private val igdbProvider = IgdbProvider(okHttpClient, json)
 
@@ -191,7 +193,7 @@ class ArtworkScraperRepository
             gameId: String,
             candidate: ArtworkCandidate,
         ): Result<File> =
-            runCatching {
+            runCatchingCancellable {
                 val artDir = File(context.filesDir, "custom_art").apply { mkdirs() }
                 val suffix = if (candidate.kind == ArtworkKind.SQUARE_COVER) "cover" else "hero"
                 val outFile = File(artDir, "${gameId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}_$suffix.img")

@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.data.romm
 
 import android.net.Uri
+import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -86,6 +87,8 @@ class LocalRomScanner
             if (plan.localGames.isNotEmpty()) {
                 gameDao.upsertAll(plan.localGames)
                 gameDao.pruneMissingBySource(SourceType.LOCAL.name, plan.localGames.map { it.id })
+            } else {
+                gameDao.deleteBySourceType(SourceType.LOCAL.name)
             }
             platformDao.refreshInstalledCounts()
 
@@ -251,6 +254,7 @@ class LocalRomScanner
                                 controllerSupport = ControllerSupport.FULL.name,
                                 isFavorite = prev?.isFavorite ?: false,
                                 isHidden = prev?.isHidden ?: false,
+                                completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
                                 updatedAt = now,
                             ),
                         )

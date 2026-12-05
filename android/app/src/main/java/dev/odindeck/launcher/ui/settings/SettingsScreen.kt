@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.settings
 
+import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -19,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,10 +45,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,12 +57,15 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
+import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
@@ -77,8 +81,13 @@ import dev.odindeck.launcher.ui.ScraperUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import dev.odindeck.plugin.XrDeviceStateDto
+import dev.odindeck.plugin.XrLiveImuSample
+import kotlinx.coroutines.flow.StateFlow
 
 internal enum class SettingsCategory(
     val title: String,
@@ -93,7 +102,7 @@ internal enum class SettingsCategory(
     EMULATORS("Emulators", Icons.Rounded.Memory),
     SCRAPERS("Artwork Scrapers", Icons.Rounded.Image),
     RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star),
-    DUAL_SCREEN("Dual-Screen", Icons.Rounded.Splitscreen),
+    DUAL_SCREEN("Dual-Screen & XR", Icons.Rounded.Splitscreen),
     APPEARANCE("Appearance & Audio", Icons.Rounded.Palette),
     ROOT_SHIZUKU("Root & Shizuku", Icons.Rounded.AdminPanelSettings),
     SYSTEM("System & Device", Icons.Rounded.Gamepad),
@@ -114,6 +123,9 @@ internal data class SettingsScreenData(
     val scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     val libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     val detectedDisplays: List<ClassifiedDisplay> = emptyList(),
+    val externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
+    val xrState: XrDeviceStateDto? = null,
+    val liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
 )
 
 internal class RommFormState(
@@ -218,6 +230,9 @@ fun SettingsScreen(
     scraperConnectionStates: Map<String, ScraperConnectionStatus> = emptyMap(),
     libraryScrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     detectedDisplays: List<ClassifiedDisplay> = emptyList(),
+    externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
+    xrState: XrDeviceStateDto? = null,
+    liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -265,8 +280,36 @@ fun SettingsScreen(
             scraperConnectionStates = scraperConnectionStates,
             libraryScrapeProgress = libraryScrapeProgress,
             detectedDisplays = detectedDisplays,
+            externalPlugins = externalPlugins,
+            xrState = xrState,
+            liveImuFlow = liveImuFlow,
         )
 
+    SettingsScreenLayout(
+        visibleCategories = visibleCategories,
+        selectedCategory = selectedCategory,
+        data = data,
+        activeFocusState = activeFocusState,
+        updateFocusState = updateFocusState,
+        onSelectSection = onSelectSection,
+        detailFirstFocus = detailFirstFocus,
+        actions = actions,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SettingsScreenLayout(
+    visibleCategories: List<SettingsCategory>,
+    selectedCategory: SettingsCategory,
+    data: SettingsScreenData,
+    activeFocusState: SettingsFocusState,
+    updateFocusState: (SettingsFocusState) -> Unit,
+    onSelectSection: ((String) -> Unit)?,
+    detailFirstFocus: FocusRequester,
+    actions: SettingsActions,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier =
             modifier
@@ -329,9 +372,20 @@ private fun SettingsDetailScrollPane(
     // Hoisted above LazyColumn so scrolling items off-screen never resets unsaved input text.
     val forms = rememberSettingsFormStates(data)
     val detailListState = rememberLazyListState()
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    val inputModeManager = LocalInputModeManager.current
 
     LaunchedEffect(selectedCategory) {
         detailListState.scrollToItem(0)
+    }
+
+    LaunchedEffect(stageRestoreEpoch) {
+        if (stageRestoreEpoch > 0 &&
+            activeFocusState.zone == SettingsFocusZone.DETAIL_PANE &&
+            activeFocusState.editingFieldKey == null
+        ) {
+            acquireFocusWithRetry(detailFirstFocus, inputModeManager)
+        }
     }
 
     LaunchedEffect(activeFocusState.zone, activeFocusState.focusFirstDetailControl, selectedCategory) {
@@ -340,8 +394,7 @@ private fun SettingsDetailScrollPane(
             activeFocusState.editingFieldKey == null
         ) {
             detailListState.scrollToItem(0)
-            withFrameNanos { }
-            runCatching { detailFirstFocus.requestFocus() }
+            acquireFocusWithRetry(detailFirstFocus, inputModeManager)
             updateFocusState(SettingsFocusReducer.consumeDetailFirstFocusRequest(activeFocusState))
         }
     }
@@ -362,14 +415,16 @@ private fun SettingsDetailScrollPane(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier =
             modifier
-                .focusGroup()
                 .onFocusChanged { state ->
                     if (state.hasFocus && activeFocusState.zone != SettingsFocusZone.DETAIL_PANE) {
                         updateFocusState(
                             SettingsFocusReducer.onDetailControlFocused(activeFocusState, selectedCategory.name),
                         )
                     }
-                },
+                }.focusProperties {
+                    canFocus = false
+                    right = FocusRequester.Cancel
+                }.focusGroup(),
     ) {
         settingsDetailItems(
             selectedCategory = selectedCategory,
@@ -396,6 +451,7 @@ private fun LazyListScope.settingsDetailItems(
         SettingsCategory.PLUGINS ->
             pluginsSettingsItems(
                 prefs = data.prefs,
+                externalPlugins = data.externalPlugins,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
@@ -458,6 +514,8 @@ private fun LazyListScope.settingsDetailItems(
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
+                xrState = data.xrState,
+                liveImuFlow = data.liveImuFlow,
             )
         SettingsCategory.APPEARANCE ->
             appearanceSettingsItems(data.prefs, data.availableThemes, detailFirstFocus, actions)
@@ -480,30 +538,62 @@ private fun SettingsCategoryRail(
 ) {
     val railListState = rememberLazyListState()
     val requesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    val inputModeManager = LocalInputModeManager.current
+    var focusedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
+    var previousZone by remember { mutableStateOf<SettingsFocusZone?>(null) }
+    var previousEpoch by remember { mutableIntStateOf(stageRestoreEpoch) }
 
-    LaunchedEffect(isRailZoneActive, selected, categories) {
-        if (isRailZoneActive) {
+    val currentZone = if (isRailZoneActive) SettingsFocusZone.CATEGORY_RAIL else SettingsFocusZone.DETAIL_PANE
+    LaunchedEffect(currentZone, selected, categories, stageRestoreEpoch) {
+        val shouldFocus =
+            shouldRequestRailFocus(
+                previousZone = previousZone,
+                currentZone = currentZone,
+                previousStageEpoch = previousEpoch,
+                currentStageEpoch = stageRestoreEpoch,
+                railItemAlreadyFocused = focusedCategory == selected,
+            )
+        previousZone = currentZone
+        previousEpoch = stageRestoreEpoch
+        if (shouldFocus) {
             val selectedIndex = categories.indexOf(selected).coerceAtLeast(0)
             railListState.scrollToItem(selectedIndex)
-            withFrameNanos { }
-            runCatching { requesters[selected]?.requestFocus() }
+            requesters[selected]?.let { acquireFocusWithRetry(it, inputModeManager) }
         }
     }
 
     LazyColumn(
         state = railListState,
-        modifier = modifier.focusProperties { canFocus = isRailZoneActive }.focusGroup(),
+        modifier =
+            modifier
+                .focusProperties {
+                    canFocus = false
+                    onEnter = {
+                        requesters[selected]?.let { target ->
+                            runCatching { target.requestFocus() }
+                        }
+                    }
+                }.focusGroup(),
         contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(categories, key = { it.name }) { category ->
+        itemsIndexed(categories, key = { _, cat -> cat.name }) { index, category ->
             SettingsRailItem(
                 category = category,
                 isSelected = category == selected,
+                isFirst = index == 0,
+                isLast = index == categories.lastIndex,
                 statusDotActive = resolveRailStatusDot(category, data),
-                isRailZoneActive = isRailZoneActive,
                 focusRequester = requesters[category],
-                onPreviewFocus = { onPreviewFocus(category) },
+                onFocusChanged = { isFocused ->
+                    if (isFocused) {
+                        focusedCategory = category
+                        onPreviewFocus(category)
+                    } else if (focusedCategory == category) {
+                        focusedCategory = null
+                    }
+                },
                 onActivate = { onActivate(category) },
             )
         }
@@ -528,24 +618,36 @@ private fun resolveRailStatusDot(
 private fun SettingsRailItem(
     category: SettingsCategory,
     isSelected: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
     statusDotActive: Boolean?,
-    isRailZoneActive: Boolean,
     focusRequester: FocusRequester?,
-    onPreviewFocus: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
     onActivate: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    LaunchedEffect(focused, isRailZoneActive) {
-        if (focused && isRailZoneActive) onPreviewFocus()
+    LaunchedEffect(focused) {
+        onFocusChanged(focused)
     }
 
     Box(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .focusProperties { canFocus = isRailZoneActive }
-                .consoleClickable(
+                .focusProperties {
+                    left = FocusRequester.Cancel
+                    if (isFirst) up = FocusRequester.Cancel
+                    if (isLast) down = FocusRequester.Cancel
+                }.onPreviewKeyEvent { keyEvent ->
+                    val native = keyEvent.nativeKeyEvent
+                    if (native.action == KeyEvent.ACTION_DOWN && native.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        onActivate()
+                        true
+                    } else {
+                        false
+                    }
+                }.consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onActivate,
                     focusRequester = focusRequester,
@@ -569,7 +671,7 @@ private fun SettingsRailItem(
                 Modifier
                     .fillMaxWidth()
                     .consoleFocusRing(
-                        isFocused = focused && isRailZoneActive,
+                        isFocused = focused,
                         cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                         primaryColor = MaterialTheme.colorScheme.primary,
                         secondaryColor = MaterialTheme.colorScheme.secondary,

@@ -60,7 +60,7 @@ fun StatsDashboardScreen(
 ) {
     val primaryFocus = remember { FocusRequester() }
     if (snapshot.nextAchievementTarget != null) {
-        RequestInitialFocus(focusRequester = primaryFocus, key = "stats:${snapshot.nextAchievementTarget.game.id}")
+        RequestInitialFocus(focusRequester = primaryFocus, key = "stats_dashboard")
     }
 
     Column(

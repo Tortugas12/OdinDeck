@@ -20,10 +20,16 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <queries>
+        <intent>
+            <action android:name="dev.odindeck.PLUGIN" />
+        </intent>
+    </queries>
+
     <application
         android:name=".OdinDeckApp"
         android:allowBackup="false"
-        android:enableOnBackInvokedCallback="true"
+        android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:label="${appName}"
         android:networkSecurityConfig="@xml/network_security_config"

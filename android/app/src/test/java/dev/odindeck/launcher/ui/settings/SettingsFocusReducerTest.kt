@@ -77,7 +77,11 @@ class SettingsFocusReducerTest {
         assertEquals("TAILSCALE", cycled.selectedCategoryName)
         assertEquals(SettingsFocusZone.DETAIL_PANE, cycled.zone)
         assertNull(cycled.editingFieldKey)
-        assertFalse(cycled.focusFirstDetailControl)
+        assertTrue(cycled.focusFirstDetailControl)
+
+        val railCycled = SettingsFocusReducer.onCategoryCycled(SettingsFocusReducer.initial("ROMM"), "APPEARANCE")
+        assertEquals(SettingsFocusZone.CATEGORY_RAIL, railCycled.zone)
+        assertFalse(railCycled.focusFirstDetailControl)
     }
 
     @Test

@@ -30,6 +30,9 @@ import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.plugin.XrDeviceStateDto
+import dev.odindeck.plugin.XrLiveImuSample
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.dualScreenSettingsItems(
@@ -40,10 +43,12 @@ internal fun LazyListScope.dualScreenSettingsItems(
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
+    xrState: XrDeviceStateDto? = null,
+    liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
 ) {
     item(key = "dual_screen_header") {
         SettingsSectionHeader(
-            title = "Dual-Screen Companion",
+            title = "Dual-Screen & XR Display",
             subtitle = "Configure AYN Thor Pro bottom OLED companion, display routing, RetroArch UDP, and auto-yield.",
         )
     }
@@ -93,6 +98,9 @@ internal fun LazyListScope.dualScreenSettingsItems(
             onRequestTextEdit = onRequestTextEdit,
             onUpdateExclusions = { next -> actions.onUpdatePrefs { it.copy(dualScreenYieldExclusions = next) } },
         )
+    }
+    item(key = "xr_display_block") {
+        XrDisplaySettingsBlock(prefs, activeEditingFieldKey, onRequestTextEdit, actions, xrState, liveImuFlow)
     }
 }
 

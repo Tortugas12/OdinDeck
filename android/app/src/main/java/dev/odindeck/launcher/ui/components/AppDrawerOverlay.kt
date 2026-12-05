@@ -19,17 +19,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.ui.AppsDrawerActions
 import dev.odindeck.launcher.ui.apps.AppDrawerContent
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 
 @Composable
 fun BoxScope.AppDrawerOverlay(
@@ -56,10 +57,10 @@ fun BoxScope.AppDrawerOverlay(
                 .fillMaxWidth(0.56f),
     ) {
         val drawerFirstFocus = remember { FocusRequester() }
+        val inputModeManager = LocalInputModeManager.current
         LaunchedEffect(visible, isActiveDrawer) {
             if (visible && isActiveDrawer) {
-                withFrameNanos { }
-                runCatching { drawerFirstFocus.requestFocus() }
+                acquireFocusWithRetry(drawerFirstFocus, inputModeManager)
             }
         }
         Surface(

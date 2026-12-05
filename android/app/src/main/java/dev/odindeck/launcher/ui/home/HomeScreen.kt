@@ -76,6 +76,7 @@ import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
@@ -86,6 +87,7 @@ private const val HOME_SCREEN_KEY = "tab:HOME"
 private const val FOCUS_SPOTLIGHT_PRIMARY = "spotlight_primary"
 private const val FOCUS_SPOTLIGHT_DETAILS = "spotlight_details"
 private const val FOCUS_SYNC_LIBRARIES = "sync_libraries"
+private const val FOCUS_OVERVIEW_STATS = "overview_stats"
 
 @Composable
 private fun rememberRestoredHomeListState(focusMemory: FocusMemoryStore): LazyListState {
@@ -124,25 +126,26 @@ fun HomeScreen(
     val combinedStats = remember(homeStats, pinnedApps.size) { homeStats.copy(pinnedAppsCount = pinnedApps.size) }
 
     val focusMemory = LocalFocusMemoryStore.current
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val listState = rememberRestoredHomeListState(focusMemory)
     val coroutineScope = rememberCoroutineScope()
-    var spotlightGame by remember(recentGames) { mutableStateOf(recentGames.firstOrNull()) }
-    val activeSpotlight = spotlightGame ?: recentGames.firstOrNull()
-    val savedFocusId = remember { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
+    var spotlightGameId by remember { mutableStateOf<String?>(null) }
+    val activeSpotlight =
+        remember(spotlightGameId, recentGames, favoriteGames) {
+            resolveSpotlightGame(spotlightGameId, recentGames, favoriteGames)
+        }
+    val savedFocusId = remember(stageRestoreEpoch) { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
+    val hasSpotlight = activeSpotlight != null
     val restoredTargetId =
-        remember(savedFocusId, activeSpotlight?.id, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
-            resolveHomeFocusTarget(savedFocusId, activeSpotlight != null, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
+        remember(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
+            resolveHomeFocusTarget(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
         }
     val initialFocus = remember { FocusRequester() }
-    RequestInitialFocus(
-        focusRequester = initialFocus,
-        key = "$restoredTargetId:${activeSpotlight?.id ?: "empty"}",
-        enabled = restoredTargetId != null,
-    )
+    RequestInitialFocus(focusRequester = initialFocus, key = HOME_SCREEN_KEY to hasSpotlight, enabled = restoredTargetId != null)
 
     val handleGameFocused: (String, GameItem) -> Unit = { focusKey, game ->
         focusMemory.recordFocus(HOME_SCREEN_KEY, focusKey)
-        spotlightGame = game
+        spotlightGameId = game.id
         actions.onFocusGame(game)
         actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
     }
@@ -207,6 +210,15 @@ fun HomeScreen(
     }
 }
 
+private fun resolveSpotlightGame(
+    spotlightGameId: String?,
+    recentGames: List<GameItem>,
+    favoriteGames: List<GameItem>,
+): GameItem? =
+    spotlightGameId?.let { id ->
+        recentGames.firstOrNull { it.id == id } ?: favoriteGames.firstOrNull { it.id == id }
+    } ?: recentGames.firstOrNull()
+
 @Composable
 private fun HomeHeroOverviewRow(
     activeSpotlight: GameItem?,
@@ -245,6 +257,8 @@ private fun HomeHeroOverviewRow(
                 isSyncing = isSyncing,
                 onSyncNow = actions.onSyncNow,
                 onOpenStats = actions.onOpenStats,
+                statsFocusRequester = if (restoredTargetId == FOCUS_OVERVIEW_STATS) initialFocus else null,
+                onStatsFocused = { onRecordFocus(FOCUS_OVERVIEW_STATS) },
                 syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
                 onSyncFocused = { onRecordFocus(FOCUS_SYNC_LIBRARIES) },
                 modifier = Modifier.weight(0.44f).fillMaxHeight(),
@@ -270,6 +284,8 @@ private fun HomeHeroOverviewRow(
                 isSyncing = isSyncing,
                 onSyncNow = actions.onSyncNow,
                 onOpenStats = actions.onOpenStats,
+                statsFocusRequester = if (restoredTargetId == FOCUS_OVERVIEW_STATS) initialFocus else null,
+                onStatsFocused = { onRecordFocus(FOCUS_OVERVIEW_STATS) },
                 syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
                 onSyncFocused = { onRecordFocus(FOCUS_SYNC_LIBRARIES) },
             )
@@ -322,6 +338,7 @@ private fun resolveHomeFocusTarget(
                 add(FOCUS_SPOTLIGHT_DETAILS)
             }
             add(FOCUS_SYNC_LIBRARIES)
+            add(FOCUS_OVERVIEW_STATS)
             favoriteGames.forEach { add("fav:${it.id}") }
             favoritePlatforms.forEach { add("fav_sys:${it.id}") }
             pinnedApps.forEach { add("app:${it.packageName}") }
@@ -339,6 +356,8 @@ private fun CompactLibraryOverviewPanel(
     isSyncing: Boolean,
     onSyncNow: () -> Unit,
     onOpenStats: () -> Unit,
+    statsFocusRequester: FocusRequester?,
+    onStatsFocused: () -> Unit,
     syncFocusRequester: FocusRequester?,
     onSyncFocused: () -> Unit,
     modifier: Modifier = Modifier,
@@ -364,6 +383,8 @@ private fun CompactLibraryOverviewPanel(
                 compactSyncLabel = true,
                 onOpenStats = onOpenStats,
                 onSyncNow = onSyncNow,
+                statsFocusRequester = statsFocusRequester,
+                onStatsFocused = onStatsFocused,
                 syncFocusRequester = syncFocusRequester,
                 onSyncFocused = onSyncFocused,
             )
@@ -419,6 +440,8 @@ private fun ConsoleStatsBar(
     isSyncing: Boolean,
     onSyncNow: () -> Unit,
     onOpenStats: () -> Unit,
+    statsFocusRequester: FocusRequester?,
+    onStatsFocused: () -> Unit,
     syncFocusRequester: FocusRequester?,
     onSyncFocused: () -> Unit,
 ) {
@@ -440,6 +463,8 @@ private fun ConsoleStatsBar(
                 compactSyncLabel = false,
                 onOpenStats = onOpenStats,
                 onSyncNow = onSyncNow,
+                statsFocusRequester = statsFocusRequester,
+                onStatsFocused = onStatsFocused,
                 syncFocusRequester = syncFocusRequester,
                 onSyncFocused = onSyncFocused,
             )
@@ -865,11 +890,17 @@ private fun OverviewHeaderActions(
     compactSyncLabel: Boolean,
     onOpenStats: () -> Unit,
     onSyncNow: () -> Unit,
+    statsFocusRequester: FocusRequester?,
+    onStatsFocused: () -> Unit,
     syncFocusRequester: FocusRequester?,
     onSyncFocused: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ConsoleOutlinedButton(onClick = onOpenStats) {
+        ConsoleOutlinedButton(
+            onClick = onOpenStats,
+            focusRequester = statsFocusRequester,
+            onFocused = onStatsFocused,
+        ) {
             Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("Stats", maxLines = 1)

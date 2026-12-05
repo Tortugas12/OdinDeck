@@ -262,7 +262,7 @@ private fun AppsGrid(
     val targetIndex = remember(appKeys) { focusMemory.resolveTargetIndex(APPS_DRAWER_KEY, appKeys) }
     val internalFocus = remember { FocusRequester() }
     val initialFocus = externalInitialFocus ?: internalFocus
-    RequestInitialFocus(focusRequester = initialFocus, key = apps.size, enabled = apps.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialFocus, key = "drawer:APPS", enabled = apps.isNotEmpty(), restoreWithStageEpoch = false)
 
     LazyVerticalGrid(
         state = gridState,

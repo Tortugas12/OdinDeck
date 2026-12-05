@@ -3,8 +3,22 @@ name: Build & Sign OdinDeck APK
 on:
   push:
     branches: [main, "feature/**"]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
+      - "playnite-bridge/**"
+      - "releases/**"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
+      - "playnite-bridge/**"
+      - "releases/**"
   workflow_dispatch:
 
 jobs:
@@ -28,7 +42,7 @@ jobs:
 
 
       - name: Run lint, detekt, and unit tests
-        run: ./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest
+        run: ./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest :plugin-api:ktlintCheck :plugin-api:detekt :plugin-api:testDebugUnitTest :viture-beast-plugin:ktlintCheck :viture-beast-plugin:detekt :viture-beast-plugin:testDebugUnitTest
 
       - name: Check signing secrets
         id: signing
@@ -57,20 +71,22 @@ jobs:
           keyPassword=${KEY_PASSWORD}
           EOF
 
-      - name: Build signed Release APK
+      - name: Build signed Release APKs
         if: steps.signing.outputs.available == 'true'
-        run: ./gradlew :app:assembleRelease
+        run: ./gradlew :app:assembleRelease :viture-beast-plugin:assembleRelease
 
-      - name: Build Debug APK (fallback when secrets absent)
+      - name: Build Debug APKs (fallback when secrets absent)
         if: steps.signing.outputs.available != 'true'
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug :viture-beast-plugin:assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: odindeck-apk-${{ github.run_number }}
           path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/apk/debug/*.apk
+            plugins/viture-beast-plugin/build/outputs/apk/release/*.apk
+            plugins/viture-beast-plugin/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30

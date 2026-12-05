@@ -55,9 +55,12 @@ class GameLaunchCoordinator
         private val emulatorRegistry: EmulatorRegistryRepository,
         private val emulatorIntentBuilder: EmulatorIntentBuilder,
     ) {
-        suspend fun launchGame(game: GameItem): LaunchActionResult =
+        suspend fun launchGame(
+            game: GameItem,
+            ultraWideConfiguredUuid: String? = null,
+        ): LaunchActionResult =
             if (game.sourceType == SourceType.PLAYNITE_PC) {
-                launchPcGame(game)
+                launchPcGame(game, ultraWideConfiguredUuid)
             } else {
                 launchOrDownloadRom(game)
             }
@@ -115,8 +118,11 @@ class GameLaunchCoordinator
 
         suspend fun cancelDownload(taskId: String) = downloadQueueManager.cancelTask(taskId)
 
-        private suspend fun launchPcGame(game: GameItem): LaunchActionResult =
-            when (val result = artemisLauncher.preparePcGameLaunch(game)) {
+        private suspend fun launchPcGame(
+            game: GameItem,
+            ultraWideConfiguredUuid: String?,
+        ): LaunchActionResult =
+            when (val result = artemisLauncher.preparePcGameLaunch(game, ultraWideConfiguredUuid)) {
                 is ArtemisLauncher.PcLaunchResult.LaunchedIntent -> {
                     val msg =
                         if (result.triggeredInstall) {

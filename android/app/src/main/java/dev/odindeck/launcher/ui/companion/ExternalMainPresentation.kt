@@ -1,0 +1,105 @@
+package dev.odindeck.launcher.ui.companion
+
+import android.app.Presentation
+import android.os.Build
+import android.os.Bundle
+import android.view.Display
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.odindeck.launcher.ui.input.LocalExternalPresentationHost
+
+/**
+ * Hosts the main OdinDeck launcher UI on an external display (VITURE Beast XR or USB-C/HDMI monitor)
+ * so the handheld's built-in screen (#0) can immediately show Pure OLED Black or Companion Deck.
+ */
+class ExternalMainPresentation(
+    private val hostActivity: ComponentActivity,
+    display: Display,
+    private val content: @Composable () -> Unit,
+) : Presentation(hostActivity, display),
+    LifecycleOwner,
+    SavedStateRegistryOwner {
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    private var composeView: ComposeView? = null
+
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedStateRegistryController.performRestore(savedInstanceState)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveFullscreen()
+        val view =
+            ComposeView(context).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                setViewTreeLifecycleOwner(this@ExternalMainPresentation)
+                setViewTreeSavedStateRegistryOwner(this@ExternalMainPresentation)
+                setViewTreeViewModelStoreOwner(hostActivity)
+                setViewTreeOnBackPressedDispatcherOwner(hostActivity)
+                setContent {
+                    CompositionLocalProvider(
+                        LocalExternalPresentationHost provides true,
+                        LocalOnBackPressedDispatcherOwner provides hostActivity,
+                    ) {
+                        content()
+                    }
+                }
+            }
+        composeView = view
+        setContentView(view)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        composeView?.requestFocus()
+    }
+
+    override fun onStop() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        composeView = null
+        super.onStop()
+    }
+
+    fun dispatchForwardedKeyEvent(event: KeyEvent): Boolean = composeView?.dispatchKeyEvent(event) == true
+
+    fun dispatchForwardedMotionEvent(event: MotionEvent): Boolean = composeView?.dispatchGenericMotionEvent(event) == true
+
+    private fun applyImmersiveFullscreen() {
+        val win = window ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            win.attributes =
+                win.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
+        }
+        val controller = WindowInsetsControllerCompat(win, win.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+}

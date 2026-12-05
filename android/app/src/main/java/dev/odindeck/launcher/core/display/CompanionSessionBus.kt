@@ -3,6 +3,8 @@ package dev.odindeck.launcher.core.display
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.telemetry.RetroArchCommand
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.plugin.XrCommandDto
+import dev.odindeck.plugin.XrDeviceStateDto
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,7 +50,18 @@ data class CompanionDisplayState(
     val oledShiftEnabled: Boolean = true,
     val elevatedInputAvailable: Boolean = false,
     val retroArchPort: Int = LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT,
-)
+    val activeExternalDisplayId: Int? = null,
+    val externalDisplayKind: ExternalDisplayKind = ExternalDisplayKind.NONE,
+    val handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
+    val couchModeActive: Boolean = false,
+    val isSession3dSbsActive: Boolean = false,
+    val isExternalMainPresentationShowing: Boolean = false,
+    val xrGlanceDownEnabled: Boolean = true,
+    val xrState: XrDeviceStateDto? = null,
+) {
+    val isInGameOnExternalDisplay: Boolean get() = activeExternalDisplayId != null && activeGame != null
+    val isHandheldExternalOverlayActive: Boolean get() = isInGameOnExternalDisplay || isExternalMainPresentationShowing
+}
 
 sealed interface CompanionCommand {
     data class LaunchOrDownload(
@@ -93,6 +106,18 @@ sealed interface CompanionCommand {
     data object ToggleDim : CompanionCommand
 
     data object WakeFromYield : CompanionCommand
+
+    data class SendXrCommand(
+        val command: XrCommandDto,
+    ) : CompanionCommand
+
+    data class SetXrUltraWide(
+        val enabled: Boolean,
+    ) : CompanionCommand
+
+    data class SetXrGlanceDown(
+        val enabled: Boolean,
+    ) : CompanionCommand
 }
 
 @Singleton
@@ -116,7 +141,8 @@ class CompanionSessionBus
         }
 
         fun updateActiveCardIndex(index: Int) {
-            val clamped = index.coerceIn(0, 3)
+            val maxIndex = if (mutableState.value.xrState?.isConnected == true) 4 else 3
+            val clamped = index.coerceIn(0, maxIndex)
             mutableState.update { current ->
                 if (current.activeCardIndex == clamped) current else current.copy(activeCardIndex = clamped)
             }

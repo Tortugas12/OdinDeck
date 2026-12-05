@@ -1,8 +1,10 @@
 package dev.odindeck.launcher.data.pc
 
+import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.EndpointResolver
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.network.NetworkModule
@@ -274,6 +276,7 @@ class PlayniteBridgeClient {
                         pcSourceStore = APOLLO_FALLBACK_STORE,
                         isFavorite = prev?.isFavorite ?: false,
                         isHidden = prev?.isHidden ?: false,
+                        completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
                         updatedAt = now,
                     )
                 }
@@ -295,6 +298,8 @@ class PlayniteBridgeClient {
         if (entities.isNotEmpty()) {
             gameDao.upsertAll(entities)
             gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
+        } else {
+            gameDao.deleteBySourceType(SourceType.PLAYNITE_PC.name)
         }
         return entities.size
     }
@@ -347,8 +352,8 @@ class PlayniteBridgeClient {
             customHeroPath = existing?.customHeroPath,
             lastPlayedAt = lastPlayedMs,
             addedAt = existing?.addedAt ?: now,
-            playCount = dto.playCount,
-            playtimeSeconds = dto.playtimeSeconds,
+            playCount = maxOf(dto.playCount, existing?.playCount ?: 0),
+            playtimeSeconds = maxOf(dto.playtimeSeconds, existing?.playtimeSeconds ?: 0L),
             controllerSupport = support.name,
             steamAppId = dto.steamAppId?.takeIf { it.isNotBlank() },
             apolloAppUuid = matchedApollo?.uuid,
@@ -356,6 +361,7 @@ class PlayniteBridgeClient {
             pcSourceStore = dto.source,
             isFavorite = existing?.isFavorite ?: false,
             isHidden = existing?.isHidden ?: false,
+            completionStatus = existing?.completionStatus ?: CompletionStatus.NONE.name,
             updatedAt = now,
         )
     }
@@ -396,6 +402,8 @@ class PlayniteBridgeClient {
         if (entities.isNotEmpty()) {
             gameDao.upsertAll(entities)
             gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
+        } else {
+            gameDao.deleteBySourceType(SourceType.PLAYNITE_PC.name)
         }
         return entities.size
     }
@@ -445,11 +453,11 @@ class PlayniteBridgeClient {
         candidates: List<String>,
         block: suspend (String) -> T,
     ): Result<T> =
-        runCatching {
+        runCatchingCancellable {
             var lastError: Throwable? = null
             for (candidate in candidates) {
-                val attempt = runCatching { block(candidate) }
-                if (attempt.isSuccess) return@runCatching attempt.getOrThrow()
+                val attempt = runCatchingCancellable { block(candidate) }
+                if (attempt.isSuccess) return@runCatchingCancellable attempt.getOrThrow()
                 lastError = attempt.exceptionOrNull()
             }
             if (lastError != null) throw lastError else error("Could not reach Playnite Bridge.")

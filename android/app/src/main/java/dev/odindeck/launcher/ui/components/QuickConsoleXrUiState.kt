@@ -1,0 +1,337 @@
+package dev.odindeck.launcher.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.display.HandheldExternalMode
+import dev.odindeck.plugin.Xr3DofMode
+import dev.odindeck.plugin.XrCommandDto
+import dev.odindeck.plugin.XrDeviceStateDto
+
+/** Everything the contextual XR card needs; null in the drawer means "no XR glasses connected". */
+data class QuickConsoleXrUiState(
+    val xrState: XrDeviceStateDto,
+    val ultraWideEnabled: Boolean,
+    val handheldMode: HandheldExternalMode,
+    val glanceDownEnabled: Boolean = true,
+)
+
+private const val DISTANCE_MIN = 1
+private const val DISTANCE_MAX = 10
+private const val DIMMING_MIN = 0
+private const val DIMMING_MAX = 8
+
+internal val CYCLABLE_3DOF_MODES: List<Xr3DofMode> =
+    listOf(Xr3DofMode.ZERO_DOF, Xr3DofMode.ANCHOR, Xr3DofMode.SMOOTH_FOLLOW)
+
+internal val DISPLAY_SIZE_PRESET_PERCENTS: List<Int> = listOf(75, 85, 100, 110, 120)
+
+internal fun nextThreeDofMode(current: Xr3DofMode): Xr3DofMode {
+    val idx = CYCLABLE_3DOF_MODES.indexOf(current)
+    return if (idx < 0) Xr3DofMode.ZERO_DOF else CYCLABLE_3DOF_MODES[(idx + 1) % CYCLABLE_3DOF_MODES.size]
+}
+
+internal fun stepDisplaySizePercent(
+    currentPercent: Int,
+    delta: Int,
+): Int {
+    val currentIdx =
+        DISPLAY_SIZE_PRESET_PERCENTS
+            .indexOfFirst { currentPercent <= it }
+            .let { if (it < 0) DISPLAY_SIZE_PRESET_PERCENTS.lastIndex else it }
+    return DISPLAY_SIZE_PRESET_PERCENTS[(currentIdx + delta).coerceIn(0, DISPLAY_SIZE_PRESET_PERCENTS.lastIndex)]
+}
+
+internal fun displaySizeLabel(percent: Int): String =
+    when {
+        percent <= 75 -> "Small"
+        percent <= 85 -> "Medium"
+        percent <= 100 -> "Large"
+        percent <= 110 -> "Extra"
+        else -> "Ultra"
+    }
+
+internal fun threeDofLabel(mode: Xr3DofMode): String =
+    when (mode) {
+        Xr3DofMode.ZERO_DOF -> "0DoF"
+        Xr3DofMode.ANCHOR -> "Anchor"
+        Xr3DofMode.SMOOTH_FOLLOW -> "Smooth Follow"
+        Xr3DofMode.ULTRAWIDE -> "UltraWide"
+        Xr3DofMode.SIDE -> "Side"
+    }
+
+/** Contextual XR Controls card; rendered by [QuickConsoleDrawer] only when XR glasses are connected. */
+@Composable
+fun QuickConsoleXrSection(
+    ui: QuickConsoleXrUiState,
+    onCommand: (XrCommandDto) -> Unit,
+    onToggleUltraWide: (Boolean) -> Unit,
+    onToggleGlanceDown: (Boolean) -> Unit,
+    firstFocus: FocusRequester? = null,
+) {
+    val state = ui.xrState
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = state.deviceName.ifBlank { "XR Glasses" } + " Controls",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        XrBeastControlsList(
+            state = state,
+            ultraWideEnabled = ui.ultraWideEnabled,
+            glanceDownEnabled = ui.glanceDownEnabled,
+            onCommand = onCommand,
+            onToggleUltraWide = onToggleUltraWide,
+            onToggleGlanceDown = onToggleGlanceDown,
+            firstFocus = firstFocus,
+            touchOnly = false,
+        )
+    }
+}
+
+@Composable
+internal fun XrBeastControlsList(
+    state: XrDeviceStateDto,
+    ultraWideEnabled: Boolean,
+    glanceDownEnabled: Boolean,
+    onCommand: (XrCommandDto) -> Unit,
+    onToggleUltraWide: (Boolean) -> Unit,
+    onToggleGlanceDown: (Boolean) -> Unit,
+    firstFocus: FocusRequester? = null,
+    touchOnly: Boolean = false,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        XrControlButton(
+            label = "3DoF Mode: ${threeDofLabel(state.threeDofMode)}",
+            onClick = {
+                onCommand(XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = nextThreeDofMode(state.threeDofMode).name))
+            },
+            focusRequester = firstFocus,
+            touchOnly = touchOnly,
+        )
+        if (state.threeDofMode == Xr3DofMode.ANCHOR) {
+            XrControlButton(
+                label = "Recenter Anchor",
+                onClick = { onCommand(XrCommandDto(XrCommandDto.RECENTER_DOF)) },
+                touchOnly = touchOnly,
+            )
+        }
+        XrControlToggle(
+            label = "3D SBS (3840×1080)",
+            checked = state.is3dSbsActive,
+            onCheckedChange = { onCommand(XrCommandDto(XrCommandDto.SET_3D_SBS, boolValue = it)) },
+            touchOnly = touchOnly,
+        )
+        XrControlToggle(
+            label = "UltraWide 32:9",
+            checked = ultraWideEnabled,
+            onCheckedChange = onToggleUltraWide,
+            touchOnly = touchOnly,
+        )
+        XrDisplaySteppers(
+            state = state,
+            glanceDownEnabled = glanceDownEnabled,
+            onCommand = onCommand,
+            onToggleGlanceDown = onToggleGlanceDown,
+            touchOnly = touchOnly,
+        )
+    }
+}
+
+@Composable
+private fun XrDisplaySteppers(
+    state: XrDeviceStateDto,
+    glanceDownEnabled: Boolean,
+    onCommand: (XrCommandDto) -> Unit,
+    onToggleGlanceDown: (Boolean) -> Unit,
+    touchOnly: Boolean,
+) {
+    StepperRow(
+        label = "Display Size",
+        value = displaySizeLabel(state.displaySizePercent),
+        onMinus = {
+            onCommand(XrCommandDto(XrCommandDto.SET_DISPLAY_SIZE, intValue = stepDisplaySizePercent(state.displaySizePercent, -1)))
+        },
+        onPlus = {
+            onCommand(XrCommandDto(XrCommandDto.SET_DISPLAY_SIZE, intValue = stepDisplaySizePercent(state.displaySizePercent, 1)))
+        },
+        touchOnly = touchOnly,
+    )
+    StepperRow(
+        label = "Distance",
+        value = "${state.displayDistanceLevel}",
+        onMinus = {
+            val level = (state.displayDistanceLevel - 1).coerceAtLeast(DISTANCE_MIN)
+            onCommand(XrCommandDto(XrCommandDto.SET_DISPLAY_DISTANCE, intValue = level))
+        },
+        onPlus = {
+            val level = (state.displayDistanceLevel + 1).coerceAtMost(DISTANCE_MAX)
+            onCommand(XrCommandDto(XrCommandDto.SET_DISPLAY_DISTANCE, intValue = level))
+        },
+        touchOnly = touchOnly,
+    )
+    XrControlToggle(
+        label = "Auto-Transparency (Glance-Down)",
+        checked = glanceDownEnabled,
+        onCheckedChange = onToggleGlanceDown,
+        touchOnly = touchOnly,
+    )
+    XrControlButton(
+        label = if (state.isManualTransparent) "Restore Lens Tint" else "Instant Clear Lenses",
+        onClick = { onCommand(XrCommandDto(XrCommandDto.SET_MANUAL_TRANSPARENT, boolValue = !state.isManualTransparent)) },
+        touchOnly = touchOnly,
+    )
+    val dimmingLabel =
+        when {
+            state.isManualTransparent -> "Dimming (Cleared)"
+            state.isAutoTransparent -> "Dimming (Auto-Transparent)"
+            else -> "Dimming"
+        }
+    StepperRow(
+        label = dimmingLabel,
+        value = "${state.dimmingLevel}",
+        onMinus = {
+            onCommand(XrCommandDto(XrCommandDto.SET_DIMMING_LEVEL, intValue = (state.dimmingLevel - 1).coerceAtLeast(DIMMING_MIN)))
+        },
+        onPlus = {
+            onCommand(XrCommandDto(XrCommandDto.SET_DIMMING_LEVEL, intValue = (state.dimmingLevel + 1).coerceAtMost(DIMMING_MAX)))
+        },
+        touchOnly = touchOnly,
+    )
+}
+
+@Composable
+private fun XrControlButton(
+    label: String,
+    onClick: () -> Unit,
+    touchOnly: Boolean,
+    focusRequester: FocusRequester? = null,
+) {
+    if (!touchOnly) {
+        ConsoleTonalButton(
+            onClick = onClick,
+            focusRequester = focusRequester,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(label)
+        }
+    } else {
+        val currentOnClick by rememberUpdatedState(onClick)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun XrControlToggle(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    touchOnly: Boolean,
+) {
+    if (!touchOnly) {
+        ConsoleToggleRow(label = label, checked = checked, onCheckedChange = onCheckedChange)
+    } else {
+        val currentChecked by rememberUpdatedState(checked)
+        val currentOnToggle by rememberUpdatedState(onCheckedChange)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) { detectTapGestures { currentOnToggle(!currentChecked) } },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Switch(checked = checked, onCheckedChange = null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepperRow(
+    label: String,
+    value: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    touchOnly: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (!touchOnly) {
+            ConsoleTonalButton(onClick = onMinus) { Text("−") }
+            Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp))
+            ConsoleTonalButton(onClick = onPlus) { Text("+") }
+        } else {
+            TouchStepperPill("−", onMinus)
+            Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp))
+            TouchStepperPill("+", onPlus)
+        }
+    }
+}
+
+@Composable
+private fun TouchStepperPill(
+    symbol: String,
+    onClick: () -> Unit,
+) {
+    val currentOnClick by rememberUpdatedState(onClick)
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+    ) {
+        Text(
+            text = symbol,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+    }
+}

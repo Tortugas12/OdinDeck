@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.PcHotkey
@@ -65,13 +66,20 @@ import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.XrBeastControlsList
+import dev.odindeck.plugin.XrDisplayAspectMode
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val CARD_LABELS = listOf("Artwork", "Telemetry", "RA", "Controls")
+internal fun cardLabelsFor(hasXrBeast: Boolean): List<String> =
+    if (hasXrBeast) {
+        listOf("VITURE Beast", "Artwork", "Telemetry", "RA", "Controls")
+    } else {
+        listOf("Artwork", "Telemetry", "RA", "Controls")
+    }
 
 @Composable
 fun CompanionInGameDeck(
@@ -83,7 +91,17 @@ fun CompanionInGameDeck(
     onCommand: (CompanionCommand) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pagerState = rememberPagerState(initialPage = state.activeCardIndex.coerceIn(0, 3), pageCount = { 4 })
+    val hasXrBeast = state.xrState?.isConnected == true
+    val labels = remember(hasXrBeast) { cardLabelsFor(hasXrBeast) }
+    val initialPage = if (hasXrBeast) 0 else state.activeCardIndex.coerceIn(0, labels.lastIndex)
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { labels.size })
+    LaunchedEffect(hasXrBeast) {
+        if (hasXrBeast) {
+            pagerState.scrollToPage(0)
+        } else if (pagerState.currentPage >= labels.size) {
+            pagerState.scrollToPage(0)
+        }
+    }
     LaunchedEffect(pagerState.currentPage) {
         onPageChanged(pagerState.currentPage)
     }
@@ -95,6 +113,7 @@ fun CompanionInGameDeck(
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             InGameDeckTopBar(
+                labels = labels,
                 activePage = pagerState.currentPage,
                 isDimmed = state.isDimmed,
                 onCommand = onCommand,
@@ -103,7 +122,13 @@ fun CompanionInGameDeck(
                 state = pagerState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
-                when (page) {
+                val logicalPage = if (hasXrBeast) page - 1 else page
+                when (logicalPage) {
+                    -1 ->
+                        VitureBeastInGameCard(
+                            state = state,
+                            onCommand = onCommand,
+                        )
                     0 ->
                         OledMutedArtCard(
                             game = state.activeGame,
@@ -136,7 +161,47 @@ fun CompanionInGameDeck(
 }
 
 @Composable
+private fun VitureBeastInGameCard(
+    state: CompanionDisplayState,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    val xrState = state.xrState ?: return
+    Surface(
+        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "viture_beast_header") {
+                Text(
+                    text = xrState.deviceName.ifBlank { "VITURE Beast" } + " Controls",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            item(key = "viture_beast_controls") {
+                XrBeastControlsList(
+                    state = xrState,
+                    ultraWideEnabled = xrState.aspectMode == XrDisplayAspectMode.ULTRAWIDE_32_9,
+                    glanceDownEnabled = state.xrGlanceDownEnabled,
+                    onCommand = { cmd -> onCommand(CompanionCommand.SendXrCommand(cmd)) },
+                    onToggleUltraWide = { enabled -> onCommand(CompanionCommand.SetXrUltraWide(enabled)) },
+                    onToggleGlanceDown = { enabled -> onCommand(CompanionCommand.SetXrGlanceDown(enabled)) },
+                    touchOnly = true,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun InGameDeckTopBar(
+    labels: List<String>,
     activePage: Int,
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
@@ -150,7 +215,7 @@ private fun InGameDeckTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CARD_LABELS.forEachIndexed { index, label ->
+            labels.forEachIndexed { index, label ->
                 val selected = index == activePage
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -626,7 +691,7 @@ private fun PcStreamingControlsPanel(
             ConsoleTonalButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
                 Icon(Icons.Rounded.Home, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("OdinDeck", maxLines = 1, softWrap = false)
+                Text(BrandConfig.appName, maxLines = 1, softWrap = false)
             }
             if (state.elevatedInputAvailable) {
                 PcHotkey.entries.forEach { hotkey ->
@@ -653,8 +718,14 @@ private fun GenericSessionControlsPanel(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
+        val displayTarget =
+            if (state.isInGameOnExternalDisplay) {
+                "External Display #${state.activeExternalDisplayId}"
+            } else {
+                "Display 0"
+            }
         Text(
-            text = "Running ${state.activeGame?.title ?: "emulator"} on Display 0.",
+            text = "Running ${state.activeGame?.title ?: "emulator"} on $displayTarget.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -662,7 +733,7 @@ private fun GenericSessionControlsPanel(
             ConsoleButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
                 Icon(Icons.Rounded.Home, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Return to OdinDeck")
+                Text("Return to ${BrandConfig.appName}")
             }
             ConsoleOutlinedButton(onClick = { onCommand(CompanionCommand.ToggleBlackout) }) {
                 Text("Blackout Screen")

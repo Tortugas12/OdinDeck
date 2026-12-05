@@ -41,20 +41,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.display.HandheldExternalMode
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginQuickActionId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 
 @Composable
 fun BoxScope.QuickConsoleDrawer(
@@ -67,7 +70,11 @@ fun BoxScope.QuickConsoleDrawer(
     callbacks: QuickConsoleDrawerCallbacks,
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
+    hasCompanionDisplay: Boolean = false,
     isCompanionBlackedOut: Boolean = false,
+    hasExternalDisplay: Boolean = false,
+    handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
+    xrUi: QuickConsoleXrUiState? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -81,10 +88,10 @@ fun BoxScope.QuickConsoleDrawer(
                 .width(316.dp),
     ) {
         val firstFocus = remember { FocusRequester() }
+        val inputModeManager = LocalInputModeManager.current
         LaunchedEffect(visible, isActiveDrawer) {
             if (visible && isActiveDrawer) {
-                withFrameNanos { }
-                runCatching { firstFocus.requestFocus() }
+                acquireFocusWithRetry(firstFocus, inputModeManager)
             }
         }
         Surface(
@@ -105,12 +112,27 @@ fun BoxScope.QuickConsoleDrawer(
                 freeStorageBytes = freeStorageBytes,
                 firstFocus = firstFocus,
                 isActiveDrawer = isActiveDrawer,
-                isCompanionBlackedOut = isCompanionBlackedOut,
+                displayUi =
+                    QuickDrawerDisplayUi(
+                        hasCompanionDisplay = hasCompanionDisplay,
+                        isCompanionBlackedOut = isCompanionBlackedOut,
+                        hasExternalDisplay = hasExternalDisplay,
+                        handheldExternalMode = handheldExternalMode,
+                        xrUi = xrUi,
+                    ),
                 callbacks = callbacks,
             )
         }
     }
 }
+
+private data class QuickDrawerDisplayUi(
+    val hasCompanionDisplay: Boolean,
+    val isCompanionBlackedOut: Boolean,
+    val hasExternalDisplay: Boolean,
+    val handheldExternalMode: HandheldExternalMode,
+    val xrUi: QuickConsoleXrUiState?,
+)
 
 @Composable
 private fun QuickDrawerContent(
@@ -121,26 +143,29 @@ private fun QuickDrawerContent(
     freeStorageBytes: Long,
     firstFocus: FocusRequester,
     isActiveDrawer: Boolean,
-    isCompanionBlackedOut: Boolean,
+    displayUi: QuickDrawerDisplayUi,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val hasAnyPluginAction =
         PluginQuickActionId.TAILSCALE_TOGGLE in quickActions ||
             PluginQuickActionId.WAKE_PC in quickActions ||
             PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions ||
-            PluginQuickActionId.COMPANION_BLACKOUT in quickActions
+            (PluginQuickActionId.COMPANION_BLACKOUT in quickActions && displayUi.hasCompanionDisplay)
+    val connectedXr = displayUi.xrUi?.takeIf { it.xrState.isConnected }
+    val showHandheldToggle = displayUi.hasExternalDisplay || connectedXr != null
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
-                .focusGroup()
                 .focusProperties {
+                    canFocus = false
                     onExit = {
                         if (isActiveDrawer) {
                             cancelFocusChange()
                         }
                     }
-                }.verticalScroll(rememberScrollState())
+                }.focusGroup()
+                .verticalScroll(rememberScrollState())
                 .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -159,8 +184,25 @@ private fun QuickDrawerContent(
                 tailscaleConnected = tailscaleConnected,
                 quickActions = quickActions,
                 firstFocus = firstFocus,
-                isCompanionBlackedOut = isCompanionBlackedOut,
+                hasCompanionDisplay = displayUi.hasCompanionDisplay,
+                isCompanionBlackedOut = displayUi.isCompanionBlackedOut,
                 callbacks = callbacks,
+            )
+        }
+        if (connectedXr != null) {
+            QuickConsoleXrSection(
+                ui = connectedXr,
+                firstFocus = if (!hasAnyPluginAction) firstFocus else null,
+                onCommand = callbacks.onXrCommand,
+                onToggleUltraWide = callbacks.onToggleUltraWide,
+                onToggleGlanceDown = callbacks.onToggleGlanceDown,
+            )
+        }
+        if (showHandheldToggle) {
+            HandheldScreenModeButton(
+                mode = displayUi.handheldExternalMode,
+                focusRequester = if (!hasAnyPluginAction && connectedXr == null) firstFocus else null,
+                onClick = callbacks.onToggleHandheldScreen,
             )
         }
         if (scrapeProgress.isRunning) {
@@ -169,7 +211,7 @@ private fun QuickDrawerContent(
         QuickDrawerStorageAndDownloads(
             activeDownloadCount = activeDownloadCount,
             freeStorageBytes = freeStorageBytes,
-            downloadsFocusRequester = if (!hasAnyPluginAction) firstFocus else null,
+            downloadsFocusRequester = if (!hasAnyPluginAction && connectedXr == null && !showHandheldToggle) firstFocus else null,
             onOpenDownloads = {
                 callbacks.onDismiss()
                 callbacks.onOpenDownloads()
@@ -180,17 +222,39 @@ private fun QuickDrawerContent(
 }
 
 @Composable
+private fun HandheldScreenModeButton(
+    mode: HandheldExternalMode,
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+) {
+    ConsoleTonalButton(
+        onClick = onClick,
+        focusRequester = focusRequester,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (mode == HandheldExternalMode.OLED_BLACKOUT) {
+                "Handheld Screen: Pure OLED Black"
+            } else {
+                "Handheld Screen: Companion Deck"
+            },
+        )
+    }
+}
+
+@Composable
 private fun QuickDrawerPluginActions(
     tailscaleConnected: Boolean,
     quickActions: Set<PluginQuickActionId>,
     firstFocus: FocusRequester,
+    hasCompanionDisplay: Boolean,
     isCompanionBlackedOut: Boolean,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
     val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
     val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
-    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions
+    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions && hasCompanionDisplay
     val firstAction =
         when {
             showTailscale -> PluginQuickActionId.TAILSCALE_TOGGLE
@@ -341,7 +405,7 @@ private fun QuickDrawerShortcuts(callbacks: QuickConsoleDrawerCallbacks) {
     ) {
         Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("OdinDeck Settings")
+        Text("${BrandConfig.appName} Settings")
     }
     ConsoleOutlinedButton(
         onClick = {

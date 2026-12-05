@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.display.XrLaunchPolicy
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.PlatformItem
@@ -45,16 +47,20 @@ import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.data.theme.resolveCouchModeScale
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
 import dev.odindeck.launcher.ui.components.AppDrawerOverlay
 import dev.odindeck.launcher.ui.components.AssignGameCollectionsDialog
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
+import dev.odindeck.launcher.ui.components.Launch3dModeDialog
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
+import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.QuickActionsModal
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
+import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.home.HomeScreen
@@ -63,8 +69,12 @@ import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
+import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
+import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.shouldTriggerStageFocusRecovery
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
@@ -78,8 +88,13 @@ import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconPack
 import dev.odindeck.launcher.ui.systems.SystemsScreen
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
+import dev.odindeck.plugin.Xr3DofMode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 private data class HostModalState(
     val quickActionsGame: GameItem? = null,
@@ -91,6 +106,8 @@ private data class HostModalState(
     val lastOpenedDrawer: ActiveDrawer? = null,
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
+    val hasPending3dDialog: Boolean = false,
+    val hasActiveConflict: Boolean = false,
 ) {
     val hasBlockingDialog: Boolean
         get() =
@@ -98,13 +115,24 @@ private data class HostModalState(
                 assignCollectionsGame != null ||
                 showManageCollections ||
                 editingPlatform != null ||
-                menuApp != null
+                menuApp != null ||
+                hasPending3dDialog ||
+                hasActiveConflict
 
     val hasDrawerOpen: Boolean
         get() = showAppDrawer || showQuickDrawer
 
     val hasAnyOpen: Boolean
         get() = hasBlockingDialog || hasDrawerOpen
+
+    fun clearDrawers(): HostModalState =
+        copy(
+            showAppDrawer = false,
+            appDrawerCategory = null,
+            showQuickDrawer = false,
+            lastOpenedDrawer = null,
+            menuApp = null,
+        )
 }
 
 private data class HostFocusState(
@@ -130,6 +158,7 @@ private data class ShellUiState(
     val showTailscaleBadge: Boolean = true,
     val scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     val freeStorageBytes: Long = 0L,
+    val effectiveGridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
 )
 
 private object HostNavCoordinator {
@@ -178,6 +207,18 @@ private object HostNavCoordinator {
         if (result.effect == BackEffect.DISMISS_MODAL) onDismissModal() else onApplyNav(result.state)
     }
 
+    fun dismissTopOverlay(
+        activeConflict: SaveConflict?,
+        pending3dGame: GameItem?,
+        onClear3dPrompt: () -> Unit,
+        modalState: HostModalState,
+    ): HostModalState =
+        when {
+            activeConflict != null -> modalState
+            pending3dGame != null -> modalState.also { onClear3dPrompt() }
+            else -> dismissTopModalLayer(modalState)
+        }
+
     fun resolveActiveConsoleSlug(
         navState: ConsoleNavState,
         platforms: List<PlatformItem>,
@@ -209,6 +250,7 @@ private object HostNavCoordinator {
                     showManageCollections = false,
                     editingPlatform = null,
                     menuApp = null,
+                    hasPending3dDialog = false,
                 )
             modal.showAppDrawer && modal.showQuickDrawer ->
                 if (modal.lastOpenedDrawer == ActiveDrawer.APPS) {
@@ -265,6 +307,7 @@ private object HostNavCoordinator {
         onBack: () -> Unit,
         onTabFeedback: () -> Unit,
         onConfirmFeedback: () -> Unit,
+        onRecenterXrAnchor: () -> Unit = {},
     ) {
         if (navState.showOnboarding) return
         when (action) {
@@ -287,6 +330,7 @@ private object HostNavCoordinator {
             GamepadAction.QUICK_ACTIONS ->
                 triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.BACK -> onBack()
+            GamepadAction.RECENTER_XR_ANCHOR -> onRecenterXrAnchor()
             GamepadAction.FILTER_BAR ->
                 if (!modalState.hasAnyOpen && navState.supportsFilterBar) {
                     onConfirmFeedback()
@@ -304,6 +348,17 @@ private object HostNavCoordinator {
                     )
                 }
             GamepadAction.CONFIRM -> Unit
+        }
+    }
+
+    fun recenterXrAnchorIfAnchored(
+        deps: HostDeps,
+        xrSession: dev.odindeck.launcher.core.display.XrSessionController,
+    ) {
+        val xr = deps.launcherViewModel.companionRuntime.sessionBus.state.value.xrState
+        if (xr?.isConnected == true && xr.threeDofMode == Xr3DofMode.ANCHOR) {
+            xrSession.recenterAnchor()
+            deps.launcherViewModel.postBanner("VITURE Anchor recentered")
         }
     }
 
@@ -363,6 +418,7 @@ fun OdinDeckAppHost(
     onPickRomFolder: () -> Unit,
     onPickBiosFolder: () -> Unit,
     onPickThemesFolder: () -> Unit,
+    focusRecoveryEvents: SharedFlow<Unit> = remember { MutableSharedFlow() },
     onEnsureNotificationPermission: () -> Unit = {},
     onOpenDeviceSettings: () -> Unit = {},
     onPickSystemIcon: (platformId: String, slug: String) -> Unit = { _, _ -> },
@@ -393,22 +449,28 @@ fun OdinDeckAppHost(
             settingsViewModel = settingsViewModel,
             streamingServicesViewModel = streamingServicesViewModel,
         )
+    val couchFlow =
+        remember(launcherViewModel) {
+            launcherViewModel.companionRuntime.sessionBus.state
+                .map { it.couchModeActive }
+                .distinctUntilChanged()
+        }
+    val couchModeActive by couchFlow.collectAsStateWithLifecycle(initialValue = false)
+    val (couchFontScale, couchGridColumns) = resolveCouchModeScale(couchModeActive, themePack.fontScale, prefs.gridColumns)
     OdinDeckLoadedHost(
         deps = deps,
-        prefs = prefs,
-        themePack = themePack,
+        prefs = if (couchModeActive) prefs.copy(gridColumns = couchGridColumns) else prefs,
+        themePack = if (couchModeActive) themePack.copy(fontScale = couchFontScale) else themePack,
         gamepadActions = gamepadActions,
         resumeEvents = resumeEvents,
+        focusRecoveryEvents = focusRecoveryEvents,
     )
 }
 
 private fun buildGamepadActionDispatcher(
     shellState: ShellUiState,
     focusState: HostFocusState,
-    applyNav: (ConsoleNavState) -> Unit,
-    onUpdateModal: (HostModalState) -> Unit,
-    onResetSettingsFocus: () -> Unit,
-    onBack: () -> Unit,
+    callbacks: HostSideEffectCallbacks,
     feedback: ConsoleFeedbackManager,
     rootView: android.view.View,
     prefs: LauncherPreferences,
@@ -421,12 +483,13 @@ private fun buildGamepadActionDispatcher(
             modalState = shellState.modalState,
             visibleTabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds),
             visibleSettingsSections = PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds),
-            onUpdateNav = applyNav,
-            onUpdateModal = onUpdateModal,
-            onResetSettingsFocus = onResetSettingsFocus,
-            onBack = onBack,
+            onUpdateNav = callbacks.onUpdateNav,
+            onUpdateModal = callbacks.onUpdateModal,
+            onResetSettingsFocus = callbacks.onResetSettingsFocus,
+            onBack = callbacks.onBack,
             onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
             onConfirmFeedback = { feedback.onConfirm(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
+            onRecenterXrAnchor = callbacks.onRecenterXrAnchor,
         )
     }
 
@@ -436,6 +499,8 @@ private fun OdinDeckLoadedLocals(
     activeConsoleSlug: String?,
     prefs: LauncherPreferences,
     focusMemoryStore: FocusMemoryStore,
+    stageFocusRestoreEpoch: Int,
+    onRecenterXrAnchor: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     OdinDeckTheme(themePack = themePack, activeConsoleSlug = activeConsoleSlug) {
@@ -445,10 +510,18 @@ private fun OdinDeckLoadedLocals(
             LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
             LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
             LocalShowRetroAchievements provides prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
+            LocalStageFocusRestoreEpoch provides stageFocusRestoreEpoch,
+            LocalXrAnchorRecenter provides onRecenterXrAnchor,
             content = content,
         )
     }
 }
+
+private data class HostEventStreams(
+    val gamepadActions: SharedFlow<GamepadAction>,
+    val resumeEvents: SharedFlow<Long>,
+    val focusRecoveryEvents: SharedFlow<Unit>,
+)
 
 @Composable
 private fun OdinDeckLoadedHost(
@@ -457,21 +530,27 @@ private fun OdinDeckLoadedHost(
     themePack: dev.odindeck.launcher.data.theme.ThemePack,
     gamepadActions: SharedFlow<GamepadAction>,
     resumeEvents: SharedFlow<Long>,
+    focusRecoveryEvents: SharedFlow<Unit>,
 ) {
     val focusedGame by deps.launcherViewModel.focusedGame.collectAsStateWithLifecycle()
-    val feedback = remember { ConsoleFeedbackManager() }
+    val xrSession = deps.launcherViewModel.companionRuntime.xrSession
+    val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
+    val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
+    val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
     val rootView = LocalView.current
     var navState by remember {
         val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds)
         mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs))
     }
     var modalState by remember { mutableStateOf(HostModalState()) }
-    var lastLaunchWasPcStream by remember { mutableStateOf(false) }
+    var fromPcStream by remember { mutableStateOf(false) }
     var focusedPlatform by remember { mutableStateOf<PlatformItem?>(null) }
     var focusedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
     var settingsFocusState by remember { mutableStateOf(SettingsFocusReducer.initial()) }
     var filterEditingFieldKey by remember { mutableStateOf<String?>(null) }
-    val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { lastLaunchWasPcStream = true }) }
+    var mainStageHasFocus by remember { mutableStateOf(false) }
+    var recoveryCount by remember { mutableIntStateOf(0) }
+    val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { fromPcStream = true }) }
     val applyNav: (ConsoleNavState) -> Unit = { updated ->
         if (updated.activeTab != navState.activeTab) {
             trackedDeps.launcherViewModel.updateFocusedGame(null)
@@ -483,7 +562,10 @@ private fun OdinDeckLoadedHost(
         navState = updated
     }
     val focusState = HostFocusState(focusedGame, focusedPlatform, focusedApp)
-    val shellState = collectShellUiState(navState, prefs, modalState, settingsFocusState, filterEditingFieldKey, focusState, trackedDeps)
+    val effectiveModalState = modalState.copy(hasPending3dDialog = pending3dGame != null, hasActiveConflict = activeConflict != null)
+    val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, recoveryCount)
+    val shellState =
+        collectShellUiState(navState, prefs, effectiveModalState, settingsFocusState, filterEditingFieldKey, focusState, trackedDeps)
     LaunchedEffect(shellState.visibleTabs) {
         ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) navState = it }
     }
@@ -492,38 +574,29 @@ private fun OdinDeckLoadedHost(
             state = shellState,
             onClearFilterEdit = { filterEditingFieldKey = null },
             onUpdateSettingsFocus = { settingsFocusState = it },
-            onDismissModal = { modalState = HostNavCoordinator.dismissTopModalLayer(modalState) },
+            onDismissModal = {
+                modalState = HostNavCoordinator.dismissTopOverlay(activeConflict, pending3dGame, xrSession::clearPrompt, modalState)
+            },
             onApplyNav = applyNav,
             onBackFeedback = { feedback.onBack(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
         )
     }
-    val onResetFocus = { settingsFocusState = SettingsFocusReducer.initial() }
+    val recenterXrAnchor: () -> Unit = { HostNavCoordinator.recenterXrAnchorIfAnchored(deps, xrSession) }
     val sideCallbacks =
-        HostSideEffectCallbacks({ lastLaunchWasPcStream = false }, applyNav, { modalState = it }, onResetFocus, performBack)
-    val dispatchGamepadAction =
-        buildGamepadActionDispatcher(
-            shellState = shellState,
-            focusState = focusState,
-            applyNav = applyNav,
+        HostSideEffectCallbacks(
+            onClearPcStreamLaunch = { fromPcStream = false },
+            onUpdateNav = applyNav,
             onUpdateModal = { modalState = it },
-            onResetSettingsFocus = onResetFocus,
+            onResetSettingsFocus = { settingsFocusState = SettingsFocusReducer.initial() },
             onBack = performBack,
-            feedback = feedback,
-            rootView = rootView,
-            prefs = prefs,
+            onRecoverStageFocus = { recoveryCount += 1 },
+            onRecenterXrAnchor = recenterXrAnchor,
         )
-    OdinDeckSideEffects(
-        deps = trackedDeps,
-        shellState = shellState,
-        focusState = focusState,
-        lastLaunchWasPcStream = lastLaunchWasPcStream,
-        resumeEvents = resumeEvents,
-        gamepadActions = gamepadActions,
-        prefs = prefs,
-        feedback = feedback,
-        callbacks = sideCallbacks,
-    )
-    OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, remember { FocusMemoryStore() }) {
+    val dispatchGamepadAction = buildGamepadActionDispatcher(shellState, focusState, sideCallbacks, feedback, rootView, prefs)
+    val streams = HostEventStreams(gamepadActions, resumeEvents, focusRecoveryEvents)
+    OdinDeckSideEffects(trackedDeps, shellState, focusState, fromPcStream, streams, mainStageHasFocus, prefs, feedback, sideCallbacks)
+    val memoryStore = remember { FocusMemoryStore() }
+    OdinDeckLoadedLocals(themePack, shellState.activeConsoleSlug, prefs, memoryStore, stageFocusRestoreEpoch, recenterXrAnchor) {
         OdinDeckShell(
             deps = trackedDeps,
             state = shellState,
@@ -533,6 +606,7 @@ private fun OdinDeckLoadedHost(
             onUpdateFilterEditing = { filterEditingFieldKey = it },
             onFocusPlatform = { focusedPlatform = it },
             onFocusApp = { focusedApp = it },
+            onMainStageFocusChanged = { mainStageHasFocus = it },
             onBack = performBack,
             onTabFeedback = { feedback.onTabSwitch(rootView, prefs.hapticsEnabled, prefs.sfxEnabled) },
             onGamepadAction = dispatchGamepadAction,
@@ -551,6 +625,8 @@ private data class HostSideEffectCallbacks(
     val onUpdateModal: (HostModalState) -> Unit,
     val onResetSettingsFocus: () -> Unit,
     val onBack: () -> Unit,
+    val onRecoverStageFocus: () -> Unit = {},
+    val onRecenterXrAnchor: () -> Unit = {},
 )
 
 @Composable
@@ -605,6 +681,7 @@ private fun collectShellUiState(
             },
         scrapeProgress = scrapeProgress,
         freeStorageBytes = freeStorageBytes,
+        effectiveGridColumns = prefs.gridColumns,
     )
 }
 
@@ -614,8 +691,8 @@ private fun OdinDeckSideEffects(
     shellState: ShellUiState,
     focusState: HostFocusState,
     lastLaunchWasPcStream: Boolean,
-    resumeEvents: SharedFlow<Long>,
-    gamepadActions: SharedFlow<GamepadAction>,
+    streams: HostEventStreams,
+    mainStageHasFocus: Boolean,
     prefs: LauncherPreferences,
     feedback: ConsoleFeedbackManager,
     callbacks: HostSideEffectCallbacks,
@@ -625,13 +702,27 @@ private fun OdinDeckSideEffects(
     val latestShellState by androidx.compose.runtime.rememberUpdatedState(shellState)
     val latestFocusState by androidx.compose.runtime.rememberUpdatedState(focusState)
     val latestLastLaunchWasPcStream by androidx.compose.runtime.rememberUpdatedState(lastLaunchWasPcStream)
+    val latestMainStageHasFocus by androidx.compose.runtime.rememberUpdatedState(mainStageHasFocus)
     val latestPrefs by androidx.compose.runtime.rememberUpdatedState(prefs)
     val latestCallbacks by androidx.compose.runtime.rememberUpdatedState(callbacks)
     val companionRuntime = deps.launcherViewModel.companionRuntime
     val sessionBus = companionRuntime.sessionBus
-    BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onBack() }
+    BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onRecenterXrAnchor() }
     LaunchedEffect(focusState.focusedGame) {
         sessionBus.updateFocusedGame(focusState.focusedGame)
+    }
+    LaunchedEffect(streams.focusRecoveryEvents, sessionBus) {
+        val tabChanges =
+            sessionBus.state
+                .map { it.activeCardIndex }
+                .distinctUntilChanged()
+                .map { Unit }
+        merge(streams.focusRecoveryEvents, tabChanges).collect {
+            val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
+            if (shouldTriggerStageFocusRecovery(latestShellState.modalState.hasAnyOpen, latestMainStageHasFocus, inGameExternal)) {
+                latestCallbacks.onRecoverStageFocus()
+            }
+        }
     }
     LaunchedEffect(deps.launcherViewModel.companionEffects) {
         deps.launcherViewModel.companionEffects.collect { effect ->
@@ -658,8 +749,8 @@ private fun OdinDeckSideEffects(
         deps.launcherViewModel.postBanner(null)
         deps.settingsViewModel.emitBanner(null)
     }
-    LaunchedEffect(resumeEvents) {
-        resumeEvents.collect { nowMs ->
+    LaunchedEffect(streams.resumeEvents) {
+        streams.resumeEvents.collect { nowMs ->
             deps.streamingServicesViewModel.refresh()
             if (latestLastLaunchWasPcStream) {
                 latestCallbacks.onClearPcStreamLaunch()
@@ -673,8 +764,8 @@ private fun OdinDeckSideEffects(
             )
         }
     }
-    LaunchedEffect(gamepadActions) {
-        gamepadActions.collect { action ->
+    LaunchedEffect(streams.gamepadActions) {
+        streams.gamepadActions.collect { action ->
             HostNavCoordinator.handleGlobalGamepadAction(
                 action = action,
                 navState = latestShellState.navState,
@@ -688,6 +779,7 @@ private fun OdinDeckSideEffects(
                 onBack = latestCallbacks.onBack,
                 onTabFeedback = { feedback.onTabSwitch(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
                 onConfirmFeedback = { feedback.onConfirm(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled) },
+                onRecenterXrAnchor = latestCallbacks.onRecenterXrAnchor,
             )
         }
     }
@@ -705,6 +797,7 @@ private fun OdinDeckShell(
     onFocusApp: (InstalledAppItem?) -> Unit,
     onBack: () -> Unit,
     onTabFeedback: () -> Unit,
+    onMainStageFocusChanged: (Boolean) -> Unit = {},
     onGamepadAction: (GamepadAction) -> Unit = {},
     onExitSettings: () -> Unit = onBack,
 ) {
@@ -718,7 +811,12 @@ private fun OdinDeckShell(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             HeroBackdrop(heroUrl = state.heroUrl)
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .mainStageFocusBarrier(state.modalState.hasAnyOpen, onMainStageFocusChanged),
+            ) {
                 if (navState.isHudVisible) {
                     ConsoleHudBar(
                         activeTab = navState.activeTab,
@@ -753,23 +851,20 @@ private fun OdinDeckShell(
                     modifier = Modifier.weight(1f),
                 ) { stageNavState ->
                     ConsoleScreenStage(
-                        state = state.copy(navState = stageNavState),
-                        deps = deps,
-                        onUpdateNav = onUpdateNav,
-                        onUpdateModal = onUpdateModal,
-                        onUpdateSettingsFocus = onUpdateSettingsFocus,
-                        onUpdateFilterEditing = onUpdateFilterEditing,
-                        onFocusPlatform = onFocusPlatform,
-                        onBack = onBack,
-                        onExitSettings = onExitSettings,
+                        state.copy(navState = stageNavState),
+                        deps,
+                        onUpdateNav,
+                        onUpdateModal,
+                        onUpdateSettingsFocus,
+                        onUpdateFilterEditing,
+                        onFocusPlatform,
+                        onBack,
+                        onExitSettings,
                     )
                 }
                 if (!navState.showOnboarding) {
-                    GamepadHintBar(
-                        swapNintendoButtons = state.swapNintendoButtons,
-                        layout = resolveHintBarLayout(navState, state.settingsFocusState, state.filterEditingFieldKey),
-                        onHintAction = onGamepadAction,
-                    )
+                    val hintLayout = resolveHintBarLayout(navState, state.settingsFocusState, state.filterEditingFieldKey)
+                    GamepadHintBar(state.swapNintendoButtons, hintLayout, onGamepadAction)
                 }
             }
             ShellOverlays(
@@ -779,18 +874,15 @@ private fun OdinDeckShell(
                 onUpdateNav = onUpdateNav,
                 onUpdateModal = onUpdateModal,
                 onFocusApp = onFocusApp,
-                onDismissModal = { onUpdateModal(HostNavCoordinator.dismissTopModalLayer(state.modalState)) },
-                onDismissDrawers = {
-                    onUpdateModal(
-                        state.modalState.copy(
-                            showAppDrawer = false,
-                            appDrawerCategory = null,
-                            showQuickDrawer = false,
-                            lastOpenedDrawer = null,
-                            menuApp = null,
-                        ),
-                    )
+                onDismissModal = {
+                    if (state.modalState.hasPending3dDialog) {
+                        deps.launcherViewModel.companionRuntime.xrSession
+                            .clearPrompt()
+                    } else {
+                        onUpdateModal(HostNavCoordinator.dismissTopModalLayer(state.modalState))
+                    }
                 },
+                onDismissDrawers = { onUpdateModal(state.modalState.clearDrawers()) },
             )
         }
     }
@@ -829,6 +921,7 @@ private fun ConsoleScreenStage(
                         platformId = dest.platformId,
                         navState = navState,
                         filterEditingFieldKey = state.filterEditingFieldKey,
+                        gridColumns = state.effectiveGridColumns,
                         deps = deps,
                         onUpdateNav = onUpdateNav,
                         onUpdateModal = onUpdateModal,
@@ -868,14 +961,30 @@ private fun TabRootStage(
             AllGamesStage(
                 navState = navState,
                 filterEditingFieldKey = state.filterEditingFieldKey,
+                gridColumns = state.effectiveGridColumns,
                 deps = deps,
                 onUpdateNav = onUpdateNav,
                 onUpdateModal = onUpdateModal,
                 onUpdateFilterEditing = onUpdateFilterEditing,
                 onBack = onBack,
             )
-        ConsoleTab.SYSTEMS -> SystemsStage(navState, state.modalState, deps, onUpdateNav, onUpdateModal, onFocusPlatform)
-        ConsoleTab.STREAMING -> StreamingStage(navState = navState, deps = deps, onUpdateNav = onUpdateNav)
+        ConsoleTab.SYSTEMS ->
+            SystemsStage(
+                navState = navState,
+                modalState = state.modalState,
+                gridColumns = state.effectiveGridColumns,
+                deps = deps,
+                onUpdateNav = onUpdateNav,
+                onUpdateModal = onUpdateModal,
+                onFocusPlatform = onFocusPlatform,
+            )
+        ConsoleTab.STREAMING ->
+            StreamingStage(
+                navState = navState,
+                gridColumns = state.effectiveGridColumns,
+                deps = deps,
+                onUpdateNav = onUpdateNav,
+            )
         ConsoleTab.BIOS -> BiosStage(deps, onBack)
         ConsoleTab.DOWNLOADS -> DownloadsStage(deps)
     }
@@ -943,6 +1052,7 @@ private fun HomeStage(
 private fun AllGamesStage(
     navState: ConsoleNavState,
     filterEditingFieldKey: String?,
+    gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -965,7 +1075,7 @@ private fun AllGamesStage(
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
         showBackButton = false,
-        gridColumns = prefs.gridColumns,
+        gridColumns = gridColumns,
         libraryLayoutMode = prefs.libraryLayoutMode,
         collections = collections,
         onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
@@ -979,6 +1089,7 @@ private fun AllGamesStage(
 private fun SystemsStage(
     navState: ConsoleNavState,
     modalState: HostModalState,
+    gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -997,7 +1108,7 @@ private fun SystemsStage(
         onPickSystemIcon = { p -> deps.onPickSystemIcon(p.id, p.fsSlug.ifBlank { p.slug }) },
         onResetSystemIcon = deps.launcherViewModel::resetCustomSystemIcon,
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
-        gridColumns = prefs.gridColumns,
+        gridColumns = gridColumns,
         libraryLayoutMode = prefs.libraryLayoutMode,
         onScrapeSystemArtwork = { p ->
             deps.launcherViewModel.dispatchScrape(
@@ -1021,6 +1132,7 @@ private fun SystemCatalogStage(
     platformId: String,
     navState: ConsoleNavState,
     filterEditingFieldKey: String?,
+    gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -1048,7 +1160,7 @@ private fun SystemCatalogStage(
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
         showBackButton = true,
-        gridColumns = prefs.gridColumns,
+        gridColumns = gridColumns,
         libraryLayoutMode = prefs.libraryLayoutMode,
         collections = collections,
         onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
@@ -1075,6 +1187,7 @@ private fun SystemCatalogStage(
 @Composable
 private fun StreamingStage(
     navState: ConsoleNavState,
+    gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
 ) {
@@ -1093,7 +1206,7 @@ private fun StreamingStage(
         isPcConfigured = isPcConfigured,
         streamingServices = visibleServices,
         tailscaleConnected = tailscaleStatus.isConnected,
-        gridColumns = prefs.gridColumns,
+        gridColumns = gridColumns,
         actions =
             StreamingActions(
                 onWakePc = deps.launcherViewModel::wakePcHost,
@@ -1184,6 +1297,7 @@ private fun GameDetailStage(
             artworkCandidates = artworkCandidates,
             emulatorState = emulatorState,
             showRetroAchievements = prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
+            is3dSbsCapable = XrLaunchPolicy.isGame3dCapable(current.platformSlug, current.id, prefs.sbs3dGameIds),
             actions =
                 GameDetailActions(
                     onPrimaryAction = { deps.launchOrDownload(current) },
@@ -1191,6 +1305,10 @@ private fun GameDetailStage(
                     onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
                     onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
                     onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
+                    onToggle3dSbsCapable = {
+                        deps.launcherViewModel.companionRuntime.xrSession
+                            .toggleGame3dCapable(current.id)
+                    },
                     onToggleFavorite = { deps.launcherViewModel.updateGameFlag(current, toggleFavorite = true) },
                     onToggleHidden = { deps.launcherViewModel.updateGameFlag(current, toggleHidden = true) },
                     onSearchArtwork = { kind ->
@@ -1263,6 +1381,8 @@ private fun SettingsStage(
     val scraperConnectionStates by settingsVm.scraperConnectionStates.collectAsStateWithLifecycle()
     val libraryScrapeProgress by launcherVm.libraryScrapeProgress.collectAsStateWithLifecycle()
     val companionState by sessionBus.state.collectAsStateWithLifecycle()
+    val externalPlugins by launcherVm.companionRuntime.externalPluginBridge.plugins
+        .collectAsStateWithLifecycle()
     val storageDiagnostics by settingsVm.storageDiagnostics.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     SettingsScreen(
@@ -1280,6 +1400,9 @@ private fun SettingsStage(
         scraperConnectionStates = scraperConnectionStates,
         libraryScrapeProgress = libraryScrapeProgress,
         detectedDisplays = companionState.detectedDisplays,
+        externalPlugins = externalPlugins,
+        xrState = companionState.xrState,
+        liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,
@@ -1403,6 +1526,19 @@ private fun HostDialogOverlays(
     onDismissModal: () -> Unit,
 ) {
     val allGames by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
+    val xrSession = deps.launcherViewModel.companionRuntime.xrSession
+    val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
+    pending3dGame?.let { target ->
+        Launch3dModeDialog(
+            game = target,
+            onLaunch = { use3d, remember ->
+                xrSession.clearPrompt()
+                if (remember) xrSession.rememberChoice(target.id, use3d)
+                deps.launchOrDownload(target, launchIn3dSbs = use3d)
+            },
+            onDismiss = xrSession::clearPrompt,
+        )
+    }
     state.modalState.quickActionsGame?.let { target ->
         val liveGame = allGames.firstOrNull { it.id == target.id } ?: target
         QuickActionsModal(
@@ -1419,8 +1555,13 @@ private fun HostDialogOverlays(
                     onOpenCollections = { g -> onUpdateModal(HostModalState(assignCollectionsGame = g)) },
                     onDeleteLocalRom = { g -> deps.launcherViewModel.offloadLocalRom(g.id) },
                     onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
+                    onToggle3dSbsCapable = { g ->
+                        deps.launcherViewModel.companionRuntime.xrSession
+                            .toggleGame3dCapable(g.id)
+                    },
                     onDismiss = onDismissModal,
                 ),
+            is3dSbsCapable = XrLaunchPolicy.isGame3dCapable(liveGame.platformSlug, liveGame.id, prefs.sbs3dGameIds),
         )
     }
     state.modalState.assignCollectionsGame?.let { target ->
@@ -1499,7 +1640,19 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
     QuickConsoleDrawer(
         visible = state.modalState.showQuickDrawer,
         isActiveDrawer = isActiveDrawer,
+        hasCompanionDisplay = companionState.activeCompanionDisplayId != null,
         isCompanionBlackedOut = companionState.isBlackedOut,
+        hasExternalDisplay = companionState.activeExternalDisplayId != null,
+        handheldExternalMode = companionState.handheldExternalMode,
+        xrUi =
+            companionState.xrState?.takeIf { it.isConnected }?.let {
+                QuickConsoleXrUiState(
+                    xrState = it,
+                    ultraWideEnabled = prefs.xrUltraWideModeEnabled,
+                    handheldMode = companionState.handheldExternalMode,
+                    glanceDownEnabled = prefs.xrGlanceDownEnabled,
+                )
+            },
         tailscaleConnected = state.tailscaleConnected,
         quickActions = quickActions,
         scrapeProgress = state.scrapeProgress,
@@ -1516,6 +1669,10 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
                 onWakePc = deps.launcherViewModel::wakePcHost,
                 onOpenUsbAnywhere = { deps.launcherViewModel.launchUsbAnywhere(deps.onLaunchIntent) },
                 onToggleCompanionBlackout = companionRuntime.orchestrator::toggleBlackout,
+                onXrCommand = companionRuntime.xrSession::sendCommand,
+                onToggleUltraWide = companionRuntime.xrSession::setUltraWide,
+                onToggleGlanceDown = companionRuntime.xrSession::setGlanceDownEnabled,
+                onToggleHandheldScreen = companionRuntime.orchestrator::toggleHandheldExternalMode,
                 onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
                 onOpenDownloads = {
                     onDismissDrawers()

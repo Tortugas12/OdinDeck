@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.data.download
 
 import android.net.Uri
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
@@ -14,6 +15,7 @@ import dev.odindeck.launcher.data.romm.MultiDiscManager
 import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -123,7 +126,7 @@ class RomDownloadEngine {
         onProgressNotification: (DownloadProgress) -> Unit = {},
     ): Result<File> {
         val baseRomTreeUriStr =
-            runCatching { themeRepository.observePreferences().first().baseRomTreeUri }
+            runCatchingCancellable { themeRepository.observePreferences().first().baseRomTreeUri }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
         val isArchiveToExtract = task.extractArchive && archiveExtractor.isSupportedArchive(task.fileName)
@@ -141,6 +144,13 @@ class RomDownloadEngine {
         cleanupStaging(File(task.partFilePath))
         downloadTaskDao.updateStatus(taskId, DownloadStatus.CANCELLED.name, null, System.currentTimeMillis())
         _liveProgress.update { it - taskId }
+    }
+
+    fun markPausedInLiveProgress(taskId: String) {
+        _liveProgress.update { current ->
+            val existing = current[taskId] ?: return@update current
+            current + (taskId to existing.copy(status = DownloadStatus.PAUSED))
+        }
     }
 
     private suspend fun executeDirectToSaf(
@@ -179,7 +189,9 @@ class RomDownloadEngine {
             markCompleted(task, safEntry.uri, finalSize, onProgressNotification)
             Result.success(File(task.targetPath))
         } catch (ce: CancellationException) {
-            downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            withContext(NonCancellable) {
+                downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            }
             throw ce
         } catch (err: Exception) {
             val friendly = ErrorUnwrapper.unwrap(err)
@@ -222,7 +234,9 @@ class RomDownloadEngine {
             markCompleted(task, persistedPathOrUri, finalSize, onProgressNotification)
             Result.success(stagedOutcome.primaryFile)
         } catch (ce: CancellationException) {
-            downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            withContext(NonCancellable) {
+                downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            }
             throw ce
         } catch (err: Exception) {
             val friendly = ErrorUnwrapper.unwrap(err)

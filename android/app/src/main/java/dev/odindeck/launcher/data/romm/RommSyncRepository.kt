@@ -13,10 +13,12 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.GameDao
@@ -176,6 +178,8 @@ class RommSyncRepository {
             if (allGameEntities.isNotEmpty()) {
                 gameDao.upsertAll(allGameEntities)
                 gameDao.pruneMissingBySource(SourceType.ROMM.name, allGameEntities.map { it.id })
+            } else {
+                gameDao.deleteBySourceType(SourceType.ROMM.name)
             }
             platformDao.refreshInstalledCounts()
             serverConfigDao.upsert(config.copy(lastSyncAt = now, updatedAt = now))
@@ -196,7 +200,7 @@ class RommSyncRepository {
         var lastError: Throwable? = null
         for (candidate in candidates) {
             val attempt =
-                runCatching {
+                runCatchingCancellable {
                     val service = authManager.createService(candidate, trustSelfSigned)
                     val resp = service.getPlatforms(authHeader)
                     if (!resp.isSuccessful) {
@@ -372,6 +376,7 @@ class RommSyncRepository {
             summary = dto.summary ?: existing?.summary,
             isFavorite = existing?.isFavorite ?: false,
             isHidden = existing?.isHidden ?: false,
+            completionStatus = existing?.completionStatus ?: CompletionStatus.NONE.name,
             discGroupKey = discGroupKey,
             discCount = discCount,
             updatedAt = now,
@@ -380,7 +385,7 @@ class RommSyncRepository {
 
     private suspend fun buildSafRomIndex(): SafRomIndex {
         val treeUriStr =
-            runCatching { themeRepository?.observePreferences()?.first()?.baseRomTreeUri }
+            runCatchingCancellable { themeRepository?.observePreferences()?.first()?.baseRomTreeUri }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
                 ?: return SafRomIndex()

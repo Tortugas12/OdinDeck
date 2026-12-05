@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,9 +39,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
@@ -304,7 +305,7 @@ fun ConsoleToggleRow(
                 Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Switch(
                     checked = checked,
-                    onCheckedChange = onCheckedChange,
+                    onCheckedChange = null,
                     modifier = Modifier.focusProperties { canFocus = false },
                 )
             }
@@ -362,6 +363,7 @@ fun ConsoleTextField(
     val containerInteraction = remember { MutableInteractionSource() }
     val containerFocused by containerInteraction.collectIsFocusedAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
+    val inputModeManager = LocalInputModeManager.current
     var wasEditing by remember { mutableStateOf(false) }
     var overlayMounted by remember { mutableStateOf(!isEditing) }
     var textFieldCanFocus by remember { mutableStateOf(isEditing) }
@@ -370,16 +372,14 @@ fun ConsoleTextField(
         if (isEditing) {
             wasEditing = true
             textFieldCanFocus = true
-            withFrameNanos { }
-            runCatching { textFieldRequester.requestFocus() }
+            acquireFocusWithRetry(textFieldRequester, inputModeManager)
             overlayMounted = false
             keyboardController?.show()
         } else if (wasEditing) {
             wasEditing = false
             overlayMounted = true
             keyboardController?.hide()
-            withFrameNanos { }
-            runCatching { containerRequester.requestFocus() }
+            acquireFocusWithRetry(containerRequester, inputModeManager)
             textFieldCanFocus = false
         }
     }
@@ -436,6 +436,4 @@ fun ConsoleTextField(
     }
 }
 
-private fun isExitEditKey(native: KeyEvent): Boolean =
-    native.action == KeyEvent.ACTION_DOWN &&
-        (native.keyCode == KeyEvent.KEYCODE_ESCAPE || native.keyCode == KeyEvent.KEYCODE_BACK)
+private fun isExitEditKey(native: KeyEvent): Boolean = native.action == KeyEvent.ACTION_DOWN && native.keyCode == KeyEvent.KEYCODE_ESCAPE

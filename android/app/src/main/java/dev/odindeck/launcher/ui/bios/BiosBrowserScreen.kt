@@ -58,6 +58,7 @@ import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
@@ -207,9 +208,13 @@ private fun BiosContentList(
             )
         }
     }
-    val targetIndex = remember(filtered) { focusMemory.resolveTargetIndex(BIOS_SCREEN_KEY, filtered.map { it.id.toString() }) }
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    val targetIndex =
+        remember(filtered, stageRestoreEpoch) {
+            focusMemory.resolveTargetIndex(BIOS_SCREEN_KEY, filtered.map { it.id.toString() })
+        }
     val initialFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = filtered.size, enabled = filtered.isNotEmpty())
+    RequestInitialFocus(focusRequester = initialFocus, key = "tab:BIOS", enabled = filtered.isNotEmpty())
 
     when {
         isLoading && filtered.isEmpty() -> {

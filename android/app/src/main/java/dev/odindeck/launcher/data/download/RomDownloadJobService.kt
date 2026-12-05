@@ -34,6 +34,11 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal fun shouldRescheduleDownloadJob(
+    isFailure: Boolean,
+    currentStatus: String?,
+): Boolean = isFailure && currentStatus == DownloadStatus.QUEUED.name
+
 /**
  * Android 15 User-Initiated Data Transfer (UIDT) JobService for multi-GB ROM downloads.
  * Immune to Android 15's 6-hour rolling timeout on FOREGROUND_SERVICE_TYPE_DATA_SYNC.
@@ -88,8 +93,10 @@ class RomDownloadJobService : JobService() {
                             }
                         }
                     val shouldReschedule =
-                        result.isFailure &&
-                            downloadTaskDao.getById(taskId)?.status == DownloadStatus.PAUSED.name
+                        shouldRescheduleDownloadJob(
+                            isFailure = result.isFailure,
+                            currentStatus = downloadTaskDao.getById(taskId)?.status,
+                        )
                     jobFinished(params, shouldReschedule)
                 } finally {
                     activeJobs.remove(taskId)
@@ -155,6 +162,13 @@ class DownloadQueueManager
             game: GameEntity,
             extractArchive: Boolean = true,
         ): Result<DownloadTaskEntity> {
+            val existingActive = downloadTaskDao.getActiveForGame(game.id)
+            if (existingActive != null) {
+                if (existingActive.status == DownloadStatus.PAUSED.name) {
+                    resumeTask(existingActive.taskId)
+                }
+                return Result.success(existingActive)
+            }
             val config =
                 serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
                     ?: return Result.failure(IllegalStateException("RomM server is not configured."))
@@ -215,6 +229,7 @@ class DownloadQueueManager
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
             downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            downloadEngine.markPausedInLiveProgress(taskId)
         }
 
         suspend fun resumeTask(taskId: String) {

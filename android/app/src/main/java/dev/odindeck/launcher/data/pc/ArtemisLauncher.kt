@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.core.display.XrLaunchPolicy
 import dev.odindeck.launcher.core.model.GameItem
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -78,7 +79,10 @@ class ArtemisLauncher
          * - Installed + no Apollo entry -> Trigger Playnite StartGame + launch Artemis into Playnite Fullscreen.
          * - Uninstalled -> Trigger Playnite/Steam install AND launch Artemis into Steam Big Picture (or Playnite Fullscreen).
          */
-        suspend fun preparePcGameLaunch(game: GameItem): PcLaunchResult {
+        suspend fun preparePcGameLaunch(
+            game: GameItem,
+            ultraWideConfiguredUuid: String? = null,
+        ): PcLaunchResult {
             val initialExtra = apolloClient.getExtraConfig()
             val artemisPkg =
                 detectInstalledArtemisPackage(initialExtra.artemisPackageOverride)
@@ -101,9 +105,25 @@ class ArtemisLauncher
                     prepareInstallLaunch(artemisPkg, hostUuid, hostName, game, extra)
                 }
             if (result is PcLaunchResult.LaunchedIntent) {
+                if (ultraWideConfiguredUuid != null) {
+                    applyUltraWideRoute(result.intent, ultraWideConfiguredUuid, apolloInfo?.apps.orEmpty())
+                }
                 usbAnywhereClient.triggerHandoffDoIfEnabled()
             }
             return result
+        }
+
+        /** Routes the trampoline to the 32:9 Apollo profile (AppId stays a String; fallbacks remain intact). */
+        private fun applyUltraWideRoute(
+            intent: Intent,
+            configuredUuid: String,
+            apps: List<ApolloAppDto>,
+        ) {
+            val uuid = XrLaunchPolicy.resolveApolloUltraWideUuid(configuredUuid, apps) ?: return
+            val matched = apps.firstOrNull { it.uuid == uuid }
+            intent.putExtra(EXTRA_APP_UUID, uuid)
+            if (matched?.id.isNullOrBlank()) intent.removeExtra(EXTRA_APP_ID) else intent.putExtra(EXTRA_APP_ID, matched.id)
+            matched?.name?.takeIf { it.isNotBlank() }?.let { intent.putExtra(EXTRA_APP_NAME, it) }
         }
 
         private suspend fun resolveHostIdentity(

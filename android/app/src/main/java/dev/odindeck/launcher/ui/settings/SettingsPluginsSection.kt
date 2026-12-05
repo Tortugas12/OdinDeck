@@ -22,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
+import dev.odindeck.launcher.core.plugin.ExternalPluginStatus
 import dev.odindeck.launcher.core.plugin.PluginManifest
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -32,6 +35,7 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 
 internal fun LazyListScope.pluginsSettingsItems(
     prefs: LauncherPreferences,
+    externalPlugins: List<DiscoveredExternalPlugin>,
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
@@ -63,6 +67,37 @@ internal fun LazyListScope.pluginsSettingsItems(
             focusRequester = if (index == 0) firstControlFocus else null,
             onToggle = { checked -> actions.onTogglePlugin(plugin.id, checked) },
         )
+    }
+    item(key = "plugins_external_header") {
+        SettingsSectionHeader(
+            title = "External APK Plugins (dev.odindeck.PLUGIN)",
+            subtitle = "Companion apps that extend ${BrandConfig.appName} over a secure bound-service bridge.",
+        )
+    }
+    item(key = "plugins_external_refresh") {
+        ConsoleTonalButton(
+            onClick = actions.onRefreshExternalPlugins,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Refresh External Plugins")
+        }
+    }
+    if (externalPlugins.isEmpty()) {
+        item(key = "plugins_external_empty") {
+            Text(
+                text = "No external plugin APKs installed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        itemsIndexed(externalPlugins, key = { _, plugin -> "external:${plugin.packageName}" }) { _, plugin ->
+            ExternalPluginCard(
+                plugin = plugin,
+                enabled = prefs.isExternalPluginEnabled(plugin.manifest.id),
+                onToggle = { checked -> actions.onToggleExternalPlugin(plugin.manifest.id, checked) },
+            )
+        }
     }
     item(key = "plugins_reset_defaults") {
         ConsoleTonalButton(
@@ -117,6 +152,52 @@ private fun PluginToggleCard(
                     fontWeight = FontWeight.Medium,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ExternalPluginCard(
+    plugin: DiscoveredExternalPlugin,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ConsoleToggleRow(
+                label = plugin.manifest.name,
+                checked = enabled,
+                onCheckedChange = onToggle,
+            )
+            Text(
+                text = plugin.manifest.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val statusLabel =
+                when {
+                    !enabled -> "Disabled"
+                    plugin.status == ExternalPluginStatus.BOUND -> "Bound"
+                    plugin.status == ExternalPluginStatus.ERROR -> "Error: ${plugin.lastError.orEmpty()}"
+                    else ->
+                        plugin.status.name
+                            .lowercase()
+                            .replaceFirstChar { it.uppercase() }
+                }
+            Text(
+                text = "${plugin.packageName} • v${plugin.manifest.versionName} • $statusLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 }

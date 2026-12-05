@@ -78,9 +78,6 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): GameEntity?
 
-    @Query("SELECT * FROM games WHERE platformId = :platformId")
-    suspend fun getByPlatform(platformId: String): List<GameEntity>
-
     @Query("SELECT * FROM games WHERE sourceType = :sourceType")
     suspend fun getBySourceType(sourceType: String): List<GameEntity>
 
@@ -155,6 +152,9 @@ interface GameDao {
         sourceType: String,
         keepIds: List<String>,
     )
+
+    @Query("DELETE FROM games WHERE sourceType = :sourceType")
+    suspend fun deleteBySourceType(sourceType: String)
 }
 
 @Dao

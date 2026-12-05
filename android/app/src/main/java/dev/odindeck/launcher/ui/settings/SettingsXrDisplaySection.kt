@@ -1,0 +1,134 @@
+package dev.odindeck.launcher.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.SettingsActions
+import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
+import dev.odindeck.launcher.ui.components.ConsoleTextField
+import dev.odindeck.launcher.ui.components.ConsoleToggleRow
+import dev.odindeck.plugin.XrDeviceStateDto
+import dev.odindeck.plugin.XrLiveImuSample
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
+
+private val GlancePitchOptions = listOf(-15, -22, -30)
+private val GlanceDebounceOptions = listOf(150, 250, 400)
+private val HandheldOptions =
+    listOf(
+        "Pure OLED Black" to LauncherPreferences.HANDHELD_MODE_OLED_BLACKOUT,
+        "Companion Deck" to LauncherPreferences.HANDHELD_MODE_COMPANION_DECK,
+    )
+
+/** External Monitor & XR block of the "Dual-Screen & XR Display" settings section. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun XrDisplaySettingsBlock(
+    prefs: LauncherPreferences,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    actions: SettingsActions,
+    xrState: XrDeviceStateDto? = null,
+    liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
+) {
+    var uuidText by remember(prefs.apolloUltraWideAppUuid) { mutableStateOf(prefs.apolloUltraWideAppUuid) }
+    val imuFlow = remember(liveImuFlow) { liveImuFlow ?: MutableStateFlow(null) }
+    val liveImu by imuFlow.collectAsStateWithLifecycle(initialValue = null)
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsSectionHeader(
+            title = "External Monitor & XR",
+            subtitle = "Route games to HDMI / USB-C displays and XR glasses, and tune VITURE Beast behavior.",
+        )
+        ConsoleToggleRow("Auto-Route to External Display", prefs.externalDisplayAutoRoute) { on ->
+            actions.onUpdatePrefs { it.copy(externalDisplayAutoRoute = on) }
+        }
+        ConsoleToggleRow("10-Foot Couch Mode TV Scaling", prefs.couchModeTvScaling) { on ->
+            actions.onUpdatePrefs { it.copy(couchModeTvScaling = on) }
+        }
+        Text("Handheld Screen Mode (external active)", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HandheldOptions.forEach { (label, value) ->
+                ConsoleSelectableButton(
+                    selected = prefs.handheldExternalScreenMode == value,
+                    onClick = { actions.onUpdatePrefs { it.copy(handheldExternalScreenMode = value) } },
+                ) { Text(label) }
+            }
+        }
+        ConsoleToggleRow("UltraWide 32:9 Mode", prefs.xrUltraWideModeEnabled) { on ->
+            actions.onSetUltraWide(on)
+        }
+        ConsoleTextField(
+            fieldKey = "xr_apollo_uuid",
+            value = uuidText,
+            onValueChange = { text ->
+                uuidText = text
+                actions.onUpdatePrefs { it.copy(apolloUltraWideAppUuid = text.trim()) }
+            },
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
+            label = "Apollo 32:9 App UUID",
+            placeholder = "Auto-detect when blank",
+        )
+        ConsoleToggleRow("Auto-Transparency (Glance-Down)", prefs.xrGlanceDownEnabled) { on ->
+            actions.onUpdatePrefs { it.copy(xrGlanceDownEnabled = on) }
+        }
+        Text(
+            text = formatGlanceStatusText(xrState = xrState, liveImu = liveImu),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text("Trigger Pitch", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlancePitchOptions.forEach { deg ->
+                ConsoleSelectableButton(
+                    selected = prefs.xrGlanceDownTriggerPitchDeg == deg,
+                    onClick = { actions.onUpdatePrefs { it.copy(xrGlanceDownTriggerPitchDeg = deg) } },
+                ) { Text("$deg°") }
+            }
+        }
+        Text("Debounce", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlanceDebounceOptions.forEach { ms ->
+                ConsoleSelectableButton(
+                    selected = prefs.xrGlanceDownDebounceMs == ms,
+                    onClick = { actions.onUpdatePrefs { it.copy(xrGlanceDownDebounceMs = ms) } },
+                ) { Text("$ms ms") }
+            }
+        }
+    }
+}
+
+internal fun formatGlanceStatusText(
+    xrState: XrDeviceStateDto?,
+    liveImu: XrLiveImuSample?,
+): String =
+    when {
+        xrState?.isConnected == true && xrState.sdkBackingMode == "VITURE_SDK_NO_USB_PERM" ->
+            "USB permission needed — unplug and replug glasses, then tap Always Allow."
+        xrState?.isConnected == true && xrState.sdkBackingMode == "VITURE_SDK_OPEN_FAILED" ->
+            "Beast SDK failed to open USB session — unplug and replug glasses."
+        xrState?.isConnected == true && liveImu != null ->
+            "Active in Anchor mode • Pitch: ${liveImu.pitchDegrees.toInt()}° " +
+                "(center: ${xrState.anchorBaselinePitchDeg.toInt()}°) • " +
+                "X: ${formatAxis(liveImu.accelX)} Y: ${formatAxis(liveImu.accelY)} Z: ${formatAxis(liveImu.accelZ)}"
+        xrState?.isConnected == true ->
+            "Active in Anchor mode • Waiting for Beast IMU sensor..."
+        else ->
+            "Active only in Anchor (3DoF) mode. Recenter with the bottom-right button or Quick Console."
+    }
+
+private fun formatAxis(value: Float): String = String.format(Locale.US, "%.2f", value)

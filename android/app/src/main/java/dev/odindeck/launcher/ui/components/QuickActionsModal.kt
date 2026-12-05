@@ -48,6 +48,7 @@ import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 fun QuickActionsModal(
     game: GameItem,
     callbacks: QuickActionsCallbacks,
+    is3dSbsCapable: Boolean = false,
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester(game.id)
@@ -63,7 +64,14 @@ fun QuickActionsModal(
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurface,
         title = { QuickActionsHeader(game) },
-        text = { QuickActionsBody(game = game, callbacks = callbacks, primaryFocusRequester = primaryFocus) },
+        text = {
+            QuickActionsBody(
+                game = game,
+                callbacks = callbacks,
+                primaryFocusRequester = primaryFocus,
+                is3dSbsCapable = is3dSbsCapable,
+            )
+        },
         confirmButton = { ConsoleTextButton(onClick = callbacks.onDismiss) { Text("Close") } },
     )
 }
@@ -97,6 +105,7 @@ private fun QuickActionsBody(
     game: GameItem,
     callbacks: QuickActionsCallbacks,
     primaryFocusRequester: FocusRequester,
+    is3dSbsCapable: Boolean,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -154,6 +163,11 @@ private fun QuickActionsBody(
             }
         }
         QuickActionsSecondaryButtons(game = game, callbacks = callbacks)
+        ConsoleToggleRow(
+            label = "3D SBS Capable",
+            checked = is3dSbsCapable,
+            onCheckedChange = { callbacks.onToggle3dSbsCapable(game) },
+        )
     }
 }
 

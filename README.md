@@ -1,104 +1,104 @@
 # OdinDeck
 
-**OdinDeck** is a gamepad-first Android home launcher built for the **AYN Odin 3 Pro**, **AYN Thor Pro**, and modern landscape Android handhelds.
+Turn your Android handheld into a real console.
 
-It replaces your stock Android home screen with a fullscreen console interface that brings together your local ROMs, self-hosted **RomM** library, **PC game streaming** (Apollo, Artemis, and Playnite), cloud/console streaming apps, **AYN Thor Pro dual-screen OLED companion**, and Android apps—with a **modular plugin system** so you can turn off any integration you do not use.
+**OdinDeck** replaces the stock Android home screen with a fast, quiet, gamepad-first interface built from the ground up for the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, and modern landscape handhelds. Pick up your device, hit a direction on the D-pad, and everything you actually play—local ROMs, your self-hosted RomM vault, your Windows PC library, PlayStation and Xbox remote play, and even your favorite Android apps—sits right under your thumbs.
 
----
-
-## Highlights (`v1.2.0`)
-
-- **Fullscreen Console Interface:** True immersive landscape mode with a clean top HUD (battery, Wi-Fi, Tailscale `TS` badge, clock, and live activity pill), `L1`/`R1` tab switching, gamepad-trapped simultaneous floating **App Drawer** (`Select`) and **Quick Console** (`Start`), and a touch-friendly 3-zone bottom hint bar.
-- **AYN Thor Pro Dual-Screen Companion (`v1.2.0`):** Turns the bottom OLED into a live **Browsing Inspector** and a 4-card swipeable **In-Game Deck** (**Artwork** with OLED pixel-shift, **Telemetry**, **RetroAchievements**, and **RetroArch UDP / PC Controls**), with automatic bottom-screen yield for DS/3DS/Wii U emulators and 1-tap OLED blackout from the Quick Console.
-- **Modular Plugins (`Settings → Plugins`):** Toggle optional integrations on or off anytime without deleting your data. Disabled source plugins hide their games non-destructively, and unused tabs (**Streaming**, **BIOS**) automatically disappear from the top bar.
-- **Unified Library, Favorites & Collections:** Favorite both games and entire system folders, track your backlog (`Playing`, `Backlog`, `Beaten`, `100%`, `Dropped`), organize smart and custom collections, and view playtime and achievements in the **Stats** dashboard.
-- **4-Source Artwork Scraping & Custom Themes:** Always-on artwork scraping via SteamGridDB, ScreenScraper, IGDB, and built-in zero-key Libretro Thumbnails—paired with 4 themes (including **OLED Black**) and 4 bundled `256×256` WebP console icon packs.
-- **Scoped Storage & Smart Offload:** Uses standard Android folder permissions (SAF—no "All Files Access" needed) with per-console storage tracking and 1-tap ROM offloading that keeps your saves, playtime, and metadata intact.
+No desktop widgets. No tiny touch targets. No fighting Android just to start a game.
 
 ---
 
-## Installation
+## What OdinDeck Does Today (`v1.3.6`)
 
-### Download the Prebuilt APK
-Download the latest release APK from the [`releases/`](releases/) folder (or from GitHub Actions artifacts / GitHub Releases) and install it on your handheld.
-
-To sideload from a computer with ADB:
-
-```bash
-adb install -r OdinDeck-v1.2.0-release.apk
-```
-
-### First-Launch Setup
-1. **Set as Default Home App:** When prompted (or under **Settings → System & Device**), set **OdinDeck** as your default Home app (`ROLE_HOME`) so your physical **Home** button always returns to the **Home** tab.
-2. **Pick Your ROM Folder:** Choose your base ROMs folder using Android's standard folder picker (SAF).
-3. **Choose Your Plugins:** Open **Settings → Plugins** to enable or disable optional integrations. Everything you turn off stays out of your way until you want it.
+- **One Shelf for Everything You Play:** Browse your local ROMs, your self-hosted **RomM** collection, and your **Playnite** PC games side by side across **Home**, **All Games**, **Systems**, **Streaming**, **BIOS**, and **Downloads**.
+- **Built for Thumbs First:** Every screen, drawer, dialog, and settings menu is driven by D-pad, left stick, and shoulder buttons. Prefer Nintendo's A/B layout over Xbox? Flip one switch in **Settings → System & Device**.
+- **AYN Thor Pro Dual-Screen Companion:** Your bottom OLED becomes a live **Browsing Inspector** while you pick a game, then shifts into a 4-card swipeable **In-Game Deck** (**Artwork** with anti-burn-in pixel shift, **Telemetry**, **RetroAchievements**, and **RetroArch / PC Controls**). Launch a DS, 3DS, or Wii U game and OdinDeck steps out of the way automatically.
+- **Big-Screen, Docked & VITURE Beast XR Ready:** Plug in a USB-C monitor, a living-room TV, or **VITURE Beast XR glasses** and OdinDeck automatically displays the main launcher and launched games on the external screen while immediately turning your handheld's built-in display into either **Pure OLED Black** or a touch **Companion Deck** (switchable live anytime). Pair it with the standalone **VITURE Beast XR Plugin** for **Anchor-mode Glance-Down Auto-Transparency** (with live pitch & raw `X / Y / Z` sensor diagnostics in Settings), **Instant Clear / Tint**, a **2D-default + 3D SBS (`3840×1080`)** pre-launch chooser, **32:9 UltraWide** Apollo PC streaming, and live XR controls right inside the Quick Console.
+- **Modular by Design:** Don't use RomM? Don't stream from a PC? Turn off any integration in **Settings → Plugins** and its tabs, shortcuts, and settings pages disappear cleanly—without deleting a single saved setting if you change your mind later.
+- **Zero-Root Friendly (With Optional Power-User Superpowers):** Everything works completely stock out of the box using Android's standard folder picker. If you ever want cloud save sync for emulators that lock saves inside `/Android/data/`, **Shizuku** or **Magisk/KernelSU/APatch root** unlocks it cleanly.
 
 ---
 
-## Gamepad Controls
+## Getting Started in 3 Minutes
 
-| Button | Action |
+1. **Install OdinDeck:** Grab the latest APK from [`releases/`](releases/) (or GitHub Releases / Actions artifacts) and install it on your handheld.
+   ```bash
+   adb install -r OdinDeck-v1.3.6-release.apk
+   ```
+2. **Make It Your Home Screen:** Press **`Start`** → **OdinDeck Settings** → **System & Device** → **Set OdinDeck as Default Home**. Now your physical **Home** button always brings you straight back to your games.
+3. **Point It at Your Games:** Head to **Settings → Storage & Library**, pick your **ROM Folder** (and **BIOS Folder** if you have one), and tap **Scan Local ROMs**.
+4. **Turn On Only What You Use:** Open **Settings → Plugins** to toggle built-in integrations or manage external plugin APKs like the **VITURE Beast XR Plugin**.
+
+---
+
+## Controls at a Glance
+
+| Button | What It Does |
 |---|---|
-| **`A` / `B`** *(swappable in Settings)* | Confirm / Back |
-| **`L1` / `R1`** | Switch top HUD tabs or Settings categories |
-| **`X`** *(or long-press)* | Quick Actions (Favorite, Game/System options, Pin/Hide app) |
-| **`Y` / `L2`** | Open Search, Favorites, Backlog & Collections filter bar |
-| **`Select`** | Toggle the floating Left **App Drawer** |
-| **`Start`** | Toggle the floating Right **Quick Console** (Tailscale, Wake PC, Bottom Screen Blackout, Downloads, Stats, Settings) |
-| **`Home`** | Close any open drawer/modal and jump straight to **Home** |
+| **D-Pad / Left Stick** | Move through games, systems, drawers, and Settings |
+| **`A` / `B`** *(swappable)* | Confirm / Go Back |
+| **`L1` / `R1`** | Hop between top tabs (**Home → All Games → Systems → Streaming → BIOS → Downloads**) or Settings pages |
+| **`X`** *(or long-press)* | Open **Quick Actions** on any game (Launch/Download, Details, Favorite, Backlog Status, Collections, Sync Saves, **3D SBS Capable**, Offload/Delete) |
+| **`Y` / `L2`** | Open the **Search, Favorites, Backlog & Collections** filter bar |
+| **`Select`** | Slide out the Left **App Drawer** (all your Android apps, pin favorites, hide clutter) |
+| **`Start`** | Slide out the Right **Quick Console** (Tailscale toggle, Wake Gaming PC, live **VITURE Beast XR** controls when plugged in, Bottom-Screen Blackout, Downloads, Stats, Settings) |
+| **`Home`** | Close any open drawer or popup and jump straight back to **Home** |
+| **Bottom-Right Button** *(Odin 3 Pro, under right stick)* | Dedicated **VITURE Beast Anchor Recenter** (updates Auto-Transparency pitch baseline; Back behavior disabled everywhere in OdinDeck, including Android 15) |
 
 ---
 
-## Integrations & Setup Manuals
+## Handy Tips & Tricks
 
-Every integration in OdinDeck has a dedicated step-by-step setup and testing guide below. Optional plugins can be turned on or off anytime under **Settings → Plugins**.
+- **Settings Navigation Trick:** On the left category rail, press **`A`** or **`D-Pad Right`** to jump into that page's controls, and press **`D-Pad Left`** or **`B`** to hop right back to the rail. **`L1`/`R1`** jumps between pages from anywhere.
+- **Tap-to-Wake OLED Blackout:** When playing on VITURE Beast glasses or a docked monitor with **Pure OLED Black** active, your handheld screen goes completely black to save battery and prevent burn-in—just tap the screen once anytime to flip to the **Companion Deck**.
+- **Check Live Beast IMU Readout:** Open **Settings → Dual-Screen & XR** while wearing your glasses to see live **Pitch**, **Center**, and raw **`X / Y / Z`** accelerometer values updating in real time under **Auto-Transparency (Glance-Down)**.
+- **Reclaim Space Without Losing Progress:** Running low on storage? Open **Settings → Storage & Library → Smart Storage Manager** and hit **Offload ROM** on any RomM-synced console (or press **`X`** on a single game → **Delete Local ROM**). Your saves, playtime, artwork, and favorites stay right where they are.
+- **Keep Your Top Bar Minimal:** Every built-in integration lives under **Settings → Plugins**. Turning off **Streaming Services** hides the **Streaming** tab; turning off **RomM Server** hides the **BIOS** tab.
+- **Zero-Key Artwork Out of the Box:** Even before you set up SteamGridDB or ScreenScraper, **Libretro Thumbnails** works immediately with no account required—just hit **Scrape Missing Artwork** under **Settings → Artwork Scrapers**.
+- **Mark Any Game for 3D SBS:** Nintendo 3DS and Virtual Boy games automatically ask whether you want **2D (Default)** or **3D SBS (`3840×1080`)** when your VITURE Beast glasses are plugged in. Want that prompt for a PC game or another emulator too? Highlight the game, press **`X`**, and flip **3D SBS Capable** on.
 
-| Integration | Default | What It Does | Setup & Testing Manual |
+---
+
+## Setup, Testing & Troubleshooting Guides
+
+Every feature in OdinDeck has its own step-by-step engineering manual covering setup, live verification tests, and troubleshooting:
+
+| Feature / Integration | Type | What You'll Set Up | Engineering Guide |
 |---|---|---|---|
-| **Dual-Screen Companion** | On | Live Browsing Inspector, 4-card OLED In-Game Deck, RetroArch UDP controls, and DS/3DS/Wii U auto-yield | [AYN Thor Dual-Screen Guide](docs/integrations/thor-dual-screen.md) |
-| **RomM Server** | On | Sync remote ROMs, download games, manage BIOS firmware, and sync cloud saves (LAN + Tailscale) | [RomM Setup Guide](docs/integrations/romm.md) |
-| **PC Streaming** | On | Stream your PC library via Apollo/Sunshine, Artemis/Moonlight, Playnite Bridge, and Wake-on-LAN | [PC Streaming Setup Guide](docs/integrations/pc-streaming.md) |
-| **Streaming Services Hub** | On | Dedicated **Streaming** tab for Artemis, PXPlay, XBXPlay, Xbox Cloud, and Steam Link | [Streaming Services Guide](docs/integrations/streaming-services.md) |
-| **Tailscale VPN** | On | Automatic Home LAN ↔ Tailscale failover, routing modes, Quick Console toggle, and `TS` HUD badge | [Tailscale VPN Setup Guide](docs/integrations/tailscale.md) |
-| **USBAnywhere** | Off | Optional USB-over-IP bridge for wired controllers and native Steam Input over LAN or Tailscale | [USBAnywhere Setup Guide](docs/integrations/usbanywhere.md) |
-| **RetroAchievements** | On | Track earned achievements, progress counters, and Hardcore Save Guard protection | [RetroAchievements Setup Guide](docs/integrations/retroachievements.md) |
-| **Artwork Scrapers** | Always On | Fetch covers and hero art from SteamGridDB, ScreenScraper, IGDB, and zero-key Libretro Thumbnails | [Artwork Scrapers Guide](docs/integrations/artwork-scrapers.md) |
-| **Root & Shizuku (AYN Odin 3 / Thor)** | Optional | Unlock protected `/Android/data/` emulator save sync and Artemis Root on AYN Odin 3 & AYN Thor | [Root & Shizuku Guide](docs/integrations/root-and-shizuku.md) |
+| **Local ROMs, Emulators & Storage** | Core (Always On) | SAF ROM/BIOS folders, 21 auto-detected emulators, overrides, PC shortcuts, and 1-tap Smart Offload | [Local ROMs & Emulators Guide](docs/integrations/local-roms-and-emulators.md) |
+| **VITURE Beast XR & External Monitors** | External APK + Core | `viture-beast-plugin` APK, AIDL binding, 2D/3D SBS popup, 32:9 UltraWide, Glance-Down dimming, Couch Mode & OLED blackout | [VITURE Beast XR & External Display Guide](docs/integrations/viture-beast-xr.md) |
+| **AYN Thor Dual-Screen Companion** | Built-in / On | Bottom OLED Browsing Inspector, 4-card In-Game Deck, RetroArch UDP controls, and DS/3DS/Wii U auto-yield | [AYN Thor Dual-Screen Guide](docs/integrations/thor-dual-screen.md) |
+| **RomM Server** | Built-in / On | Self-hosted ROM library sync, downloads, BIOS tab, and cloud save sync over LAN or Tailscale | [RomM Server Setup Guide](docs/integrations/romm.md) |
+| **PC Streaming (Apollo / Artemis / Playnite)** | Built-in / On | Playnite Bridge `.pext`, 6-digit pairing, Apollo/Sunshine, Artemis, Wake-on-LAN, and 32:9 UltraWide | [PC Streaming Setup Guide](docs/integrations/pc-streaming.md) |
+| **Streaming Services Hub** | Built-in / On | Dedicated **Streaming** tab for Artemis, PXPlay, XBXPlay, Xbox Cloud, and Steam Link | [Streaming Services Hub Guide](docs/integrations/streaming-services.md) |
+| **Tailscale VPN** | Built-in / On | Automatic Home LAN ↔ Tailscale failover, routing modes, Quick Console toggle, and `TS` HUD badge | [Tailscale VPN Setup Guide](docs/integrations/tailscale.md) |
+| **USBAnywhere (USB/IP)** | Built-in / Off | Forward wired USB-C controllers or 2.4 GHz dongles to your PC over LAN or Tailscale for native Steam Input | [USBAnywhere Setup Guide](docs/integrations/usbanywhere.md) |
+| **RetroAchievements** | Built-in / On | Live achievement progress, Stats dashboard, Thor RA card, and Hardcore Save Guard | [RetroAchievements Setup Guide](docs/integrations/retroachievements.md) |
+| **Artwork Scrapers** | Core (Always On) | 4-source cover & hero scraping via Libretro Thumbnails, SteamGridDB, ScreenScraper, and IGDB | [Artwork Scrapers Guide](docs/integrations/artwork-scrapers.md) |
+| **Root & Shizuku** | Optional | Unlock locked `/Android/data/` emulator saves and Artemis Root on AYN Odin 3 & AYN Thor | [Root & Shizuku Guide](docs/integrations/root-and-shizuku.md) |
 
-> **Looking for the Windows Playnite plugin source?** See [`playnite-bridge/README.md`](playnite-bridge/README.md) for `.pext` build details and HTTP API endpoints.
+> **Looking for developer docs?** Check out [`ARCHITECTURE.md`](ARCHITECTURE.md) for module boundaries, AIDL plugin contracts, and display routing, or [`playnite-bridge/README.md`](playnite-bridge/README.md) for the Windows Playnite plugin source and HTTP API.
 
 ---
 
 ## Building from Source
 
-### Android App
-Requires **JDK 21** and the Android SDK configured in `local.properties`:
+OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 ```bash
-./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest \
+  :plugin-api:ktlintCheck :plugin-api:detekt :plugin-api:testDebugUnitTest \
+  :viture-beast-plugin:ktlintCheck :viture-beast-plugin:detekt :viture-beast-plugin:testDebugUnitTest \
+  :app:assembleDebug :viture-beast-plugin:assembleDebug
 ```
 
-For signed release builds locally, copy `keystore.properties.example` to `keystore.properties` (gitignored) and run:
-
-```bash
-./gradlew :app:assembleRelease
-```
-
-Automated signed release builds run via [`.github/workflows/build-release-apk.yml`](.github/workflows/build-release-apk.yml) using GitHub Actions Secrets (`RELEASE_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`).
-
-### Playnite Bridge (Windows)
-Requires the `.NET SDK`:
-
-```bash
-dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release
-```
-
-### Rebranding & Architecture
-- **Rebrand:** Edit [`gradle.properties`](gradle.properties) (`APP_NAME`, `APP_ID`, `BRIDGE_NAME`, `GITHUB_OWNER`).
-- **Architecture:** See [`ARCHITECTURE.md`](ARCHITECTURE.md) for module boundaries, navigation invariants, and state contracts.
+- **Signed Release APKs:** Automated builds run via [`.github/workflows/build-release-apk.yml`](.github/workflows/build-release-apk.yml). For local signed builds, copy `keystore.properties.example` to `keystore.properties` (gitignored) and run `./gradlew :app:assembleRelease :viture-beast-plugin:assembleRelease`.
+- **VITURE Beast SDK (Optional):** The repository stays 100% MIT open source—see the [VITURE Beast XR Guide](docs/integrations/viture-beast-xr.md) for instructions on pointing `vitureSdkDir` at a local VITURE XR Glasses C SDK (`libglasses.so` + headers) for `:viture-beast-plugin`.
+- **Playnite Bridge (Windows):** `dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release`
+- **Rebranding:** Edit [`gradle.properties`](gradle.properties) (`APP_NAME`, `APP_ID`, `BRIDGE_NAME`, `GITHUB_OWNER`).
 
 ---
 
 ## License
 
-MIT License — Copyright (c) 2026 Tortugas12. See [`LICENSE`](LICENSE).
+MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).

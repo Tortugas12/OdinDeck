@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.data.romm
 
 import android.net.Uri
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.db.PlatformDao
@@ -54,7 +55,7 @@ class BiosRepository
                 return Result.failure(IllegalStateException("RomM server URL is blank."))
             }
 
-            return runCatching {
+            return runCatchingCancellable {
                 val authHeader = authManager.buildBearerHeader(token)
                 val firmware = fetchFirmwareWithFallback(candidates, authHeader, platformId, config.trustSelfSignedCerts)
 
@@ -92,7 +93,7 @@ class BiosRepository
         suspend fun downloadBiosFile(item: BiosFileItem): Result<String> {
             val stagingDir = safHelper.stagingDirForTask("bios_${item.id}")
             return try {
-                runCatching {
+                runCatchingCancellable {
                     check(!item.missingOnServer) { "${item.fileName} is marked missing on the RomM server." }
                     val prefs = themeRepository.observePreferences().first()
                     val biosTreeStr = checkNotNull(prefs.baseBiosTreeUri) { "Select a Base BIOS Folder first." }
@@ -138,7 +139,7 @@ class BiosRepository
             var lastError: Throwable? = null
             for (candidate in candidates) {
                 val attempt =
-                    runCatching {
+                    runCatchingCancellable {
                         val service = authManager.createService(candidate, trustSelfSigned)
                         val resp = service.getFirmware(authHeader, platformId)
                         if (!resp.isSuccessful || resp.body() == null) {
@@ -164,7 +165,7 @@ class BiosRepository
             var lastError: Throwable? = null
             for (candidate in candidates) {
                 val attempt =
-                    runCatching {
+                    runCatchingCancellable {
                         val service = authManager.createService(candidate, trustSelfSigned)
                         val resp = service.downloadFirmwareContent(authHeader, item.id, encodedName)
                         check(resp.code() != 500) {

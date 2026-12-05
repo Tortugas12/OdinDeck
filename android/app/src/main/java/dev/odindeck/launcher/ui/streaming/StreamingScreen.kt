@@ -56,6 +56,7 @@ import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -111,8 +112,9 @@ fun StreamingScreen(
         }
     }
 
+    val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val initialFocusKey =
-        remember(streamingServices, isPcConfigured) {
+        remember(streamingServices, isPcConfigured, stageRestoreEpoch) {
             resolveStreamingInitialFocusKey(
                 savedId = focusMemory.lastFocusedId(STREAMING_SCREEN_KEY),
                 streamingServices = streamingServices,
@@ -122,7 +124,7 @@ fun StreamingScreen(
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
-        key = "${initialFocusKey.orEmpty()}:${streamingServices.size}:$isPcConfigured",
+        key = STREAMING_SCREEN_KEY,
         enabled = initialFocusKey != null,
     )
 

@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 
@@ -238,7 +240,14 @@ fun OdinDeckTheme(
         } else {
             targetScheme
         }
-    CompositionLocalProvider(LocalThemePack provides themePack) {
+    val baseDensity = LocalDensity.current
+    val density =
+        if (themePack.fontScale == 1f) {
+            baseDensity
+        } else {
+            Density(baseDensity.density, baseDensity.fontScale * themePack.fontScale)
+        }
+    CompositionLocalProvider(LocalThemePack provides themePack, LocalDensity provides density) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography(),

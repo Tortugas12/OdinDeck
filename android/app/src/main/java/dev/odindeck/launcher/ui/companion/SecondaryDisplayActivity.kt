@@ -5,11 +5,13 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -90,7 +93,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+        )
         applyImmersiveFullscreen()
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
 
@@ -111,6 +118,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
         displayOrchestrator.onCompanionActivityDetached(currentDisplayId())
         super.onDestroy()
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = false
 
     @Suppress("DEPRECATION")
     private fun currentDisplayId(): Int =
@@ -166,6 +175,10 @@ class SecondaryDisplayPresentation(
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
         )
+        window?.decorView?.apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
         val composeView =
             ComposeView(context).apply {
                 setViewTreeLifecycleOwner(this@SecondaryDisplayPresentation)
@@ -224,8 +237,11 @@ internal fun CompanionScreenHost(
     retroArchUdpClient: RetroArchUdpClient,
     isActivityHost: Boolean,
     onDisconnectFinish: () -> Unit,
+    modeOverride: CompanionMode? = null,
+    onBlackoutNow: (() -> Unit)? = null,
 ) {
-    val state by sessionBus.state.collectAsStateWithLifecycle()
+    val busState by sessionBus.state.collectAsStateWithLifecycle()
+    val state = if (modeOverride != null) busState.copy(mode = modeOverride) else busState
     val prefsFlow = remember(themePackRepository) { themePackRepository.observePreferences() }
     val prefs by prefsFlow.collectAsStateWithLifecycle(initialValue = LauncherPreferences())
     val themePack = remember(prefs, themePackRepository) { themePackRepository.resolveThemePack(prefs) }
@@ -265,13 +281,20 @@ internal fun CompanionScreenHost(
     }
 
     OdinDeckTheme(themePack = themePack) {
+        val dispatchCommand: (CompanionCommand) -> Unit = { cmd ->
+            if (cmd == CompanionCommand.ToggleBlackout && onBlackoutNow != null) {
+                onBlackoutNow()
+            } else {
+                sessionBus.dispatchCommand(cmd)
+            }
+        }
         CompanionRootScreen(
             state = state,
             telemetry = telemetry,
             retroArchStatus = retroArchStatus,
             achievements = achievements,
             onPageChanged = sessionBus::updateActiveCardIndex,
-            onCommand = sessionBus::dispatchCommand,
+            onCommand = dispatchCommand,
         )
     }
 }
@@ -286,7 +309,17 @@ internal fun CompanionRootScreen(
     onCommand: (CompanionCommand) -> Unit,
 ) {
     val contentAlpha = if (state.isDimmed) 0.45f else 1f
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black).alpha(contentAlpha)) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .alpha(contentAlpha)
+                .focusProperties {
+                    canFocus = false
+                    onEnter = { cancelFocusChange() }
+                }.focusGroup(),
+    ) {
         when (state.mode) {
             CompanionMode.BLACKOUT, CompanionMode.DISCONNECTED ->
                 CompanionBlackoutSurface(onTapToWake = { onCommand(CompanionCommand.ToggleBlackout) })
@@ -315,7 +348,7 @@ internal fun CompanionRootScreen(
 }
 
 @Composable
-private fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
+internal fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
     Surface(
         color = Color.Black,
         modifier =
