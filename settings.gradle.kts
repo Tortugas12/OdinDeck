@@ -20,9 +20,6 @@ dependencyResolutionManagement {
         maven(url = "https://jitpack.io")
     }
 }
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-}
 
 rootProject.name = "OdinDeck"
 include(":app", ":plugin-api", ":viture-beast-plugin")
