@@ -1653,6 +1653,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
                     ultraWideEnabled = prefs.xrUltraWideModeEnabled,
                     handheldMode = companionState.handheldExternalMode,
                     glanceDownEnabled = prefs.xrGlanceDownEnabled,
+                    sbsDepthStep = prefs.xrSbsUiDepthStep,
                 )
             },
         tailscaleConnected = state.tailscaleConnected,
@@ -1674,6 +1675,7 @@ private fun androidx.compose.foundation.layout.BoxScope.HostQuickDrawerOverlay(
                 onXrCommand = companionRuntime.xrSession::sendCommand,
                 onToggleUltraWide = companionRuntime.xrSession::setUltraWide,
                 onToggleGlanceDown = companionRuntime.xrSession::setGlanceDownEnabled,
+                onSetSbsDepthStep = companionRuntime.xrSession::setSbsDepthStep,
                 onToggleHandheldScreen = companionRuntime.orchestrator::toggleHandheldExternalMode,
                 onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
                 onOpenDownloads = {

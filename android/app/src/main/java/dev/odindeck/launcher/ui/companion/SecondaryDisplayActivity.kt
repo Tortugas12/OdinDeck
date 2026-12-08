@@ -126,7 +126,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        companionAppLauncher.clearActiveCompanionApp()
+        companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = currentDisplayId())
     }
 
     override fun onDestroy() {

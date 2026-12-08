@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -33,7 +34,8 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
-import dev.odindeck.launcher.core.display.shouldPreserveExternalGameOnHomeIntent
+import dev.odindeck.launcher.core.display.shouldPreserveExternalSessionOnHomeIntent
+import dev.odindeck.launcher.core.display.verifyExternalGameStillActive
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
@@ -191,11 +193,11 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             companionRuntime.sessionBus.state
-                .map { it.isInGameOnExternalDisplay }
+                .map { it.isInGameOnExternalDisplay || it.isExternalMainActivityShowing }
                 .distinctUntilChanged()
-                .collect { inGameExternal ->
-                    applyExternalGameTouchOnlyWindowMode(inGameExternal)
-                    if (!inGameExternal) {
+                .collect { externalOwnsFocus ->
+                    applyExternalGameTouchOnlyWindowMode(externalOwnsFocus)
+                    if (!externalOwnsFocus) {
                         focusRecoveryEvents.tryEmit(Unit)
                     }
                 }
@@ -204,7 +206,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val showExternalMain by remember {
                 companionRuntime.sessionBus.state
-                    .map { it.isExternalMainPresentationShowing }
+                    .map { it.isExternalMainActive }
                     .distinctUntilChanged()
             }.collectAsStateWithLifecycle(initialValue = false)
             Box(modifier = Modifier.fillMaxSize()) {
@@ -247,6 +249,7 @@ class MainActivity : ComponentActivity() {
                 hostActivity = activity as ComponentActivity,
                 display = display,
                 content = { RenderMainAppHost() },
+                sessionBus = companionRuntime.sessionBus,
             )
         }
     }
@@ -280,9 +283,15 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) {
             applyImmersiveFullscreen()
             val snapshot = companionRuntime.sessionBus.state.value
-            if (snapshot.isInGameOnExternalDisplay) {
+            if (snapshot.isInGameOnExternalDisplay &&
+                isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId)
+            ) {
+                companionRuntime.orchestrator.endExternalDisplaySession()
+                applyExternalGameTouchOnlyWindowMode(false)
+                focusRecoveryEvents.tryEmit(Unit)
+            } else if (snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing) {
                 applyExternalGameTouchOnlyWindowMode(true)
-                refocusExternalGameIfNeeded(snapshot.activeEmulatorPackage, snapshot.activeExternalDisplayId)
+                companionRuntime.companionAppLauncher.refocusActiveMainDisplay()
             } else {
                 focusRecoveryEvents.tryEmit(Unit)
             }
@@ -304,28 +313,6 @@ class MainActivity : ComponentActivity() {
             )
             window.decorView.isFocusable = true
             window.decorView.isFocusableInTouchMode = true
-        }
-    }
-
-    private fun refocusExternalGameIfNeeded(
-        packageName: String?,
-        displayId: Int?,
-    ) {
-        if (packageName.isNullOrBlank() || displayId == null) return
-        val launchIntent =
-            packageManager.getLaunchIntentForPackage(packageName)?.apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                )
-            } ?: return
-        val allowed =
-            getSystemService(ActivityManager::class.java)
-                ?.isActivityStartAllowedOnDisplay(this, displayId, launchIntent) == true
-        if (allowed) {
-            val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
-            runCatching { startActivity(launchIntent, options.toBundle()) }
         }
     }
 
@@ -361,14 +348,36 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.externalPluginBridge.refresh()
-        companionRuntime.companionAppLauncher.clearActiveCompanionApp()
-        if (!companionRuntime.sessionBus.state.value.isInGameOnExternalDisplay) {
-            companionRuntime.orchestrator.returnToBrowsingMode()
-            resumeEvents.tryEmit(System.currentTimeMillis())
-        } else {
-            companionRuntime.companionAppLauncher.onHostResumedDuringExternalGame()
+        val preClearState = companionRuntime.sessionBus.state.value
+        val hadCompanionOnDefault = preClearState.activeCompanionAppDisplayId == Display.DEFAULT_DISPLAY
+        companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
+        val snapshot = companionRuntime.sessionBus.state.value
+        when {
+            snapshot.isInGameOnExternalDisplay &&
+                isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId) -> {
+                companionRuntime.orchestrator.endExternalDisplaySession()
+                resumeEvents.tryEmit(System.currentTimeMillis())
+            }
+            snapshot.isInGameOnExternalDisplay && !hadCompanionOnDefault ->
+                companionRuntime.orchestrator.verifyExternalGameStillActive {
+                    companionRuntime.companionAppLauncher.onHostResumedDuringExternalSession()
+                }
+            snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing ->
+                companionRuntime.companionAppLauncher.onHostResumedDuringExternalSession()
+            else -> {
+                companionRuntime.orchestrator.returnToBrowsingMode()
+                resumeEvents.tryEmit(System.currentTimeMillis())
+            }
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplayId(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            windowManager.defaultDisplay.displayId
+        }
 
     override fun onDestroy() {
         companionRuntime.orchestrator.detachHostActivity(this)
@@ -380,18 +389,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_REFOCUS_MAIN_DISPLAY, false)) {
+            focusRecoveryEvents.tryEmit(Unit)
+            return
+        }
         if (intent.getBooleanExtra(EXTRA_REFOCUS_EXTERNAL_GAME, false)) {
-            companionRuntime.companionAppLauncher.refocusActiveExternalGame()
+            companionRuntime.companionAppLauncher.refocusActiveMainDisplay()
             return
         }
         if (intent.getBooleanExtra(EXTRA_RETURN_TO_COMPANION, false)) {
-            companionRuntime.companionAppLauncher.clearActiveCompanionApp()
+            companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
             return
         }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             val snapshot = companionRuntime.sessionBus.state.value
-            if (shouldPreserveExternalGameOnHomeIntent(snapshot)) {
-                companionRuntime.companionAppLauncher.clearActiveCompanionApp()
+            if (shouldPreserveExternalSessionOnHomeIntent(snapshot)) {
+                companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
                 return
             }
             if (snapshot.isInGameOnExternalDisplay) {
@@ -503,7 +516,13 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_RETURN_TO_COMPANION = "dev.odindeck.launcher.extra.RETURN_TO_COMPANION"
         const val EXTRA_REFOCUS_EXTERNAL_GAME = "dev.odindeck.launcher.extra.REFOCUS_EXTERNAL_GAME"
+        const val EXTRA_REFOCUS_MAIN_DISPLAY = "dev.odindeck.launcher.extra.REFOCUS_MAIN_DISPLAY"
     }
 }
+
+internal fun isHostActivityOnExternalDisplay(
+    hostDisplayId: Int,
+    externalDisplayId: Int?,
+): Boolean = externalDisplayId != null && hostDisplayId == externalDisplayId
 
 private const val NO_DISPLAY = -1

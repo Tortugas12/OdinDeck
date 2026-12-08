@@ -125,7 +125,7 @@ private fun CompanionAutoRefocusSetting(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConsoleToggleRow(
-            label = "Auto-Refocus Game After Companion Touch",
+            label = "Auto-Refocus Main Screen After Companion Touch",
             checked = prefs.companionAutoRefocusGame,
         ) { enabled ->
             actions.onUpdatePrefs { it.copy(companionAutoRefocusGame = enabled) }

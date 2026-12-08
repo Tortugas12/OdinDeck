@@ -20,8 +20,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -53,9 +53,10 @@ class CompanionReturnOverlayController
             targetDisplayId: Int,
             appLabel: String,
             pillEnabled: Boolean,
-            canRefocusGame: Boolean,
+            canRefocusMainDisplay: Boolean,
+            refocusActionLabel: String = "Refocus Main Screen",
             onReturnToCompanion: () -> Unit,
-            onRefocusGame: () -> Unit,
+            onRefocusMainDisplay: () -> Unit,
             onOutsideTouch: () -> Unit = {},
         ) {
             dismiss()
@@ -63,9 +64,9 @@ class CompanionReturnOverlayController
                 val attached =
                     attachFloatingPill(
                         targetDisplayId = targetDisplayId,
-                        canRefocusGame = canRefocusGame,
+                        canRefocusMainDisplay = canRefocusMainDisplay,
                         onReturnToCompanion = onReturnToCompanion,
-                        onRefocusGame = onRefocusGame,
+                        onRefocusMainDisplay = onRefocusMainDisplay,
                         onOutsideTouch = onOutsideTouch,
                     )
                 if (attached) return
@@ -73,7 +74,8 @@ class CompanionReturnOverlayController
             postReturnNotification(
                 targetDisplayId = targetDisplayId,
                 appLabel = appLabel,
-                canRefocusGame = canRefocusGame,
+                canRefocusMainDisplay = canRefocusMainDisplay,
+                refocusActionLabel = refocusActionLabel,
             )
         }
 
@@ -90,9 +92,9 @@ class CompanionReturnOverlayController
 
         private fun attachFloatingPill(
             targetDisplayId: Int,
-            canRefocusGame: Boolean,
+            canRefocusMainDisplay: Boolean,
             onReturnToCompanion: () -> Unit,
-            onRefocusGame: () -> Unit,
+            onRefocusMainDisplay: () -> Unit,
             onOutsideTouch: () -> Unit = {},
         ): Boolean {
             val dm = context.getSystemService(DisplayManager::class.java) ?: return false
@@ -120,9 +122,9 @@ class CompanionReturnOverlayController
                     uiContext = overlayContext,
                     wm = wm,
                     params = params,
-                    canRefocusGame = canRefocusGame,
+                    canRefocusMainDisplay = canRefocusMainDisplay,
                     onReturnToCompanion = onReturnToCompanion,
-                    onRefocusGame = onRefocusGame,
+                    onRefocusMainDisplay = onRefocusMainDisplay,
                     onOutsideTouch = onOutsideTouch,
                 )
             return runCatching {
@@ -144,57 +146,73 @@ class CompanionReturnOverlayController
             uiContext: Context,
             wm: WindowManager,
             params: WindowManager.LayoutParams,
-            canRefocusGame: Boolean,
+            canRefocusMainDisplay: Boolean,
             onReturnToCompanion: () -> Unit,
-            onRefocusGame: () -> Unit,
+            onRefocusMainDisplay: () -> Unit,
             onOutsideTouch: () -> Unit = {},
         ): View {
             val container =
                 OverlayPillContainer(uiContext, onOutsideTouch).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    alpha = 0.82f
-                    setPadding(dp(uiContext, 8), dp(uiContext, 10), dp(uiContext, 8), dp(uiContext, 10))
+                    alpha = 0.84f
+                    setPadding(dp(uiContext, 4), dp(uiContext, 6), dp(uiContext, 4), dp(uiContext, 6))
                     background =
                         GradientDrawable().apply {
                             shape = GradientDrawable.RECTANGLE
-                            cornerRadius = dp(uiContext, 18).toFloat()
+                            cornerRadius = dp(uiContext, 20).toFloat()
                             setColor(Color.argb(220, 18, 22, 32))
                             setStroke(dp(uiContext, 1), Color.argb(140, 130, 180, 255))
                         }
                 }
-            val deckBtn = createPillActionLabel(uiContext, "Deck", isPrimary = true)
-            attachDragAndTapListener(deckBtn, wm, params, onTap = onReturnToCompanion)
-            container.addView(deckBtn)
-            if (canRefocusGame) {
+            val homeBtn =
+                createPillIconButton(
+                    uiContext = uiContext,
+                    drawableRes = R.drawable.ic_companion_pill_home,
+                    tintColor = Color.WHITE,
+                    description = "Return to Companion Deck",
+                )
+            attachDragAndTapListener(homeBtn, wm, params, onTap = onReturnToCompanion)
+            container.addView(homeBtn)
+            if (canRefocusMainDisplay) {
                 val divider =
                     View(uiContext).apply {
                         layoutParams =
-                            LinearLayout.LayoutParams(dp(uiContext, 28), dp(uiContext, 1)).apply {
-                                topMargin = dp(uiContext, 6)
-                                bottomMargin = dp(uiContext, 6)
+                            LinearLayout.LayoutParams(dp(uiContext, 20), dp(uiContext, 1)).apply {
+                                topMargin = dp(uiContext, 4)
+                                bottomMargin = dp(uiContext, 4)
                             }
                         setBackgroundColor(Color.argb(90, 255, 255, 255))
                     }
-                val gameBtn = createPillActionLabel(uiContext, "Game", isPrimary = false)
-                attachDragAndTapListener(gameBtn, wm, params, onTap = onRefocusGame)
+                val controllerBtn =
+                    createPillIconButton(
+                        uiContext = uiContext,
+                        drawableRes = R.drawable.ic_companion_pill_controller,
+                        tintColor = Color.rgb(165, 210, 255),
+                        description = "Refocus Main Screen",
+                    )
+                attachDragAndTapListener(controllerBtn, wm, params, onTap = onRefocusMainDisplay)
                 container.addView(divider)
-                container.addView(gameBtn)
+                container.addView(controllerBtn)
             }
             return container
         }
 
-        private fun createPillActionLabel(
+        private fun createPillIconButton(
             uiContext: Context,
-            text: String,
-            isPrimary: Boolean,
-        ): TextView =
-            TextView(uiContext).apply {
-                this.text = text
-                setTextColor(if (isPrimary) Color.WHITE else Color.rgb(165, 210, 255))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                gravity = Gravity.CENTER
-                setPadding(dp(uiContext, 4), dp(uiContext, 6), dp(uiContext, 4), dp(uiContext, 6))
+            drawableRes: Int,
+            tintColor: Int,
+            description: String,
+        ): ImageView =
+            ImageView(uiContext).apply {
+                val sizePx = dp(uiContext, 34)
+                val padPx = dp(uiContext, 7)
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+                setPadding(padPx, padPx, padPx, padPx)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageResource(drawableRes)
+                setColorFilter(tintColor)
+                contentDescription = description
                 isFocusable = false
                 isFocusableInTouchMode = false
             }
@@ -240,7 +258,8 @@ class CompanionReturnOverlayController
         private fun postReturnNotification(
             targetDisplayId: Int,
             appLabel: String,
-            canRefocusGame: Boolean,
+            canRefocusMainDisplay: Boolean,
+            refocusActionLabel: String,
         ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -270,9 +289,9 @@ class CompanionReturnOverlayController
                     .setSilent(true)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .setContentIntent(returnPi)
-            if (canRefocusGame) {
+            if (canRefocusMainDisplay) {
                 val refocusPi = buildRefocusGamePendingIntent()
-                builder.addAction(0, "Refocus Game", refocusPi)
+                builder.addAction(0, refocusActionLabel, refocusPi)
             }
             runCatching { NotificationManagerCompat.from(context).notify(RETURN_NOTIFICATION_ID, builder.build()) }
         }

@@ -12,12 +12,15 @@ import org.junit.jupiter.api.Test
 
 class Rev26CompanionDisplayFocusTest {
     @Test
-    fun `buildRootDisplayFocusCommand targets external display ids only`() {
+    fun `buildRootDisplayFocusCommand targets non-negative display ids including Thor Pro display 0`() {
         assertEquals(
             "input -d 13 motionevent DOWN 960 1079 && input -d 13 motionevent CANCEL 960 1079",
             buildRootDisplayFocusCommand(13),
         )
-        assertNull(buildRootDisplayFocusCommand(0))
+        assertEquals(
+            "input -d 0 motionevent DOWN 960 1079 && input -d 0 motionevent CANCEL 960 1079",
+            buildRootDisplayFocusCommand(0),
+        )
         assertNull(buildRootDisplayFocusCommand(-1))
     }
 

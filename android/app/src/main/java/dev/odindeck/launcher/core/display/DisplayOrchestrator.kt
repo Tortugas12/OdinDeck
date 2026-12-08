@@ -31,6 +31,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -38,6 +42,61 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val LAUNCH_COOLDOWN_MS = 1_500L
+internal const val EXTERNAL_GAME_WATCHER_GRACE_MS = 3_000L
+internal const val EXTERNAL_GAME_WATCHER_POLL_MS = 1_000L
+internal const val EXTERNAL_GAME_EXIT_MISS_THRESHOLD = 2
+private const val EXTERNAL_WINDOW_DUMP_CMD =
+    "dumpsys window visible-apps; dumpsys activity activities | grep -E \"ResumedActivity|topResumedActivity\""
+
+internal fun isPackageVisibleInWindowDump(
+    dumpOutput: String,
+    packageName: String,
+): Boolean {
+    if (dumpOutput.isBlank() || packageName.isBlank()) return true
+    return dumpOutput.contains(packageName, ignoreCase = false)
+}
+
+internal fun shouldEndExternalGameOnConsecutiveMisses(
+    consecutiveMisses: Int,
+    threshold: Int = EXTERNAL_GAME_EXIT_MISS_THRESHOLD,
+): Boolean = consecutiveMisses >= threshold
+
+private fun launchExternalGameExitWatcher(
+    scope: CoroutineScope,
+    sessionBus: CompanionSessionBus,
+    expectedPackage: String,
+    isRootAllowed: () -> Boolean,
+    rootAdapter: RootLibsuAdapter,
+    onExitDetected: () -> Unit,
+): Job =
+    scope.launch {
+        delay(EXTERNAL_GAME_WATCHER_GRACE_MS)
+        var consecutiveMisses = 0
+        while (true) {
+            val state = sessionBus.state.value
+            if (!state.isInGameOnExternalDisplay || state.activeEmulatorPackage != expectedPackage) {
+                return@launch
+            }
+            val dump = queryVisibleWindowDump(isRootAllowed(), rootAdapter)
+            consecutiveMisses =
+                if (isPackageVisibleInWindowDump(dump, expectedPackage)) 0 else consecutiveMisses + 1
+            if (shouldEndExternalGameOnConsecutiveMisses(consecutiveMisses)) {
+                onExitDetected()
+                return@launch
+            }
+            delay(EXTERNAL_GAME_WATCHER_POLL_MS)
+        }
+    }
+
+private suspend fun queryVisibleWindowDump(
+    allowRootSaves: Boolean,
+    rootAdapter: RootLibsuAdapter,
+): String =
+    withContext(Dispatchers.IO) {
+        if (!allowRootSaves || !rootAdapter.isAvailable()) return@withContext ""
+        val result = Shell.cmd(EXTERNAL_WINDOW_DUMP_CMD).exec()
+        if (result.isSuccess) result.out.joinToString("\n") else ""
+    }
 
 enum class CompanionSurfaceKind {
     NONE,
@@ -97,21 +156,23 @@ class DisplayOrchestrator
     constructor(
         @ApplicationContext private val context: Context,
         private val themePackRepository: ThemePackRepository,
-        private val sessionBus: CompanionSessionBus,
-        private val rootAdapter: RootLibsuAdapter,
+        internal val sessionBus: CompanionSessionBus,
+        internal val rootAdapter: RootLibsuAdapter,
         private val shizukuAdapter: ShizukuAdapter,
         private val xrSession: XrSessionController,
     ) {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val displayManager: DisplayManager? by lazy {
             context.getSystemService(DisplayManager::class.java)
         }
         private var prefsJob: Job? = null
-        private var latestPrefs: LauncherPreferences = LauncherPreferences()
+        private var wearSyncJob: Job? = null
+        private var externalGameExitWatcherJob: Job? = null
+        internal var latestPrefs: LauncherPreferences = LauncherPreferences()
         private val companionSurface = CompanionSurfaceHost(context)
-        private val externalMainHost = ExternalMainPresentationHost(sessionBus)
+        internal val externalMainHost = ExternalMainHost(context, sessionBus)
         private var hostActivityRef: WeakReference<Activity>? = null
-        private var lastKnownDisplayIds: Set<Int> = emptySet()
+        private var lastKnownDisplayShapes: Map<Int, Pair<Int, Int>> = emptyMap()
         private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
 
         @Volatile
@@ -130,8 +191,12 @@ class DisplayOrchestrator
 
                 override fun onDisplayChanged(displayId: Int) {
                     val dm = displayManager ?: return
-                    val currentIds = dm.displays.map { it.displayId }.toSet()
-                    if (currentIds != lastKnownDisplayIds) {
+                    val currentShapes =
+                        dm.displays.associate { display ->
+                            val desc = toDescriptor(display)
+                            desc.displayId to (desc.widthPx to desc.heightPx)
+                        }
+                    if (currentShapes != lastKnownDisplayShapes) {
                         refreshDisplays()
                     }
                 }
@@ -188,6 +253,20 @@ class DisplayOrchestrator
             } else {
                 refreshDisplays()
             }
+            if (wearSyncJob == null) {
+                wearSyncJob =
+                    scope.launch {
+                        sessionBus.state
+                            .map { it.isGlassesWornDebounced }
+                            .distinctUntilChanged()
+                            .drop(1)
+                            .collect {
+                                if (sessionBus.state.value.activeGame == null) {
+                                    refreshDisplays()
+                                }
+                            }
+                    }
+            }
         }
 
         fun stop() {
@@ -198,6 +277,10 @@ class DisplayOrchestrator
             }
             prefsJob?.cancel()
             prefsJob = null
+            wearSyncJob?.cancel()
+            wearSyncJob = null
+            externalGameExitWatcherJob?.cancel()
+            externalGameExitWatcherJob = null
             companionSurface.stop()
             externalMainHost.stop()
         }
@@ -205,7 +288,7 @@ class DisplayOrchestrator
         fun refreshDisplays() {
             val dm = displayManager ?: return
             val descriptors = dm.displays.map(::toDescriptor)
-            lastKnownDisplayIds = descriptors.map { it.displayId }.toSet()
+            lastKnownDisplayShapes = descriptors.associate { it.displayId to (it.widthPx to it.heightPx) }
             val inventory =
                 DisplayClassifier.buildInventory(
                     descriptors = descriptors,
@@ -305,6 +388,20 @@ class DisplayOrchestrator
             }
             if (sessionBus.state.value.activeExternalDisplayId != null) {
                 externalMainHost.stop()
+                externalGameExitWatcherJob?.cancel()
+                externalGameExitWatcherJob =
+                    if (!targetPackage.isNullOrBlank()) {
+                        launchExternalGameExitWatcher(
+                            scope = scope,
+                            sessionBus = sessionBus,
+                            expectedPackage = targetPackage,
+                            isRootAllowed = { latestPrefs.allowRootSaves },
+                            rootAdapter = rootAdapter,
+                            onExitDetected = ::endExternalDisplaySession,
+                        )
+                    } else {
+                        null
+                    }
             }
             if (companionId == null) return
             if (yieldReason != null) {
@@ -333,6 +430,8 @@ class DisplayOrchestrator
 
         fun returnToBrowsingMode(forceEndExternalSession: Boolean = false) {
             if (!shouldReturnToBrowsingOnResume(sessionBus.state.value, forceEndExternalSession)) return
+            externalGameExitWatcherJob?.cancel()
+            externalGameExitWatcherJob = null
             xrSession.onGameExited()
             sessionBus.updateState { current ->
                 if (current.activeCompanionDisplayId == null) {
@@ -419,6 +518,7 @@ class DisplayOrchestrator
         companion object {
             const val EXTRA_TARGET_DISPLAY_ID = "dev.odindeck.launcher.extra.TARGET_DISPLAY_ID"
             const val COMPANION_ACTIVITY_CLASS = "dev.odindeck.launcher.ui.companion.SecondaryDisplayActivity"
+            const val EXTERNAL_MAIN_ACTIVITY_CLASS = "dev.odindeck.launcher.ui.companion.ExternalMainActivity"
         }
     }
 
@@ -524,17 +624,66 @@ private class CompanionSurfaceHost(
     }
 }
 
-private class ExternalMainPresentationHost(
+internal fun DisplayOrchestrator.onExternalMainActivityAttached(displayId: Int) {
+    externalMainHost.onActivityAttached(displayId)
+}
+
+internal fun DisplayOrchestrator.onExternalMainActivityDetached(displayId: Int) {
+    externalMainHost.onActivityDetached(displayId)
+}
+
+fun DisplayOrchestrator.verifyExternalGameStillActive(onStillActive: () -> Unit) {
+    val snapshot = sessionBus.state.value
+    val expectedPkg = snapshot.activeEmulatorPackage
+    if (!snapshot.isInGameOnExternalDisplay || expectedPkg.isNullOrBlank()) return
+    scope.launch {
+        val dump = queryVisibleWindowDump(latestPrefs.allowRootSaves, rootAdapter)
+        if (!isPackageVisibleInWindowDump(dump, expectedPkg)) {
+            endExternalDisplaySession()
+        } else {
+            onStillActive()
+        }
+    }
+}
+
+internal class ExternalMainHost(
+    private val context: Context,
     private val sessionBus: CompanionSessionBus,
 ) {
     private var activePresentation: ExternalMainPresentation? = null
     private var factory: ((Activity, Display) -> ExternalMainPresentation)? = null
+    private var activeActivityDisplayId: Int? = null
+    private var lastLaunchAttemptMs: Long = 0L
 
     fun registerFactory(factory: (Activity, Display) -> ExternalMainPresentation) {
         this.factory = factory
     }
 
     fun isShowing(): Boolean = activePresentation?.isShowing == true
+
+    fun onActivityAttached(displayId: Int) {
+        activeActivityDisplayId = displayId
+        dismissPresentationOnly()
+        sessionBus.updateState {
+            if (it.isExternalMainActivityShowing && !it.isExternalMainPresentationShowing) {
+                it
+            } else {
+                it.copy(
+                    isExternalMainActivityShowing = true,
+                    isExternalMainPresentationShowing = false,
+                )
+            }
+        }
+    }
+
+    fun onActivityDetached(displayId: Int) {
+        if (activeActivityDisplayId == displayId) {
+            activeActivityDisplayId = null
+        }
+        sessionBus.updateState {
+            if (!it.isExternalMainActivityShowing) it else it.copy(isExternalMainActivityShowing = false)
+        }
+    }
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val presentation = activePresentation?.takeIf { it.isShowing } ?: return false
@@ -552,15 +701,79 @@ private class ExternalMainPresentationHost(
         autoRouteEnabled: Boolean,
         hostActivity: Activity?,
     ) {
+        val snapshot = sessionBus.state.value
+        val shouldShowActivity =
+            shouldShowExternalMainActivity(
+                externalDisplayId = externalDisplayId,
+                autoRouteEnabled = autoRouteEnabled,
+                hasActiveGame = snapshot.activeGame != null,
+                isGlassesWorn = snapshot.isGlassesWornDebounced,
+            )
+        if (!shouldShowActivity || externalDisplayId == null) {
+            stop()
+            return
+        }
+        if (activeActivityDisplayId == externalDisplayId) {
+            dismissPresentationOnly()
+            sessionBus.updateState {
+                if (it.isExternalMainActivityShowing) it else it.copy(isExternalMainActivityShowing = true)
+            }
+            return
+        }
+        if (tryLaunchExternalMainActivity(externalDisplayId)) return
+        syncPresentationFallback(dm, externalDisplayId, autoRouteEnabled, hostActivity)
+    }
+
+    private fun tryLaunchExternalMainActivity(externalDisplayId: Int): Boolean {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (lastLaunchAttemptMs > 0L && (nowMs - lastLaunchAttemptMs) in 0 until LAUNCH_COOLDOWN_MS) {
+            return activeActivityDisplayId == externalDisplayId
+        }
+        val intent =
+            Intent().apply {
+                setClassName(context.packageName, DisplayOrchestrator.EXTERNAL_MAIN_ACTIVITY_CLASS)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+                )
+            }
+        val am = context.getSystemService(ActivityManager::class.java)
+        val allowed = am?.isActivityStartAllowedOnDisplay(context, externalDisplayId, intent) == true
+        if (!allowed) return false
+        lastLaunchAttemptMs = nowMs
+        dismissPresentationOnly()
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(externalDisplayId)
+        val started = runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess
+        if (started) {
+            activeActivityDisplayId = externalDisplayId
+            sessionBus.updateState {
+                it.copy(
+                    isExternalMainActivityShowing = true,
+                    isExternalMainPresentationShowing = false,
+                )
+            }
+        }
+        return started
+    }
+
+    private fun syncPresentationFallback(
+        dm: DisplayManager,
+        externalDisplayId: Int,
+        autoRouteEnabled: Boolean,
+        hostActivity: Activity?,
+    ) {
+        val snapshot = sessionBus.state.value
         val shouldShow =
             shouldShowExternalMainPresentation(
                 externalDisplayId = externalDisplayId,
                 autoRouteEnabled = autoRouteEnabled,
-                hasActiveGame = sessionBus.state.value.activeGame != null,
-                hasActiveCompanionApp = sessionBus.state.value.activeCompanionAppPackage != null,
+                hasActiveGame = snapshot.activeGame != null,
+                hasActiveCompanionApp = snapshot.activeCompanionAppPackage != null,
+                isGlassesWorn = snapshot.isGlassesWornDebounced,
             )
-        if (!shouldShow || externalDisplayId == null) {
-            stop()
+        if (!shouldShow) {
+            dismissPresentationOnly()
             return
         }
         val current = activePresentation
@@ -572,7 +785,7 @@ private class ExternalMainPresentationHost(
         }
         val activity = hostActivity?.takeIf { !it.isFinishing && !it.isDestroyed } ?: return
         val targetDisplay = dm.getDisplay(externalDisplayId) ?: return
-        stop()
+        dismissPresentationOnly()
         val created =
             runCatching {
                 factory?.invoke(activity, targetDisplay)?.also { it.show() }
@@ -581,11 +794,27 @@ private class ExternalMainPresentationHost(
         sessionBus.updateState { it.copy(isExternalMainPresentationShowing = created?.isShowing == true) }
     }
 
-    fun stop() {
+    private fun dismissPresentationOnly() {
         runCatching { activePresentation?.dismiss() }
         activePresentation = null
         sessionBus.updateState {
             if (!it.isExternalMainPresentationShowing) it else it.copy(isExternalMainPresentationShowing = false)
+        }
+    }
+
+    fun stop() {
+        runCatching { activePresentation?.dismiss() }
+        activePresentation = null
+        activeActivityDisplayId = null
+        sessionBus.updateState {
+            if (!it.isExternalMainPresentationShowing && !it.isExternalMainActivityShowing) {
+                it
+            } else {
+                it.copy(
+                    isExternalMainPresentationShowing = false,
+                    isExternalMainActivityShowing = false,
+                )
+            }
         }
     }
 }
@@ -630,12 +859,25 @@ internal fun shouldReturnToBrowsingOnResume(
     forceEndExternalSession: Boolean,
 ): Boolean = forceEndExternalSession || !state.isInGameOnExternalDisplay
 
+internal fun isDoubleWideSbsDisplay(
+    widthPx: Int,
+    heightPx: Int,
+): Boolean = widthPx >= 3200 && heightPx > 0 && widthPx >= heightPx * 2.5f
+
+internal fun shouldShowExternalMainActivity(
+    externalDisplayId: Int?,
+    autoRouteEnabled: Boolean,
+    hasActiveGame: Boolean,
+    isGlassesWorn: Boolean = true,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && isGlassesWorn
+
 internal fun shouldShowExternalMainPresentation(
     externalDisplayId: Int?,
     autoRouteEnabled: Boolean,
     hasActiveGame: Boolean,
     hasActiveCompanionApp: Boolean = false,
-): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && !hasActiveCompanionApp
+    isGlassesWorn: Boolean = true,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && !hasActiveCompanionApp && isGlassesWorn
 
 private fun CompanionDisplayState.withExternalDisplay(
     inventory: DisplayInventorySnapshot,
@@ -645,6 +887,8 @@ private fun CompanionDisplayState.withExternalDisplay(
     return copy(
         activeExternalDisplayId = externalId,
         externalDisplayKind = inventory.externalKind,
+        isExternalDisplaySbsWide =
+            inventory.selectedExternal?.descriptor?.let { isDoubleWideSbsDisplay(it.widthPx, it.heightPx) } == true,
         handheldExternalMode =
             if (prefs.handheldExternalScreenMode == LauncherPreferences.HANDHELD_MODE_OLED_BLACKOUT) {
                 HandheldExternalMode.OLED_BLACKOUT

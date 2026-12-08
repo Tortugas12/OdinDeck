@@ -99,6 +99,8 @@ data class LauncherPreferences(
     val xrGlanceDownEnabled: Boolean = true,
     val xrGlanceDownTriggerPitchDeg: Int = DEFAULT_GLANCE_DOWN_PITCH_DEG,
     val xrGlanceDownDebounceMs: Int = DEFAULT_GLANCE_DOWN_DEBOUNCE_MS,
+    val xrWearAutoFlipEnabled: Boolean = true,
+    val xrSbsUiDepthStep: Int = DEFAULT_SBS_UI_DEPTH_STEP,
     val sbs3dGameIds: Set<String> = emptySet(),
     val sbs3dAlwaysGameIds: Set<String> = emptySet(),
     val sbs3dNeverPromptGameIds: Set<String> = emptySet(),
@@ -122,6 +124,9 @@ data class LauncherPreferences(
         const val HANDHELD_MODE_COMPANION_DECK = "COMPANION_DECK"
         const val DEFAULT_GLANCE_DOWN_PITCH_DEG = -22
         const val DEFAULT_GLANCE_DOWN_DEBOUNCE_MS = 250
+        const val DEFAULT_SBS_UI_DEPTH_STEP = 2
+        const val MIN_SBS_UI_DEPTH_STEP = 0
+        const val MAX_SBS_UI_DEPTH_STEP = 3
         const val DEFAULT_COMPANION_AUTO_REFOCUS_DELAY_MS = 350
         val ALLOWED_COMPANION_REFOCUS_DELAYS_MS: List<Int> = listOf(350, 1000, 2500)
         const val BUILTIN_DARK_ID = "odindeck_dark"
@@ -230,6 +235,8 @@ class ThemePackRepository {
     private val keyXrGlanceDownEnabled = booleanPreferencesKey("xr_glance_down_enabled")
     private val keyXrGlanceDownTriggerPitchDeg = intPreferencesKey("xr_glance_down_trigger_pitch_deg")
     private val keyXrGlanceDownDebounceMs = intPreferencesKey("xr_glance_down_debounce_ms")
+    private val keyXrWearAutoFlipEnabled = booleanPreferencesKey("xr_wear_auto_flip_enabled")
+    private val keyXrSbsUiDepthStep = intPreferencesKey("xr_sbs_ui_depth_step")
     private val keySbs3dGameIds = stringSetPreferencesKey("sbs3d_game_ids")
     private val keySbs3dAlwaysGameIds = stringSetPreferencesKey("sbs3d_always_game_ids")
     private val keySbs3dNeverPromptGameIds = stringSetPreferencesKey("sbs3d_never_prompt_game_ids")
@@ -469,6 +476,12 @@ class ThemePackRepository {
         p[keyXrGlanceDownEnabled] = updated.xrGlanceDownEnabled
         p[keyXrGlanceDownTriggerPitchDeg] = updated.xrGlanceDownTriggerPitchDeg.coerceIn(-60, -5)
         p[keyXrGlanceDownDebounceMs] = updated.xrGlanceDownDebounceMs.coerceIn(50, 2000)
+        p[keyXrWearAutoFlipEnabled] = updated.xrWearAutoFlipEnabled
+        p[keyXrSbsUiDepthStep] =
+            updated.xrSbsUiDepthStep.coerceIn(
+                LauncherPreferences.MIN_SBS_UI_DEPTH_STEP,
+                LauncherPreferences.MAX_SBS_UI_DEPTH_STEP,
+            )
         p[keySbs3dGameIds] = updated.sbs3dGameIds
         p[keySbs3dAlwaysGameIds] = updated.sbs3dAlwaysGameIds
         p[keySbs3dNeverPromptGameIds] = updated.sbs3dNeverPromptGameIds
@@ -553,6 +566,11 @@ class ThemePackRepository {
                 p.orDefault(keyXrGlanceDownTriggerPitchDeg, LauncherPreferences.DEFAULT_GLANCE_DOWN_PITCH_DEG),
             xrGlanceDownDebounceMs =
                 p.orDefault(keyXrGlanceDownDebounceMs, LauncherPreferences.DEFAULT_GLANCE_DOWN_DEBOUNCE_MS),
+            xrWearAutoFlipEnabled = p.orDefault(keyXrWearAutoFlipEnabled, true),
+            xrSbsUiDepthStep =
+                p
+                    .orDefault(keyXrSbsUiDepthStep, LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP)
+                    .coerceIn(LauncherPreferences.MIN_SBS_UI_DEPTH_STEP, LauncherPreferences.MAX_SBS_UI_DEPTH_STEP),
             sbs3dGameIds = p.orDefault(keySbs3dGameIds, emptySet()),
             sbs3dAlwaysGameIds = p.orDefault(keySbs3dAlwaysGameIds, emptySet()),
             sbs3dNeverPromptGameIds = p.orDefault(keySbs3dNeverPromptGameIds, emptySet()),

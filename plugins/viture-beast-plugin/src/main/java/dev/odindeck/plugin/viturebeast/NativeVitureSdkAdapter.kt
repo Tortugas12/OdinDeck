@@ -235,6 +235,8 @@ class NativeVitureSdkAdapter(
                 fallback.set3DofMode(mode)
                 fallback.onHardwareDofChanged?.invoke(mode)
             }
+            val rawWear = runCatching { VitureNativeWearBridge.nativeGetWearStatus() }.getOrDefault(-1)
+            fallback.syncWearStatusFromHardware(rawWear)
             startImuPollingLocked()
             clientOnStateChanged?.invoke()
         } else {
@@ -254,6 +256,7 @@ class NativeVitureSdkAdapter(
             nativeSessionOpen = false
             runCatching { usbConnection?.close() }
             usbConnection = null
+            fallback.syncWearStatusFromHardware(-1)
         }
     }
 
@@ -295,6 +298,10 @@ class NativeVitureSdkAdapter(
         val hwFilm = runCatching { VitureNativeBridge.nativeConsumeHardwareFilm() }.getOrDefault(-1)
         if (hwFilm in 0..DIMMING_MAX) {
             fallback.syncSavedDimmingFromHardware(hwFilm)
+            clientOnStateChanged?.invoke()
+        }
+        val rawWear = runCatching { VitureNativeWearBridge.nativeGetWearStatus() }.getOrDefault(-1)
+        if (fallback.syncWearStatusFromHardware(rawWear)) {
             clientOnStateChanged?.invoke()
         }
     }

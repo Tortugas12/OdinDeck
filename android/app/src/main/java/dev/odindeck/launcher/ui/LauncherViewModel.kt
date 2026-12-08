@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionRuntime
+import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
 import dev.odindeck.launcher.core.display.Launch3dResolution
 import dev.odindeck.launcher.core.model.CompletionStatus
@@ -99,9 +100,12 @@ class LauncherViewModel
         private val _companionEffects = MutableSharedFlow<CompanionHostEffect>(extraBufferCapacity = 8)
         val companionEffects: SharedFlow<CompanionHostEffect> = _companionEffects.asSharedFlow()
 
+        internal var commandHostId: String = CompanionSessionBus.COMMAND_HOST_MAIN
+
         init {
             viewModelScope.launch {
                 companionRuntime.sessionBus.commands.collect { cmd ->
+                    if (!companionRuntime.sessionBus.isCommandHost(commandHostId)) return@collect
                     when (cmd) {
                         is CompanionCommand.LaunchOrDownload ->
                             allGames.value.firstOrNull { it.id == cmd.gameId }?.let { game ->
@@ -153,6 +157,7 @@ class LauncherViewModel
                         is CompanionCommand.SendXrCommand -> companionRuntime.xrSession.sendCommand(cmd.command)
                         is CompanionCommand.SetXrUltraWide -> companionRuntime.xrSession.setUltraWide(cmd.enabled)
                         is CompanionCommand.SetXrGlanceDown -> companionRuntime.xrSession.setGlanceDownEnabled(cmd.enabled)
+                        is CompanionCommand.SetXrSbsDepthStep -> companionRuntime.xrSession.setSbsDepthStep(cmd.step)
                         is CompanionCommand.LaunchCompanionApp -> {
                             val launched = companionRuntime.companionAppLauncher.launchOnCompanionDisplay(cmd.packageName)
                             if (!launched) {
@@ -709,3 +714,7 @@ class LauncherViewModel
             _statusBanner.value = message?.let { StatusBanner(id = System.nanoTime(), message = it, isError = isError) }
         }
     }
+
+internal fun LauncherViewModel.bindCommandHost(hostId: String) {
+    commandHostId = hostId
+}

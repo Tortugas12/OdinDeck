@@ -22,6 +22,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.HandheldExternalMode
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.companion.sbsDepthLabel
+import dev.odindeck.launcher.ui.companion.stepSbsDepth
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrCommandDto
 import dev.odindeck.plugin.XrDeviceStateDto
@@ -32,6 +35,7 @@ data class QuickConsoleXrUiState(
     val ultraWideEnabled: Boolean,
     val handheldMode: HandheldExternalMode,
     val glanceDownEnabled: Boolean = true,
+    val sbsDepthStep: Int = LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP,
 )
 
 private const val DISTANCE_MIN = 1
@@ -43,6 +47,11 @@ internal val CYCLABLE_3DOF_MODES: List<Xr3DofMode> =
     listOf(Xr3DofMode.ZERO_DOF, Xr3DofMode.ANCHOR, Xr3DofMode.SMOOTH_FOLLOW)
 
 internal val DISPLAY_SIZE_PRESET_PERCENTS: List<Int> = listOf(75, 85, 100, 110, 120)
+
+internal fun isFloating3DofActive(mode: Xr3DofMode): Boolean = mode == Xr3DofMode.ANCHOR || mode == Xr3DofMode.SMOOTH_FOLLOW
+
+internal fun toggleFloating3DofTarget(current: Xr3DofMode): Xr3DofMode =
+    if (isFloating3DofActive(current)) Xr3DofMode.ZERO_DOF else Xr3DofMode.ANCHOR
 
 internal fun nextThreeDofMode(current: Xr3DofMode): Xr3DofMode {
     val idx = CYCLABLE_3DOF_MODES.indexOf(current)
@@ -85,6 +94,7 @@ fun QuickConsoleXrSection(
     onCommand: (XrCommandDto) -> Unit,
     onToggleUltraWide: (Boolean) -> Unit,
     onToggleGlanceDown: (Boolean) -> Unit,
+    onSetSbsDepthStep: (Int) -> Unit = {},
     firstFocus: FocusRequester? = null,
 ) {
     val state = ui.xrState
@@ -102,6 +112,8 @@ fun QuickConsoleXrSection(
             onCommand = onCommand,
             onToggleUltraWide = onToggleUltraWide,
             onToggleGlanceDown = onToggleGlanceDown,
+            sbsDepthStep = ui.sbsDepthStep,
+            onSetSbsDepthStep = onSetSbsDepthStep,
             firstFocus = firstFocus,
             touchOnly = false,
         )
@@ -116,16 +128,31 @@ internal fun XrBeastControlsList(
     onCommand: (XrCommandDto) -> Unit,
     onToggleUltraWide: (Boolean) -> Unit,
     onToggleGlanceDown: (Boolean) -> Unit,
+    sbsDepthStep: Int = LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP,
+    onSetSbsDepthStep: (Int) -> Unit = {},
     firstFocus: FocusRequester? = null,
     touchOnly: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        XrControlToggle(
+            label = "Floating 3DoF",
+            checked = isFloating3DofActive(state.threeDofMode),
+            onCheckedChange = {
+                onCommand(
+                    XrCommandDto(
+                        XrCommandDto.SET_3DOF_MODE,
+                        stringValue = toggleFloating3DofTarget(state.threeDofMode).name,
+                    ),
+                )
+            },
+            focusRequester = firstFocus,
+            touchOnly = touchOnly,
+        )
         XrControlButton(
             label = "3DoF Mode: ${threeDofLabel(state.threeDofMode)}",
             onClick = {
                 onCommand(XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = nextThreeDofMode(state.threeDofMode).name))
             },
-            focusRequester = firstFocus,
             touchOnly = touchOnly,
         )
         if (state.threeDofMode == Xr3DofMode.ANCHOR) {
@@ -141,6 +168,15 @@ internal fun XrBeastControlsList(
             onCheckedChange = { onCommand(XrCommandDto(XrCommandDto.SET_3D_SBS, boolValue = it)) },
             touchOnly = touchOnly,
         )
+        if (state.is3dSbsActive) {
+            StepperRow(
+                label = "3D SBS Depth",
+                value = sbsDepthLabel(sbsDepthStep),
+                onMinus = { onSetSbsDepthStep(stepSbsDepth(sbsDepthStep, -1)) },
+                onPlus = { onSetSbsDepthStep(stepSbsDepth(sbsDepthStep, 1)) },
+                touchOnly = touchOnly,
+            )
+        }
         XrControlToggle(
             label = "UltraWide 32:9",
             checked = ultraWideEnabled,
@@ -262,9 +298,15 @@ private fun XrControlToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     touchOnly: Boolean,
+    focusRequester: FocusRequester? = null,
 ) {
     if (!touchOnly) {
-        ConsoleToggleRow(label = label, checked = checked, onCheckedChange = onCheckedChange)
+        ConsoleToggleRow(
+            label = label,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            focusRequester = focusRequester,
+        )
     } else {
         val currentChecked by rememberUpdatedState(checked)
         val currentOnToggle by rememberUpdatedState(onCheckedChange)

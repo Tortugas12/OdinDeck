@@ -1,0 +1,327 @@
+package dev.odindeck.launcher.ui.companion
+
+import android.app.ActivityManager
+import android.app.ActivityOptions
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Display
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.CompanionRuntime
+import dev.odindeck.launcher.core.display.CompanionSessionBus
+import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.core.display.onExternalMainActivityAttached
+import dev.odindeck.launcher.core.display.onExternalMainActivityDetached
+import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.db.PlatformDao
+import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.launcher.ui.LauncherViewModel
+import dev.odindeck.launcher.ui.OdinDeckAppHost
+import dev.odindeck.launcher.ui.SettingsViewModel
+import dev.odindeck.launcher.ui.bindCommandHost
+import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.KeyDispatchDecision
+import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
+import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
+import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
+import dev.odindeck.launcher.ui.systems.SystemIconCatalog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+internal fun shouldFinishExternalMainActivity(
+    state: CompanionDisplayState,
+    hostedDisplayId: Int,
+    autoRouteEnabled: Boolean,
+): Boolean =
+    !autoRouteEnabled ||
+        state.activeGame != null ||
+        state.activeExternalDisplayId == null ||
+        state.activeExternalDisplayId != hostedDisplayId ||
+        !state.isGlassesWornDebounced
+
+/**
+ * Independent Activity hosting the full OdinDeck launcher on an external display
+ * (VITURE Beast XR glasses or USB-C/HDMI monitor) so companion apps can run freely on
+ * Display #0 without pausing or dismissing OdinDeck.
+ */
+@AndroidEntryPoint
+class ExternalMainActivity : ComponentActivity() {
+    @Inject
+    lateinit var themePackRepository: ThemePackRepository
+
+    @Inject
+    lateinit var safHelper: SafDirectoryHelper
+
+    @Inject
+    lateinit var platformDao: PlatformDao
+
+    @Inject
+    lateinit var companionRuntime: CompanionRuntime
+
+    private val launcherViewModel: LauncherViewModel by viewModels()
+    private val settingsViewModel: SettingsViewModel by viewModels()
+    private val streamingServicesViewModel: StreamingServicesViewModel by viewModels()
+
+    private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
+    private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
+    private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    private var swapNintendoButtons: Boolean = false
+    private var autoRouteEnabled: Boolean = true
+    private var pendingSystemIconTarget: Pair<String, String>? = null
+
+    private val pickRomFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) persistFolderChoice(uri, isRom = true)
+        }
+
+    private val pickBiosFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) persistFolderChoice(uri, isRom = false)
+        }
+
+    private val pickThemesFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                safHelper.persistTreePermission(uri)
+                lifecycleScope.launch {
+                    themePackRepository.updatePreferences { it.copy(themesTreeUri = uri.toString()) }
+                }
+            }
+        }
+
+    private val pickSystemIconLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val target = pendingSystemIconTarget ?: return@registerForActivityResult
+            pendingSystemIconTarget = null
+            if (uri != null) saveCustomSystemIcon(target, uri)
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveFullscreen()
+        val hostedDisplayId = currentDisplayId()
+        launcherViewModel.bindCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
+        companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
+        companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId)
+
+        lifecycleScope.launch {
+            themePackRepository.observePreferences().collect { prefs ->
+                swapNintendoButtons = prefs.swapNintendoButtons
+                autoRouteEnabled = prefs.externalDisplayAutoRoute
+                if (shouldFinishExternalMainActivity(companionRuntime.sessionBus.state.value, hostedDisplayId, autoRouteEnabled)) {
+                    finishSafely()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            companionRuntime.sessionBus.state.collect { state ->
+                if (shouldFinishExternalMainActivity(state, hostedDisplayId, autoRouteEnabled)) {
+                    finishSafely()
+                }
+            }
+        }
+
+        setContent {
+            val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
+            SbsStereoViewport(
+                active =
+                    resolveSbsViewportActive(
+                        is3dSbsActive = companionState.isSession3dSbsActive,
+                        isExternalDisplaySbsWide = companionState.isExternalDisplaySbsWide,
+                    ),
+                depthStep = companionState.xrSbsUiDepthStep,
+            ) {
+                OdinDeckAppHost(
+                    gamepadActions = gamepadActions,
+                    resumeEvents = resumeEvents,
+                    focusRecoveryEvents = focusRecoveryEvents,
+                    onLaunchIntent = ::launchExternalIntentSafely,
+                    onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
+                    onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
+                    onOpenOverlayPermissionSettings = {
+                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                        runCatching { startActivity(intent) }
+                    },
+                    onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                    onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                    onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                    onPickSystemIcon = { platformId, slug ->
+                        pendingSystemIconTarget = platformId to slug
+                        pickSystemIconLauncher.launch(arrayOf("image/*"))
+                    },
+                    launcherViewModel = launcherViewModel,
+                    settingsViewModel = settingsViewModel,
+                    streamingServicesViewModel = streamingServicesViewModel,
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
+        resumeEvents.tryEmit(System.currentTimeMillis())
+        focusRecoveryEvents.tryEmit(Unit)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyImmersiveFullscreen()
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+    }
+
+    override fun onDestroy() {
+        companionRuntime.sessionBus.releaseCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
+        companionRuntime.orchestrator.onExternalMainActivityDetached(currentDisplayId())
+        super.onDestroy()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+        return when (
+            val decision =
+                KeyDispatchHelper.decide(
+                    keyCode = event.keyCode,
+                    action = event.action,
+                    repeatCount = event.repeatCount,
+                    swapNintendoButtons = swapNintendoButtons,
+                )
+        ) {
+            is KeyDispatchDecision.RemapToDpadCenter -> {
+                super.dispatchKeyEvent(KeyDispatchHelper.buildRemappedDpadCenterEvent(event))
+                true
+            }
+            is KeyDispatchDecision.EmitAndConsume -> {
+                if (decision.shouldEmit) gamepadActions.tryEmit(decision.action)
+                true
+            }
+            is KeyDispatchDecision.PassThrough -> super.dispatchKeyEvent(event)
+        }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_MOVE &&
+            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            isAnalogStickDeflected(
+                axisX = ev.getAxisValue(MotionEvent.AXIS_X),
+                axisY = ev.getAxisValue(MotionEvent.AXIS_Y),
+                hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
+                hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
+            )
+        ) {
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    private fun launchExternalIntentSafely(intent: Intent) {
+        val targetDisplayId =
+            intent
+                .getIntExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, -1)
+                .takeIf { it >= 0 } ?: currentDisplayId()
+        intent.removeExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID)
+        val allowed =
+            getSystemService(ActivityManager::class.java)
+                ?.isActivityStartAllowedOnDisplay(this, targetDisplayId, intent) == true
+        if (allowed) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId)
+            if (runCatching { startActivity(intent, options.toBundle()) }.isSuccess) return
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private fun persistFolderChoice(
+        uri: Uri,
+        isRom: Boolean,
+    ) {
+        safHelper.persistTreePermission(uri)
+        val displayName = safHelper.resolveTreeDisplayName(uri)
+        lifecycleScope.launch {
+            themePackRepository.updatePreferences {
+                if (isRom) {
+                    it.copy(baseRomTreeUri = uri.toString(), baseRomDisplayName = displayName)
+                } else {
+                    it.copy(baseBiosTreeUri = uri.toString(), baseBiosDisplayName = displayName)
+                }
+            }
+        }
+    }
+
+    private fun saveCustomSystemIcon(
+        target: Pair<String, String>,
+        uri: Uri,
+    ) {
+        val (platformId, slug) = target
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    val targetSlug = PlatformCanonicalizer.canonicalSlug(slug)
+                    val saved = SystemIconCatalog.saveCustomIconStream(filesDir, targetSlug, stream)
+                    val matchingIds =
+                        platformDao
+                            .getAll()
+                            .filter { PlatformCanonicalizer.canonicalSlug(it.fsSlug.ifBlank { it.slug }) == targetSlug }
+                            .map { it.id }
+                    if (matchingIds.isNotEmpty()) {
+                        platformDao.updateCustomIconForIds(matchingIds, saved.absolutePath)
+                    } else {
+                        platformDao.updateCustomIcon(platformId, saved.absolutePath)
+                    }
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplayId(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            windowManager.defaultDisplay.displayId
+        }
+
+    private fun finishSafely() {
+        if (!isFinishing && !isDestroyed) finish()
+    }
+
+    private fun applyImmersiveFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes =
+                window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
+        }
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+}

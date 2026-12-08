@@ -52,6 +52,13 @@ interface VitureHardwareAdapter {
 internal const val VITURE_VENDOR_ID = 0x35CA
 internal val VITURE_PRODUCT_IDS = setOf(0x1201, 0x1211, 0x1221)
 
+internal fun decodeHardwareWearStatus(rawStatus: Int): Pair<Boolean, Boolean> =
+    when (rawStatus) {
+        0 -> true to false
+        1 -> true to true
+        else -> false to true
+    }
+
 /** Tracks connection via [UsbManager] and keeps a coherent XR state without any proprietary SDK. */
 class UsbStateFallbackAdapter(
     private val context: Context,
@@ -131,6 +138,8 @@ class UsbStateFallbackAdapter(
                     lastPitchDegrees = 0f,
                     anchorBaselinePitchDeg = 0f,
                     dimmingLevel = savedDimming,
+                    isWorn = true,
+                    wearStatusSupported = false,
                 )
             }
         }
@@ -178,6 +187,14 @@ class UsbStateFallbackAdapter(
     internal fun syncSavedDimmingFromHardware(level: Int) {
         savedDimming = level.coerceIn(0, DIMMING_MAX)
         updateState { it.copy(dimmingLevel = savedDimming) }
+    }
+
+    internal fun syncWearStatusFromHardware(rawStatus: Int): Boolean {
+        val (supported, worn) = decodeHardwareWearStatus(rawStatus)
+        val prev = stateRef.get()
+        if (prev.wearStatusSupported == supported && prev.isWorn == worn) return false
+        updateState { it.copy(wearStatusSupported = supported, isWorn = worn) }
+        return true
     }
 
     override fun setImuListener(listener: ((XrLiveImuSample) -> Unit)?) {

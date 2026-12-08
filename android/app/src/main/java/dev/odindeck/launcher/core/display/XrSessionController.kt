@@ -2,16 +2,20 @@ package dev.odindeck.launcher.core.display
 
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.plugin.XrCommandDto
+import dev.odindeck.plugin.XrDeviceStateDto
 import dev.odindeck.plugin.XrDisplayAspectMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -19,6 +23,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal const val WEAR_OFF_DEBOUNCE_MS = 1_500L
+internal const val WEAR_ON_DEBOUNCE_MS = 400L
+
+internal fun resolveEffectiveWornState(
+    xrState: XrDeviceStateDto?,
+    wearAutoFlipEnabled: Boolean,
+): Boolean {
+    if (!wearAutoFlipEnabled) return true
+    if (xrState == null || !xrState.isConnected || !xrState.wearStatusSupported) return true
+    return xrState.isWorn
+}
+
+internal fun resolveWearDebounceDelayMs(targetWorn: Boolean): Long = if (targetWorn) WEAR_ON_DEBOUNCE_MS else WEAR_OFF_DEBOUNCE_MS
 
 /**
  * Coordinates XR glasses sessions: 2D-default / 3D SBS launch decisions, auto-revert to 2D on return,
@@ -36,6 +54,8 @@ class XrSessionController
         private val _pendingGame = MutableStateFlow<GameItem?>(null)
         private var stateJob: Job? = null
         private var glanceJob: Job? = null
+        private var wearJob: Job? = null
+        private var depthPrefJob: Job? = null
         private var sessionActive = false
 
         val pendingGame: StateFlow<GameItem?> = _pendingGame.asStateFlow()
@@ -70,6 +90,33 @@ class XrSessionController
                             )
                         }
                 }
+            depthPrefJob =
+                scope.launch {
+                    themePackRepository
+                        .observePreferences()
+                        .map { it.xrSbsUiDepthStep }
+                        .distinctUntilChanged()
+                        .collect { step ->
+                            sessionBus.updateState { it.copy(xrSbsUiDepthStep = step) }
+                        }
+                }
+            wearJob =
+                scope.launch {
+                    combine(
+                        bridge.xrState,
+                        themePackRepository.observePreferences().map { it.xrWearAutoFlipEnabled }.distinctUntilChanged(),
+                        sessionBus.state.map { it.activeGame != null }.distinctUntilChanged(),
+                    ) { xrState, enabled, hasActiveGame ->
+                        Triple(resolveEffectiveWornState(xrState, enabled), hasActiveGame, enabled)
+                    }.distinctUntilChanged().collectLatest { (desiredWorn, hasActiveGame, _) ->
+                        if (hasActiveGame) return@collectLatest
+                        if (desiredWorn == sessionBus.state.value.isGlassesWornDebounced) return@collectLatest
+                        delay(resolveWearDebounceDelayMs(desiredWorn))
+                        if (sessionBus.state.value.activeGame == null) {
+                            sessionBus.updateState { it.copy(isGlassesWornDebounced = desiredWorn) }
+                        }
+                    }
+                }
         }
 
         fun stop() {
@@ -77,6 +124,10 @@ class XrSessionController
             stateJob = null
             glanceJob?.cancel()
             glanceJob = null
+            wearJob?.cancel()
+            wearJob = null
+            depthPrefJob?.cancel()
+            depthPrefJob = null
         }
 
         suspend fun resolveLaunch(game: GameItem): Launch3dResolution {
@@ -173,6 +224,18 @@ class XrSessionController
         fun setGlanceDownEnabled(enabled: Boolean) {
             scope.launch {
                 themePackRepository.updatePreferences { it.copy(xrGlanceDownEnabled = enabled) }
+            }
+        }
+
+        fun setSbsDepthStep(step: Int) {
+            val clamped =
+                step.coerceIn(
+                    LauncherPreferences.MIN_SBS_UI_DEPTH_STEP,
+                    LauncherPreferences.MAX_SBS_UI_DEPTH_STEP,
+                )
+            sessionBus.updateState { it.copy(xrSbsUiDepthStep = clamped) }
+            scope.launch {
+                themePackRepository.updatePreferences { it.copy(xrSbsUiDepthStep = clamped) }
             }
         }
 
