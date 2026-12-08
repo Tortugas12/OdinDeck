@@ -157,6 +157,7 @@ class LauncherViewModel
                         is CompanionCommand.SendXrCommand -> companionRuntime.xrSession.sendCommand(cmd.command)
                         is CompanionCommand.SetXrUltraWide -> companionRuntime.xrSession.setUltraWide(cmd.enabled)
                         is CompanionCommand.SetXrGlanceDown -> companionRuntime.xrSession.setGlanceDownEnabled(cmd.enabled)
+                        is CompanionCommand.SetXrSbsDepthStep -> companionRuntime.xrSession.setSbsDepthStep(cmd.step)
                         is CompanionCommand.LaunchCompanionApp -> {
                             val launched = companionRuntime.companionAppLauncher.launchOnCompanionDisplay(cmd.packageName)
                             if (!launched) {

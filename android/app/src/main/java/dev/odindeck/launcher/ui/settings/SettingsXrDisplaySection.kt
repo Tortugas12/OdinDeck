@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
+import dev.odindeck.launcher.ui.companion.sbsDepthLabel
 import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
@@ -28,6 +29,7 @@ import java.util.Locale
 
 private val GlancePitchOptions = listOf(-15, -22, -30)
 private val GlanceDebounceOptions = listOf(150, 250, 400)
+private val SbsDepthOptions = listOf(0, 1, 2, 3)
 private val HandheldOptions =
     listOf(
         "Pure OLED Black" to LauncherPreferences.HANDHELD_MODE_OLED_BLACKOUT,
@@ -109,8 +111,47 @@ internal fun XrDisplaySettingsBlock(
                 ) { Text("$ms ms") }
             }
         }
+        XrWearAndSbsSettingsControls(prefs = prefs, xrState = xrState, actions = actions)
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun XrWearAndSbsSettingsControls(
+    prefs: LauncherPreferences,
+    xrState: XrDeviceStateDto?,
+    actions: SettingsActions,
+) {
+    ConsoleToggleRow("Auto-Flip to Handheld When Glasses Removed", prefs.xrWearAutoFlipEnabled) { on ->
+        actions.onUpdatePrefs { it.copy(xrWearAutoFlipEnabled = on) }
+    }
+    Text(
+        text = formatWearStatusText(xrState),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text("3D SBS Launcher Depth", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SbsDepthOptions.forEach { step ->
+            ConsoleSelectableButton(
+                selected = prefs.xrSbsUiDepthStep == step,
+                onClick = { actions.onUpdatePrefs { it.copy(xrSbsUiDepthStep = step) } },
+            ) { Text(sbsDepthLabel(step)) }
+        }
+    }
+}
+
+internal fun formatWearStatusText(xrState: XrDeviceStateDto?): String =
+    when {
+        xrState?.isConnected == true && xrState.wearStatusSupported && xrState.isWorn ->
+            "Wear Detection: Active (Glasses worn)"
+        xrState?.isConnected == true && xrState.wearStatusSupported ->
+            "Wear Detection: Off-head (Routed to handheld)"
+        xrState?.isConnected == true ->
+            "Wear Detection: Requires Beast firmware & SDK update"
+        else ->
+            "Wear Detection: Flips launcher to handheld when glasses are removed (running games stay untouched)."
+    }
 
 internal fun formatGlanceStatusText(
     xrState: XrDeviceStateDto?,

@@ -17,8 +17,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionDisplayState
@@ -55,7 +57,8 @@ internal fun shouldFinishExternalMainActivity(
     !autoRouteEnabled ||
         state.activeGame != null ||
         state.activeExternalDisplayId == null ||
-        state.activeExternalDisplayId != hostedDisplayId
+        state.activeExternalDisplayId != hostedDisplayId ||
+        !state.isGlassesWornDebounced
 
 /**
  * Independent Activity hosting the full OdinDeck launcher on an external display
@@ -142,28 +145,38 @@ class ExternalMainActivity : ComponentActivity() {
         }
 
         setContent {
-            OdinDeckAppHost(
-                gamepadActions = gamepadActions,
-                resumeEvents = resumeEvents,
-                focusRecoveryEvents = focusRecoveryEvents,
-                onLaunchIntent = ::launchExternalIntentSafely,
-                onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
-                onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
-                onOpenOverlayPermissionSettings = {
-                    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                    runCatching { startActivity(intent) }
-                },
-                onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                onPickSystemIcon = { platformId, slug ->
-                    pendingSystemIconTarget = platformId to slug
-                    pickSystemIconLauncher.launch(arrayOf("image/*"))
-                },
-                launcherViewModel = launcherViewModel,
-                settingsViewModel = settingsViewModel,
-                streamingServicesViewModel = streamingServicesViewModel,
-            )
+            val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
+            SbsStereoViewport(
+                active =
+                    resolveSbsViewportActive(
+                        is3dSbsActive = companionState.isSession3dSbsActive,
+                        isExternalDisplaySbsWide = companionState.isExternalDisplaySbsWide,
+                    ),
+                depthStep = companionState.xrSbsUiDepthStep,
+            ) {
+                OdinDeckAppHost(
+                    gamepadActions = gamepadActions,
+                    resumeEvents = resumeEvents,
+                    focusRecoveryEvents = focusRecoveryEvents,
+                    onLaunchIntent = ::launchExternalIntentSafely,
+                    onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
+                    onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
+                    onOpenOverlayPermissionSettings = {
+                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                        runCatching { startActivity(intent) }
+                    },
+                    onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                    onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                    onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                    onPickSystemIcon = { platformId, slug ->
+                        pendingSystemIconTarget = platformId to slug
+                        pickSystemIconLauncher.launch(arrayOf("image/*"))
+                    },
+                    launcherViewModel = launcherViewModel,
+                    settingsViewModel = settingsViewModel,
+                    streamingServicesViewModel = streamingServicesViewModel,
+                )
+            }
         }
     }
 

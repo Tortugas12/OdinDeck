@@ -249,6 +249,7 @@ class MainActivity : ComponentActivity() {
                 hostActivity = activity as ComponentActivity,
                 display = display,
                 content = { RenderMainAppHost() },
+                sessionBus = companionRuntime.sessionBus,
             )
         }
     }

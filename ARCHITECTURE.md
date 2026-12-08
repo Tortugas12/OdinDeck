@@ -1,4 +1,4 @@
-# OdinDeck Architecture & Invariants (`rev_24` / `v1.4.0` on `feature/companion-app-launcher`)
+# OdinDeck Architecture & Invariants (`rev_31` / `v1.4.1+` on `feature/companion-app-launcher`)
 
 `OdinDeck` (`dev.odindeck.launcher`, debug ID `dev.odindeck.launcher.debug`) is a modular, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, and modern Android handhelds. The workspace is organized into three Gradle modules—`:app` (main launcher), `:plugin-api` (MIT AIDL/JSON IPC contract), and `:viture-beast-plugin` (MIT-clean companion plugin APK)—backed by Room `version = 2` (`MIGRATION_1_2`), Preferences DataStore, least-privilege SAF storage, Coil 3 caching, and GitHub Actions CI release signing.
 
@@ -60,9 +60,18 @@
 
 ---
 
+- **Single-Tree Full-SBS Stereo Viewport (`SbsStereoViewport.kt` + `ExternalMainActivity.kt` + `ExternalMainPresentation.kt`):**
+  - Activates strictly when `isSession3dSbsActive && isExternalDisplaySbsWide` (`widthPx >= 3200 && widthPx >= heightPx * 2.5f`, tracked across `DisplayManager.onDisplayChanged` resolution switches). Records one half-width interactive subtree via `rememberGraphicsLayer()` and draws left/right eyes with stepped horizontal parallax (`0 / 4 / 8 / 14 dp`), preserving a single Compose focus tree.
+- **2D ↔ SBS Game-Lifecycle Snapshot (`VitureBeastPluginService.kt`):**
+  - `VitureGameSessionSbsPolicy` snapshots `sbsStateBeforeGame` on `GAME_LAUNCHED`, forces 2D (`0x34`) for 2D games even when launcher SBS is active, and restores the saved SBS state on `GAME_EXITED`. Companion screen taps mid-game never fire `GAME_EXITED`.
+- **Firmware-Guarded Wear Detection Auto-Flip (`viture_beast_jni.cpp` + `VitureNativeWearBridge` + `XrSessionController.kt`):**
+  - Resolves `xr_device_provider_get_wear_status` dynamically via `dlsym` and handles `VITURE_CALLBACK_ID_WEAR_STATUS (5)` so builds compile cleanly against pre-Oct-2026 SDKs (`wearStatusSupported = false, isWorn = true`). When supported and enabled, `XrSessionController` debounces wear-off (`1,500 ms`) and wear-on (`400 ms`) strictly while `activeGame == null`, flipping `ExternalMainActivity` back to Display #0 when unworn and leaving running games untouched.
+
+---
+
 ## 4. Storage, Networking, Scraping, Room v2 & DataStore Preferences
 
-- **Room `version = 2` (`MIGRATION_1_2`):** Platforms, games, collections, downloads, save sync state, server configs, and `RetroAchievementEntity`. All `rev_13`–`rev_24` plugin, dual-screen, companion app launcher, and XR preferences live in Preferences DataStore with zero Room schema churn.
+- **Room `version = 2` (`MIGRATION_1_2`):** Platforms, games, collections, downloads, save sync state, server configs, and `RetroAchievementEntity`. All `rev_13`–`rev_31` plugin, dual-screen, companion app launcher, and XR preferences live in Preferences DataStore with zero Room schema churn.
 - **Networking & Streaming:** `EndpointResolver` supports `TailscaleRoutingMode` (`AUTO`, `PREFER_LAN`, `FORCE_TAILSCALE`) across RomM, Playnite Bridge, Apollo, and USBAnywhere. Artemis `ShortcutTrampoline` enforces `AppId` strictly as `String` and verified Host UUID.
 - **Artwork & Themes:** 4-source scraper pipeline (SteamGridDB, ScreenScraper, IGDB, Libretro Thumbnails), Coil 3 RAM/disk cache, 4 bundled WebP icon packs (144 assets), and 4 built-in themes (`Dark`, `OLED Black`, `Light`, `Dynamic Console`).
 - **Telemetry & RetroArch UDP:** Zero-root `DeviceTelemetryReader` + `RetroArchUdpClient` (`127.0.0.1:55355`) with optional Shizuku/Root hooks.

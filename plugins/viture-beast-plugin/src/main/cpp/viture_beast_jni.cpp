@@ -1,6 +1,7 @@
 #include <android/log.h>
 #include <atomic>
 #include <cmath>
+#include <dlfcn.h>
 #include <jni.h>
 #include <mutex>
 
@@ -8,6 +9,10 @@
 #include "viture_glasses_provider.h"
 #include "viture_protocol_public.h"
 #include "viture_version.h"
+
+#ifndef VITURE_CALLBACK_ID_WEAR_STATUS
+#define VITURE_CALLBACK_ID_WEAR_STATUS 5
+#endif
 
 #define LOG_TAG "VitureBeastJni"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -33,6 +38,21 @@ std::atomic<bool> g_has_pitch_sample{false};
 std::atomic<bool> g_logged_first_imu{false};
 std::atomic<int> g_hw_dof_event{-1};
 std::atomic<int> g_hw_film_event{-1};
+using GetWearStatusFn = int (*)(XRDeviceProviderHandle, uint8_t*);
+std::atomic<int> g_wear_status{-1};  // -1 = unsupported/unknown, 0 = off-head, 1 = worn
+
+void query_initial_wear_status_locked() {
+    g_wear_status.store(-1, std::memory_order_release);
+    if (!g_handle) return;
+    auto* fn = reinterpret_cast<GetWearStatusFn>(dlsym(RTLD_DEFAULT, "xr_device_provider_get_wear_status"));
+    if (!fn) return;
+    uint8_t worn = 0;
+    const int rc = fn(g_handle, &worn);
+    if (rc == VITURE_GLASSES_SUCCESS) {
+        g_wear_status.store(worn != 0 ? 1 : 0, std::memory_order_release);
+        LOGI("Initial Beast wear status=%u", static_cast<unsigned>(worn));
+    }
+}
 
 void log_rc_if_failed(const char* op, int rc) {
     if (rc != VITURE_GLASSES_SUCCESS) {
@@ -47,6 +67,9 @@ void state_cb(int glass_state_id, int glass_value) {
     } else if (glass_state_id == VITURE_CALLBACK_ID_ELECTROCHROMIC_FILM) {
         g_hw_film_event.store(glass_value, std::memory_order_release);
         LOGI("Hardware state callback: FILM=%d", glass_value);
+    } else if (glass_state_id == VITURE_CALLBACK_ID_WEAR_STATUS) {
+        g_wear_status.store(glass_value != 0 ? 1 : 0, std::memory_order_release);
+        LOGI("Hardware state callback: WEAR_STATUS=%d", glass_value);
     }
 }
 
@@ -155,6 +178,7 @@ void destroy_handle_locked() {
     g_logged_first_imu.store(false, std::memory_order_relaxed);
     g_hw_dof_event.store(-1, std::memory_order_relaxed);
     g_hw_film_event.store(-1, std::memory_order_relaxed);
+    g_wear_status.store(-1, std::memory_order_relaxed);
 }
 
 }  // namespace
@@ -201,8 +225,10 @@ Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeOpen(JNIEnv*, jobj
     g_logged_first_imu.store(false, std::memory_order_relaxed);
     g_hw_dof_event.store(-1, std::memory_order_relaxed);
     g_hw_film_event.store(-1, std::memory_order_relaxed);
+    g_wear_status.store(-1, std::memory_order_relaxed);
 
     xr_device_provider_register_state_callback(g_handle, state_cb);
+    query_initial_wear_status_locked();
     const int supports_native_dof = xr_device_provider_is_product_support_native_dof(productId);
     const int mode_rc = supports_native_dof == 1 ? xr_device_provider_native_set_mode(g_handle, 1) : VITURE_GLASSES_SUCCESS;
     log_rc_if_failed("native_set_mode(1)", mode_rc);
@@ -359,6 +385,11 @@ Java_dev_odindeck_plugin_viturebeast_VitureNativeBridge_nativeGetFilmVoltage(JNI
     float voltage = -1.0f;
     int rc = xr_device_provider_get_film_mode(g_handle, &voltage);
     return (rc == VITURE_GLASSES_SUCCESS && std::isfinite(voltage)) ? voltage : -1.0f;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_odindeck_plugin_viturebeast_VitureNativeWearBridge_nativeGetWearStatus(JNIEnv*, jobject) {
+    return g_wear_status.load(std::memory_order_acquire);
 }
 
 }  // extern "C"

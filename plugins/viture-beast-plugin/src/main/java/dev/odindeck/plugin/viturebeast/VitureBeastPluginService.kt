@@ -17,13 +17,25 @@ import dev.odindeck.plugin.XrDeviceStateDto
 import dev.odindeck.plugin.XrDisplayAspectMode
 import dev.odindeck.plugin.XrLiveImuSample
 
+/** Pure policy for 2D <-> SBS snapshot/restore across game launches. */
+internal object VitureGameSessionSbsPolicy {
+    /** Returns the target SBS state for a game launch (forces 2D when launchIn3dSbs is false). */
+    fun resolveTargetSbsOnLaunch(launchIn3dSbs: Boolean): Boolean = launchIn3dSbs
+
+    /** Returns the SBS state to apply on game exit, or null if no hardware switch is needed. */
+    fun resolveSbsOnExit(
+        sbsStateBeforeGame: Boolean?,
+        currentSbsActive: Boolean,
+    ): Boolean? = sbsStateBeforeGame?.takeIf { it != currentSbsActive }
+}
+
 /** Tier 2 OdinDeck plugin exposing VITURE Beast XR controls over the `dev.odindeck.PLUGIN` AIDL bridge. */
 class VitureBeastPluginService : Service() {
     private val callbacks = RemoteCallbackList<IOdinDeckPluginCallback>()
     private val glance = GlanceDownTintController(initialAnchorActive = false)
     private var glanceConfig = GlanceDownConfig()
     private var adapter: VitureHardwareAdapter? = null
-    private var revertSbsOnExit = false
+    private var sbsStateBeforeGame: Boolean? = null
     private var revertAspectOnExit = false
     private val lock = Any()
     private val callbackLock = Any()
@@ -184,25 +196,31 @@ class VitureBeastPluginService : Service() {
         when (event.eventType) {
             PluginLifecycleEventDto.GAME_LAUNCHED -> {
                 synchronized(lock) {
-                    if (event.launchIn3dSbs) {
-                        revertSbsOnExit = !hardware.currentState().is3dSbsActive
-                        hardware.set3dSbs(true)
+                    val current = hardware.currentState()
+                    if (sbsStateBeforeGame == null) {
+                        sbsStateBeforeGame = current.is3dSbsActive
+                    }
+                    val desiredSbs = VitureGameSessionSbsPolicy.resolveTargetSbsOnLaunch(event.launchIn3dSbs)
+                    if (current.is3dSbsActive != desiredSbs) {
+                        hardware.set3dSbs(desiredSbs)
                     }
                     if (event.ultraWideRequested) {
-                        revertAspectOnExit = hardware.currentState().aspectMode != XrDisplayAspectMode.ULTRAWIDE_32_9
+                        revertAspectOnExit = current.aspectMode != XrDisplayAspectMode.ULTRAWIDE_32_9
                         hardware.setAspectMode(XrDisplayAspectMode.ULTRAWIDE_32_9)
                     }
                 }
             }
             PluginLifecycleEventDto.GAME_EXITED -> {
-                val (shouldRevertSbs, shouldRevertAspect) =
+                val (savedSbs, shouldRevertAspect) =
                     synchronized(lock) {
-                        val pair = revertSbsOnExit to revertAspectOnExit
-                        revertSbsOnExit = false
+                        val pair = sbsStateBeforeGame to revertAspectOnExit
+                        sbsStateBeforeGame = null
                         revertAspectOnExit = false
                         pair
                     }
-                if (shouldRevertSbs) hardware.set3dSbs(false)
+                VitureGameSessionSbsPolicy
+                    .resolveSbsOnExit(savedSbs, hardware.currentState().is3dSbsActive)
+                    ?.let(hardware::set3dSbs)
                 if (shouldRevertAspect) hardware.setAspectMode(XrDisplayAspectMode.STANDARD)
             }
         }
@@ -246,10 +264,10 @@ class VitureBeastPluginService : Service() {
         ExternalPluginManifestDto(
             id = PLUGIN_ID,
             name = "VITURE Beast XR",
-            versionName = "1.2.0",
+            versionName = "1.3.0",
             summary = "3D SBS, UltraWide 32:9, 3DoF, sizing and glance-down transparency for VITURE Beast glasses.",
             category = "XR",
-            capabilities = setOf("xr_display", "3d_sbs", "ultrawide", "glance_down_tint"),
+            capabilities = setOf("xr_display", "3d_sbs", "ultrawide", "glance_down_tint", "wear_detection"),
             supportsXrDisplay = true,
             usbVendorIds = listOf(VITURE_VENDOR_ID),
             usbProductIds = VITURE_PRODUCT_IDS.sorted(),

@@ -196,6 +196,7 @@ private fun QuickDrawerContent(
                 onCommand = callbacks.onXrCommand,
                 onToggleUltraWide = callbacks.onToggleUltraWide,
                 onToggleGlanceDown = callbacks.onToggleGlanceDown,
+                onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
             )
         }
         if (showHandheldToggle) {

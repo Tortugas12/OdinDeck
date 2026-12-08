@@ -32,6 +32,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -163,12 +166,13 @@ class DisplayOrchestrator
             context.getSystemService(DisplayManager::class.java)
         }
         private var prefsJob: Job? = null
+        private var wearSyncJob: Job? = null
         private var externalGameExitWatcherJob: Job? = null
         internal var latestPrefs: LauncherPreferences = LauncherPreferences()
         private val companionSurface = CompanionSurfaceHost(context)
         internal val externalMainHost = ExternalMainHost(context, sessionBus)
         private var hostActivityRef: WeakReference<Activity>? = null
-        private var lastKnownDisplayIds: Set<Int> = emptySet()
+        private var lastKnownDisplayShapes: Map<Int, Pair<Int, Int>> = emptyMap()
         private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
 
         @Volatile
@@ -187,8 +191,12 @@ class DisplayOrchestrator
 
                 override fun onDisplayChanged(displayId: Int) {
                     val dm = displayManager ?: return
-                    val currentIds = dm.displays.map { it.displayId }.toSet()
-                    if (currentIds != lastKnownDisplayIds) {
+                    val currentShapes =
+                        dm.displays.associate { display ->
+                            val desc = toDescriptor(display)
+                            desc.displayId to (desc.widthPx to desc.heightPx)
+                        }
+                    if (currentShapes != lastKnownDisplayShapes) {
                         refreshDisplays()
                     }
                 }
@@ -245,6 +253,20 @@ class DisplayOrchestrator
             } else {
                 refreshDisplays()
             }
+            if (wearSyncJob == null) {
+                wearSyncJob =
+                    scope.launch {
+                        sessionBus.state
+                            .map { it.isGlassesWornDebounced }
+                            .distinctUntilChanged()
+                            .drop(1)
+                            .collect {
+                                if (sessionBus.state.value.activeGame == null) {
+                                    refreshDisplays()
+                                }
+                            }
+                    }
+            }
         }
 
         fun stop() {
@@ -255,6 +277,8 @@ class DisplayOrchestrator
             }
             prefsJob?.cancel()
             prefsJob = null
+            wearSyncJob?.cancel()
+            wearSyncJob = null
             externalGameExitWatcherJob?.cancel()
             externalGameExitWatcherJob = null
             companionSurface.stop()
@@ -264,7 +288,7 @@ class DisplayOrchestrator
         fun refreshDisplays() {
             val dm = displayManager ?: return
             val descriptors = dm.displays.map(::toDescriptor)
-            lastKnownDisplayIds = descriptors.map { it.displayId }.toSet()
+            lastKnownDisplayShapes = descriptors.associate { it.displayId to (it.widthPx to it.heightPx) }
             val inventory =
                 DisplayClassifier.buildInventory(
                     descriptors = descriptors,
@@ -683,6 +707,7 @@ internal class ExternalMainHost(
                 externalDisplayId = externalDisplayId,
                 autoRouteEnabled = autoRouteEnabled,
                 hasActiveGame = snapshot.activeGame != null,
+                isGlassesWorn = snapshot.isGlassesWornDebounced,
             )
         if (!shouldShowActivity || externalDisplayId == null) {
             stop()
@@ -745,6 +770,7 @@ internal class ExternalMainHost(
                 autoRouteEnabled = autoRouteEnabled,
                 hasActiveGame = snapshot.activeGame != null,
                 hasActiveCompanionApp = snapshot.activeCompanionAppPackage != null,
+                isGlassesWorn = snapshot.isGlassesWornDebounced,
             )
         if (!shouldShow) {
             dismissPresentationOnly()
@@ -833,18 +859,25 @@ internal fun shouldReturnToBrowsingOnResume(
     forceEndExternalSession: Boolean,
 ): Boolean = forceEndExternalSession || !state.isInGameOnExternalDisplay
 
+internal fun isDoubleWideSbsDisplay(
+    widthPx: Int,
+    heightPx: Int,
+): Boolean = widthPx >= 3200 && heightPx > 0 && widthPx >= heightPx * 2.5f
+
 internal fun shouldShowExternalMainActivity(
     externalDisplayId: Int?,
     autoRouteEnabled: Boolean,
     hasActiveGame: Boolean,
-): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame
+    isGlassesWorn: Boolean = true,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && isGlassesWorn
 
 internal fun shouldShowExternalMainPresentation(
     externalDisplayId: Int?,
     autoRouteEnabled: Boolean,
     hasActiveGame: Boolean,
     hasActiveCompanionApp: Boolean = false,
-): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && !hasActiveCompanionApp
+    isGlassesWorn: Boolean = true,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && !hasActiveCompanionApp && isGlassesWorn
 
 private fun CompanionDisplayState.withExternalDisplay(
     inventory: DisplayInventorySnapshot,
@@ -854,6 +887,8 @@ private fun CompanionDisplayState.withExternalDisplay(
     return copy(
         activeExternalDisplayId = externalId,
         externalDisplayKind = inventory.externalKind,
+        isExternalDisplaySbsWide =
+            inventory.selectedExternal?.descriptor?.let { isDoubleWideSbsDisplay(it.widthPx, it.heightPx) } == true,
         handheldExternalMode =
             if (prefs.handheldExternalScreenMode == LauncherPreferences.HANDHELD_MODE_OLED_BLACKOUT) {
                 HandheldExternalMode.OLED_BLACKOUT

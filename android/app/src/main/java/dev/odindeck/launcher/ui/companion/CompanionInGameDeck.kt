@@ -196,6 +196,8 @@ private fun VitureBeastInGameCard(
                     onCommand = { cmd -> onCommand(CompanionCommand.SendXrCommand(cmd)) },
                     onToggleUltraWide = { enabled -> onCommand(CompanionCommand.SetXrUltraWide(enabled)) },
                     onToggleGlanceDown = { enabled -> onCommand(CompanionCommand.SetXrGlanceDown(enabled)) },
+                    sbsDepthStep = state.xrSbsUiDepthStep,
+                    onSetSbsDepthStep = { step -> onCommand(CompanionCommand.SetXrSbsDepthStep(step)) },
                     touchOnly = true,
                 )
             }

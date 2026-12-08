@@ -53,3 +53,8 @@ object VitureNativeBridge {
 
     external fun nativeGetFilmVoltage(): Float
 }
+
+/** Separate JNI holder for wear-status polling so each JNI object stays below detekt's function cap. */
+internal object VitureNativeWearBridge {
+    external fun nativeGetWearStatus(): Int
+}

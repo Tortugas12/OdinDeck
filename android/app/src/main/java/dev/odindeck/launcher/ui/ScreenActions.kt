@@ -199,6 +199,7 @@ data class QuickConsoleDrawerCallbacks(
     val onXrCommand: (dev.odindeck.plugin.XrCommandDto) -> Unit = {},
     val onToggleUltraWide: (Boolean) -> Unit = {},
     val onToggleGlanceDown: (Boolean) -> Unit = {},
+    val onSetSbsDepthStep: (Int) -> Unit = {},
     val onToggleHandheldScreen: () -> Unit = {},
     val onCancelScrape: () -> Unit,
     val onOpenDownloads: () -> Unit,

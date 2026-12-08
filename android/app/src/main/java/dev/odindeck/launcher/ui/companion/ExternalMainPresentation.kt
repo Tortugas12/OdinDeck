@@ -12,18 +12,21 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.ui.input.LocalExternalPresentationHost
 
 /**
@@ -34,6 +37,7 @@ class ExternalMainPresentation(
     private val hostActivity: ComponentActivity,
     display: Display,
     private val content: @Composable () -> Unit,
+    private val sessionBus: CompanionSessionBus? = null,
 ) : Presentation(hostActivity, display),
     LifecycleOwner,
     SavedStateRegistryOwner {
@@ -63,7 +67,21 @@ class ExternalMainPresentation(
                         LocalExternalPresentationHost provides true,
                         LocalOnBackPressedDispatcherOwner provides hostActivity,
                     ) {
-                        content()
+                        if (sessionBus != null) {
+                            val companionState by sessionBus.state.collectAsStateWithLifecycle()
+                            SbsStereoViewport(
+                                active =
+                                    resolveSbsViewportActive(
+                                        is3dSbsActive = companionState.isSession3dSbsActive,
+                                        isExternalDisplaySbsWide = companionState.isExternalDisplaySbsWide,
+                                    ),
+                                depthStep = companionState.xrSbsUiDepthStep,
+                            ) {
+                                content()
+                            }
+                        } else {
+                            content()
+                        }
                     }
                 }
             }

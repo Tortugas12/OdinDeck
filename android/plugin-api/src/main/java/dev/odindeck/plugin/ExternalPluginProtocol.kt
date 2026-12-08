@@ -53,6 +53,8 @@ data class XrDeviceStateDto(
     val anchorBaselinePitchDeg: Float = 0f,
     val imuSampleReceived: Boolean = false,
     val sdkBackingMode: String = "ADAPTER_FALLBACK",
+    val isWorn: Boolean = true,
+    val wearStatusSupported: Boolean = false,
 )
 
 @Serializable

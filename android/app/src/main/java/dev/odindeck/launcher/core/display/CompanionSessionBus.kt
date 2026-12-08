@@ -62,6 +62,9 @@ data class CompanionDisplayState(
     val xrState: XrDeviceStateDto? = null,
     val activeCompanionAppPackage: String? = null,
     val activeCompanionAppDisplayId: Int? = null,
+    val isExternalDisplaySbsWide: Boolean = false,
+    val isGlassesWornDebounced: Boolean = true,
+    val xrSbsUiDepthStep: Int = LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP,
 ) {
     val isInGameOnExternalDisplay: Boolean get() = activeExternalDisplayId != null && activeGame != null
     val isExternalMainActive: Boolean get() = isExternalMainActivityShowing || isExternalMainPresentationShowing
@@ -122,6 +125,10 @@ sealed interface CompanionCommand {
 
     data class SetXrGlanceDown(
         val enabled: Boolean,
+    ) : CompanionCommand
+
+    data class SetXrSbsDepthStep(
+        val step: Int,
     ) : CompanionCommand
 
     data class LaunchCompanionApp(

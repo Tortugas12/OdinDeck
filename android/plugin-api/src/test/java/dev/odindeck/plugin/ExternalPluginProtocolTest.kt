@@ -52,4 +52,19 @@ class ExternalPluginProtocolTest {
         assertFalse(event.ultraWideRequested)
         assertTrue(PluginCommandResultDto(ok = true).message.isEmpty())
     }
+
+    @Test
+    fun `legacy xr state defaults wear fields and explicit wear fields round trip`() {
+        val legacyJson = """{"isConnected":true,"deviceName":"Beast"}"""
+        val decodedLegacy = json.decodeFromString(XrDeviceStateDto.serializer(), legacyJson)
+        assertTrue(decodedLegacy.isWorn)
+        assertFalse(decodedLegacy.wearStatusSupported)
+
+        val explicit = XrDeviceStateDto(isConnected = true, isWorn = false, wearStatusSupported = true)
+        val encoded = json.encodeToString(XrDeviceStateDto.serializer(), explicit)
+        val decodedExplicit = json.decodeFromString(XrDeviceStateDto.serializer(), encoded)
+        assertEquals(explicit, decodedExplicit)
+        assertFalse(decodedExplicit.isWorn)
+        assertTrue(decodedExplicit.wearStatusSupported)
+    }
 }

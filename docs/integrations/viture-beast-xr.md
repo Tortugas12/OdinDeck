@@ -41,7 +41,7 @@ You only need to install the plugin APK once. It has **no home-screen launcher i
 3. Scroll down to **External APK Plugins (`dev.odindeck.PLUGIN`)**.
 4. Tap **Refresh External Plugins** if the plugin does not appear immediately.
 5. Confirm **VITURE Beast XR** is listed with its toggle switched **On** and its status line reads:
-   `dev.odindeck.plugin.viturebeast • v1.2.0 • Bound`
+   `dev.odindeck.plugin.viturebeast • v1.3.0 • Bound`
 
 ### Step 3 — Configure External Display & XR Settings
 1. In **OdinDeck Settings**, open **Dual-Screen & XR** from the left rail.
@@ -67,6 +67,8 @@ OdinDeck treats **Nintendo 3DS (`3ds`, `n3ds`)** and **Virtual Boy (`vb`)** game
 
 ### Step 5 — Use Quick Console XR Controls Anytime
 Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`** opens the Right **Quick Console** with a contextual **VITURE Beast Controls** card (hidden automatically when glasses are unplugged):
+- **Floating 3DoF:** 1-tap switch between **Anchor** (floating spatial screen pinned in mid-air via Beast native 3DoF) and **0DoF**.
+- **3D SBS Depth (`−` / `+`):** Appears whenever **3D SBS** is active; steps OdinDeck's single-tree stereo launcher parallax across **Off / Low / Med / High** with your controller.
 - **3DoF Mode:** Cycles through **0DoF → Anchor → Smooth Follow** (all running in Beast Native Mode so Display Size and Distance stay active in every mode; hardware-button mode changes on the glasses also sync back automatically).
 - **3D SBS (3840×1080):** Manually toggle Side-by-Side 3D mode on or off.
 - **UltraWide 32:9:** Toggle the 32:9 aspect mode and Apollo UltraWide PC streaming profile.
@@ -77,6 +79,11 @@ Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`*
 - **Distance (`−` / `+`):** Adjust virtual screen depth across Beast's full **`1`–`10`** range.
 - **Dimming (`−` / `+`):** Adjust electrochromic lens tint across Beast's **`0`** (clear) to **`8`** (darkest) levels. Shows **`Dimming (Cleared)`** while Instant Clear is active and **`Dimming (Auto-Transparent)`** while Glance-Down Transparency is active.
 - **Handheld Screen:** 1-tap live toggle between **`Pure OLED Black`** and **`Companion Deck`** (also shown whenever any standard USB-C/HDMI external monitor or TV is connected).
+
+### Step 6 — Wear Detection Auto-Flip & Auto-2D Game Handoff
+- **Auto-Flip to Handheld When Glasses Removed:** Enabled by default under **Settings → Dual-Screen & XR**. When you take your VITURE Beast glasses off while browsing (leaving USB-C connected), OdinDeck waits **1.5 seconds** (ignoring quick nose adjustments) and flips the main launcher onto your handheld screen. Put the glasses back on and OdinDeck returns to the glasses after **400 ms**. Running games are left completely untouched.
+- **2D ↔ SBS Game Handoff:** If you browse OdinDeck in **3D SBS**, launching any 2D game automatically switches the glasses back to **2D (1200p)** and restores **3D SBS** when you exit back to OdinDeck. Using the handheld Companion Deck or companion apps mid-game never switches display modes.
+- **Wear Detection Requirement:** Hardware wear status uses `VITURE_CALLBACK_ID_WEAR_STATUS` and `xr_device_provider_get_wear_status`, which require **VITURE Beast updated firmware** (via `viture.com/firmware/update`) and **VITURE XR Glasses SDK v2.4.2+ (Oct 28, 2026 or newer)**. On older SDKs/firmware, the plugin compiles and runs safely with Wear Detection marked *Requires Beast firmware & SDK update* in Settings—simply point `vitureSdkDir` at the updated SDK and rebuild `:viture-beast-plugin:assembleDebug`.
 
 ---
 
@@ -101,7 +108,7 @@ Run through these seven checks in order:
 
 1. **Test 1 — Plugin Discovery & AIDL Binding (No Glasses Needed Yet):**
    - Open **Settings → Plugins** → **External APK Plugins**.
-   - **Expected result:** `VITURE Beast XR` appears with toggle **On** and status **`dev.odindeck.plugin.viturebeast • v1.2.0 • Bound`** (not `Error` or `Disconnected`).
+   - **Expected result:** `VITURE Beast XR` appears with toggle **On** and status **`dev.odindeck.plugin.viturebeast • v1.3.0 • Bound`** (not `Error` or `Disconnected`).
 2. **Test 2 — USB & Display Detection:**
    - Plug your VITURE Beast glasses (or USB-C monitor) into your handheld's USB-C port.
    - Open **Settings → Dual-Screen & XR** and tap **Refresh** on **Detected Displays**.
@@ -135,5 +142,9 @@ Run through these seven checks in order:
   - Open **Settings → Dual-Screen & XR** and check the live `Pitch`, `center`, and `X / Y / Z` readout while looking straight ahead vs. looking down at your handheld. Press **Recenter Anchor** while looking straight ahead to set a fresh baseline, and confirm `Pitch` moves **more negative** than `center` when you look down.
 - **Bottom-right hardware button still goes Back:**
   - Make sure you installed the updated `v1.3.6+` OdinDeck APK (which disables Android 15 Predictive Back `enableOnBackInvokedCallback="false"` and routes `BackHandler` to Anchor Recenter). Use **`B`** (or swapped **`A`**) to go back inside OdinDeck.
+- **Wear Detection shows `Requires Beast firmware & SDK update`:**
+  - Update your VITURE Beast firmware, download VITURE XR Glasses SDK **v2.4.2+**, point `vitureSdkDir` in `local.properties` to it, and rebuild/reinstall `:viture-beast-plugin`.
+- **3D SBS UI appears stretched instead of stereoscopic:**
+  - OdinDeck only engages `SbsStereoViewport` once Android reports a double-wide external display (`3840×1080` or `3840×1200`). Toggle **3D SBS** off and back on, or verify your USB-C cable/port supports full DP Alt-Mode bandwidth.
 - **Quick Console toggles update on screen, but the glasses' physical lenses/3DoF don't change:**
   - This is expected in default **`ADAPTER_FALLBACK`** mode (no proprietary VITURE SDK bundled). Follow **Optional: Enabling Live VITURE SDK Hardware Control** above.
