@@ -41,4 +41,27 @@ class Rev31VitureBeastSessionPolicyTest {
         assertEquals(true to false, decodeHardwareWearStatus(0))
         assertEquals(true to true, decodeHardwareWearStatus(1))
     }
+
+    @Test
+    fun `imu telemetry gate defaults false and resets when callbacks drop to zero`() {
+        val gate = VitureImuTelemetryGate()
+        assertFalse(gate.isEnabled)
+        assertFalse(gate.shouldDispatchBinderSample())
+
+        gate.setEnabled(true)
+        assertTrue(gate.isEnabled)
+        assertTrue(gate.shouldDispatchBinderSample())
+
+        gate.onCallbackCountChanged(1)
+        assertTrue(gate.shouldDispatchBinderSample())
+
+        gate.onCallbackCountChanged(0)
+        assertFalse(gate.isEnabled)
+        assertFalse(gate.shouldDispatchBinderSample())
+
+        gate.setEnabled(true)
+        assertTrue(gate.shouldDispatchBinderSample())
+        gate.setEnabled(false)
+        assertFalse(gate.shouldDispatchBinderSample())
+    }
 }

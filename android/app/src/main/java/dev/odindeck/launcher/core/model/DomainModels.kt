@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -41,6 +42,7 @@ enum class ControllerFilter {
     PARTIAL_OR_FULL,
 }
 
+@Immutable
 data class FilterState(
     val query: String = "",
     val installFilter: InstallFilter = InstallFilter.ALL,
@@ -76,6 +78,7 @@ data class FilterState(
     }
 }
 
+@Immutable
 data class PlatformItem(
     val id: String,
     val slug: String,
@@ -92,6 +95,7 @@ data class PlatformItem(
     val isFavorite: Boolean = false,
 )
 
+@Immutable
 data class GameItem(
     val id: String,
     val remoteId: String,

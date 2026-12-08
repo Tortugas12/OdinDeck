@@ -1,0 +1,298 @@
+package dev.odindeck.launcher.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.display.XrLaunchPolicy
+import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
+import dev.odindeck.launcher.data.apps.InstalledAppItem
+import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
+import dev.odindeck.launcher.ui.detail.GameDetailScreen
+import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
+import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
+import dev.odindeck.launcher.ui.settings.SettingsFocusState
+import dev.odindeck.launcher.ui.settings.SettingsScreen
+import dev.odindeck.launcher.ui.stats.StatsDashboardScreen
+import dev.odindeck.launcher.ui.streaming.StreamingScreen
+
+@Immutable
+internal data class HostSideEffectCallbacks(
+    val onClearPcStreamLaunch: () -> Unit,
+    val onUpdateNav: (ConsoleNavState) -> Unit,
+    val onUpdateModal: (HostModalState) -> Unit,
+    val onResetSettingsFocus: () -> Unit,
+    val onBack: () -> Unit,
+    val onRecoverStageFocus: () -> Unit = {},
+    val onRecenterXrAnchor: () -> Unit = {},
+    val onGamepadAction: (GamepadAction) -> Unit = {},
+    val onTabFeedback: () -> Unit = {},
+    val onExitSettings: () -> Unit = {},
+)
+
+@Immutable
+internal data class HostCallbackInputs(
+    val prefs: LauncherPreferences,
+    val navState: ConsoleNavState,
+    val modalState: HostModalState,
+    val settingsFocusState: SettingsFocusState,
+    val shellState: ShellUiState,
+    val focusedPlatform: dev.odindeck.launcher.core.model.PlatformItem?,
+    val focusedApp: InstalledAppItem?,
+)
+
+@Composable
+internal fun StreamingStage(
+    navState: ConsoleNavState,
+    gridColumns: Int,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val isPcConfigured by deps.settingsViewModel.pcStreamingConfigured.collectAsStateWithLifecycle()
+    val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
+    val allStreamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val visibleServices =
+        remember(allStreamingServices, prefs.enabledStreamingServiceIds) {
+            StreamingServicesRegistry.filterVisibleForStreamingTab(allStreamingServices, prefs.enabledStreamingServiceIds)
+        }
+    StreamingScreen(
+        isPcConfigured = isPcConfigured,
+        streamingServices = visibleServices,
+        tailscaleConnected = tailscaleStatus.isConnected,
+        gridColumns = gridColumns,
+        actions =
+            StreamingActions(
+                onWakePc = deps.launcherViewModel::wakePcHost,
+                onOpenStreamingSettings = {
+                    onUpdateNav(
+                        ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_STREAMING_SERVICES),
+                    )
+                },
+                onOpenPcSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_PC_STREAMING)) },
+                onLaunchStreamingService = {
+                    deps.streamingServicesViewModel.launchService(it, deps.onLaunchIntent, deps.settingsViewModel::emitBanner)
+                },
+            ),
+    )
+}
+
+@Composable
+internal fun BiosStage(
+    deps: HostDeps,
+    onBack: () -> Unit,
+) {
+    val biosVm: BiosViewModel = hiltViewModel()
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val items by biosVm.items.collectAsStateWithLifecycle()
+    val selectedPlatform by biosVm.selectedPlatform.collectAsStateWithLifecycle()
+    val isLoading by biosVm.isLoading.collectAsStateWithLifecycle()
+    val downloadingIds by biosVm.downloadingIds.collectAsStateWithLifecycle()
+    val errorMessage by biosVm.errorMessage.collectAsStateWithLifecycle()
+    BiosBrowserScreen(
+        items = items,
+        selectedPlatform = selectedPlatform,
+        biosFolderDisplayName = prefs.baseBiosDisplayName,
+        isLoading = isLoading,
+        downloadingIds = downloadingIds,
+        errorMessage = errorMessage,
+        actions =
+            BiosActions(
+                onSelectPlatform = biosVm::selectPlatform,
+                onPickBiosFolder = deps.onPickBiosFolder,
+                onRefresh = biosVm::refresh,
+                onDownload = biosVm::downloadBios,
+                onDeleteLocal = biosVm::deleteLocalBios,
+                onBack = onBack,
+            ),
+    )
+}
+
+@Composable
+internal fun DownloadsStage(deps: HostDeps) {
+    val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
+    val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
+    val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
+    DownloadQueueScreen(
+        tasks = downloads,
+        liveProgress = liveProgress,
+        freeStorageBytes = freeStorageBytes,
+        onPause = { deps.launcherViewModel.manageDownload(it, "pause") },
+        onResume = { deps.launcherViewModel.manageDownload(it, "resume") },
+        onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
+    )
+}
+
+@Composable
+internal fun GameDetailStage(
+    gameId: String,
+    deps: HostDeps,
+    onUpdateModal: (HostModalState) -> Unit,
+    onBack: () -> Unit,
+) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val game by deps.launcherViewModel.observeGame(gameId).collectAsStateWithLifecycle(initialValue = null)
+    val achievements by deps.launcherViewModel
+        .observeAchievements(game?.raGameId)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val artworkCandidates by deps.launcherViewModel.artworkCandidates.collectAsStateWithLifecycle()
+    game?.let { current ->
+        val emulatorState by
+            remember(current.platformSlug, current.id) {
+                deps.settingsViewModel.observeGameEmulatorState(current.platformSlug, current.id)
+            }.collectAsStateWithLifecycle(initialValue = GameEmulatorUiState())
+        GameDetailScreen(
+            game = current,
+            achievements = achievements,
+            artworkCandidates = artworkCandidates,
+            emulatorState = emulatorState,
+            showRetroAchievements = prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
+            is3dSbsCapable = XrLaunchPolicy.isGame3dCapable(current.platformSlug, current.id, prefs.sbs3dGameIds),
+            actions =
+                GameDetailActions(
+                    onPrimaryAction = { deps.launchOrDownload(current) },
+                    onLaunchViaArtemis = { deps.launchOrDownload(current) },
+                    onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
+                    onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
+                    onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
+                    onToggle3dSbsCapable = {
+                        deps.launcherViewModel.companionRuntime.xrSession
+                            .toggleGame3dCapable(current.id)
+                    },
+                    onToggleFavorite = { deps.launcherViewModel.updateGameFlag(current, toggleFavorite = true) },
+                    onToggleHidden = { deps.launcherViewModel.updateGameFlag(current, toggleHidden = true) },
+                    onSearchArtwork = {
+                        deps.launcherViewModel.performArtwork(
+                            ArtworkCommand.Search(current, it, prefs.enabledScraperIds),
+                        )
+                    },
+                    onSelectArtwork = { deps.launcherViewModel.performArtwork(ArtworkCommand.Apply(current.id, it)) },
+                    onAutoScrape = { deps.launcherViewModel.performArtwork(ArtworkCommand.AutoScrape(current, prefs.enabledScraperIds)) },
+                    onScrapeSystem = {
+                        val (displayName, _) = PlatformCanonicalizer.displayNameAndAbbreviation(current.platformSlug)
+                        deps.launcherViewModel.dispatchScrape(
+                            ScrapeCommand.Platform(
+                                platformSlug = current.platformSlug,
+                                platformName = displayName,
+                                enabledScraperIds = prefs.enabledScraperIds,
+                            ),
+                        )
+                    },
+                    onRefreshRa = { deps.launcherViewModel.refreshRaForGame(current) },
+                    onSelectEmulator = { emu -> deps.settingsViewModel.updateGameEmulatorOverride(current, emu) },
+                    onResetEmulatorToDefault = { deps.settingsViewModel.updateGameEmulatorOverride(current, null) },
+                    onBack = onBack,
+                ),
+        )
+    }
+}
+
+@Composable
+internal fun StatsDashboardStage(
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onBack: () -> Unit,
+) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val snapshot by deps.launcherViewModel.statsSnapshot.collectAsStateWithLifecycle()
+    StatsDashboardScreen(
+        snapshot = snapshot,
+        onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+        onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        onBack = onBack,
+    )
+}
+
+@Composable
+internal fun SettingsStage(
+    navState: ConsoleNavState,
+    focusState: SettingsFocusState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFocusState: (SettingsFocusState) -> Unit,
+    onBack: () -> Unit,
+) {
+    val settingsVm = deps.settingsViewModel
+    val launcherVm = deps.launcherViewModel
+    val sessionBus = launcherVm.companionRuntime.sessionBus
+    val prefs by settingsVm.preferences.collectAsStateWithLifecycle()
+    val themes by settingsVm.availableThemes.collectAsStateWithLifecycle()
+    val emulators by settingsVm.detectedEmulators.collectAsStateWithLifecycle()
+    val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val rommState by settingsVm.rommConnectionState.collectAsStateWithLifecycle()
+    val pcStreamingState by settingsVm.pcStreamingState.collectAsStateWithLifecycle()
+    val scraperState by settingsVm.scraperState.collectAsStateWithLifecycle()
+    val raState by settingsVm.raState.collectAsStateWithLifecycle()
+    val tailscaleStatus by settingsVm.tailscaleStatus.collectAsStateWithLifecycle()
+    val storageBreakdown by launcherVm.storageBreakdown.collectAsStateWithLifecycle()
+    val scraperConnectionStates by settingsVm.scraperConnectionStates.collectAsStateWithLifecycle()
+    val libraryScrapeProgress by launcherVm.libraryScrapeProgress.collectAsStateWithLifecycle()
+    val companionState by sessionBus.state.collectAsStateWithLifecycle()
+    val externalPlugins by launcherVm.companionRuntime.externalPluginBridge.plugins
+        .collectAsStateWithLifecycle()
+    val storageDiagnostics by settingsVm.storageDiagnostics.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    SettingsScreen(
+        prefs = prefs,
+        availableThemes = themes,
+        emulators = emulators,
+        diagnostics = storageDiagnostics,
+        streamingServices = streamingServices,
+        rommState = rommState,
+        pcStreamingState = pcStreamingState,
+        scraperState = scraperState,
+        raState = raState,
+        tailscaleStatus = tailscaleStatus,
+        storageBreakdown = storageBreakdown,
+        scraperConnectionStates = scraperConnectionStates,
+        libraryScrapeProgress = libraryScrapeProgress,
+        detectedDisplays = companionState.detectedDisplays,
+        externalPlugins = externalPlugins,
+        xrState = companionState.xrState,
+        liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
+        initialSection = navState.settingsSection,
+        onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
+        focusState = focusState,
+        onUpdateFocusState = onUpdateFocusState,
+        actions =
+            buildHostSettingsActions(navState, prefs, deps, scope, onUpdateNav, onBack).copy(
+                onTestRootAccess = { settingsVm.verifyElevatedSaveAccess(probeRoot = true) },
+                onRequestShizukuPermission = { settingsVm.verifyElevatedSaveAccess(probeRoot = false) },
+            ),
+    )
+}
+
+@Composable
+internal fun OnboardingStage(
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    val emulators by deps.settingsViewModel.detectedEmulators.collectAsStateWithLifecycle()
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val visibleTabs = remember(prefs.enabledPluginIds) { PluginRegistry.visibleTabs(prefs.enabledPluginIds) }
+    OnboardingWizard(
+        detectedEmulatorCount = emulators.count { it.isInstalled },
+        selectedRomFolder = prefs.baseRomDisplayName,
+        onRequestHomeRole = deps.onRequestHomeRole,
+        onPickRomFolder = deps.onPickRomFolder,
+        onOpenSettings = {
+            deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
+            val finished = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs)
+            onUpdateNav(ConsoleNavReducer.openSettings(finished))
+        },
+        onFinish = {
+            deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
+            onUpdateNav(ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs))
+        },
+    )
+}

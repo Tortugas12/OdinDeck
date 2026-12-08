@@ -91,6 +91,25 @@ object ExternalPluginParsing {
     fun isProtocolCompatible(remoteVersion: Int): Boolean = remoteVersion == ExternalPluginProtocol.PROTOCOL_VERSION
 }
 
+/** Tracks active Settings diagnostic subscribers so 20 Hz IMU IPC is enabled only when needed. */
+internal class ImuTelemetryDemandTracker {
+    private var activeConsumers: Int = 0
+
+    val isEnabled: Boolean get() = activeConsumers > 0
+
+    /** Returns the new desired enabled state if a transition occurred, or null if unchanged. */
+    fun setEnabled(enabled: Boolean): Boolean? {
+        val wasEnabled = isEnabled
+        activeConsumers = if (enabled) activeConsumers + 1 else (activeConsumers - 1).coerceAtLeast(0)
+        val nowEnabled = isEnabled
+        return if (nowEnabled != wasEnabled) nowEnabled else null
+    }
+
+    fun reset() {
+        activeConsumers = 0
+    }
+}
+
 @Singleton
 class ExternalPluginBridge
     @Inject
@@ -103,6 +122,8 @@ class ExternalPluginBridge
         private val _xrState = MutableStateFlow<XrDeviceStateDto?>(null)
         private val _liveImuSample = MutableStateFlow<XrLiveImuSample?>(null)
         private val connections = java.util.concurrent.ConcurrentHashMap<String, PluginConnection>()
+        private val imuTelemetryLock = Any()
+        private val imuTelemetryDemand = ImuTelemetryDemandTracker()
         private var prefsJob: Job? = null
 
         @Volatile
@@ -138,10 +159,21 @@ class ExternalPluginBridge
         fun stop() {
             prefsJob?.cancel()
             prefsJob = null
+            synchronized(imuTelemetryLock) { imuTelemetryDemand.reset() }
             connections.keys.toList().forEach(::unbind)
             _xrState.value = null
             _liveImuSample.value = null
             xrSourcePackage = null
+        }
+
+        fun setImuTelemetryEnabled(enabled: Boolean) {
+            val transition = synchronized(imuTelemetryLock) { imuTelemetryDemand.setEnabled(enabled) } ?: return
+            if (!transition) {
+                _liveImuSample.value = null
+            }
+            scope.launch(Dispatchers.IO) {
+                sendXrCommand(XrCommandDto(XrCommandDto.SET_IMU_TELEMETRY_ENABLED, boolValue = transition))
+            }
         }
 
         fun refresh() = reconcile()
@@ -363,6 +395,10 @@ class ExternalPluginBridge
                 result.xrState?.let {
                     xrSourcePackage = pkg
                     _xrState.value = it
+                }
+                val shouldStreamImu = synchronized(imuTelemetryLock) { imuTelemetryDemand.isEnabled }
+                if (shouldStreamImu && manifest.supportsXrDisplay) {
+                    executeOn(binder, XrCommandDto(XrCommandDto.SET_IMU_TELEMETRY_ENABLED, boolValue = true))
                 }
             } catch (e: DeadObjectException) {
                 recordFailure(pkg, e)
