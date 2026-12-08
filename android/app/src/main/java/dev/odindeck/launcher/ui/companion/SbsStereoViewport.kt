@@ -67,6 +67,7 @@ fun SbsStereoViewport(
                 Modifier
                     .fillMaxSize()
                     .drawWithContent {
+                        drawContent()
                         val halfW = size.width / 2f
                         clipRect(left = 0f, top = 0f, right = halfW, bottom = size.height) {
                             translate(left = halfParallaxPx) { drawLayer(graphicsLayer) }
