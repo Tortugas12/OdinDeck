@@ -91,6 +91,7 @@ class Rev15FixesRegressionTest {
     fun `visibleSettingsSections keeps Dual-Screen and XR permanently visible`() {
         val visible = PluginRegistry.visibleSettingsSections(emptySet())
         assertTrue(ConsoleNavState.SECTION_DUAL_SCREEN in visible)
+        assertTrue(ConsoleNavState.SECTION_XR_DISPLAY in visible)
     }
 
     @Test

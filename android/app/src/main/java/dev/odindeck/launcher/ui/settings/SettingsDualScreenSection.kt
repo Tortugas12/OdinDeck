@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.display.DisplayRole
 import dev.odindeck.launcher.core.display.DualScreenAutoYieldPolicy
+import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -32,9 +33,6 @@ import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
-import dev.odindeck.plugin.XrDeviceStateDto
-import dev.odindeck.plugin.XrLiveImuSample
-import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.dualScreenSettingsItems(
@@ -45,20 +43,35 @@ internal fun LazyListScope.dualScreenSettingsItems(
     onRequestTextEdit: (String?) -> Unit,
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
-    xrState: XrDeviceStateDto? = null,
-    liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
 ) {
+    val isEnabled = prefs.isPluginEnabled(PluginId.DUAL_SCREEN_COMPANION)
     item(key = "dual_screen_header") {
         SettingsSectionHeader(
-            title = "Dual-Screen & XR Display",
-            subtitle = "Configure AYN Thor Pro bottom OLED companion, display routing, RetroArch UDP, and auto-yield.",
+            title = "Dual-Screen",
+            subtitle = "Configure AYN Thor Pro bottom OLED companion, companion app drawer, RetroArch UDP, and auto-yield.",
         )
+    }
+    item(key = "dual_screen_plugin_enable") {
+        ConsoleToggleRow(
+            label = "Enable Dual-Screen Companion",
+            checked = isEnabled,
+            focusRequester = firstControlFocus,
+            onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.DUAL_SCREEN_COMPANION, enabled) },
+        )
+    }
+    if (!isEnabled) {
+        item(key = "dual_screen_disabled_notice") {
+            PluginDisabledNoticeCard(
+                description =
+                    "Dual-Screen Companion is disabled. Your RetroArch UDP port and auto-yield exclusions are preserved.",
+            )
+        }
+        return
     }
     item(key = "dual_screen_inventory") {
         DetectedDisplaysCard(
             detectedDisplays = detectedDisplays,
             onRefreshDisplays = actions.onRefreshDisplays,
-            firstControlFocus = firstControlFocus,
         )
     }
     item(key = "dual_screen_auto_launch") {
@@ -111,9 +124,6 @@ internal fun LazyListScope.dualScreenSettingsItems(
             onRequestTextEdit = onRequestTextEdit,
             onUpdateExclusions = { next -> actions.onUpdatePrefs { it.copy(dualScreenYieldExclusions = next) } },
         )
-    }
-    item(key = "xr_display_block") {
-        XrDisplaySettingsBlock(prefs, activeEditingFieldKey, onRequestTextEdit, actions, xrState, liveImuFlow)
     }
 }
 
@@ -188,7 +198,7 @@ private fun CompanionOverlayPermissionCard(onOpenOverlaySettings: () -> Unit) {
 private fun DetectedDisplaysCard(
     detectedDisplays: List<ClassifiedDisplay>,
     onRefreshDisplays: () -> Unit,
-    firstControlFocus: FocusRequester,
+    firstControlFocus: FocusRequester? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),

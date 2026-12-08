@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -66,6 +68,7 @@ import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
+import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
@@ -92,20 +95,22 @@ import kotlinx.coroutines.flow.StateFlow
 internal enum class SettingsCategory(
     val title: String,
     val icon: ImageVector,
+    val pluginId: String? = null,
 ) {
-    PLUGINS("Plugins", Icons.Rounded.Extension),
-    ROMM("RomM Server", Icons.Rounded.Cloud),
     STORAGE("Storage & Library", Icons.Rounded.Folder),
-    PC_STREAMING("PC Streaming", Icons.Rounded.Computer),
-    STREAMING_SERVICES("Streaming Services", Icons.Rounded.LiveTv),
-    TAILSCALE("Tailscale VPN", Icons.Rounded.VpnKey),
     EMULATORS("Emulators", Icons.Rounded.Memory),
     SCRAPERS("Artwork Scrapers", Icons.Rounded.Image),
-    RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star),
-    DUAL_SCREEN("Dual-Screen & XR", Icons.Rounded.Splitscreen),
+    ROMM("RomM Server", Icons.Rounded.Cloud, PluginId.ROMM),
+    PC_STREAMING("PC Streaming", Icons.Rounded.Computer, PluginId.PC_STREAMING),
+    STREAMING_SERVICES("Streaming Services", Icons.Rounded.LiveTv, PluginId.STREAMING_HUB),
+    TAILSCALE("Tailscale VPN", Icons.Rounded.VpnKey, PluginId.TAILSCALE),
+    RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star, PluginId.RETROACHIEVEMENTS),
+    DUAL_SCREEN("Dual-Screen", Icons.Rounded.Splitscreen, PluginId.DUAL_SCREEN_COMPANION),
+    XR_DISPLAY("External & XR", Icons.Rounded.Tv),
     APPEARANCE("Appearance & Audio", Icons.Rounded.Palette),
     ROOT_SHIZUKU("Root & Shizuku", Icons.Rounded.AdminPanelSettings),
     SYSTEM("System & Device", Icons.Rounded.Gamepad),
+    EXTERNAL_PLUGINS("External Plugins", Icons.Rounded.Extension),
 }
 
 internal data class SettingsScreenData(
@@ -260,7 +265,7 @@ fun SettingsScreen(
             val normalized = SettingsFocusReducer.normalizeCategory(activeFocusState.selectedCategoryName)
             visibleCategories.firstOrNull { it.name.equals(normalized, ignoreCase = true) }
                 ?: visibleCategories.firstOrNull()
-                ?: SettingsCategory.PLUGINS
+                ?: SettingsCategory.STORAGE
         }
 
     val detailFirstFocus = remember(selectedCategory) { FocusRequester() }
@@ -448,26 +453,31 @@ private fun LazyListScope.settingsDetailItems(
     actions: SettingsActions,
 ) {
     when (selectedCategory) {
-        SettingsCategory.PLUGINS ->
-            pluginsSettingsItems(
+        SettingsCategory.STORAGE ->
+            storageSettingsItems(
                 prefs = data.prefs,
-                externalPlugins = data.externalPlugins,
+                storageBreakdown = data.storageBreakdown,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
+            )
+        SettingsCategory.EMULATORS ->
+            emulatorsSettingsItems(data.emulators, detailFirstFocus)
+        SettingsCategory.SCRAPERS ->
+            scrapersSettingsItems(
+                data = data,
+                form = forms.scraper,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
         SettingsCategory.ROMM ->
             rommSettingsItems(
-                data.rommState,
-                forms.romm,
-                activeEditingFieldKey,
-                onRequestTextEdit,
-                detailFirstFocus,
-                actions,
-            )
-        SettingsCategory.STORAGE ->
-            storageSettingsItems(
                 prefs = data.prefs,
-                storageBreakdown = data.storageBreakdown,
+                rommState = data.rommState,
+                form = forms.romm,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
@@ -485,17 +495,6 @@ private fun LazyListScope.settingsDetailItems(
             streamingServicesSettingsItems(data.prefs, data.streamingServices, detailFirstFocus, actions)
         SettingsCategory.TAILSCALE ->
             tailscaleSettingsItems(data.prefs, data.tailscaleStatus, detailFirstFocus, actions)
-        SettingsCategory.EMULATORS ->
-            emulatorsSettingsItems(data.emulators, detailFirstFocus)
-        SettingsCategory.SCRAPERS ->
-            scrapersSettingsItems(
-                data = data,
-                form = forms.scraper,
-                activeEditingFieldKey = activeEditingFieldKey,
-                onRequestTextEdit = onRequestTextEdit,
-                firstControlFocus = detailFirstFocus,
-                actions = actions,
-            )
         SettingsCategory.RETROACHIEVEMENTS ->
             retroAchievementsSettingsItems(
                 data = data,
@@ -514,6 +513,14 @@ private fun LazyListScope.settingsDetailItems(
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
+            )
+        SettingsCategory.XR_DISPLAY ->
+            xrDisplaySettingsItems(
+                prefs = data.prefs,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
                 xrState = data.xrState,
                 liveImuFlow = data.liveImuFlow,
             )
@@ -523,6 +530,13 @@ private fun LazyListScope.settingsDetailItems(
             rootShizukuSettingsItems(data.prefs, data.diagnostics, detailFirstFocus, actions)
         SettingsCategory.SYSTEM ->
             systemSettingsItems(data.prefs, detailFirstFocus, actions)
+        SettingsCategory.EXTERNAL_PLUGINS ->
+            externalPluginsSettingsItems(
+                prefs = data.prefs,
+                externalPlugins = data.externalPlugins,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
+            )
     }
 }
 
@@ -585,6 +599,7 @@ private fun SettingsCategoryRail(
                 isFirst = index == 0,
                 isLast = index == categories.lastIndex,
                 statusDotActive = resolveRailStatusDot(category, data),
+                isDisabledPlugin = category.pluginId != null && !data.prefs.isPluginEnabled(category.pluginId),
                 focusRequester = requesters[category],
                 onFocusChanged = { isFocused ->
                     if (isFocused) {
@@ -603,16 +618,25 @@ private fun SettingsCategoryRail(
 private fun resolveRailStatusDot(
     category: SettingsCategory,
     data: SettingsScreenData,
-): Boolean? =
-    when (category) {
+): Boolean? {
+    if (category.pluginId != null && !data.prefs.isPluginEnabled(category.pluginId)) {
+        return false
+    }
+    return when (category) {
         SettingsCategory.ROMM -> data.rommState.isConnected
         SettingsCategory.PC_STREAMING ->
             data.pcStreamingState.hostIp.isNotBlank() || data.pcStreamingState.tailscaleHost.isNotBlank()
+        SettingsCategory.STREAMING_SERVICES -> true
         SettingsCategory.TAILSCALE -> data.tailscaleStatus.isConnected
         SettingsCategory.SCRAPERS -> data.prefs.enabledScraperIds.isNotEmpty()
         SettingsCategory.RETROACHIEVEMENTS -> data.raState.isConfigured
+        SettingsCategory.DUAL_SCREEN -> true
+        SettingsCategory.XR_DISPLAY -> data.xrState?.isConnected == true
+        SettingsCategory.EXTERNAL_PLUGINS ->
+            data.externalPlugins.any { data.prefs.isExternalPluginEnabled(it.manifest.id) }
         else -> null
     }
+}
 
 @Composable
 private fun SettingsRailItem(
@@ -621,6 +645,7 @@ private fun SettingsRailItem(
     isFirst: Boolean,
     isLast: Boolean,
     statusDotActive: Boolean?,
+    isDisabledPlugin: Boolean,
     focusRequester: FocusRequester?,
     onFocusChanged: (Boolean) -> Unit,
     onActivate: () -> Unit,
@@ -681,6 +706,7 @@ private fun SettingsRailItem(
                 category = category,
                 isSelected = isSelected,
                 statusDotActive = statusDotActive,
+                isDisabledPlugin = isDisabledPlugin,
             )
         }
     }
@@ -691,7 +717,9 @@ private fun SettingsRailRowContent(
     category: SettingsCategory,
     isSelected: Boolean,
     statusDotActive: Boolean?,
+    isDisabledPlugin: Boolean = false,
 ) {
+    val contentAlpha = if (isDisabledPlugin && !isSelected) 0.55f else 1f
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -706,7 +734,7 @@ private fun SettingsRailRowContent(
                 } else {
                     MaterialTheme.colorScheme.primary
                 },
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(18.dp).alpha(contentAlpha),
         )
         Text(
             text = category.title,
@@ -720,7 +748,7 @@ private fun SettingsRailRowContent(
                 },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).alpha(contentAlpha),
         )
         if (statusDotActive != null) {
             Box(

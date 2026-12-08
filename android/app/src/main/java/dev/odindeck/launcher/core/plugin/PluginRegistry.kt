@@ -5,6 +5,7 @@ import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.ConsoleNavState
 import dev.odindeck.launcher.ui.ConsoleTab
+import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 
 object PluginRegistry {
     val builtinPlugins: List<PluginManifest> =
@@ -156,15 +157,21 @@ object PluginRegistry {
         }
 
     fun visibleSettingsSections(enabledPluginIds: Set<String>): List<String> =
-        ConsoleNavState.SETTINGS_SECTIONS.filter { section ->
-            when (section) {
-                ConsoleNavState.SECTION_ROMM -> PluginId.ROMM in enabledPluginIds
-                ConsoleNavState.SECTION_PC_STREAMING -> PluginId.PC_STREAMING in enabledPluginIds
-                ConsoleNavState.SECTION_STREAMING_SERVICES -> PluginId.STREAMING_HUB in enabledPluginIds
-                ConsoleNavState.SECTION_TAILSCALE -> PluginId.TAILSCALE in enabledPluginIds
-                ConsoleNavState.SECTION_RETROACHIEVEMENTS -> PluginId.RETROACHIEVEMENTS in enabledPluginIds
-                else -> true
-            }
+        if (enabledPluginIds.isEmpty()) {
+            ConsoleNavState.SETTINGS_SECTIONS
+        } else {
+            ConsoleNavState.SETTINGS_SECTIONS
+        }
+
+    fun pluginIdForSettingsSection(sectionKey: String): String? =
+        when (sectionKey.uppercase()) {
+            ConsoleNavState.SECTION_ROMM -> PluginId.ROMM
+            ConsoleNavState.SECTION_PC_STREAMING -> PluginId.PC_STREAMING
+            ConsoleNavState.SECTION_STREAMING_SERVICES -> PluginId.STREAMING_HUB
+            ConsoleNavState.SECTION_TAILSCALE -> PluginId.TAILSCALE
+            ConsoleNavState.SECTION_RETROACHIEVEMENTS -> PluginId.RETROACHIEVEMENTS
+            ConsoleNavState.SECTION_DUAL_SCREEN -> PluginId.DUAL_SCREEN_COMPANION
+            else -> null
         }
 
     fun resolveQuickActions(enabledPluginIds: Set<String>): Set<PluginQuickActionId> =
@@ -231,8 +238,9 @@ object PluginRegistry {
         section: String,
         enabledPluginIds: Set<String>,
     ): String {
+        val normalized = SettingsFocusReducer.normalizeCategory(section)
         val visible = visibleSettingsSections(enabledPluginIds)
-        return visible.firstOrNull { it.equals(section, ignoreCase = true) }
-            ?: ConsoleNavState.SECTION_PLUGINS
+        return visible.firstOrNull { it.equals(normalized, ignoreCase = true) }
+            ?: ConsoleNavState.SECTION_STORAGE
     }
 }

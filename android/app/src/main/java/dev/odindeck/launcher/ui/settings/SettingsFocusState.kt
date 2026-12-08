@@ -1,5 +1,7 @@
 package dev.odindeck.launcher.ui.settings
 
+import dev.odindeck.launcher.ui.ConsoleNavState
+
 enum class SettingsFocusZone {
     CATEGORY_RAIL,
     DETAIL_PANE,
@@ -12,7 +14,7 @@ data class SettingsFocusState(
     val focusFirstDetailControl: Boolean = false,
 ) {
     companion object {
-        const val DEFAULT_CATEGORY = "PLUGINS"
+        const val DEFAULT_CATEGORY = "STORAGE"
     }
 }
 
@@ -37,8 +39,9 @@ object SettingsFocusReducer {
     fun normalizeCategory(raw: String?): String =
         when (val normalized = raw?.trim()?.uppercase()) {
             null, "" -> SettingsFocusState.DEFAULT_CATEGORY
-            "ROMM_BIOS", "ROMM" -> "ROMM"
-            "SCRAPERS_RA", "SCRAPERS" -> "SCRAPERS"
+            "ROMM_BIOS", "ROMM" -> ConsoleNavState.SECTION_ROMM
+            "SCRAPERS_RA", "SCRAPERS" -> ConsoleNavState.SECTION_SCRAPERS
+            "PLUGINS", "EXTERNAL_PLUGINS" -> ConsoleNavState.SECTION_EXTERNAL_PLUGINS
             else -> normalized
         }
 
