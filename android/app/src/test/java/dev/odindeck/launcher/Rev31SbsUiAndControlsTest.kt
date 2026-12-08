@@ -6,8 +6,8 @@ import dev.odindeck.launcher.ui.companion.resolveSbsViewportActive
 import dev.odindeck.launcher.ui.companion.sbsDepthLabel
 import dev.odindeck.launcher.ui.companion.shouldFinishExternalMainActivity
 import dev.odindeck.launcher.ui.companion.stepSbsDepth
-import dev.odindeck.launcher.ui.components.isFloating3DofActive
-import dev.odindeck.launcher.ui.components.toggleFloating3DofTarget
+import dev.odindeck.launcher.ui.components.CYCLABLE_3DOF_MODES
+import dev.odindeck.launcher.ui.components.threeDofLabel
 import dev.odindeck.launcher.ui.settings.formatWearStatusText
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrDeviceStateDto
@@ -48,14 +48,14 @@ class Rev31SbsUiAndControlsTest {
     }
 
     @Test
-    fun `floating 3DoF helpers cover ZERO_DOF ANCHOR and SMOOTH_FOLLOW`() {
-        assertFalse(isFloating3DofActive(Xr3DofMode.ZERO_DOF))
-        assertTrue(isFloating3DofActive(Xr3DofMode.ANCHOR))
-        assertTrue(isFloating3DofActive(Xr3DofMode.SMOOTH_FOLLOW))
-
-        assertEquals(Xr3DofMode.ANCHOR, toggleFloating3DofTarget(Xr3DofMode.ZERO_DOF))
-        assertEquals(Xr3DofMode.ZERO_DOF, toggleFloating3DofTarget(Xr3DofMode.ANCHOR))
-        assertEquals(Xr3DofMode.ZERO_DOF, toggleFloating3DofTarget(Xr3DofMode.SMOOTH_FOLLOW))
+    fun `cyclable 3DoF modes expose strictly 0DoF Anchor and Smooth Follow without duplicate float mode`() {
+        assertEquals(
+            listOf(Xr3DofMode.ZERO_DOF, Xr3DofMode.ANCHOR, Xr3DofMode.SMOOTH_FOLLOW),
+            CYCLABLE_3DOF_MODES,
+        )
+        assertEquals("0DoF", threeDofLabel(Xr3DofMode.ZERO_DOF))
+        assertEquals("Anchor", threeDofLabel(Xr3DofMode.ANCHOR))
+        assertEquals("Smooth Follow", threeDofLabel(Xr3DofMode.SMOOTH_FOLLOW))
     }
 
     @Test

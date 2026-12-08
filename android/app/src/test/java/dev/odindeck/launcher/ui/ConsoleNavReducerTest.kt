@@ -108,11 +108,13 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `L1 and R1 cycle all 13 settings categories cleanly with wrap-around and legacy alias support`() {
-        assertEquals(13, ConsoleNavState.SETTINGS_SECTIONS.size)
+    fun `L1 and R1 cycle all 14 settings categories cleanly with wrap-around and legacy alias support`() {
+        assertEquals(14, ConsoleNavState.SETTINGS_SECTIONS.size)
         assertTrue(ConsoleNavState.SECTION_DUAL_SCREEN in ConsoleNavState.SETTINGS_SECTIONS)
+        assertTrue(ConsoleNavState.SECTION_XR_DISPLAY in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_ROOT_SHIZUKU in ConsoleNavState.SETTINGS_SECTIONS)
-        assertEquals(ConsoleNavState.SECTION_PLUGINS, ConsoleNavState.SETTINGS_SECTIONS.first())
+        assertEquals(ConsoleNavState.SECTION_STORAGE, ConsoleNavState.SETTINGS_SECTIONS.first())
+        assertEquals(ConsoleNavState.SECTION_EXTERNAL_PLUGINS, ConsoleNavState.SETTINGS_SECTIONS.last())
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         state = ConsoleNavReducer.openSettings(state, "ROMM_BIOS")
         assertEquals("ROMM", state.settingsSection)
@@ -129,19 +131,21 @@ class ConsoleNavReducerTest {
         }
         assertEquals(expectedOrder, visited)
 
-        // Wrap backwards from first category (PLUGINS) to last (SYSTEM)
+        // Wrap backwards from first category (STORAGE) to last (EXTERNAL_PLUGINS)
         state = ConsoleNavReducer.openSettings(state)
-        assertEquals(ConsoleNavState.SECTION_PLUGINS, state.settingsSection)
+        assertEquals(ConsoleNavState.SECTION_STORAGE, state.settingsSection)
         state = ConsoleNavReducer.cycleSettingsSection(state, forward = false)
-        assertEquals("SYSTEM", state.settingsSection)
+        assertEquals(ConsoleNavState.SECTION_EXTERNAL_PLUGINS, state.settingsSection)
 
-        // Wrap forwards from last category (SYSTEM) to first (PLUGINS)
+        // Wrap forwards from last category (EXTERNAL_PLUGINS) to first (STORAGE)
         state = ConsoleNavReducer.cycleSettingsSection(state, forward = true)
-        assertEquals(ConsoleNavState.SECTION_PLUGINS, state.settingsSection)
+        assertEquals(ConsoleNavState.SECTION_STORAGE, state.settingsSection)
 
-        // Legacy SCRAPERS_RA alias resolves to SCRAPERS
+        // Legacy SCRAPERS_RA and PLUGINS aliases resolve cleanly
         val legacyScrapers = ConsoleNavReducer.openSettings(state, "SCRAPERS_RA")
         assertEquals("SCRAPERS", legacyScrapers.settingsSection)
+        val legacyPlugins = ConsoleNavReducer.openSettings(state, "PLUGINS")
+        assertEquals(ConsoleNavState.SECTION_EXTERNAL_PLUGINS, legacyPlugins.settingsSection)
     }
 
     @Test

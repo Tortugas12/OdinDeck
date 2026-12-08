@@ -30,6 +30,7 @@ import dev.odindeck.launcher.BuildConfig
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
+import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -100,7 +101,9 @@ internal fun LazyListScope.storageSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ConsoleButton(onClick = actions.onScanLocalRoms) { Text("Scan Local ROMs") }
-            ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Browse RomM BIOS") }
+            if (prefs.isPluginEnabled(PluginId.ROMM)) {
+                ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Browse RomM BIOS") }
+            }
         }
     }
     item(key = "storage_flat_bios") {

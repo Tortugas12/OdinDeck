@@ -48,11 +48,6 @@ internal val CYCLABLE_3DOF_MODES: List<Xr3DofMode> =
 
 internal val DISPLAY_SIZE_PRESET_PERCENTS: List<Int> = listOf(75, 85, 100, 110, 120)
 
-internal fun isFloating3DofActive(mode: Xr3DofMode): Boolean = mode == Xr3DofMode.ANCHOR || mode == Xr3DofMode.SMOOTH_FOLLOW
-
-internal fun toggleFloating3DofTarget(current: Xr3DofMode): Xr3DofMode =
-    if (isFloating3DofActive(current)) Xr3DofMode.ZERO_DOF else Xr3DofMode.ANCHOR
-
 internal fun nextThreeDofMode(current: Xr3DofMode): Xr3DofMode {
     val idx = CYCLABLE_3DOF_MODES.indexOf(current)
     return if (idx < 0) Xr3DofMode.ZERO_DOF else CYCLABLE_3DOF_MODES[(idx + 1) % CYCLABLE_3DOF_MODES.size]
@@ -134,26 +129,12 @@ internal fun XrBeastControlsList(
     touchOnly: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        XrControlToggle(
-            label = "Floating 3DoF",
-            checked = isFloating3DofActive(state.threeDofMode),
-            onCheckedChange = {
-                onCommand(
-                    XrCommandDto(
-                        XrCommandDto.SET_3DOF_MODE,
-                        stringValue = toggleFloating3DofTarget(state.threeDofMode).name,
-                    ),
-                )
-            },
-            focusRequester = firstFocus,
+        XrSubGroupCaption("Tracking & Modes")
+        XrThreeDofSelectorRow(
+            currentMode = state.threeDofMode,
+            onSelectMode = { mode -> onCommand(XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = mode.name)) },
             touchOnly = touchOnly,
-        )
-        XrControlButton(
-            label = "3DoF Mode: ${threeDofLabel(state.threeDofMode)}",
-            onClick = {
-                onCommand(XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = nextThreeDofMode(state.threeDofMode).name))
-            },
-            touchOnly = touchOnly,
+            firstFocus = firstFocus,
         )
         if (state.threeDofMode == Xr3DofMode.ANCHOR) {
             XrControlButton(
@@ -183,7 +164,10 @@ internal fun XrBeastControlsList(
             onCheckedChange = onToggleUltraWide,
             touchOnly = touchOnly,
         )
-        XrDisplaySteppers(
+        XrSubGroupCaption("Screen Size")
+        XrScreenSizeControls(state = state, onCommand = onCommand, touchOnly = touchOnly)
+        XrSubGroupCaption("Lens Tint")
+        XrLensTintControls(
             state = state,
             glanceDownEnabled = glanceDownEnabled,
             onCommand = onCommand,
@@ -194,11 +178,97 @@ internal fun XrBeastControlsList(
 }
 
 @Composable
-private fun XrDisplaySteppers(
+private fun XrSubGroupCaption(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp),
+    )
+}
+
+@Composable
+private fun XrThreeDofSelectorRow(
+    currentMode: Xr3DofMode,
+    onSelectMode: (Xr3DofMode) -> Unit,
+    touchOnly: Boolean,
+    firstFocus: FocusRequester?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "3DoF Mode",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            CYCLABLE_3DOF_MODES.forEachIndexed { index, mode ->
+                val pillLabel =
+                    when (mode) {
+                        Xr3DofMode.ZERO_DOF -> "0DoF"
+                        Xr3DofMode.ANCHOR -> "Anchor"
+                        else -> "Follow"
+                    }
+                val selected = currentMode == mode
+                if (!touchOnly) {
+                    ConsoleSelectableButton(
+                        selected = selected,
+                        onClick = { onSelectMode(mode) },
+                        focusRequester = if (index == 0) firstFocus else null,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(pillLabel, maxLines = 1)
+                    }
+                } else {
+                    TouchSelectablePill(
+                        label = pillLabel,
+                        selected = selected,
+                        onClick = { onSelectMode(mode) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TouchSelectablePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentOnClick by rememberUpdatedState(onClick)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier.pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun XrScreenSizeControls(
     state: XrDeviceStateDto,
-    glanceDownEnabled: Boolean,
     onCommand: (XrCommandDto) -> Unit,
-    onToggleGlanceDown: (Boolean) -> Unit,
     touchOnly: Boolean,
 ) {
     StepperRow(
@@ -225,6 +295,16 @@ private fun XrDisplaySteppers(
         },
         touchOnly = touchOnly,
     )
+}
+
+@Composable
+private fun XrLensTintControls(
+    state: XrDeviceStateDto,
+    glanceDownEnabled: Boolean,
+    onCommand: (XrCommandDto) -> Unit,
+    onToggleGlanceDown: (Boolean) -> Unit,
+    touchOnly: Boolean,
+) {
     XrControlToggle(
         label = "Auto-Transparency (Glance-Down)",
         checked = glanceDownEnabled,

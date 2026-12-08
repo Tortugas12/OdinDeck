@@ -25,15 +25,13 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
 import dev.odindeck.launcher.core.plugin.ExternalPluginStatus
-import dev.odindeck.launcher.core.plugin.PluginManifest
-import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 
-internal fun LazyListScope.pluginsSettingsItems(
+internal fun LazyListScope.externalPluginsSettingsItems(
     prefs: LauncherPreferences,
     externalPlugins: List<DiscoveredExternalPlugin>,
     firstControlFocus: FocusRequester,
@@ -41,42 +39,14 @@ internal fun LazyListScope.pluginsSettingsItems(
 ) {
     item(key = "plugins_header") {
         SettingsSectionHeader(
-            title = "Plugins",
-            subtitle = "Enable or disable optional integrations. Disabled sources hide cleanly without deleting saved games or settings.",
-        )
-    }
-    item(key = "plugins_core_note") {
-        Surface(
-            shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = "Core features remain active at all times: Local ROMs, Emulators, Storage & Library, and Artwork Scrapers.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-    }
-    itemsIndexed(PluginRegistry.builtinPlugins, key = { _, plugin -> plugin.id }) { index, plugin ->
-        PluginToggleCard(
-            plugin = plugin,
-            enabled = prefs.isPluginEnabled(plugin.id),
-            focusRequester = if (index == 0) firstControlFocus else null,
-            onToggle = { checked -> actions.onTogglePlugin(plugin.id, checked) },
-        )
-    }
-    item(key = "plugins_external_header") {
-        SettingsSectionHeader(
-            title = "External APK Plugins (dev.odindeck.PLUGIN)",
-            subtitle = "Companion apps that extend ${BrandConfig.appName} over a secure bound-service bridge.",
+            title = "External Plugins",
+            subtitle = "Companion APK plugins (dev.odindeck.PLUGIN) that extend ${BrandConfig.appName} over a bound-service bridge.",
         )
     }
     item(key = "plugins_external_refresh") {
         ConsoleTonalButton(
             onClick = actions.onRefreshExternalPlugins,
+            focusRequester = firstControlFocus,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Refresh External Plugins")
@@ -84,10 +54,10 @@ internal fun LazyListScope.pluginsSettingsItems(
     }
     if (externalPlugins.isEmpty()) {
         item(key = "plugins_external_empty") {
-            Text(
-                text = "No external plugin APKs installed.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            PluginDisabledNoticeCard(
+                description =
+                    "No external plugin APKs installed. Companion plugins (such as VITURE Beast XR Plugin) " +
+                        "appear here automatically once installed.",
             )
         }
     } else {
@@ -110,48 +80,7 @@ internal fun LazyListScope.pluginsSettingsItems(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text("Reset Plugins to Defaults", fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
-private fun PluginToggleCard(
-    plugin: PluginManifest,
-    enabled: Boolean,
-    focusRequester: FocusRequester?,
-    onToggle: (Boolean) -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ConsoleToggleRow(
-                label = plugin.name,
-                checked = enabled,
-                focusRequester = focusRequester,
-                onCheckedChange = onToggle,
-            )
-            Text(
-                text = plugin.summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val caption = listOfNotNull(plugin.category, plugin.badgeNote).joinToString(" • ")
-            if (caption.isNotBlank()) {
-                Text(
-                    text = caption,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+            Text("Reset Integrations to Defaults", fontWeight = FontWeight.SemiBold)
         }
     }
 }

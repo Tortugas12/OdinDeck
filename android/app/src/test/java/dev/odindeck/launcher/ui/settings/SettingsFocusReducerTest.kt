@@ -8,15 +8,16 @@ import org.junit.jupiter.api.Test
 
 class SettingsFocusReducerTest {
     @Test
-    fun `starts on category rail with requested, normalized legacy, or default PLUGINS section`() {
+    fun `starts on category rail with requested, normalized legacy, or default STORAGE section`() {
         val defaultState = SettingsFocusReducer.initial()
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, defaultState.zone)
-        assertEquals("PLUGINS", defaultState.selectedCategoryName)
+        assertEquals("STORAGE", defaultState.selectedCategoryName)
         assertNull(defaultState.editingFieldKey)
         assertFalse(defaultState.focusFirstDetailControl)
 
         assertEquals("ROMM", SettingsFocusReducer.initial("ROMM_BIOS").selectedCategoryName)
         assertEquals("SCRAPERS", SettingsFocusReducer.initial("SCRAPERS_RA").selectedCategoryName)
+        assertEquals("EXTERNAL_PLUGINS", SettingsFocusReducer.initial("PLUGINS").selectedCategoryName)
 
         val customState = SettingsFocusReducer.initial("PC_STREAMING")
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, customState.zone)

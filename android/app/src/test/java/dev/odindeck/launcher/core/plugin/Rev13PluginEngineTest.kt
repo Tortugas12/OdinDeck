@@ -93,44 +93,41 @@ class Rev13PluginEngineTest {
     }
 
     @Test
-    fun `visibleSettingsSections keeps core sections permanent and cycles visible pages cleanly`() {
+    fun `visibleSettingsSections keeps all 14 sections permanent and cycles cleanly`() {
         val allDisabled = emptySet<String>()
-        val coreOnly = PluginRegistry.visibleSettingsSections(allDisabled)
-        assertEquals(
-            listOf(
-                ConsoleNavState.SECTION_PLUGINS,
-                ConsoleNavState.SECTION_STORAGE,
-                ConsoleNavState.SECTION_EMULATORS,
-                ConsoleNavState.SECTION_SCRAPERS,
-                ConsoleNavState.SECTION_DUAL_SCREEN,
-                ConsoleNavState.SECTION_APPEARANCE,
-                ConsoleNavState.SECTION_ROOT_SHIZUKU,
-                ConsoleNavState.SECTION_SYSTEM,
-            ),
-            coreOnly,
-        )
+        val visible = PluginRegistry.visibleSettingsSections(allDisabled)
+        assertEquals(ConsoleNavState.SETTINGS_SECTIONS, visible)
+        assertEquals(14, visible.size)
 
         assertEquals(
-            ConsoleNavState.SECTION_PLUGINS,
+            ConsoleNavState.SECTION_ROMM,
             PluginRegistry.sanitizeSettingsSection("ROMM", allDisabled),
         )
         assertEquals(
-            ConsoleNavState.SECTION_PLUGINS,
-            SettingsFocusReducer.sanitizeCategory("ROMM_BIOS", coreOnly),
+            ConsoleNavState.SECTION_STORAGE,
+            PluginRegistry.sanitizeSettingsSection("UNKNOWN", allDisabled),
+        )
+        assertEquals(
+            ConsoleNavState.SECTION_ROMM,
+            SettingsFocusReducer.sanitizeCategory("ROMM_BIOS", visible),
         )
         assertEquals(
             ConsoleNavState.SECTION_SCRAPERS,
-            SettingsFocusReducer.sanitizeCategory("SCRAPERS_RA", coreOnly),
+            SettingsFocusReducer.sanitizeCategory("SCRAPERS_RA", visible),
+        )
+        assertEquals(
+            ConsoleNavState.SECTION_EXTERNAL_PLUGINS,
+            SettingsFocusReducer.sanitizeCategory("PLUGINS", visible),
         )
 
         var navState = ConsoleNavReducer.openSettings(ConsoleNavReducer.initial(true, "HOME"))
-        assertEquals(ConsoleNavState.SECTION_PLUGINS, navState.settingsSection)
-        navState = ConsoleNavReducer.cycleSettingsSection(navState, forward = true, visibleSections = coreOnly)
         assertEquals(ConsoleNavState.SECTION_STORAGE, navState.settingsSection)
-        navState = ConsoleNavReducer.cycleSettingsSection(navState, forward = false, visibleSections = coreOnly)
-        assertEquals(ConsoleNavState.SECTION_PLUGINS, navState.settingsSection)
-        navState = ConsoleNavReducer.cycleSettingsSection(navState, forward = false, visibleSections = coreOnly)
-        assertEquals(ConsoleNavState.SECTION_SYSTEM, navState.settingsSection)
+        navState = ConsoleNavReducer.cycleSettingsSection(navState, forward = true, visibleSections = visible)
+        assertEquals(ConsoleNavState.SECTION_EMULATORS, navState.settingsSection)
+        navState = ConsoleNavReducer.cycleSettingsSection(navState, forward = false, visibleSections = visible)
+        assertEquals(ConsoleNavState.SECTION_STORAGE, navState.settingsSection)
+        navState = ConsoleNavReducer.cycleSettingsSection(navState, forward = false, visibleSections = visible)
+        assertEquals(ConsoleNavState.SECTION_EXTERNAL_PLUGINS, navState.settingsSection)
     }
 
     @Test

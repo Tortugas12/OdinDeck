@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -146,13 +147,14 @@ private fun QuickDrawerContent(
     displayUi: QuickDrawerDisplayUi,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    val hasAnyPluginAction =
-        PluginQuickActionId.TAILSCALE_TOGGLE in quickActions ||
-            PluginQuickActionId.WAKE_PC in quickActions ||
-            PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions ||
-            (PluginQuickActionId.COMPANION_BLACKOUT in quickActions && displayUi.hasCompanionDisplay)
+    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
+    val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
+    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
+    val showConnectivity = showTailscale || showWakePc || showUsbAnywhere
     val connectedXr = displayUi.xrUi?.takeIf { it.xrState.isConnected }
     val showHandheldToggle = displayUi.hasExternalDisplay || connectedXr != null
+    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions && displayUi.hasCompanionDisplay
+    val showDisplays = showHandheldToggle || showCompanionBlackout
     Column(
         modifier =
             Modifier
@@ -169,56 +171,93 @@ private fun QuickDrawerContent(
                 .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Quick Console", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            ConsoleTextButton(onClick = callbacks.onDismiss) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
-            }
-        }
-        if (hasAnyPluginAction) {
-            QuickDrawerPluginActions(
+        QuickDrawerHeader(onDismiss = callbacks.onDismiss)
+        if (showConnectivity) {
+            QuickDrawerConnectivityCard(
                 tailscaleConnected = tailscaleConnected,
-                quickActions = quickActions,
+                showTailscale = showTailscale,
+                showWakePc = showWakePc,
+                showUsbAnywhere = showUsbAnywhere,
                 firstFocus = firstFocus,
-                hasCompanionDisplay = displayUi.hasCompanionDisplay,
-                isCompanionBlackedOut = displayUi.isCompanionBlackedOut,
                 callbacks = callbacks,
             )
         }
         if (connectedXr != null) {
-            QuickConsoleXrSection(
-                ui = connectedXr,
-                firstFocus = if (!hasAnyPluginAction) firstFocus else null,
-                onCommand = callbacks.onXrCommand,
-                onToggleUltraWide = callbacks.onToggleUltraWide,
-                onToggleGlanceDown = callbacks.onToggleGlanceDown,
-                onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
-            )
+            QuickDrawerSectionCard("XR Glasses") {
+                QuickConsoleXrSection(
+                    ui = connectedXr,
+                    firstFocus = if (!showConnectivity) firstFocus else null,
+                    onCommand = callbacks.onXrCommand,
+                    onToggleUltraWide = callbacks.onToggleUltraWide,
+                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
+                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
+                )
+            }
         }
-        if (showHandheldToggle) {
-            HandheldScreenModeButton(
-                mode = displayUi.handheldExternalMode,
-                focusRequester = if (!hasAnyPluginAction && connectedXr == null) firstFocus else null,
-                onClick = callbacks.onToggleHandheldScreen,
+        if (showDisplays) {
+            QuickDrawerDisplaysCard(
+                showHandheldToggle = showHandheldToggle,
+                showCompanionBlackout = showCompanionBlackout,
+                displayUi = displayUi,
+                firstFocus = if (!showConnectivity && connectedXr == null) firstFocus else null,
+                callbacks = callbacks,
             )
         }
         if (scrapeProgress.isRunning) {
             QuickDrawerScrapeCard(scrapeProgress = scrapeProgress, onCancel = callbacks.onCancelScrape)
         }
-        QuickDrawerStorageAndDownloads(
-            activeDownloadCount = activeDownloadCount,
-            freeStorageBytes = freeStorageBytes,
-            downloadsFocusRequester = if (!hasAnyPluginAction && connectedXr == null && !showHandheldToggle) firstFocus else null,
-            onOpenDownloads = {
-                callbacks.onDismiss()
-                callbacks.onOpenDownloads()
-            },
-        )
-        QuickDrawerShortcuts(callbacks = callbacks)
+        QuickDrawerSectionCard("System & Shortcuts") {
+            QuickDrawerStorageAndDownloads(
+                activeDownloadCount = activeDownloadCount,
+                freeStorageBytes = freeStorageBytes,
+                downloadsFocusRequester = if (!showConnectivity && connectedXr == null && !showDisplays) firstFocus else null,
+                onOpenDownloads = {
+                    callbacks.onDismiss()
+                    callbacks.onOpenDownloads()
+                },
+            )
+            QuickDrawerShortcuts(callbacks = callbacks)
+        }
+    }
+}
+
+@Composable
+private fun QuickDrawerHeader(onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Quick Console", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        ConsoleTextButton(onClick = onDismiss) {
+            Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickDrawerSectionCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
+        }
     }
 }
 
@@ -244,71 +283,87 @@ private fun HandheldScreenModeButton(
 }
 
 @Composable
-private fun QuickDrawerPluginActions(
+private fun QuickDrawerConnectivityCard(
     tailscaleConnected: Boolean,
-    quickActions: Set<PluginQuickActionId>,
+    showTailscale: Boolean,
+    showWakePc: Boolean,
+    showUsbAnywhere: Boolean,
     firstFocus: FocusRequester,
-    hasCompanionDisplay: Boolean,
-    isCompanionBlackedOut: Boolean,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
-    val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
-    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
-    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions && hasCompanionDisplay
     val firstAction =
         when {
             showTailscale -> PluginQuickActionId.TAILSCALE_TOGGLE
             showWakePc -> PluginQuickActionId.WAKE_PC
             showUsbAnywhere -> PluginQuickActionId.OPEN_USB_ANYWHERE
-            showCompanionBlackout -> PluginQuickActionId.COMPANION_BLACKOUT
             else -> null
         }
-    if (showTailscale) {
-        ConsoleToggleRow(
-            label = "Tailscale VPN",
-            checked = tailscaleConnected,
-            focusRequester = if (firstAction == PluginQuickActionId.TAILSCALE_TOGGLE) firstFocus else null,
-            onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
-        )
-    }
-    if (showWakePc) {
-        ConsoleButton(
-            onClick = {
-                callbacks.onWakePc()
-                callbacks.onDismiss()
-            },
-            focusRequester = if (firstAction == PluginQuickActionId.WAKE_PC) firstFocus else null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Wake Gaming PC")
+    QuickDrawerSectionCard("Connectivity & PC") {
+        if (showTailscale) {
+            ConsoleToggleRow(
+                label = "Tailscale VPN",
+                checked = tailscaleConnected,
+                focusRequester = if (firstAction == PluginQuickActionId.TAILSCALE_TOGGLE) firstFocus else null,
+                onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
+            )
+        }
+        if (showWakePc) {
+            ConsoleButton(
+                onClick = {
+                    callbacks.onWakePc()
+                    callbacks.onDismiss()
+                },
+                focusRequester = if (firstAction == PluginQuickActionId.WAKE_PC) firstFocus else null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Wake Gaming PC")
+            }
+        }
+        if (showUsbAnywhere) {
+            ConsoleTonalButton(
+                onClick = {
+                    callbacks.onDismiss()
+                    callbacks.onOpenUsbAnywhere()
+                },
+                focusRequester = if (firstAction == PluginQuickActionId.OPEN_USB_ANYWHERE) firstFocus else null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open USBAnywhere")
+            }
         }
     }
-    if (showUsbAnywhere) {
-        ConsoleTonalButton(
-            onClick = {
-                callbacks.onDismiss()
-                callbacks.onOpenUsbAnywhere()
-            },
-            focusRequester = if (firstAction == PluginQuickActionId.OPEN_USB_ANYWHERE) firstFocus else null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Open USBAnywhere")
+}
+
+@Composable
+private fun QuickDrawerDisplaysCard(
+    showHandheldToggle: Boolean,
+    showCompanionBlackout: Boolean,
+    displayUi: QuickDrawerDisplayUi,
+    firstFocus: FocusRequester?,
+    callbacks: QuickConsoleDrawerCallbacks,
+) {
+    QuickDrawerSectionCard("Displays") {
+        if (showHandheldToggle) {
+            HandheldScreenModeButton(
+                mode = displayUi.handheldExternalMode,
+                focusRequester = firstFocus,
+                onClick = callbacks.onToggleHandheldScreen,
+            )
         }
-    }
-    if (showCompanionBlackout) {
-        ConsoleTonalButton(
-            onClick = callbacks.onToggleCompanionBlackout,
-            focusRequester = if (firstAction == PluginQuickActionId.COMPANION_BLACKOUT) firstFocus else null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(if (isCompanionBlackedOut) "Wake Bottom Screen" else "Blackout Bottom Screen")
+        if (showCompanionBlackout) {
+            ConsoleTonalButton(
+                onClick = callbacks.onToggleCompanionBlackout,
+                focusRequester = if (!showHandheldToggle) firstFocus else null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (displayUi.isCompanionBlackedOut) "Wake Bottom Screen" else "Blackout Bottom Screen")
+            }
         }
     }
 }
