@@ -2,6 +2,7 @@ package dev.odindeck.launcher.data.saves
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.runtime.Immutable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.runCatchingCancellable
@@ -37,6 +38,7 @@ enum class ConflictResolution {
     BACKUP_BOTH_KEEP_LOCAL,
 }
 
+@Immutable
 data class SaveConflict(
     val gameId: String,
     val romId: Long,

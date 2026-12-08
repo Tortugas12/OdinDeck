@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
@@ -74,6 +75,7 @@ import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import dev.odindeck.launcher.ui.systems.SystemMiniBadge
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+import kotlinx.coroutines.flow.StateFlow
 
 val LocalShowRetroAchievements = compositionLocalOf { true }
 
@@ -112,6 +114,15 @@ fun resolveTileVisualState(isInstalled: Boolean): TileVisualState =
     } else {
         TileVisualState(saturation = 0f, alpha = 0.48f, showCloudBadge = true)
     }
+
+@Composable
+fun HeroBackdrop(
+    heroUrlFlow: StateFlow<String?>,
+    modifier: Modifier = Modifier,
+) {
+    val heroUrl by heroUrlFlow.collectAsStateWithLifecycle()
+    HeroBackdrop(heroUrl = heroUrl, modifier = modifier)
+}
 
 @Composable
 fun HeroBackdrop(

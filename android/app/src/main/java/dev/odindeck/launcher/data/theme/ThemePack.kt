@@ -2,6 +2,7 @@ package dev.odindeck.launcher.data.theme
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -26,6 +27,7 @@ import javax.inject.Singleton
 
 private val Context.themeDataStore by preferencesDataStore(name = "odindeck_theme_prefs")
 
+@Immutable
 @Serializable
 data class ThemePack(
     val id: String,
@@ -49,6 +51,7 @@ data class ThemePack(
     val packDirPath: String? = null,
 )
 
+@Immutable
 data class LauncherPreferences(
     val activeThemeId: String = BUILTIN_DARK_ID,
     val customThemeJson: String? = null,

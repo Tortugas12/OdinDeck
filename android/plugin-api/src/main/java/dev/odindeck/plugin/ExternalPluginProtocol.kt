@@ -73,6 +73,7 @@ data class XrCommandDto(
         const val SET_DIMMING_LEVEL = "SET_DIMMING_LEVEL"
         const val SET_GLANCE_DOWN_CONFIG = "SET_GLANCE_DOWN_CONFIG"
         const val SET_MANUAL_TRANSPARENT = "SET_MANUAL_TRANSPARENT"
+        const val SET_IMU_TELEMETRY_ENABLED = "SET_IMU_TELEMETRY_ENABLED"
         const val RECENTER_DOF = "RECENTER_DOF"
         const val GET_XR_STATE = "GET_XR_STATE"
     }

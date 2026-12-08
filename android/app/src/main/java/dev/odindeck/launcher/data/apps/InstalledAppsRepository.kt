@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.graphics.drawable.Drawable
 import android.os.Process
+import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -33,6 +34,7 @@ enum class AppCategory(
     APP("Android Apps", "Apps"),
 }
 
+@Immutable
 data class InstalledAppItem(
     val packageName: String,
     val label: String,

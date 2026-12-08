@@ -1,0 +1,289 @@
+package dev.odindeck.launcher.ui
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.MainActivity
+import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.core.plugin.PluginHudBadgeId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.input.ConsoleFeedbackManager
+import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.shouldTriggerStageFocusRecovery
+import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
+import dev.odindeck.launcher.ui.settings.SettingsFocusState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+
+@Composable
+internal fun rememberActiveConsoleSlug(
+    navState: ConsoleNavState,
+    focusedPlatform: PlatformItem?,
+    deps: HostDeps,
+): String? {
+    var lastConsoleSlug by remember { mutableStateOf<String?>(null) }
+    val slug: String? =
+        when (val dest = navState.currentDestination) {
+            is TabDestination.GameDetail ->
+                remember(dest.gameId) { deps.launcherViewModel.observeGamePlatformSlug(dest.gameId) }
+                    .collectAsStateWithLifecycle(initialValue = null)
+                    .value
+            is TabDestination.SystemCatalog ->
+                remember(dest.platformId) {
+                    deps.launcherViewModel.platforms
+                        .map { PlatformCanonicalizer.resolveCanonicalSlugForPlatformId(dest.platformId, it) }
+                        .distinctUntilChanged()
+                }.collectAsStateWithLifecycle(initialValue = null).value
+            TabDestination.StatsDashboard -> null
+            is TabDestination.Root -> {
+                val focusedGameSlug by
+                    remember(deps.launcherViewModel) {
+                        deps.launcherViewModel.focusedGame
+                            .map { it?.platformSlug }
+                            .distinctUntilChanged()
+                    }.collectAsStateWithLifecycle(initialValue = null)
+                focusedPlatform?.let { it.fsSlug.ifBlank { it.slug } } ?: focusedGameSlug
+            }
+        }
+    return (slug?.takeIf(String::isNotBlank)?.let(PlatformCanonicalizer::canonicalSlug) ?: lastConsoleSlug)
+        .also { if (it != null) lastConsoleSlug = it }
+}
+
+@Composable
+internal fun rememberHostCallbacks(
+    deps: HostDeps,
+    inputs: HostCallbackInputs,
+    setters: HostStateSetters,
+): HostSideEffectCallbacks {
+    val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
+    val xrSession = deps.launcherViewModel.companionRuntime.xrSession
+    val rootView = LocalView.current
+    val latest = rememberUpdatedState(inputs)
+    val applyNav: (ConsoleNavState) -> Unit =
+        remember(deps) {
+            { updated ->
+                val cur = latest.value
+                if (updated.activeTab != cur.navState.activeTab) deps.launcherViewModel.updateFocusedGame(null)
+                if (!updated.showFilterBar) setters.onFilterEditingChanged(null)
+                setters.onSettingsFocusChanged(
+                    HostNavCoordinator.syncSettingsFocus(cur.navState, updated, cur.settingsFocusState),
+                )
+                setters.onNavChanged(updated)
+            }
+        }
+    val performBack: () -> Unit =
+        remember(deps, feedback, rootView) {
+            {
+                val cur = latest.value
+                val dismiss = {
+                    val overlay =
+                        HostNavCoordinator.dismissTopOverlay(
+                            cur.shellState.activeConflict,
+                            xrSession.pendingGame.value,
+                            xrSession::clearPrompt,
+                            cur.modalState,
+                        )
+                    setters.onModalChanged(overlay)
+                }
+                val backFx = { feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
+                HostNavCoordinator.dispatchBack(
+                    cur.shellState,
+                    { setters.onFilterEditingChanged(null) },
+                    setters.onSettingsFocusChanged,
+                    dismiss,
+                    applyNav,
+                    backFx,
+                )
+            }
+        }
+    val recenterXrAnchor: () -> Unit =
+        remember(deps, xrSession) { { HostNavCoordinator.recenterXrAnchorIfAnchored(deps, xrSession) } }
+    val onResetSettings = remember { { setters.onSettingsFocusChanged(SettingsFocusReducer.initial()) } }
+    val dispatchGamepadAction =
+        rememberGamepadActionDispatcher(deps, latest, applyNav, setters.onModalChanged, onResetSettings, performBack, recenterXrAnchor)
+    val onTabFeedback: () -> Unit =
+        remember(feedback, rootView) {
+            { feedback.onTabSwitch(rootView, latest.value.prefs.hapticsEnabled, latest.value.prefs.sfxEnabled) }
+        }
+    val onExitSettings: () -> Unit =
+        remember(applyNav, feedback, rootView) {
+            {
+                val cur = latest.value
+                onResetSettings()
+                feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
+                applyNav(ConsoleNavReducer.onBack(cur.navState, hasModalOpen = false).state)
+            }
+        }
+    return remember(applyNav, performBack, recenterXrAnchor, dispatchGamepadAction, onTabFeedback, onExitSettings) {
+        HostSideEffectCallbacks(
+            setters.onClearPcStreamLaunch,
+            applyNav,
+            setters.onModalChanged,
+            onResetSettings,
+            performBack,
+            setters.onRecoverStageFocus,
+            recenterXrAnchor,
+            dispatchGamepadAction,
+            onTabFeedback,
+            onExitSettings,
+        )
+    }
+}
+
+@Composable
+private fun rememberGamepadActionDispatcher(
+    deps: HostDeps,
+    latest: State<HostCallbackInputs>,
+    applyNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onResetSettingsFocus: () -> Unit,
+    onBack: () -> Unit,
+    recenterXrAnchor: () -> Unit,
+): (GamepadAction) -> Unit {
+    val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
+    val rootView = LocalView.current
+    return remember(deps, applyNav, onBack, recenterXrAnchor, feedback, rootView) {
+        { action ->
+            val cur = latest.value
+            val focus = HostFocusState(deps.launcherViewModel.focusedGame.value, cur.focusedPlatform, cur.focusedApp)
+            val tabs = PluginRegistry.visibleTabs(cur.prefs.enabledPluginIds)
+            val sections = PluginRegistry.visibleSettingsSections(cur.prefs.enabledPluginIds)
+            val tabFx = { feedback.onTabSwitch(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
+            val confirmFx = { feedback.onConfirm(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
+            HostNavCoordinator.handleGlobalGamepadAction(
+                action,
+                cur.shellState.navState,
+                focus,
+                cur.shellState.modalState,
+                tabs,
+                sections,
+                applyNav,
+                onUpdateModal,
+                onResetSettingsFocus,
+                onBack,
+                tabFx,
+                confirmFx,
+                recenterXrAnchor,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun collectShellUiState(
+    navState: ConsoleNavState,
+    prefs: LauncherPreferences,
+    modalState: HostModalState,
+    settingsFocusState: SettingsFocusState,
+    filterEditingFieldKey: String?,
+    deps: HostDeps,
+): ShellUiState {
+    val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
+    val activeDownloadCount by deps.launcherViewModel.activeDownloadCount.collectAsStateWithLifecycle()
+    val launcherBanner by deps.launcherViewModel.statusBanner.collectAsStateWithLifecycle()
+    val settingsBanner by deps.settingsViewModel.statusBanner.collectAsStateWithLifecycle()
+    val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
+    val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
+    val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
+    return ShellUiState(
+        navState,
+        isSyncing,
+        activeDownloadCount,
+        prefs.swapNintendoButtons,
+        selectLatestBanner(launcherBanner, settingsBanner),
+        activeConflict,
+        modalState,
+        settingsFocusState,
+        filterEditingFieldKey,
+        tailscaleStatus.isConnected,
+        remember(prefs.enabledPluginIds) { PluginRegistry.visibleTabs(prefs.enabledPluginIds) },
+        remember(prefs.enabledPluginIds) { PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds) },
+        freeStorageBytes,
+        prefs.gridColumns,
+    )
+}
+
+@Composable
+internal fun OdinDeckSideEffects(
+    deps: HostDeps,
+    shellState: ShellUiState,
+    lastLaunchWasPcStream: Boolean,
+    streams: HostEventStreams,
+    mainStageHasFocus: Boolean,
+    prefs: LauncherPreferences,
+    feedback: ConsoleFeedbackManager,
+    callbacks: HostSideEffectCallbacks,
+) {
+    val rootView = LocalView.current
+    val context = LocalContext.current
+    val latestShellState by rememberUpdatedState(shellState)
+    val latestLastLaunchWasPcStream by rememberUpdatedState(lastLaunchWasPcStream)
+    val latestMainStageHasFocus by rememberUpdatedState(mainStageHasFocus)
+    val latestPrefs by rememberUpdatedState(prefs)
+    val latestCallbacks by rememberUpdatedState(callbacks)
+    val sessionBus = deps.launcherViewModel.companionRuntime.sessionBus
+    BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onRecenterXrAnchor() }
+    LaunchedEffect(streams.focusRecoveryEvents, sessionBus) {
+        val tabChanges =
+            sessionBus.state
+                .map { it.activeCardIndex }
+                .distinctUntilChanged()
+                .map { Unit }
+        merge(streams.focusRecoveryEvents, tabChanges).collect {
+            val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
+            if (shouldTriggerStageFocusRecovery(latestShellState.modalState.hasAnyOpen, latestMainStageHasFocus, inGameExternal)) {
+                latestCallbacks.onRecoverStageFocus()
+            }
+        }
+    }
+    LaunchedEffect(deps.launcherViewModel.companionEffects) {
+        deps.launcherViewModel.companionEffects.collect { effect ->
+            when (effect) {
+                is CompanionHostEffect.LaunchIntent -> deps.onLaunchIntent(effect.intent)
+                CompanionHostEffect.ReturnToLauncher -> {
+                    val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    runCatching { context.startActivity(Intent(context, MainActivity::class.java).addFlags(flags)) }
+                }
+            }
+        }
+    }
+    LaunchedEffect(shellState.activeBanner?.id) {
+        val banner = shellState.activeBanner ?: return@LaunchedEffect
+        if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
+        delay(4_000L)
+        deps.launcherViewModel.postBanner(null)
+        deps.settingsViewModel.emitBanner(null)
+    }
+    LaunchedEffect(streams.resumeEvents) {
+        streams.resumeEvents.collect { nowMs ->
+            deps.streamingServicesViewModel.refresh()
+            if (latestLastLaunchWasPcStream) {
+                latestCallbacks.onClearPcStreamLaunch()
+                deps.launcherViewModel.triggerUsbAnywhereUndoIfNeeded()
+            }
+            deps.launcherViewModel.onAppResumedFromGame(
+                nowMs,
+                latestPrefs.allowRootSaves,
+                latestPrefs.allowShizukuSaves,
+                latestPrefs.raHardcoreGuard,
+            )
+        }
+    }
+    LaunchedEffect(streams.gamepadActions) {
+        streams.gamepadActions.collect { latestCallbacks.onGamepadAction(it) }
+    }
+}

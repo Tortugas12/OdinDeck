@@ -1,18 +1,25 @@
 package dev.odindeck.launcher.ui
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 sealed interface TabDestination {
+    @Immutable
     data class Root(
         val tab: ConsoleTab,
     ) : TabDestination
 
+    @Immutable
     data class SystemCatalog(
         val platformId: String,
     ) : TabDestination
 
+    @Immutable
     data class GameDetail(
         val gameId: String,
     ) : TabDestination
 
+    @Immutable
     data object StatsDashboard : TabDestination
 }
 
@@ -24,11 +31,13 @@ enum class BackEffect {
     CONSUMED_AT_TAB_ROOT,
 }
 
+@Immutable
 data class BackResult(
     val state: ConsoleNavState,
     val effect: BackEffect,
 )
 
+@Immutable
 data class ConsoleNavState(
     val showOnboarding: Boolean = false,
     val activeTab: ConsoleTab = ConsoleTab.HOME,

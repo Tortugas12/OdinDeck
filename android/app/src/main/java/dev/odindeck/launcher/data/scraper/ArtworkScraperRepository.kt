@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.data.scraper
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -58,6 +59,7 @@ enum class ArtworkKind {
     HERO_BANNER,
 }
 
+@Immutable
 data class ArtworkCandidate(
     val source: String,
     val kind: ArtworkKind,
@@ -72,6 +74,7 @@ data class BatchScrapeSummary(
     val failedCount: Int,
 )
 
+@Immutable
 data class ScraperConnectionStatus(
     val provider: String,
     val isConfigured: Boolean,
@@ -79,6 +82,7 @@ data class ScraperConnectionStatus(
     val detail: String,
 )
 
+@Immutable
 data class LibraryScrapeProgress(
     val isRunning: Boolean = false,
     val current: Int = 0,

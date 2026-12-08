@@ -25,6 +25,7 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
 import dev.odindeck.launcher.data.db.CollectionEntity
 import dev.odindeck.launcher.data.db.CollectionGameCrossRef
+import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
@@ -73,6 +74,16 @@ sealed interface CompanionHostEffect {
 
     data object ReturnToLauncher : CompanionHostEffect
 }
+
+internal fun countActiveDownloads(progressMap: Map<String, DownloadProgress>): Int =
+    progressMap.values.count { progress ->
+        progress.status == DownloadStatus.QUEUED ||
+            progress.status == DownloadStatus.DOWNLOADING ||
+            progress.status == DownloadStatus.EXTRACTING
+    }
+
+internal fun LauncherViewModel.observeGamePlatformSlug(gameId: String): Flow<String?> =
+    observeGame(gameId).map { it?.platformSlug }.distinctUntilChanged()
 
 @HiltViewModel
 class LauncherViewModel
@@ -277,6 +288,11 @@ class LauncherViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val liveDownloadProgress: StateFlow<Map<String, DownloadProgress>> = downloadEngine.liveProgress
+        val activeDownloadCount: StateFlow<Int> =
+            liveDownloadProgress
+                .map(::countActiveDownloads)
+                .distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
         val activeSaveConflict: StateFlow<SaveConflict?> = saveSyncEngine.activeConflict
 
         private val _selectedPlatformId = MutableStateFlow<String?>(null)

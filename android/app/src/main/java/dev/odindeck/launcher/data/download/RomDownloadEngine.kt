@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.data.download
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
@@ -35,6 +36,7 @@ import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
 
+@Immutable
 data class DownloadProgress(
     val taskId: String,
     val gameId: String,

@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
@@ -37,6 +39,7 @@ import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+@Stable
 internal data class HostDeps(
     val onLaunchIntent: (Intent) -> Unit,
     val onRequestHomeRole: () -> Unit,
@@ -83,6 +86,7 @@ internal fun resolveActiveDrawerFocusTarget(
         else -> null
     }
 
+@Immutable
 data class GamepadHintBarLayout(
     val leftPinned: List<GamepadHint> = emptyList(),
     val contextual: List<GamepadHint> = emptyList(),
@@ -337,6 +341,7 @@ internal fun buildHostSettingsActions(
         },
         onRefreshExternalPlugins = companion.externalPluginBridge::refresh,
         onSetUltraWide = companion.xrSession::setUltraWide,
+        onSetImuTelemetryEnabled = companion.externalPluginBridge::setImuTelemetryEnabled,
         onTestRetroArchUdp = { port ->
             scope.launch {
                 val st = companion.retroArchUdpClient.queryStatus(port)

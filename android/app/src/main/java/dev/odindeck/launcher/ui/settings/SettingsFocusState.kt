@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.settings
 
+import androidx.compose.runtime.Immutable
 import dev.odindeck.launcher.ui.ConsoleNavState
 
 enum class SettingsFocusZone {
@@ -7,6 +8,7 @@ enum class SettingsFocusZone {
     DETAIL_PANE,
 }
 
+@Immutable
 data class SettingsFocusState(
     val zone: SettingsFocusZone = SettingsFocusZone.CATEGORY_RAIL,
     val selectedCategoryName: String = DEFAULT_CATEGORY,
@@ -24,6 +26,7 @@ enum class SettingsBackOutcome {
     EXIT_SETTINGS,
 }
 
+@Immutable
 data class SettingsBackResult(
     val state: SettingsFocusState,
     val outcome: SettingsBackOutcome,
