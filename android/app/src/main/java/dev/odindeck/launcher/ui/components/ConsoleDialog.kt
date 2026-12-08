@@ -1,13 +1,42 @@
 package dev.odindeck.launcher.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
+import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
@@ -64,4 +93,126 @@ fun rememberDialogInitialFocusRequester(key: Any? = Unit): FocusRequester {
     val requester = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = requester, key = key, restoreWithStageEpoch = false)
     return requester
+}
+
+/**
+ * Stereo-safe drop-in replacement for Material 3 `AlertDialog`.
+ * Delegates to `AlertDialog` in 2D mode and renders an in-tree focus-trapped overlay
+ * when `LocalSbsStereoActive.current` is true so `SbsStereoViewport` mirrors it to both eyes.
+ */
+@Composable
+fun ConsoleAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    containerColor: Color = AlertDialogDefaults.containerColor,
+    titleContentColor: Color = AlertDialogDefaults.titleContentColor,
+    textContentColor: Color = AlertDialogDefaults.textContentColor,
+    properties: DialogProperties = DialogProperties(),
+) {
+    if (!LocalSbsStereoActive.current) {
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            confirmButton = confirmButton,
+            modifier = modifier,
+            dismissButton = dismissButton,
+            title = title,
+            text = text,
+            containerColor = containerColor,
+            titleContentColor = titleContentColor,
+            textContentColor = textContentColor,
+            properties = properties,
+        )
+        return
+    }
+    InTreeSbsAlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier,
+        dismissButton = dismissButton,
+        title = title,
+        text = text,
+        containerColor = containerColor,
+        titleContentColor = titleContentColor,
+        textContentColor = textContentColor,
+        dismissOnClickOutside = properties.dismissOnClickOutside,
+    )
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun InTreeSbsAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier,
+    dismissButton: (@Composable () -> Unit)?,
+    title: (@Composable () -> Unit)?,
+    text: (@Composable () -> Unit)?,
+    containerColor: Color,
+    titleContentColor: Color,
+    textContentColor: Color,
+    dismissOnClickOutside: Boolean,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .zIndex(100f)
+                .background(Color.Black.copy(alpha = 0.68f))
+                .pointerInput(dismissOnClickOutside) {
+                    detectTapGestures {
+                        if (dismissOnClickOutside) onDismissRequest()
+                    }
+                }.focusProperties { canFocus = false },
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier =
+                Modifier
+                    .padding(24.dp)
+                    .widthIn(min = 280.dp, max = 560.dp)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .then(modifier)
+                    .focusProperties {
+                        canFocus = false
+                        onExit = { cancelFocusChange() }
+                    }.focusGroup(),
+            shape = RoundedCornerShape(24.dp),
+            color = containerColor,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (title != null) {
+                    CompositionLocalProvider(LocalContentColor provides titleContentColor) {
+                        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                            title()
+                        }
+                    }
+                }
+                if (text != null) {
+                    CompositionLocalProvider(LocalContentColor provides textContentColor) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                            text()
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (dismissButton != null) {
+                        dismissButton()
+                    }
+                    confirmButton()
+                }
+            }
+        }
+    }
 }

@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -64,6 +63,7 @@ import dev.odindeck.launcher.data.scraper.ArtworkCandidate
 import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.ui.GameDetailActions
 import dev.odindeck.launcher.ui.GameEmulatorUiState
+import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
@@ -554,7 +554,7 @@ private fun SelectEmulatorDialog(
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester("emulator_picker")
     val defaultName = state.defaultEmulator?.spec?.displayName ?: "Auto"
-    AlertDialog(
+    ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         title = { Text("Select Emulator", fontWeight = FontWeight.Bold) },

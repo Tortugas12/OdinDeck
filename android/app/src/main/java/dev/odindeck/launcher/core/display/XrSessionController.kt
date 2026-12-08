@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +38,25 @@ internal fun resolveEffectiveWornState(
 }
 
 internal fun resolveWearDebounceDelayMs(targetWorn: Boolean): Long = if (targetWorn) WEAR_ON_DEBOUNCE_MS else WEAR_OFF_DEBOUNCE_MS
+
+internal const val SBS_MODE_SWITCH_TIMEOUT_MS = 2_000L
+internal const val SBS_MODE_SETTLE_DELAY_MS = 300L
+
+internal fun resolveSbsLaunchSwitchNeeded(
+    isXrConnected: Boolean,
+    isExternalDisplaySbsWide: Boolean,
+    pluginReportedSbsActive: Boolean,
+    target3dSbs: Boolean,
+): Boolean = isXrConnected && (isExternalDisplaySbsWide != target3dSbs || pluginReportedSbsActive != target3dSbs)
+
+internal fun resolveSbsExitRestoreTarget(
+    savedLauncherSbs: Boolean?,
+    isExternalDisplaySbsWide: Boolean,
+    pluginReportedSbsActive: Boolean,
+): Boolean? {
+    val target = savedLauncherSbs ?: return null
+    return target.takeIf { isExternalDisplaySbsWide != target || pluginReportedSbsActive != target }
+}
 
 /**
  * Coordinates XR glasses sessions: 2D-default / 3D SBS launch decisions, auto-revert to 2D on return,
@@ -56,7 +76,10 @@ class XrSessionController
         private var glanceJob: Job? = null
         private var wearJob: Job? = null
         private var depthPrefJob: Job? = null
+        private var displaySyncJob: Job? = null
         private var sessionActive = false
+
+        @Volatile private var launcherSbsBeforeGame: Boolean? = null
 
         val pendingGame: StateFlow<GameItem?> = _pendingGame.asStateFlow()
 
@@ -117,6 +140,23 @@ class XrSessionController
                         }
                     }
                 }
+            displaySyncJob =
+                scope.launch {
+                    combine(
+                        sessionBus.state.map {
+                            Triple(it.isExternalDisplaySbsWide, it.activeGame != null, it.activeExternalDisplayId != null)
+                        },
+                        bridge.xrState.map { it?.isConnected == true },
+                    ) { displayInfo, xrConnected -> displayInfo to xrConnected }
+                        .distinctUntilChanged()
+                        .collect { (displayInfo, xrConnected) ->
+                            val (isSbsWide, hasActiveGame, hasExternal) = displayInfo
+                            if (!xrConnected || !hasExternal || hasActiveGame) return@collect
+                            if (sessionBus.state.value.isSession3dSbsActive != isSbsWide) {
+                                sessionBus.updateState { it.copy(isSession3dSbsActive = isSbsWide) }
+                            }
+                        }
+                }
         }
 
         fun stop() {
@@ -128,6 +168,8 @@ class XrSessionController
             wearJob = null
             depthPrefJob?.cancel()
             depthPrefJob = null
+            displaySyncJob?.cancel()
+            displaySyncJob = null
         }
 
         suspend fun resolveLaunch(game: GameItem): Launch3dResolution {
@@ -256,6 +298,37 @@ class XrSessionController
             }
         }
 
+        suspend fun prepareSbsBeforeLaunch(target3dSbs: Boolean) {
+            val xrConnected = bridge.xrState.value?.isConnected == true
+            val busState = sessionBus.state.value
+            val pluginSbs = bridge.xrState.value?.is3dSbsActive == true
+            if (launcherSbsBeforeGame == null) {
+                launcherSbsBeforeGame = busState.isExternalDisplaySbsWide || pluginSbs
+            }
+            val needsSwitch =
+                resolveSbsLaunchSwitchNeeded(
+                    isXrConnected = xrConnected,
+                    isExternalDisplaySbsWide = busState.isExternalDisplaySbsWide,
+                    pluginReportedSbsActive = pluginSbs,
+                    target3dSbs = target3dSbs,
+                )
+            if (!needsSwitch) return
+            if (target3dSbs) {
+                themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = false) }
+                bridge.sendXrCommand(
+                    XrCommandDto(type = XrCommandDto.SET_ASPECT_MODE, stringValue = XrDisplayAspectMode.STANDARD.name),
+                )
+            }
+            bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = target3dSbs))
+            sessionBus.updateState { it.copy(isSession3dSbsActive = target3dSbs) }
+            withTimeoutOrNull(SBS_MODE_SWITCH_TIMEOUT_MS) {
+                sessionBus.state.first { state ->
+                    state.activeExternalDisplayId != null && state.isExternalDisplaySbsWide == target3dSbs
+                }
+            }
+            delay(SBS_MODE_SETTLE_DELAY_MS)
+        }
+
         fun onGameLaunched(
             game: GameItem,
             targetPackage: String?,
@@ -263,6 +336,11 @@ class XrSessionController
             ultraWideRequested: Boolean,
         ) {
             sessionActive = true
+            if (launcherSbsBeforeGame == null) {
+                launcherSbsBeforeGame =
+                    sessionBus.state.value.isExternalDisplaySbsWide ||
+                    (bridge.xrState.value?.is3dSbsActive == true)
+            }
             bridge.onGameLaunched(game, targetPackage, launchIn3dSbs, ultraWideRequested)
         }
 
@@ -270,6 +348,20 @@ class XrSessionController
         fun onGameExited() {
             if (!sessionActive) return
             sessionActive = false
+            val savedLauncherSbs = launcherSbsBeforeGame
+            launcherSbsBeforeGame = null
             bridge.onGameExited()
+            val restoreTarget =
+                resolveSbsExitRestoreTarget(
+                    savedLauncherSbs = savedLauncherSbs,
+                    isExternalDisplaySbsWide = sessionBus.state.value.isExternalDisplaySbsWide,
+                    pluginReportedSbsActive = bridge.xrState.value?.is3dSbsActive == true,
+                )
+            if (restoreTarget != null) {
+                scope.launch {
+                    bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = restoreTarget))
+                    sessionBus.updateState { it.copy(isSession3dSbsActive = restoreTarget) }
+                }
+            }
         }
     }

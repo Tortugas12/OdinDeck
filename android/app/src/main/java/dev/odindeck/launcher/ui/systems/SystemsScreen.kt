@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
@@ -280,7 +280,7 @@ private fun SystemIconActionDialog(
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester(platform.id)
-    AlertDialog(
+    ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier =

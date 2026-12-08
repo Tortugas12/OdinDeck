@@ -20,8 +20,8 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +52,7 @@ fun QuickActionsModal(
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester(game.id)
-    AlertDialog(
+    ConsoleAlertDialog(
         onDismissRequest = callbacks.onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier =
@@ -127,6 +127,24 @@ private fun QuickActionsBody(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (game.isInstalled && callbacks.onLaunchIn3dSbs != null) {
+            ConsoleTonalButton(
+                onClick = {
+                    callbacks.onDismiss()
+                    callbacks.onLaunchIn3dSbs.invoke(game)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.ViewInAr, null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Launch in 3D SBS (3840×1080)",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         ConsoleTonalButton(
             onClick = {

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -43,6 +45,8 @@ internal fun stepSbsDepth(
     delta: Int,
 ): Int = (currentStep + delta).coerceIn(0, 3)
 
+val LocalSbsStereoActive = compositionLocalOf { false }
+
 /**
  * Renders a single interactive Compose tree into a Full-SBS stereo viewport
  * (left eye + right eye with symmetric parallax) without duplicating focus nodes.
@@ -55,7 +59,9 @@ fun SbsStereoViewport(
     content: @Composable () -> Unit,
 ) {
     if (!active) {
-        content()
+        CompositionLocalProvider(LocalSbsStereoActive provides false) {
+            content()
+        }
         return
     }
     val graphicsLayer = rememberGraphicsLayer()
@@ -86,7 +92,9 @@ fun SbsStereoViewport(
                             graphicsLayer.record { this@drawWithContent.drawContent() }
                         },
             ) {
-                content()
+                CompositionLocalProvider(LocalSbsStereoActive provides true) {
+                    content()
+                }
             }
         }
     }
