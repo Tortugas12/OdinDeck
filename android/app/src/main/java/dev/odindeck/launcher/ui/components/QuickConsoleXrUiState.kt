@@ -2,6 +2,8 @@ package dev.odindeck.launcher.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +28,8 @@ import dev.odindeck.launcher.core.display.HandheldExternalMode
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.companion.sbsDepthLabel
 import dev.odindeck.launcher.ui.companion.stepSbsDepth
+import dev.odindeck.launcher.ui.motion.consoleClickable
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrCommandDto
 import dev.odindeck.plugin.XrDeviceStateDto
@@ -214,14 +219,13 @@ private fun XrThreeDofSelectorRow(
                     }
                 val selected = currentMode == mode
                 if (!touchOnly) {
-                    ConsoleSelectableButton(
+                    FocusableSelectablePill(
+                        label = pillLabel,
                         selected = selected,
                         onClick = { onSelectMode(mode) },
                         focusRequester = if (index == 0) firstFocus else null,
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Text(pillLabel, maxLines = 1)
-                    }
+                    )
                 } else {
                     TouchSelectablePill(
                         label = pillLabel,
@@ -236,22 +240,35 @@ private fun XrThreeDofSelectorRow(
 }
 
 @Composable
-private fun TouchSelectablePill(
+private fun FocusableSelectablePill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    focusRequester: FocusRequester?,
     modifier: Modifier = Modifier,
 ) {
-    val currentOnClick by rememberUpdatedState(onClick)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = modifier.pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+        modifier =
+            modifier
+                .consoleFocusRing(
+                    isFocused = isFocused,
+                    cornerRadius = 14.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    focusRequester = focusRequester,
+                ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -260,6 +277,38 @@ private fun TouchSelectablePill(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TouchSelectablePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentOnClick by rememberUpdatedState(onClick)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier.pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

@@ -439,11 +439,13 @@ class LauncherViewModel
                         Launch3dResolution.LAUNCH_3D_SBS -> true
                         else -> launchIn3dSbs == true
                     }
-                when (val result = launchCoordinator.launchGame(game, xr.ultraWideAppUuidOrNull())) {
+                val ultraWideUuid = if (use3d) null else xr.ultraWideAppUuidOrNull()
+                when (val result = launchCoordinator.launchGame(game, ultraWideUuid)) {
                     is LaunchActionResult.LaunchIntent -> {
                         playSessionTracker.startSession(game)
                         val targetPackage = result.intent.component?.packageName ?: result.intent.`package`
                         result.bannerMessage?.let { postBanner(it) }
+                        xr.prepareSbsBeforeLaunch(use3d)
                         companionRuntime.orchestrator.resolveGameLaunchDisplayId()?.let {
                             result.intent.putExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, it)
                         }

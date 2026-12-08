@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,7 +51,7 @@ fun AssignGameCollectionsDialog(
     var newName by remember { mutableStateOf("") }
     var editingKey by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -186,7 +185,7 @@ fun ManageCollectionsDialog(
     var renameText by remember { mutableStateOf("") }
     var editingFieldKey by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

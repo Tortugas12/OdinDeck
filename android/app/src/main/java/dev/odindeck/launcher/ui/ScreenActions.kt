@@ -173,6 +173,7 @@ enum class ConsoleTab(
 
 data class QuickActionsCallbacks(
     val onLaunchOrDownload: (GameItem) -> Unit,
+    val onLaunchIn3dSbs: ((GameItem) -> Unit)? = null,
     val onOpenDetails: (GameItem) -> Unit,
     val onSyncSavesNow: (GameItem) -> Unit,
     val onToggleFavorite: (GameItem) -> Unit,

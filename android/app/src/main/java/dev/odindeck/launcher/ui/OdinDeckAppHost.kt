@@ -1528,6 +1528,9 @@ private fun HostDialogOverlays(
     onDismissModal: () -> Unit,
 ) {
     val allGames by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
+    val companionState by
+        deps.launcherViewModel.companionRuntime.sessionBus.state
+            .collectAsStateWithLifecycle()
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
     val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
     pending3dGame?.let { target ->
@@ -1548,6 +1551,12 @@ private fun HostDialogOverlays(
             callbacks =
                 QuickActionsCallbacks(
                     onLaunchOrDownload = { g -> deps.launchOrDownload(g) },
+                    onLaunchIn3dSbs =
+                        if (companionState.xrState?.isConnected == true) {
+                            { g -> deps.launchOrDownload(g, launchIn3dSbs = true) }
+                        } else {
+                            null
+                        },
                     onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
                     onSyncSavesNow = { deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves) },
                     onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
