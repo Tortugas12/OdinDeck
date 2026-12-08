@@ -71,6 +71,11 @@ private fun launchExternalGameExitWatcher(
 ): Job =
     scope.launch {
         delay(EXTERNAL_GAME_WATCHER_GRACE_MS)
+        val rootReady =
+            withContext(Dispatchers.IO) {
+                isRootAllowed() && rootAdapter.isAvailable()
+            }
+        if (!rootReady) return@launch
         var consecutiveMisses = 0
         while (true) {
             val state = sessionBus.state.value

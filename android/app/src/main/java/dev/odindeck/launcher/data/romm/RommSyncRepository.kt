@@ -26,8 +26,14 @@ import dev.odindeck.launcher.data.db.GameEntity
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
+import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -119,7 +125,7 @@ class RommSyncRepository {
             return Result.failure(IllegalStateException("RomM server URL is blank."))
         }
 
-        return runCatching {
+        return runCatchingCancellable {
             val authHeader = authManager.buildBearerHeader(token)
             val (baseUrl, service, remotePlatforms) =
                 fetchPlatformsWithFallback(candidates, authHeader, config.trustSelfSignedCerts)
@@ -153,27 +159,35 @@ class RommSyncRepository {
                 platformDao.deleteBySourceType(SourceType.ROMM.name)
             }
 
-            val allGameEntities = mutableListOf<GameEntity>()
-            for (platform in remotePlatforms) {
-                val roms = fetchAllPlatformRoms(service, authHeader, platform.id, baseUrl, config.trustSelfSignedCerts)
-                val grouped = multiDiscManager.consolidateCatalogRoms(roms)
-                val fsSlug = platform.fsSlug.ifBlank { platform.slug }
-                for (entry in grouped) {
-                    val entity =
-                        mapRomToEntity(
-                            dto = entry.primary,
-                            platform = platform,
-                            fsSlug = fsSlug,
-                            baseUrl = baseUrl,
-                            existing = existingGames["romm_${entry.primary.id}"],
-                            discGroupKey = entry.groupKey,
-                            discCount = entry.discCount,
-                            safIndex = safIndex,
-                            now = now,
-                        )
-                    allGameEntities.add(entity)
+            val semaphore = Semaphore(permits = 4)
+            val allGameEntities =
+                coroutineScope {
+                    remotePlatforms
+                        .map { platform ->
+                            async {
+                                val roms =
+                                    semaphore.withPermit {
+                                        fetchAllPlatformRoms(service, authHeader, platform.id, baseUrl, config.trustSelfSignedCerts)
+                                    }
+                                val grouped = multiDiscManager.consolidateCatalogRoms(roms)
+                                val fsSlug = platform.fsSlug.ifBlank { platform.slug }
+                                grouped.map { entry ->
+                                    mapRomToEntity(
+                                        dto = entry.primary,
+                                        platform = platform,
+                                        fsSlug = fsSlug,
+                                        baseUrl = baseUrl,
+                                        existing = existingGames["romm_${entry.primary.id}"],
+                                        discGroupKey = entry.groupKey,
+                                        discCount = entry.discCount,
+                                        safIndex = safIndex,
+                                        now = now,
+                                    )
+                                }
+                            }
+                        }.awaitAll()
+                        .flatten()
                 }
-            }
 
             if (allGameEntities.isNotEmpty()) {
                 gameDao.upsertAll(allGameEntities)
@@ -226,11 +240,11 @@ class RommSyncRepository {
         if (candidates.isEmpty()) {
             return Result.failure(IllegalStateException("RomM URL blank"))
         }
-        return runCatching {
+        return runCatchingCancellable {
             var lastError: Throwable? = null
             for (candidate in candidates) {
                 val attempt =
-                    runCatching {
+                    runCatchingCancellable {
                         val service = authManager.createService(candidate, config.trustSelfSignedCerts)
                         val resp = service.getRomDetail(authManager.buildBearerHeader(token), romId)
                         if (resp.isSuccessful && resp.body() != null) {
@@ -240,7 +254,7 @@ class RommSyncRepository {
                             error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
                         }
                     }
-                if (attempt.isSuccess) return@runCatching attempt.getOrThrow()
+                if (attempt.isSuccess) return@runCatchingCancellable attempt.getOrThrow()
                 lastError = attempt.exceptionOrNull()
             }
             if (lastError != null) throw lastError else error("Could not fetch ROM details from RomM.")

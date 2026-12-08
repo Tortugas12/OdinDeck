@@ -14,8 +14,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -44,9 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -66,15 +61,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.model.CompletionStatus
-import dev.odindeck.launcher.core.model.ControllerFilter
-import dev.odindeck.launcher.core.model.FilterState
-import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
-import dev.odindeck.launcher.core.model.InstallFilter
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformItem
-import dev.odindeck.launcher.core.model.SmartCollectionType
-import dev.odindeck.launcher.core.model.SortMode
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.GamepadHintBarLayout
 import dev.odindeck.launcher.ui.input.GamepadAction
@@ -583,175 +572,6 @@ private fun SystemIconTileArt(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun UnifiedFilterBar(
-    filter: FilterState,
-    onFilterChange: (FilterState) -> Unit,
-    modifier: Modifier = Modifier,
-    collections: List<GameCollection> = emptyList(),
-    onManageCollections: (() -> Unit)? = null,
-    activeEditingFieldKey: String? = null,
-    onRequestEditField: ((String?) -> Unit)? = null,
-) {
-    var localEditingKey by remember { mutableStateOf<String?>(null) }
-    val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
-    val handleEdit: (String?) -> Unit = { key ->
-        if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
-    }
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ConsoleTextField(
-                fieldKey = "filter_search",
-                value = filter.query,
-                onValueChange = { onFilterChange(filter.copy(query = it)) },
-                activeEditingFieldKey = resolvedEditingKey,
-                onRequestEdit = handleEdit,
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = "Search games by name...",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            FilterPrimaryChipRow(filter = filter, onFilterChange = onFilterChange)
-            FilterBacklogAndCollectionRow(
-                filter = filter,
-                collections = collections,
-                onManageCollections = onManageCollections,
-                onFilterChange = onFilterChange,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FilterPrimaryChipRow(
-    filter: FilterState,
-    onFilterChange: (FilterState) -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        InstallFilter.entries.forEach { mode ->
-            ConsoleFilterChip(
-                selected = filter.installFilter == mode,
-                onClick = { onFilterChange(filter.copy(installFilter = mode)) },
-                label = {
-                    Text(
-                        when (mode) {
-                            InstallFilter.ALL -> "All"
-                            InstallFilter.INSTALLED -> "Installed"
-                            InstallFilter.NOT_INSTALLED -> "Not Installed"
-                        },
-                    )
-                },
-            )
-        }
-        ConsoleFilterChip(
-            selected = filter.favoritesOnly,
-            onClick = { onFilterChange(filter.copy(favoritesOnly = !filter.favoritesOnly)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Favorite,
-                    contentDescription = null,
-                    tint = if (filter.favoritesOnly) FavoriteHeartColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp),
-                )
-            },
-            label = { Text("Favorites", maxLines = 1, softWrap = false) },
-        )
-        SortMode.entries.forEach { sort ->
-            ConsoleFilterChip(
-                selected = filter.sortMode == sort,
-                onClick = { onFilterChange(filter.copy(sortMode = sort)) },
-                label = {
-                    Text(
-                        when (sort) {
-                            SortMode.RECENT -> "Recent"
-                            SortMode.NAME_ASC -> "A–Z"
-                            SortMode.NAME_DESC -> "Z–A"
-                            SortMode.RECENTLY_ADDED -> "Added"
-                            SortMode.MOST_PLAYED -> "Most Played"
-                        },
-                    )
-                },
-            )
-        }
-        ControllerFilter.entries.forEach { ctrl ->
-            ConsoleFilterChip(
-                selected = filter.controllerFilter == ctrl,
-                onClick = { onFilterChange(filter.copy(controllerFilter = ctrl)) },
-                label = {
-                    Text(
-                        when (ctrl) {
-                            ControllerFilter.ANY -> "Any Controller"
-                            ControllerFilter.FULL_ONLY -> "Full Controller"
-                            ControllerFilter.PARTIAL_OR_FULL -> "Partial+"
-                        },
-                    )
-                },
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FilterBacklogAndCollectionRow(
-    filter: FilterState,
-    collections: List<GameCollection>,
-    onManageCollections: (() -> Unit)?,
-    onFilterChange: (FilterState) -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        CompletionStatus.entries.filter { it != CompletionStatus.NONE }.forEach { status ->
-            ConsoleFilterChip(
-                selected = filter.completionFilter == status,
-                onClick = {
-                    val next = if (filter.completionFilter == status) null else status
-                    onFilterChange(filter.copy(completionFilter = next))
-                },
-                label = { Text(status.label) },
-            )
-        }
-        SmartCollectionType.entries.forEach { smart ->
-            ConsoleFilterChip(
-                selected = filter.collectionId == smart.id,
-                onClick = {
-                    val next = if (filter.collectionId == smart.id) null else smart.id
-                    onFilterChange(filter.copy(collectionId = next))
-                },
-                label = { Text(smart.label) },
-            )
-        }
-        collections.forEach { col ->
-            ConsoleFilterChip(
-                selected = filter.collectionId == col.id,
-                onClick = {
-                    val next = if (filter.collectionId == col.id) null else col.id
-                    onFilterChange(filter.copy(collectionId = next))
-                },
-                label = { Text("${col.name} (${col.gameIds.size})") },
-            )
-        }
-        if (onManageCollections != null) {
-            ConsoleFilterChip(
-                selected = false,
-                onClick = onManageCollections,
-                label = { Text("Manage Collections") },
-            )
         }
     }
 }

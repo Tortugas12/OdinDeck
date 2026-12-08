@@ -68,7 +68,7 @@ fun OnboardingWizard(
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
-                        text = "Set up your AYN Odin 3 Pro with least-privilege SAF folder access — no All Files permission required.",
+                        text = "Set up your handheld or phone with least-privilege SAF folder access — no All Files permission required.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

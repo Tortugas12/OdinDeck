@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +72,7 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.XrBeastControlsList
 import dev.odindeck.plugin.XrDisplayAspectMode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,6 +100,7 @@ fun CompanionInGameDeck(
     val labels = remember(hasXrBeast) { cardLabelsFor(hasXrBeast) }
     val initialPage = if (hasXrBeast) 0 else state.activeCardIndex.coerceIn(0, labels.lastIndex)
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { labels.size })
+    val pagerScope = rememberCoroutineScope()
     LaunchedEffect(hasXrBeast) {
         if (hasXrBeast) {
             pagerState.scrollToPage(0)
@@ -119,6 +122,7 @@ fun CompanionInGameDeck(
                 labels = labels,
                 activePage = pagerState.currentPage,
                 isDimmed = state.isDimmed,
+                onSelectPage = { page -> pagerScope.launch { pagerState.animateScrollToPage(page) } },
                 onCommand = onCommand,
             )
             HorizontalPager(
@@ -210,6 +214,7 @@ private fun InGameDeckTopBar(
     labels: List<String>,
     activePage: Int,
     isDimmed: Boolean,
+    onSelectPage: (Int) -> Unit,
     onCommand: (CompanionCommand) -> Unit,
 ) {
     Row(
@@ -218,7 +223,7 @@ private fun InGameDeckTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             labels.forEachIndexed { index, label ->
@@ -226,11 +231,23 @@ private fun InGameDeckTopBar(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                            ).focusProperties { canFocus = false }
+                            .pointerInput(index) { detectTapGestures { onSelectPage(index) } }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Box(
                         modifier =
                             Modifier
-                                .size(if (selected) 8.dp else 6.dp)
+                                .size(if (selected) 7.dp else 5.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (selected) {
@@ -240,14 +257,18 @@ private fun InGameDeckTopBar(
                                     },
                                 ),
                     )
-                    if (selected) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color =
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        maxLines = 1,
+                    )
                 }
             }
         }

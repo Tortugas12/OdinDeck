@@ -175,7 +175,7 @@ class LauncherViewModel
         private val enabledPluginIdsFlow: Flow<Set<String>> =
             themeRepository.observePreferences().map { it.enabledPluginIds }.distinctUntilChanged()
 
-        private val visibleRawPlatformsFlow: Flow<List<PlatformItem>> =
+        private val visibleRawPlatformsFlow: StateFlow<List<PlatformItem>> =
             combine(
                 platformDao.observeAll(),
                 enabledPluginIdsFlow,
@@ -183,9 +183,10 @@ class LauncherViewModel
                 rawPlatforms
                     .map { it.toDomain() }
                     .filter { PluginRegistry.isPlatformVisible(it, enabledPlugins) }
-            }
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-        private val visibleGamesFlow: Flow<List<GameItem>> =
+        val allGames: StateFlow<List<GameItem>> =
             combine(
                 gameDao.observeAllVisible(),
                 enabledPluginIdsFlow,
@@ -193,12 +194,13 @@ class LauncherViewModel
                 rawGames
                     .map { it.toDomain() }
                     .filter { PluginRegistry.isGameVisible(it, enabledPlugins) }
-            }
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val platforms: StateFlow<List<PlatformItem>> =
             combine(
                 visibleRawPlatformsFlow,
-                visibleGamesFlow,
+                allGames,
                 themeRepository.observePreferences().map { it.favoritePlatformSlugs }.distinctUntilChanged(),
             ) { rawPlatforms, visibleGames, favoriteSlugs ->
                 PlatformCanonicalizer.mergePlatforms(
@@ -206,7 +208,8 @@ class LauncherViewModel
                     games = visibleGames,
                     favoriteSlugs = favoriteSlugs,
                 )
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val favoritePlatforms: StateFlow<List<PlatformItem>> =
             platforms
@@ -222,10 +225,6 @@ class LauncherViewModel
                     .map { it.toDomain() }
                     .filter { PluginRegistry.isGameVisible(it, enabledPlugins) }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-        val allGames: StateFlow<List<GameItem>> =
-            visibleGamesFlow
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val favoriteGames: StateFlow<List<GameItem>> =
             combine(
@@ -257,17 +256,20 @@ class LauncherViewModel
         val storageBreakdown: StateFlow<List<StorageSystemBreakdown>> =
             combine(allGames, platforms) { games, plats ->
                 SmartCollectionEvaluator.buildStorageBreakdown(games, plats)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val statsSnapshot: StateFlow<StatsDashboardSnapshot> =
             combine(allGames, platforms) { games, plats ->
                 SmartCollectionEvaluator.buildStatsSnapshot(games, plats)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsDashboardSnapshot())
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsDashboardSnapshot())
 
         val homeStats: StateFlow<HomeLibraryStats> =
             combine(allGames, favoritePlatforms) { games, favPlatforms ->
                 HomeLibraryStats.aggregate(games = games, favoritePlatformsCount = favPlatforms.size)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLibraryStats())
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLibraryStats())
 
         val downloads: StateFlow<List<DownloadTaskEntity>> =
             downloadTaskDao
@@ -287,7 +289,7 @@ class LauncherViewModel
             combine(
                 _selectedPlatformId,
                 visibleRawPlatformsFlow,
-                visibleGamesFlow,
+                allGames,
                 _filterState,
                 collections,
             ) { selectedId, domainPlatforms, domainGames, filter, cols ->
@@ -307,11 +309,12 @@ class LauncherViewModel
                     }
                 val collected = SmartCollectionEvaluator.resolveCollectionGames(filter.collectionId, scoped, cols)
                 ParsingUtils.applyFilterAndSort(collected, filter)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val allFilteredGames: StateFlow<List<GameItem>> =
             combine(
-                visibleGamesFlow,
+                allGames,
                 _filterState,
                 collections,
             ) { domainGames, filter, cols ->
@@ -322,7 +325,8 @@ class LauncherViewModel
                         customCollections = cols,
                     )
                 ParsingUtils.applyFilterAndSort(resolved, filter)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         private val _heroUrl = MutableStateFlow<String?>(null)
         val heroUrl: StateFlow<String?> = _heroUrl.asStateFlow()

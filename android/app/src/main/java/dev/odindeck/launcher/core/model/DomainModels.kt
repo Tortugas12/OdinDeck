@@ -50,7 +50,31 @@ data class FilterState(
     val favoritesOnly: Boolean = false,
     val completionFilter: CompletionStatus? = null,
     val collectionId: String? = null,
-)
+) {
+    val advancedFilterCount: Int
+        get() =
+            (if (controllerFilter != ControllerFilter.ANY) 1 else 0) +
+                (if (completionFilter != null) 1 else 0) +
+                (if (collectionId != null) 1 else 0)
+
+    val hasActiveFilters: Boolean
+        get() =
+            query.isNotBlank() ||
+                installFilter != InstallFilter.ALL ||
+                sortMode != SortMode.RECENT ||
+                favoritesOnly ||
+                advancedFilterCount > 0
+
+    fun nextInstallFilter(): InstallFilter {
+        val entries = InstallFilter.entries
+        return entries[(entries.indexOf(installFilter) + 1) % entries.size]
+    }
+
+    fun nextSortMode(): SortMode {
+        val entries = SortMode.entries
+        return entries[(entries.indexOf(sortMode) + 1) % entries.size]
+    }
+}
 
 data class PlatformItem(
     val id: String,

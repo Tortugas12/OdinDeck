@@ -36,6 +36,7 @@ import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.components.ActiveFilterSummaryStrip
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
@@ -121,19 +122,16 @@ fun SystemLibraryScreen(
             },
         )
 
-        AnimatedVisibility(visible = showFilterBar) {
-            Column {
-                Spacer(Modifier.height(8.dp))
-                UnifiedFilterBar(
-                    filter = filter,
-                    onFilterChange = onFilterChange,
-                    collections = collections,
-                    onManageCollections = onManageCollections,
-                    activeEditingFieldKey = activeFilterEditingFieldKey,
-                    onRequestEditField = onFilterEditingFieldChange,
-                )
-            }
-        }
+        LibraryFilterSection(
+            showFilterBar = showFilterBar,
+            filter = filter,
+            collections = collections,
+            activeFilterEditingFieldKey = activeFilterEditingFieldKey,
+            onFilterChange = onFilterChange,
+            onToggleFilterBar = onToggleFilterBar,
+            onManageCollections = onManageCollections,
+            onFilterEditingFieldChange = onFilterEditingFieldChange,
+        )
 
         Spacer(Modifier.height(8.dp))
 
@@ -163,6 +161,43 @@ fun SystemLibraryScreen(
                 onOpenGame = onOpenGame,
                 onFocusGame = onFocusGame,
                 onOpenQuickActions = onOpenQuickActions,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryFilterSection(
+    showFilterBar: Boolean,
+    filter: FilterState,
+    collections: List<GameCollection>,
+    activeFilterEditingFieldKey: String?,
+    onFilterChange: (FilterState) -> Unit,
+    onToggleFilterBar: () -> Unit,
+    onManageCollections: (() -> Unit)?,
+    onFilterEditingFieldChange: ((String?) -> Unit)?,
+) {
+    AnimatedVisibility(visible = showFilterBar) {
+        Column {
+            Spacer(Modifier.height(8.dp))
+            UnifiedFilterBar(
+                filter = filter,
+                onFilterChange = onFilterChange,
+                collections = collections,
+                onManageCollections = onManageCollections,
+                activeEditingFieldKey = activeFilterEditingFieldKey,
+                onRequestEditField = onFilterEditingFieldChange,
+            )
+        }
+    }
+    AnimatedVisibility(visible = !showFilterBar && filter.hasActiveFilters) {
+        Column {
+            Spacer(Modifier.height(6.dp))
+            ActiveFilterSummaryStrip(
+                filter = filter,
+                collections = collections,
+                onEditFilters = onToggleFilterBar,
+                onResetFilters = { onFilterChange(FilterState()) },
             )
         }
     }

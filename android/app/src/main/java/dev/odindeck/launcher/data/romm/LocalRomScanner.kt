@@ -12,6 +12,7 @@ import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.GameEntity
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
+import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.flow.first
