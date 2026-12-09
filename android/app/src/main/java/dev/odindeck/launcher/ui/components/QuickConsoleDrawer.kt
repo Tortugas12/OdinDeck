@@ -399,6 +399,11 @@ private fun rememberDevicePaneActions(
         onOpenWifi = { DeviceQuickControlHelper.openWifiPanel(context) },
         onOpenBluetooth = { DeviceQuickControlHelper.openBluetoothSettings(context) },
         onToggleDnd = { onDeviceState(DeviceQuickControlHelper.toggleDnd(context)) },
+        onCycleRotation = {
+            val (updated, hint) = DeviceQuickControlHelper.cycleSystemRotation(context)
+            onDeviceState(updated)
+            hint?.let(onStatusBanner)
+        },
         onCycleAynPerf = {
             scope.launch {
                 val cur = aynStateProvider()

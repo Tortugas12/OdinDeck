@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.device.AynHardwareState
 import dev.odindeck.launcher.core.device.DeviceQuickControlState
+import dev.odindeck.launcher.core.device.SystemRotationMode
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrCommandDto
@@ -79,6 +80,7 @@ internal data class DevicePaneActions(
     val onOpenWifi: () -> Unit,
     val onOpenBluetooth: () -> Unit,
     val onToggleDnd: () -> Unit,
+    val onCycleRotation: () -> Unit = {},
     val onCycleAynPerf: () -> Unit,
     val onCycleAynFan: () -> Unit,
     val onToggleAynBypass: () -> Unit,
@@ -200,6 +202,16 @@ private fun QuickTogglesSectionCard(
                 deviceState.dndEnabled,
                 actions.onToggleDnd,
                 Modifier.weight(1f),
+                onFocused = onFocused,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            QuickTileButton(
+                icon = Icons.Rounded.ScreenRotation,
+                label = "Rot: ${deviceState.rotationMode.shortLabel}",
+                active = deviceState.rotationMode != SystemRotationMode.AUTO,
+                onClick = actions.onCycleRotation,
+                modifier = Modifier.weight(1f),
                 onFocused = onFocused,
             )
             if (showTailscale) {

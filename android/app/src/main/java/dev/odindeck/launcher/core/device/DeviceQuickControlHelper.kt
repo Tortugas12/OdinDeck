@@ -6,14 +6,62 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.Surface
 import android.view.WindowManager
 import kotlin.math.roundToInt
+
+enum class SystemRotationMode(
+    val shortLabel: String,
+) {
+    AUTO("Auto"),
+    LANDSCAPE("Land"),
+    PORTRAIT("Port"),
+}
+
+internal fun isNaturalLandscape(
+    displayRotation: Int,
+    configOrientation: Int,
+): Boolean {
+    val isDefaultAxis = displayRotation == Surface.ROTATION_0 || displayRotation == Surface.ROTATION_180
+    val isRotatedAxis = displayRotation == Surface.ROTATION_90 || displayRotation == Surface.ROTATION_270
+    return (isDefaultAxis && configOrientation == Configuration.ORIENTATION_LANDSCAPE) ||
+        (isRotatedAxis && configOrientation == Configuration.ORIENTATION_PORTRAIT)
+}
+
+internal fun resolveRotationModeFromSystem(
+    accelerometerRotation: Int,
+    userRotation: Int,
+    naturalLandscape: Boolean,
+): SystemRotationMode {
+    if (accelerometerRotation == 1) return SystemRotationMode.AUTO
+    val isDefaultAxis = userRotation == Surface.ROTATION_0 || userRotation == Surface.ROTATION_180
+    val isLandscape = if (naturalLandscape) isDefaultAxis else !isDefaultAxis
+    return if (isLandscape) SystemRotationMode.LANDSCAPE else SystemRotationMode.PORTRAIT
+}
+
+internal fun nextSystemRotationMode(current: SystemRotationMode): SystemRotationMode =
+    when (current) {
+        SystemRotationMode.AUTO -> SystemRotationMode.LANDSCAPE
+        SystemRotationMode.LANDSCAPE -> SystemRotationMode.PORTRAIT
+        SystemRotationMode.PORTRAIT -> SystemRotationMode.AUTO
+    }
+
+internal fun targetUserRotation(
+    mode: SystemRotationMode,
+    naturalLandscape: Boolean,
+): Int =
+    when (mode) {
+        SystemRotationMode.LANDSCAPE -> if (naturalLandscape) Surface.ROTATION_0 else Surface.ROTATION_90
+        SystemRotationMode.PORTRAIT -> if (naturalLandscape) Surface.ROTATION_90 else Surface.ROTATION_0
+        SystemRotationMode.AUTO -> Surface.ROTATION_0
+    }
 
 data class DeviceQuickControlState(
     val brightness: Float = 0.5f,
@@ -23,6 +71,7 @@ data class DeviceQuickControlState(
     val bluetoothEnabled: Boolean = false,
     val dndEnabled: Boolean = false,
     val dndPolicyGranted: Boolean = false,
+    val rotationMode: SystemRotationMode = SystemRotationMode.AUTO,
 )
 
 object DeviceQuickControlHelper {
@@ -39,6 +88,7 @@ object DeviceQuickControlHelper {
             bluetoothEnabled = isBluetoothEnabled(context),
             dndEnabled = isDndEnabled(context),
             dndPolicyGranted = isDndPolicyGranted(context),
+            rotationMode = readRotationMode(context),
         )
     }
 
@@ -129,6 +179,62 @@ object DeviceQuickControlHelper {
             runCatching { context.startActivity(intent) }
         }
         return readState(context)
+    }
+
+    fun cycleSystemRotation(context: Context): Pair<DeviceQuickControlState, String?> {
+        val canWrite = runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
+        if (!canWrite) {
+            val writeGrantIntent =
+                Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(writeGrantIntent) }
+                .onFailure { openDisplaySettings(context) }
+            return readState(context) to
+                "Grant Modify System Settings to toggle rotation, or adjust in Android Display Settings."
+        }
+        val next = nextSystemRotationMode(readRotationMode(context))
+        runCatching {
+            val resolver = context.contentResolver
+            if (next == SystemRotationMode.AUTO) {
+                Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 1)
+            } else {
+                Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0)
+                val target = targetUserRotation(next, isDeviceNaturalLandscape(context))
+                Settings.System.putInt(resolver, Settings.System.USER_ROTATION, target)
+            }
+        }
+        return readState(context).copy(rotationMode = next) to null
+    }
+
+    fun openDisplaySettings(context: Context) {
+        val intent = Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    private fun readRotationMode(context: Context): SystemRotationMode =
+        runCatching {
+            val resolver = context.contentResolver
+            val accel = Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 1)
+            val userRot = Settings.System.getInt(resolver, Settings.System.USER_ROTATION, Surface.ROTATION_0)
+            resolveRotationModeFromSystem(accel, userRot, isDeviceNaturalLandscape(context))
+        }.getOrDefault(SystemRotationMode.AUTO)
+
+    private fun isDeviceNaturalLandscape(context: Context): Boolean {
+        val activityDisplayRotation =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching { findActivity(context)?.display?.rotation ?: context.display?.rotation }.getOrNull()
+            } else {
+                null
+            }
+
+        @Suppress("DEPRECATION")
+        val displayRotation =
+            activityDisplayRotation
+                ?: context.getSystemService(WindowManager::class.java)?.defaultDisplay?.rotation
+                ?: Surface.ROTATION_0
+        return isNaturalLandscape(displayRotation, context.resources.configuration.orientation)
     }
 
     private fun readBrightness(context: Context): Float {

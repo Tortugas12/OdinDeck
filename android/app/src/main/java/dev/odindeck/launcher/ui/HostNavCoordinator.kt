@@ -143,7 +143,9 @@ internal object HostNavCoordinator {
         when (val dest = navState.currentDestination) {
             is TabDestination.SystemCatalog -> PlatformCanonicalizer.resolveCanonicalSlugForPlatformId(dest.platformId, platforms)
             is TabDestination.GameDetail -> detailGamePlatformSlug
-            TabDestination.StatsDashboard -> null
+            TabDestination.StatsDashboard,
+            TabDestination.BiosBrowser,
+            -> null
             is TabDestination.Root -> focusedPlatform?.let { it.fsSlug.ifBlank { it.slug } } ?: focusedGameSlug
         }?.takeIf(String::isNotBlank)?.let(PlatformCanonicalizer::canonicalSlug) ?: lastResolved
 

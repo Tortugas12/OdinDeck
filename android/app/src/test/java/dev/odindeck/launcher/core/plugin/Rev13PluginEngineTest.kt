@@ -53,7 +53,16 @@ class Rev13PluginEngineTest {
     @Test
     fun `visibleTabs gates STREAMING and BIOS dynamically and ConsoleNavReducer cycles only visible tabs`() {
         val allEnabledTabs = PluginRegistry.visibleTabs(PluginId.DEFAULT_UPGRADE_ENABLED)
-        assertEquals(ConsoleTab.entries, allEnabledTabs)
+        assertEquals(
+            listOf(
+                ConsoleTab.HOME,
+                ConsoleTab.ALL_GAMES,
+                ConsoleTab.SYSTEMS,
+                ConsoleTab.STREAMING,
+                ConsoleTab.DOWNLOADS,
+            ),
+            allEnabledTabs,
+        )
 
         val noStreamingOrRomm = setOf(PluginId.PC_STREAMING, PluginId.TAILSCALE, PluginId.RETROACHIEVEMENTS)
         val reducedTabs = PluginRegistry.visibleTabs(noStreamingOrRomm)
