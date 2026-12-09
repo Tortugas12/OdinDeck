@@ -1,11 +1,18 @@
 package dev.odindeck.launcher.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.display.XrLaunchPolicy
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -18,7 +25,9 @@ import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.onboarding.OnboardingChecklistStatus
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
+import dev.odindeck.launcher.ui.onboarding.isDefaultHomeRoleHeld
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.settings.SettingsScreen
 import dev.odindeck.launcher.ui.stats.StatsDashboardScreen
@@ -283,12 +292,55 @@ internal fun OnboardingStage(
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val emulators by deps.settingsViewModel.detectedEmulators.collectAsStateWithLifecycle()
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val rommState by deps.settingsViewModel.rommConnectionState.collectAsStateWithLifecycle()
+    val pcState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
+    val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
+    val homeStats by deps.launcherViewModel.homeStats.collectAsStateWithLifecycle()
     val visibleTabs = remember(prefs.enabledPluginIds) { PluginRegistry.visibleTabs(prefs.enabledPluginIds) }
+    var isDefaultHome by remember { mutableStateOf(isDefaultHomeRoleHeld(context)) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    isDefaultHome = isDefaultHomeRoleHeld(context)
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val isServerPaired =
+        rommState.isConnected ||
+            rommState.baseUrl.isNotBlank() ||
+            pcState.hostIp.isNotBlank() ||
+            pcState.playniteConnected
+    val serverSummary =
+        when {
+            rommState.isConnected && pcState.playniteConnected -> "RomM & PC Streaming connected"
+            rommState.isConnected -> "RomM connected"
+            pcState.playniteConnected -> "PC Streaming connected"
+            rommState.baseUrl.isNotBlank() || pcState.hostIp.isNotBlank() -> "Server configured"
+            else -> ""
+        }
+    val checklist =
+        OnboardingChecklistStatus(
+            isDefaultHome = isDefaultHome,
+            hasRomFolder = !prefs.baseRomTreeUri.isNullOrBlank(),
+            selectedRomFolder = prefs.baseRomDisplayName,
+            isServerPaired = isServerPaired,
+            serverSummary = serverSummary,
+            isScanningLocalRoms = isSyncing,
+            localGamesCount = homeStats.installedCount,
+        )
+
     OnboardingWizard(
         detectedEmulatorCount = emulators.count { it.isInstalled },
-        selectedRomFolder = prefs.baseRomDisplayName,
+        checklist = checklist,
         onRequestHomeRole = deps.onRequestHomeRole,
         onPickRomFolder = deps.onPickRomFolder,
         onOpenSettings = {
@@ -296,6 +348,7 @@ internal fun OnboardingStage(
             val finished = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs)
             onUpdateNav(ConsoleNavReducer.openSettings(finished))
         },
+        onScanLocalRoms = { deps.launcherViewModel.syncAllLibraries(localOnly = true) },
         onFinish = {
             deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
             onUpdateNav(ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs))

@@ -68,6 +68,7 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
@@ -144,7 +145,7 @@ fun AppDrawerContent(
         } else {
             AppsGrid(
                 apps = visibleApps,
-                gridColumns = resolveEffectiveGridColumns(gridColumns).coerceAtMost(4),
+                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceAtMost(4),
                 onLaunchApp = actions.onLaunchApp,
                 onOpenOptions = openOptions,
                 onFocusApp = onFocusApp,

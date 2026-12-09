@@ -85,6 +85,7 @@ import dev.odindeck.launcher.ui.ScraperUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -328,6 +329,8 @@ private fun SettingsScreenLayout(
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
+    val isCompactPortrait = rememberIsCompactPortrait()
+    val showingDetail = activeFocusState.zone == SettingsFocusZone.DETAIL_PANE
     Column(
         modifier =
             modifier
@@ -336,15 +339,22 @@ private fun SettingsScreenLayout(
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
         ConsoleTabHeader(
-            title = "Settings",
-            subtitle = "${selectedCategory.title} • Press L1 / R1 to switch pages",
-            onBack = actions.onBack,
+            title = if (isCompactPortrait && showingDetail) selectedCategory.title else "Settings",
+            subtitle =
+                when {
+                    isCompactPortrait && showingDetail -> "Settings"
+                    isCompactPortrait -> "Select a category"
+                    else -> "${selectedCategory.title} • Press L1 / R1 to switch pages"
+                },
+            onBack =
+                if (isCompactPortrait && showingDetail) {
+                    { updateFocusState(SettingsFocusReducer.onBack(activeFocusState).state) }
+                } else {
+                    actions.onBack
+                },
         )
         Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxSize().padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
+        val categoryRail: @Composable (Modifier) -> Unit = { railModifier ->
             SettingsCategoryRail(
                 categories = visibleCategories,
                 selected = selectedCategory,
@@ -362,8 +372,10 @@ private fun SettingsScreenLayout(
                     updateFocusState(SettingsFocusReducer.onCategoryActivated(activeFocusState, cat.name))
                     onSelectSection?.invoke(cat.name)
                 },
-                modifier = Modifier.width(236.dp).fillMaxHeight(),
+                modifier = railModifier,
             )
+        }
+        val detailPane: @Composable (Modifier) -> Unit = { detailModifier ->
             SettingsDetailScrollPane(
                 selectedCategory = selectedCategory,
                 activeFocusState = activeFocusState,
@@ -371,8 +383,25 @@ private fun SettingsScreenLayout(
                 detailFirstFocus = detailFirstFocus,
                 data = data,
                 actions = actions,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = detailModifier,
             )
+        }
+        if (isCompactPortrait) {
+            Box(modifier = Modifier.fillMaxSize().padding(bottom = 10.dp)) {
+                if (!showingDetail) {
+                    categoryRail(Modifier.fillMaxSize())
+                } else {
+                    detailPane(Modifier.fillMaxSize())
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                categoryRail(Modifier.width(236.dp).fillMaxHeight())
+                detailPane(Modifier.weight(1f).fillMaxHeight())
+            }
         }
     }
 }

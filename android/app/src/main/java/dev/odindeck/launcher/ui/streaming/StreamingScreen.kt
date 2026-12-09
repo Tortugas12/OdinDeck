@@ -53,6 +53,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
@@ -156,7 +157,7 @@ fun StreamingScreen(
         } else {
             StreamingHubGrid(
                 gridState = gridState,
-                gridColumns = resolveEffectiveGridColumns(gridColumns),
+                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
                 streamingServices = streamingServices,
                 isPcConfigured = isPcConfigured,
                 initialFocusKey = initialFocusKey,

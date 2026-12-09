@@ -74,6 +74,7 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -169,42 +170,84 @@ private fun GameDetailHeroSection(
     primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
-        Surface(shape = RoundedCornerShape(16.dp), modifier = Modifier.size(180.dp).aspectRatio(1f)) {
-            AsyncImage(
-                model = game.effectiveCover,
-                contentDescription = game.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            DetailMetadataBadges(game)
-            game.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-                Text(summary, style = MaterialTheme.typography.bodyMedium, maxLines = 4)
+    val isCompactPortrait = rememberIsCompactPortrait()
+    if (isCompactPortrait) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                GameDetailCoverArt(game)
             }
-            GameDetailActionRow(
+            GameDetailMetadataColumn(
                 game = game,
                 is3dSbsCapable = is3dSbsCapable,
                 primaryFocusRequester = primaryFocusRequester,
                 actions = actions,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                text = "Completion Status",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
+            GameDetailCoverArt(game)
+            GameDetailMetadataColumn(
+                game = game,
+                is3dSbsCapable = is3dSbsCapable,
+                primaryFocusRequester = primaryFocusRequester,
+                actions = actions,
+                modifier = Modifier.weight(1f),
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CompletionStatus.entries.forEach { status ->
-                    ConsoleSelectableButton(
-                        selected = game.completionStatus == status,
-                        onClick = { actions.onSetCompletionStatus(status) },
-                    ) { Text(status.label) }
-                }
+        }
+    }
+}
+
+@Composable
+private fun GameDetailCoverArt(game: GameItem) {
+    Surface(shape = RoundedCornerShape(16.dp), modifier = Modifier.size(180.dp).aspectRatio(1f)) {
+        AsyncImage(
+            model = game.effectiveCover,
+            contentDescription = game.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GameDetailMetadataColumn(
+    game: GameItem,
+    is3dSbsCapable: Boolean,
+    primaryFocusRequester: FocusRequester,
+    actions: GameDetailActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DetailMetadataBadges(game)
+        game.summary?.takeIf { it.isNotBlank() }?.let { summary ->
+            Text(summary, style = MaterialTheme.typography.bodyMedium, maxLines = 4)
+        }
+        GameDetailActionRow(
+            game = game,
+            is3dSbsCapable = is3dSbsCapable,
+            primaryFocusRequester = primaryFocusRequester,
+            actions = actions,
+        )
+        Text(
+            text = "Completion Status",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CompletionStatus.entries.forEach { status ->
+                ConsoleSelectableButton(
+                    selected = game.completionStatus == status,
+                    onClick = { actions.onSetCompletionStatus(status) },
+                ) { Text(status.label) }
             }
         }
     }

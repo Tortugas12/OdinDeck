@@ -106,6 +106,7 @@ fun ConsoleHudBar(
     onOpenQuickDrawer: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val isCompactPortrait = rememberIsCompactPortrait()
     val batteryState = rememberBatteryStatus(context)
     var clockText by remember { mutableStateOf(formatCurrentTime(context)) }
     var wifiConnected by remember { mutableStateOf(isWifiConnected(context)) }
@@ -130,20 +131,24 @@ fun ConsoleHudBar(
                 }.focusGroup(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isCompactPortrait) 10.dp else 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TabStrip(
                 activeTab = activeTab,
                 visibleTabs = visibleTabs,
+                isCompactPortrait = isCompactPortrait,
                 onSelectTab = onSelectTab,
                 onPrevTab = onPrevTab,
                 onNextTab = onNextTab,
                 onOpenAppDrawer = onOpenAppDrawer,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(if (isCompactPortrait) 4.dp else 8.dp))
             SystemStatusCluster(
                 status =
                     HudStatusInfo(
@@ -157,6 +162,7 @@ fun ConsoleHudBar(
                         isCharging = batteryState.second,
                         clockText = clockText,
                     ),
+                isCompactPortrait = isCompactPortrait,
                 onOpenGlobalSearch = onOpenGlobalSearch,
                 onOpenQuickDrawer = onOpenQuickDrawer,
                 onOpenSettings = onOpenSettings,
@@ -169,6 +175,7 @@ fun ConsoleHudBar(
 private fun TabStrip(
     activeTab: ConsoleTab,
     visibleTabs: List<ConsoleTab>,
+    isCompactPortrait: Boolean,
     onSelectTab: (ConsoleTab) -> Unit,
     onPrevTab: () -> Unit,
     onNextTab: () -> Unit,
@@ -185,7 +192,9 @@ private fun TabStrip(
             contentDescription = "Apps",
             onClick = onOpenAppDrawer,
         )
-        HudShoulderChip(label = "L1", onClick = onPrevTab)
+        if (!isCompactPortrait) {
+            HudShoulderChip(label = "L1", onClick = onPrevTab)
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -243,7 +252,9 @@ private fun TabStrip(
                 }
             }
         }
-        HudShoulderChip(label = "R1", onClick = onNextTab)
+        if (!isCompactPortrait) {
+            HudShoulderChip(label = "R1", onClick = onNextTab)
+        }
     }
 }
 
@@ -286,13 +297,14 @@ private data class HudStatusInfo(
 @Composable
 private fun SystemStatusCluster(
     status: HudStatusInfo,
+    isCompactPortrait: Boolean,
     onOpenGlobalSearch: () -> Unit,
     onOpenQuickDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 4.dp else 7.dp),
     ) {
         HudActivityBadge(
             isSyncing = status.isSyncing,
@@ -303,41 +315,43 @@ private fun SystemStatusCluster(
         if (status.tailscaleConnected) {
             TailscaleHudBadge()
         }
-        Icon(
-            imageVector = if (status.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-            contentDescription = if (status.wifiConnected) "Wi-Fi Connected" else "Offline",
-            tint =
-                if (status.wifiConnected) {
-                    MaterialTheme.colorScheme.secondary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            modifier = Modifier.size(16.dp),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (!isCompactPortrait) {
             Icon(
-                imageVector = if (status.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
-                contentDescription = "Battery",
+                imageVector = if (status.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                contentDescription = if (status.wifiConnected) "Wi-Fi Connected" else "Offline",
                 tint =
-                    when {
-                        status.isCharging -> Color(0xFF34D399)
-                        status.batteryPercent in 1..20 -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurface
+                    if (status.wifiConnected) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 modifier = Modifier.size(16.dp),
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(
+                    imageVector = if (status.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                    contentDescription = "Battery",
+                    tint =
+                        when {
+                            status.isCharging -> Color(0xFF34D399)
+                            status.batteryPercent in 1..20 -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (status.batteryPercent >= 0) "${status.batteryPercent}%" else "--%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
-                text = if (status.batteryPercent >= 0) "${status.batteryPercent}%" else "--%",
+                text = status.clockText,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        Text(
-            text = status.clockText,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
         HudTouchIconButton(
             icon = Icons.Rounded.Search,
             contentDescription = "Search",
