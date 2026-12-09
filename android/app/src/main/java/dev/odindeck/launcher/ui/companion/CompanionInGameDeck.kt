@@ -169,7 +169,7 @@ fun CompanionInGameDeck(
 }
 
 @Composable
-private fun VitureBeastInGameCard(
+internal fun VitureBeastInGameCard(
     state: CompanionDisplayState,
     onCommand: (CompanionCommand) -> Unit,
 ) {
@@ -210,7 +210,7 @@ private fun VitureBeastInGameCard(
 }
 
 @Composable
-private fun InGameDeckTopBar(
+internal fun InGameDeckTopBar(
     labels: List<String>,
     activePage: Int,
     isDimmed: Boolean,

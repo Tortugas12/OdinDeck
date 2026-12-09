@@ -72,6 +72,8 @@ data class DeviceQuickControlState(
     val dndEnabled: Boolean = false,
     val dndPolicyGranted: Boolean = false,
     val rotationMode: SystemRotationMode = SystemRotationMode.AUTO,
+    val tailscaleInstalled: Boolean = false,
+    val vpnActive: Boolean = false,
 )
 
 object DeviceQuickControlHelper {
@@ -89,6 +91,8 @@ object DeviceQuickControlHelper {
             dndEnabled = isDndEnabled(context),
             dndPolicyGranted = isDndPolicyGranted(context),
             rotationMode = readRotationMode(context),
+            tailscaleInstalled = isTailscaleAppInstalled(context),
+            vpnActive = isAnyVpnActive(context),
         )
     }
 

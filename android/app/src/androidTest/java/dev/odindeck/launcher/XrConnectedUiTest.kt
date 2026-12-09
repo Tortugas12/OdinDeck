@@ -10,20 +10,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.odindeck.launcher.core.display.HandheldExternalMode
+import dev.odindeck.launcher.core.display.CompanionCommand
+import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
+import dev.odindeck.launcher.data.telemetry.RetroArchStatus
 import dev.odindeck.launcher.data.theme.ThemePack
-import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
+import dev.odindeck.launcher.ui.companion.CompanionRootScreen
 import dev.odindeck.launcher.ui.companion.SbsStereoViewport
 import dev.odindeck.launcher.ui.components.Launch3dModeDialog
-import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
-import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrCommandDto
@@ -57,84 +58,31 @@ class XrConnectedUiTest {
         )
 
     @Test
-    fun quickConsoleDrawer_connectedXr_rendersControlsAndDispatchesCommands() {
-        val dispatchedCommands = mutableListOf<XrCommandDto>()
-        val ultraWideToggles = mutableListOf<Boolean>()
-        val glanceDownToggles = mutableListOf<Boolean>()
-        val sbsDepthSteps = mutableListOf<Int>()
-
-        var xrUi by mutableStateOf(
-            QuickConsoleXrUiState(
+    fun companionBrowsing_connectedXr_defaultsToVitureControlsAndDispatchesCommands() {
+        val dispatchedCommands = mutableListOf<CompanionCommand>()
+        var companionState by mutableStateOf(
+            CompanionDisplayState(
+                mode = CompanionMode.BROWSING,
                 xrState = baseXrState(),
-                ultraWideEnabled = false,
-                handheldMode = HandheldExternalMode.COMPANION_DECK,
-                glanceDownEnabled = true,
-                sbsDepthStep = 1,
+                xrGlanceDownEnabled = true,
+                xrSbsUiDepthStep = 1,
             ),
         )
 
         composeTestRule.setContent {
             OdinDeckTheme(themePack = testTheme) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    QuickConsoleDrawer(
-                        visible = true,
-                        tailscaleConnected = false,
-                        quickActions = emptySet(),
-                        activeDownloadCount = 0,
-                        freeStorageBytes = 64L * 1024L * 1024L * 1024L,
-                        xrUi = xrUi,
-                        callbacks =
-                            QuickConsoleDrawerCallbacks(
-                                onToggleTailscale = {},
-                                onWakePc = {},
-                                onXrCommand = { dispatchedCommands += it },
-                                onToggleUltraWide = { ultraWideToggles += it },
-                                onToggleGlanceDown = { glanceDownToggles += it },
-                                onSetSbsDepthStep = { sbsDepthSteps += it },
-                                onCancelScrape = {},
-                                onOpenDownloads = {},
-                                onOpenStats = {},
-                                onOpenSettings = {},
-                                onOpenDeviceSettings = {},
-                                onDismiss = {},
-                            ),
-                    )
-                }
+                CompanionRootScreen(
+                    state = companionState,
+                    telemetry = DeviceTelemetrySnapshot(),
+                    retroArchStatus = RetroArchStatus(),
+                    achievements = emptyList(),
+                    onPageChanged = {},
+                    onCommand = { cmd -> dispatchedCommands += cmd },
+                )
             }
         }
 
-        // Default Device tab shows XR Quick tiles and dispatches commands.
-        composeTestRule
-            .onNodeWithText("Mode: 0DoF")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        assertEquals(
-            XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = Xr3DofMode.ANCHOR.name),
-            dispatchedCommands.last(),
-        )
-        composeTestRule
-            .onNodeWithText("Transparent")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        assertEquals(
-            XrCommandDto(XrCommandDto.SET_MANUAL_TRANSPARENT, boolValue = true),
-            dispatchedCommands.last(),
-        )
-        composeTestRule
-            .onNodeWithText("Ultrawide")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        assertEquals(listOf(true), ultraWideToggles)
-        dispatchedCommands.clear()
-        ultraWideToggles.clear()
-
-        // Switch to XR & Displays rail tab for full VITURE Beast Controls.
-        composeTestRule.onNodeWithContentDescription("XR & Displays").performClick()
-
-        // Connected header and 3DoF mode pills render without raw enum names.
+        // Default Page 0 in BROWSING mode renders full VITURE Beast Controls directly.
         composeTestRule.onNodeWithText("VITURE Beast Controls").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("0DoF").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Anchor").performScrollTo().assertIsDisplayed()
@@ -145,38 +93,45 @@ class XrConnectedUiTest {
         // Switch 3DoF mode to Anchor and verify Recenter Anchor becomes available.
         composeTestRule.onNodeWithText("Anchor").performScrollTo().performClick()
         assertEquals(
-            XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = Xr3DofMode.ANCHOR.name),
+            CompanionCommand.SendXrCommand(
+                XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = Xr3DofMode.ANCHOR.name),
+            ),
             dispatchedCommands.last(),
         )
         composeTestRule.runOnIdle {
-            xrUi = xrUi.copy(xrState = xrUi.xrState.copy(threeDofMode = Xr3DofMode.ANCHOR))
+            val curXr = companionState.xrState ?: return@runOnIdle
+            companionState = companionState.copy(xrState = curXr.copy(threeDofMode = Xr3DofMode.ANCHOR))
         }
         composeTestRule
             .onNodeWithText("Recenter Anchor")
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
-        assertEquals(XrCommandDto(XrCommandDto.RECENTER_DOF), dispatchedCommands.last())
+        assertEquals(
+            CompanionCommand.SendXrCommand(XrCommandDto(XrCommandDto.RECENTER_DOF)),
+            dispatchedCommands.last(),
+        )
 
         // Toggle 3D SBS on and verify 3D SBS Depth stepper appears and steps.
         composeTestRule.onNodeWithText("3D SBS (3840×1080)").performScrollTo().performClick()
         assertEquals(
-            XrCommandDto(XrCommandDto.SET_3D_SBS, boolValue = true),
+            CompanionCommand.SendXrCommand(XrCommandDto(XrCommandDto.SET_3D_SBS, boolValue = true)),
             dispatchedCommands.last(),
         )
         composeTestRule.runOnIdle {
-            xrUi = xrUi.copy(xrState = xrUi.xrState.copy(is3dSbsActive = true))
+            val curXr = companionState.xrState ?: return@runOnIdle
+            companionState = companionState.copy(xrState = curXr.copy(is3dSbsActive = true))
         }
         composeTestRule.onNodeWithText("3D SBS Depth").performScrollTo().assertIsDisplayed()
         composeTestRule
             .onAllNodesWithText("+")[0]
             .performScrollTo()
             .performClick()
-        assertEquals(listOf(2), sbsDepthSteps)
+        assertEquals(CompanionCommand.SetXrSbsDepthStep(2), dispatchedCommands.last())
 
         // UltraWide 32:9 toggle.
         composeTestRule.onNodeWithText("UltraWide 32:9").performScrollTo().performClick()
-        assertEquals(listOf(true), ultraWideToggles)
+        assertEquals(CompanionCommand.SetXrUltraWide(true), dispatchedCommands.last())
 
         // Screen Size & Distance steppers (order: 3D SBS Depth [0], Display Size [1], Distance [2], Dimming [3]).
         composeTestRule
@@ -184,7 +139,7 @@ class XrConnectedUiTest {
             .performScrollTo()
             .performClick()
         assertEquals(
-            XrCommandDto(XrCommandDto.SET_DISPLAY_SIZE, intValue = 110),
+            CompanionCommand.SendXrCommand(XrCommandDto(XrCommandDto.SET_DISPLAY_SIZE, intValue = 110)),
             dispatchedCommands.last(),
         )
 
@@ -193,17 +148,17 @@ class XrConnectedUiTest {
             .performScrollTo()
             .performClick()
         assertEquals(
-            XrCommandDto(XrCommandDto.SET_DISPLAY_DISTANCE, intValue = 4),
+            CompanionCommand.SendXrCommand(XrCommandDto(XrCommandDto.SET_DISPLAY_DISTANCE, intValue = 4)),
             dispatchedCommands.last(),
         )
 
         // Lens Tint controls: Glance-Down toggle, Instant Clear Lenses, and Dimming stepper.
         composeTestRule.onNodeWithText("Auto-Transparency (Glance-Down)").performScrollTo().performClick()
-        assertEquals(listOf(false), glanceDownToggles)
+        assertEquals(CompanionCommand.SetXrGlanceDown(false), dispatchedCommands.last())
 
         composeTestRule.onNodeWithText("Instant Clear Lenses").performScrollTo().performClick()
         assertEquals(
-            XrCommandDto(XrCommandDto.SET_MANUAL_TRANSPARENT, boolValue = true),
+            CompanionCommand.SendXrCommand(XrCommandDto(XrCommandDto.SET_MANUAL_TRANSPARENT, boolValue = true)),
             dispatchedCommands.last(),
         )
 
@@ -212,7 +167,7 @@ class XrConnectedUiTest {
             .performScrollTo()
             .performClick()
         assertEquals(
-            XrCommandDto(XrCommandDto.SET_DIMMING_LEVEL, intValue = 5),
+            CompanionCommand.SendXrCommand(XrCommandDto(XrCommandDto.SET_DIMMING_LEVEL, intValue = 5)),
             dispatchedCommands.last(),
         )
     }

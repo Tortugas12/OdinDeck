@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,14 +13,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Wifi
@@ -39,7 +41,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,25 +52,73 @@ import dev.odindeck.launcher.core.device.AynHardwareState
 import dev.odindeck.launcher.core.device.DeviceQuickControlState
 import dev.odindeck.launcher.core.device.SystemRotationMode
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
-import dev.odindeck.plugin.Xr3DofMode
-import dev.odindeck.plugin.XrCommandDto
 import kotlin.math.roundToInt
 
-internal fun nextXr3DofMode(current: Xr3DofMode): Xr3DofMode =
-    when (current) {
-        Xr3DofMode.ZERO_DOF -> Xr3DofMode.ANCHOR
-        Xr3DofMode.ANCHOR -> Xr3DofMode.SMOOTH_FOLLOW
-        Xr3DofMode.SMOOTH_FOLLOW, Xr3DofMode.ULTRAWIDE, Xr3DofMode.SIDE -> Xr3DofMode.ZERO_DOF
+internal enum class QuickConsoleSection {
+    ACTIVE_SCRAPE,
+    QUICK_TOGGLES,
+    PC_STREAMING,
+    DISPLAYS,
+    DISPLAY_AUDIO,
+}
+
+internal enum class QuickToggleId {
+    WIFI,
+    BLUETOOTH,
+    VPN_OR_TAILSCALE,
+    ROTATION,
+    CAST,
+    DND,
+    AYN_PERF,
+    AYN_FAN,
+    AYN_BYPASS,
+}
+
+internal fun resolveQuickToggleGrid(aynSupported: Boolean): List<List<QuickToggleId>> =
+    buildList {
+        add(listOf(QuickToggleId.WIFI, QuickToggleId.BLUETOOTH, QuickToggleId.VPN_OR_TAILSCALE))
+        add(listOf(QuickToggleId.ROTATION, QuickToggleId.CAST, QuickToggleId.DND))
+        if (aynSupported) {
+            add(listOf(QuickToggleId.AYN_PERF, QuickToggleId.AYN_FAN, QuickToggleId.AYN_BYPASS))
+        }
     }
 
-internal fun xr3DofShortLabel(mode: Xr3DofMode): String =
-    when (mode) {
-        Xr3DofMode.ZERO_DOF -> "0DoF"
-        Xr3DofMode.ANCHOR -> "Anchor"
-        Xr3DofMode.SMOOTH_FOLLOW -> "Follow"
-        Xr3DofMode.ULTRAWIDE -> "Ultra"
-        Xr3DofMode.SIDE -> "Side"
-    }
+internal fun resolveVpnTileLabel(tailscaleInstalled: Boolean): String = if (tailscaleInstalled) "Tailscale" else "VPN"
+
+internal fun buildTailscaleMarkIcon(): ImageVector =
+    ImageVector
+        .Builder(
+            name = "TailscaleMark",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.White), fillAlpha = 1f) {
+                dot(5.5f, 12f)
+                dot(12f, 12f)
+                dot(18.5f, 12f)
+                dot(12f, 18.5f)
+            }
+            path(fill = SolidColor(Color.White), fillAlpha = 0.35f) {
+                dot(5.5f, 5.5f)
+                dot(12f, 5.5f)
+                dot(18.5f, 5.5f)
+                dot(5.5f, 18.5f)
+                dot(18.5f, 18.5f)
+            }
+        }.build()
+
+private fun PathBuilder.dot(
+    cx: Float,
+    cy: Float,
+    r: Float = 2.2f,
+) {
+    moveTo(cx - r, cy)
+    arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx + r, cy)
+    arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx - r, cy)
+    close()
+}
 
 internal data class QuickPaneFocusHooks(
     val firstFocus: FocusRequester? = null,
@@ -81,194 +134,214 @@ internal data class DevicePaneActions(
     val onOpenBluetooth: () -> Unit,
     val onToggleDnd: () -> Unit,
     val onCycleRotation: () -> Unit = {},
+    val onOpenCast: () -> Unit = {},
+    val onOpenVpn: () -> Unit = {},
     val onCycleAynPerf: () -> Unit,
     val onCycleAynFan: () -> Unit,
     val onToggleAynBypass: () -> Unit,
 )
 
 @Composable
-internal fun QuickConsoleDevicePane(
+internal fun QuickTogglesSectionCard(
     deviceState: DeviceQuickControlState,
     aynState: AynHardwareState,
-    showTailscale: Boolean,
     tailscaleConnected: Boolean,
-    connectedXr: QuickConsoleXrUiState?,
-    focusHooks: QuickPaneFocusHooks,
+    firstFocus: FocusRequester?,
+    onFirstFocused: () -> Unit,
     actions: DevicePaneActions,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    val quickTogglesIsLast = connectedXr == null
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        QuickDrawerSectionCard("Display & Audio") {
-            SteppedSliderRow(
-                icon = Icons.Rounded.Brightness6,
-                label = "Brightness",
-                value = deviceState.brightness,
-                badgeText = if (!deviceState.canWriteSystemSettings) "App" else null,
-                onBadgeClick = actions.onRequestWriteSettings,
-                firstFocus = focusHooks.firstFocus,
-                onRowFocused = focusHooks.onFirstFocused,
-                onStep = actions.onStepBrightness,
-            )
-            SteppedSliderRow(
-                icon = Icons.Rounded.VolumeUp,
-                label = "Volume",
-                value = deviceState.volume,
-                badgeText = null,
-                onBadgeClick = null,
-                firstFocus = null,
-                onRowFocused = null,
-                onStep = actions.onStepVolume,
-            )
-        }
-        if (aynState.isSupported) {
-            QuickDrawerSectionCard("AYN Hardware") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickTileButton(
-                        icon = Icons.Rounded.Speed,
-                        label = "Perf: ${aynState.performanceMode.shortLabel}",
-                        active = aynState.performanceMode.sysValue > 0,
-                        onClick = actions.onCycleAynPerf,
+    val tailscaleIcon = remember { buildTailscaleMarkIcon() }
+    val grid = resolveQuickToggleGrid(aynState.isSupported)
+    QuickDrawerSectionCard("Quick Toggles") {
+        grid.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { toggleId ->
+                    QuickToggleGridItem(
+                        toggleId = toggleId,
+                        deviceState = deviceState,
+                        aynState = aynState,
+                        tailscaleConnected = tailscaleConnected,
+                        tailscaleIcon = tailscaleIcon,
+                        firstFocus = if (toggleId == QuickToggleId.WIFI) firstFocus else null,
+                        onFirstFocused = if (toggleId == QuickToggleId.WIFI) onFirstFocused else null,
+                        actions = actions,
+                        callbacks = callbacks,
                         modifier = Modifier.weight(1f),
-                    )
-                    QuickTileButton(
-                        icon = Icons.Rounded.Air,
-                        label = "Fan: ${aynState.fanMode.shortLabel}",
-                        active = aynState.fanMode.sysValue > 0,
-                        onClick = actions.onCycleAynFan,
-                        modifier = Modifier.weight(1f),
-                    )
-                    QuickTileButton(
-                        icon = Icons.Rounded.BatteryChargingFull,
-                        label = if (aynState.chargingSeparation) "Bypass: On" else "Bypass: Off",
-                        active = aynState.chargingSeparation,
-                        onClick = actions.onToggleAynBypass,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (!aynState.verified && !aynState.statusMessage.isNullOrBlank()) {
-                    Text(
-                        text = aynState.statusMessage,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
         }
-        QuickTogglesSectionCard(
-            deviceState = deviceState,
-            showTailscale = showTailscale,
-            tailscaleConnected = tailscaleConnected,
-            onFocused = if (quickTogglesIsLast) focusHooks.onLastFocused else null,
-            actions = actions,
-            callbacks = callbacks,
-        )
-        if (connectedXr != null) {
-            XrQuickTilesCard(xrUi = connectedXr, callbacks = callbacks, onFocused = focusHooks.onLastFocused)
+        if (aynState.isSupported && !aynState.verified && !aynState.statusMessage.isNullOrBlank()) {
+            Text(
+                text = aynState.statusMessage,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
 
 @Composable
-private fun QuickTogglesSectionCard(
+private fun QuickToggleGridItem(
+    toggleId: QuickToggleId,
     deviceState: DeviceQuickControlState,
-    showTailscale: Boolean,
+    aynState: AynHardwareState,
     tailscaleConnected: Boolean,
-    onFocused: (() -> Unit)?,
+    tailscaleIcon: ImageVector,
+    firstFocus: FocusRequester?,
+    onFirstFocused: (() -> Unit)?,
     actions: DevicePaneActions,
     callbacks: QuickConsoleDrawerCallbacks,
+    modifier: Modifier = Modifier,
 ) {
-    QuickDrawerSectionCard("Quick Toggles") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    val tailscaleAccent = Color(0xFF34D399)
+    when (toggleId) {
+        QuickToggleId.WIFI ->
             QuickTileButton(
                 Icons.Rounded.Wifi,
                 "Wi-Fi",
                 deviceState.wifiConnected,
                 actions.onOpenWifi,
-                Modifier.weight(1f),
-                onFocused = onFocused,
+                modifier,
+                focusRequester = firstFocus,
+                onFocused = onFirstFocused,
             )
-            QuickTileButton(
-                Icons.Rounded.Bluetooth,
-                "BT",
-                deviceState.bluetoothEnabled,
-                actions.onOpenBluetooth,
-                Modifier.weight(1f),
-                onFocused = onFocused,
-            )
-            QuickTileButton(
-                Icons.Rounded.DoNotDisturbOn,
-                "DND",
-                deviceState.dndEnabled,
-                actions.onToggleDnd,
-                Modifier.weight(1f),
-                onFocused = onFocused,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            QuickTileButton(
-                icon = Icons.Rounded.ScreenRotation,
-                label = "Rot: ${deviceState.rotationMode.shortLabel}",
-                active = deviceState.rotationMode != SystemRotationMode.AUTO,
-                onClick = actions.onCycleRotation,
-                modifier = Modifier.weight(1f),
-                onFocused = onFocused,
-            )
-            if (showTailscale) {
+        QuickToggleId.BLUETOOTH ->
+            QuickTileButton(Icons.Rounded.Bluetooth, "Bluetooth", deviceState.bluetoothEnabled, actions.onOpenBluetooth, modifier)
+        QuickToggleId.VPN_OR_TAILSCALE ->
+            if (deviceState.tailscaleInstalled) {
                 QuickTileButton(
-                    icon = Icons.Rounded.VpnKey,
-                    label = "VPN",
-                    active = tailscaleConnected,
-                    onClick = { callbacks.onToggleTailscale(!tailscaleConnected) },
-                    modifier = Modifier.weight(1f),
-                    activeColor = Color(0xFF34D399),
-                    onFocused = onFocused,
+                    tailscaleIcon,
+                    resolveVpnTileLabel(true),
+                    tailscaleConnected,
+                    { callbacks.onToggleTailscale(!tailscaleConnected) },
+                    modifier,
+                    activeColor = tailscaleAccent,
+                )
+            } else {
+                QuickTileButton(
+                    Icons.Rounded.VpnKey,
+                    resolveVpnTileLabel(false),
+                    deviceState.vpnActive,
+                    actions.onOpenVpn,
+                    modifier,
+                    activeColor = tailscaleAccent,
                 )
             }
-        }
+        QuickToggleId.ROTATION ->
+            QuickTileButton(
+                Icons.Rounded.ScreenRotation,
+                "Rot: ${deviceState.rotationMode.shortLabel}",
+                deviceState.rotationMode != SystemRotationMode.AUTO,
+                actions.onCycleRotation,
+                modifier,
+            )
+        QuickToggleId.CAST ->
+            QuickTileButton(Icons.Rounded.Cast, "Cast", false, actions.onOpenCast, modifier)
+        QuickToggleId.DND ->
+            QuickTileButton(Icons.Rounded.DoNotDisturbOn, "DND", deviceState.dndEnabled, actions.onToggleDnd, modifier)
+        QuickToggleId.AYN_PERF ->
+            QuickTileButton(
+                Icons.Rounded.Speed,
+                "Perf: ${aynState.performanceMode.shortLabel}",
+                aynState.performanceMode.sysValue > 0,
+                actions.onCycleAynPerf,
+                modifier,
+            )
+        QuickToggleId.AYN_FAN ->
+            QuickTileButton(
+                Icons.Rounded.Air,
+                "Fan: ${aynState.fanMode.shortLabel}",
+                aynState.fanMode.sysValue > 0,
+                actions.onCycleAynFan,
+                modifier,
+            )
+        QuickToggleId.AYN_BYPASS ->
+            QuickTileButton(
+                Icons.Rounded.BatteryChargingFull,
+                if (aynState.chargingSeparation) "Bypass: On" else "Bypass: Off",
+                aynState.chargingSeparation,
+                actions.onToggleAynBypass,
+                modifier,
+            )
     }
 }
 
 @Composable
-private fun XrQuickTilesCard(
-    xrUi: QuickConsoleXrUiState,
-    callbacks: QuickConsoleDrawerCallbacks,
-    onFocused: (() -> Unit)? = null,
+internal fun CollapsibleDisplayAudioCard(
+    deviceState: DeviceQuickControlState,
+    actions: DevicePaneActions,
+    onLastFocused: () -> Unit,
 ) {
-    val mode = xrUi.xrState.threeDofMode
-    QuickDrawerSectionCard("XR Quick") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            QuickTileButton(
-                icon = Icons.Rounded.ScreenRotation,
-                label = "Mode: ${xr3DofShortLabel(mode)}",
-                active = mode != Xr3DofMode.ZERO_DOF,
-                onClick = {
-                    val next = nextXr3DofMode(mode)
-                    callbacks.onXrCommand(XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = next.name))
-                },
-                modifier = Modifier.weight(1f),
-                onFocused = onFocused,
-            )
-            QuickTileButton(
-                icon = Icons.Rounded.Visibility,
-                label = "Transparent",
-                active = xrUi.xrState.isManualTransparent,
-                onClick = {
-                    callbacks.onXrCommand(
-                        XrCommandDto(XrCommandDto.SET_MANUAL_TRANSPARENT, boolValue = !xrUi.xrState.isManualTransparent),
+    var expanded by remember { mutableStateOf(false) }
+    var headerFocused by remember { mutableStateOf(false) }
+    val summary = "${(deviceState.brightness * 100f).roundToInt()}% · ${(deviceState.volume * 100f).roundToInt()}%"
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                onClick = { expanded = !expanded },
+                shape = RoundedCornerShape(10.dp),
+                color = if (headerFocused) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                border = if (headerFocused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                modifier =
+                    Modifier.fillMaxWidth().onFocusChanged {
+                        headerFocused = it.isFocused
+                        if (it.isFocused) onLastFocused()
+                    },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "DISPLAY & AUDIO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
                     )
-                },
-                modifier = Modifier.weight(1f),
-                onFocused = onFocused,
-            )
-            QuickTileButton(
-                icon = Icons.Rounded.AspectRatio,
-                label = "Ultrawide",
-                active = xrUi.ultraWideEnabled,
-                onClick = { callbacks.onToggleUltraWide(!xrUi.ultraWideEnabled) },
-                modifier = Modifier.weight(1f),
-                onFocused = onFocused,
-            )
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "Collapse Display & Audio" else "Expand Display & Audio",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    SteppedSliderRow(
+                        icon = Icons.Rounded.Brightness6,
+                        label = "Brightness",
+                        value = deviceState.brightness,
+                        badgeText = if (!deviceState.canWriteSystemSettings) "App" else null,
+                        onBadgeClick = actions.onRequestWriteSettings,
+                        onRowFocused = onLastFocused,
+                        onStep = actions.onStepBrightness,
+                    )
+                    SteppedSliderRow(
+                        icon = Icons.Rounded.VolumeUp,
+                        label = "Volume",
+                        value = deviceState.volume,
+                        badgeText = null,
+                        onBadgeClick = null,
+                        onRowFocused = onLastFocused,
+                        onStep = actions.onStepVolume,
+                    )
+                }
+            }
         }
     }
 }
@@ -280,7 +353,6 @@ private fun SteppedSliderRow(
     value: Float,
     badgeText: String?,
     onBadgeClick: (() -> Unit)?,
-    firstFocus: FocusRequester?,
     onRowFocused: (() -> Unit)?,
     onStep: (Float) -> Unit,
 ) {
@@ -310,22 +382,9 @@ private fun SteppedSliderRow(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SliderStepButton(
-                text = "−",
-                focusRequester = firstFocus,
-                onFocused = onRowFocused,
-                onClick = { onStep((value - 0.1f).coerceIn(0f, 1f)) },
-            )
-            LinearProgressIndicator(
-                progress = { value.coerceIn(0f, 1f) },
-                modifier = Modifier.weight(1f).height(8.dp),
-            )
-            SliderStepButton(
-                text = "+",
-                focusRequester = null,
-                onFocused = onRowFocused,
-                onClick = { onStep((value + 0.1f).coerceIn(0f, 1f)) },
-            )
+            SliderStepButton("−", onRowFocused) { onStep((value - 0.1f).coerceIn(0f, 1f)) }
+            LinearProgressIndicator(progress = { value.coerceIn(0f, 1f) }, modifier = Modifier.weight(1f).height(8.dp))
+            SliderStepButton("+", onRowFocused) { onStep((value + 0.1f).coerceIn(0f, 1f)) }
         }
     }
 }
@@ -333,19 +392,17 @@ private fun SteppedSliderRow(
 @Composable
 private fun SliderStepButton(
     text: String,
-    focusRequester: FocusRequester?,
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val mod = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
         modifier =
-            mod.size(28.dp).onFocusChanged {
+            Modifier.size(28.dp).onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused?.invoke()
             },
@@ -364,6 +421,7 @@ private fun QuickTileButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.primary,
+    focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -373,9 +431,10 @@ private fun QuickTileButton(
             focused -> MaterialTheme.colorScheme.surfaceContainerHighest
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
+    val focusMod = if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         color = bg,
         border =
             when {
@@ -384,7 +443,7 @@ private fun QuickTileButton(
                 else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             },
         modifier =
-            modifier.onFocusChanged {
+            focusMod.height(48.dp).onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused?.invoke()
             },
@@ -392,13 +451,13 @@ private fun QuickTileButton(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (active) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(17.dp),
             )
             Spacer(Modifier.height(3.dp))
             Text(
