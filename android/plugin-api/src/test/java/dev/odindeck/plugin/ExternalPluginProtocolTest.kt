@@ -67,4 +67,14 @@ class ExternalPluginProtocolTest {
         assertFalse(decodedExplicit.isWorn)
         assertTrue(decodedExplicit.wearStatusSupported)
     }
+
+    @Test
+    fun `imu telemetry gate command round trips under protocol version 1`() {
+        assertEquals(1, ExternalPluginProtocol.PROTOCOL_VERSION)
+        val serializer = XrCommandDto.serializer()
+        val enableCmd = XrCommandDto(XrCommandDto.SET_IMU_TELEMETRY_ENABLED, boolValue = true)
+        val disableCmd = XrCommandDto(XrCommandDto.SET_IMU_TELEMETRY_ENABLED, boolValue = false)
+        assertEquals(enableCmd, json.decodeFromString(serializer, json.encodeToString(serializer, enableCmd)))
+        assertEquals(disableCmd, json.decodeFromString(serializer, json.encodeToString(serializer, disableCmd)))
+    }
 }

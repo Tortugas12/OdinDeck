@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -267,6 +268,17 @@ fun SettingsScreen(
                 ?: visibleCategories.firstOrNull()
                 ?: SettingsCategory.STORAGE
         }
+    val isXrSectionMounted = selectedCategory == SettingsCategory.XR_DISPLAY
+    DisposableEffect(isXrSectionMounted, actions.onSetImuTelemetryEnabled) {
+        if (isXrSectionMounted) {
+            actions.onSetImuTelemetryEnabled(true)
+        }
+        onDispose {
+            if (isXrSectionMounted) {
+                actions.onSetImuTelemetryEnabled(false)
+            }
+        }
+    }
 
     val detailFirstFocus = remember(selectedCategory) { FocusRequester() }
     val data =

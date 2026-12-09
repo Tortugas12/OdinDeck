@@ -1,0 +1,295 @@
+package dev.odindeck.launcher.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.display.XrLaunchPolicy
+import dev.odindeck.launcher.core.model.GameCollection
+import dev.odindeck.launcher.core.plugin.PluginRegistry
+import dev.odindeck.launcher.data.apps.InstalledAppItem
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.components.AppDrawerOverlay
+import dev.odindeck.launcher.ui.components.AssignGameCollectionsDialog
+import dev.odindeck.launcher.ui.components.Launch3dModeDialog
+import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
+import dev.odindeck.launcher.ui.components.QuickActionsModal
+import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
+import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
+
+@Composable
+internal fun ShellOverlays(
+    state: ShellUiState,
+    prefs: LauncherPreferences,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onFocusApp: (InstalledAppItem?) -> Unit,
+    onDismissModal: () -> Unit,
+    onDismissDrawers: () -> Unit,
+) {
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
+    Box(modifier = Modifier.fillMaxSize()) {
+        state.activeBanner?.let { banner ->
+            ConsoleSnackbarOverlay(
+                banner = banner,
+                onDismiss = {
+                    deps.launcherViewModel.postBanner(null)
+                    deps.settingsViewModel.emitBanner(null)
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+            )
+        }
+        state.activeConflict?.let { conflict ->
+            SaveConflictDialog(
+                conflict = conflict,
+                onResolve = { res ->
+                    deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves, conflict, res)
+                },
+            )
+        }
+        HostDialogOverlays(state, prefs, collections, deps, onUpdateNav, onUpdateModal, onDismissModal)
+        val activeDrawer =
+            resolveActiveDrawerFocusTarget(
+                showAppDrawer = state.modalState.showAppDrawer,
+                showQuickDrawer = state.modalState.showQuickDrawer,
+                lastOpenedDrawer = state.modalState.lastOpenedDrawer,
+            )
+        AnimatedVisibility(
+            visible = state.modalState.hasDrawerOpen,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .pointerInput(Unit) { detectTapGestures { onDismissDrawers() } }
+                        .focusProperties { canFocus = false },
+            )
+        }
+        HostAppDrawerOverlay(
+            state = state,
+            deps = deps,
+            isActiveDrawer = activeDrawer == ActiveDrawer.APPS && !state.modalState.hasBlockingDialog,
+            onUpdateModal = onUpdateModal,
+            onFocusApp = onFocusApp,
+        )
+        HostQuickDrawerOverlay(
+            state = state,
+            prefs = prefs,
+            deps = deps,
+            isActiveDrawer = activeDrawer == ActiveDrawer.QUICK_CONSOLE && !state.modalState.hasBlockingDialog,
+            onUpdateNav = onUpdateNav,
+            onUpdateModal = onUpdateModal,
+            onDismissDrawers = onDismissDrawers,
+        )
+    }
+}
+
+@Composable
+private fun HostDialogOverlays(
+    state: ShellUiState,
+    prefs: LauncherPreferences,
+    collections: List<GameCollection>,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onDismissModal: () -> Unit,
+) {
+    val companionState by
+        deps.launcherViewModel.companionRuntime.sessionBus.state
+            .collectAsStateWithLifecycle()
+    val xrSession = deps.launcherViewModel.companionRuntime.xrSession
+    val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
+    pending3dGame?.let { target ->
+        Launch3dModeDialog(
+            game = target,
+            onLaunch = { use3d, rememberChoice ->
+                xrSession.clearPrompt()
+                if (rememberChoice) xrSession.rememberChoice(target.id, use3d)
+                deps.launchOrDownload(target, launchIn3dSbs = use3d)
+            },
+            onDismiss = xrSession::clearPrompt,
+        )
+    }
+    state.modalState.quickActionsGame?.let { target ->
+        val liveGame by
+            remember(target.id) { deps.launcherViewModel.observeGame(target.id) }
+                .collectAsStateWithLifecycle(initialValue = target)
+        val resolvedGame = liveGame ?: target
+        QuickActionsModal(
+            game = resolvedGame,
+            callbacks =
+                QuickActionsCallbacks(
+                    onLaunchOrDownload = { g -> deps.launchOrDownload(g) },
+                    onLaunchIn3dSbs =
+                        if (companionState.xrState?.isConnected == true) {
+                            { g -> deps.launchOrDownload(g, launchIn3dSbs = true) }
+                        } else {
+                            null
+                        },
+                    onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
+                    onSyncSavesNow = { deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+                    onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
+                    onCycleCompletionStatus = { g -> deps.launcherViewModel.setCompletionStatus(g.id, g.completionStatus.next()) },
+                    onOpenCollections = { g -> onUpdateModal(HostModalState(assignCollectionsGame = g)) },
+                    onDeleteLocalRom = { g -> deps.launcherViewModel.offloadLocalRom(g.id) },
+                    onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
+                    onToggle3dSbsCapable = { g -> xrSession.toggleGame3dCapable(g.id) },
+                    onDismiss = onDismissModal,
+                ),
+            is3dSbsCapable = XrLaunchPolicy.isGame3dCapable(resolvedGame.platformSlug, resolvedGame.id, prefs.sbs3dGameIds),
+        )
+    }
+    state.modalState.assignCollectionsGame?.let { target ->
+        AssignGameCollectionsDialog(
+            game = target,
+            collections = collections,
+            onToggleGameInCollection = deps.launcherViewModel::toggleGameInCollection,
+            onCreateCollection = { name, gameId -> deps.launcherViewModel.createCollection(name, gameId) },
+            onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
+            onDismiss = onDismissModal,
+        )
+    }
+    if (state.modalState.showManageCollections) {
+        ManageCollectionsDialog(
+            collections = collections,
+            onCreateCollection = { name -> deps.launcherViewModel.createCollection(name) },
+            onRenameCollection = deps.launcherViewModel::renameCollection,
+            onDeleteCollection = deps.launcherViewModel::deleteCollection,
+            onDismiss = onDismissModal,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.HostAppDrawerOverlay(
+    state: ShellUiState,
+    deps: HostDeps,
+    isActiveDrawer: Boolean,
+    onUpdateModal: (HostModalState) -> Unit,
+    onFocusApp: (InstalledAppItem?) -> Unit,
+) {
+    val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
+    AppDrawerOverlay(
+        visible = state.modalState.showAppDrawer,
+        isActiveDrawer = isActiveDrawer,
+        apps = apps,
+        initialCategory = state.modalState.appDrawerCategory,
+        actions =
+            AppsDrawerActions(
+                onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
+                onTogglePin = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, togglePin = true) },
+                onToggleHidden = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, toggleHidden = true) },
+                onSetCategory = { pkg, cat -> deps.settingsViewModel.updateAppMetadata(pkg, category = cat) },
+                onBack = {
+                    onUpdateModal(
+                        state.modalState.copy(
+                            showAppDrawer = false,
+                            appDrawerCategory = null,
+                            lastOpenedDrawer = if (state.modalState.showQuickDrawer) ActiveDrawer.QUICK_CONSOLE else null,
+                        ),
+                    )
+                },
+            ),
+        onFocusApp = onFocusApp,
+        externalMenuApp = state.modalState.menuApp,
+        onRequestAppOptions = { app -> onUpdateModal(state.modalState.copy(menuApp = app)) },
+        onDismissExternalMenu = { onUpdateModal(state.modalState.copy(menuApp = null)) },
+    )
+}
+
+@Composable
+private fun BoxScope.HostQuickDrawerOverlay(
+    state: ShellUiState,
+    prefs: LauncherPreferences,
+    deps: HostDeps,
+    isActiveDrawer: Boolean,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onDismissDrawers: () -> Unit,
+) {
+    val quickActions = remember(prefs.enabledPluginIds) { PluginRegistry.resolveQuickActions(prefs.enabledPluginIds) }
+    val companionRuntime = deps.launcherViewModel.companionRuntime
+    val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
+    QuickConsoleDrawer(
+        visible = state.modalState.showQuickDrawer,
+        isActiveDrawer = isActiveDrawer,
+        hasCompanionDisplay = companionState.activeCompanionDisplayId != null,
+        isCompanionBlackedOut = companionState.isBlackedOut,
+        hasExternalDisplay = companionState.activeExternalDisplayId != null,
+        handheldExternalMode = companionState.handheldExternalMode,
+        xrUi =
+            companionState.xrState?.takeIf { it.isConnected }?.let {
+                QuickConsoleXrUiState(
+                    xrState = it,
+                    ultraWideEnabled = prefs.xrUltraWideModeEnabled,
+                    handheldMode = companionState.handheldExternalMode,
+                    glanceDownEnabled = prefs.xrGlanceDownEnabled,
+                    sbsDepthStep = prefs.xrSbsUiDepthStep,
+                )
+            },
+        tailscaleConnected = state.tailscaleConnected,
+        quickActions = quickActions,
+        scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
+        activeDownloadCount = state.activeDownloadCount,
+        freeStorageBytes = state.freeStorageBytes,
+        callbacks =
+            QuickConsoleDrawerCallbacks(
+                onToggleTailscale = { connect ->
+                    deps.settingsViewModel.manageTailscale(
+                        action = if (connect) "connect" else "disconnect",
+                        onLaunchIntent = deps.onLaunchIntent,
+                    )
+                },
+                onWakePc = deps.launcherViewModel::wakePcHost,
+                onOpenUsbAnywhere = { deps.launcherViewModel.launchUsbAnywhere(deps.onLaunchIntent) },
+                onToggleCompanionBlackout = companionRuntime.orchestrator::toggleBlackout,
+                onXrCommand = companionRuntime.xrSession::sendCommand,
+                onToggleUltraWide = companionRuntime.xrSession::setUltraWide,
+                onToggleGlanceDown = companionRuntime.xrSession::setGlanceDownEnabled,
+                onSetSbsDepthStep = companionRuntime.xrSession::setSbsDepthStep,
+                onToggleHandheldScreen = companionRuntime.orchestrator::toggleHandheldExternalMode,
+                onCancelScrape = { deps.launcherViewModel.dispatchScrape(ScrapeCommand.Cancel) },
+                onOpenDownloads = {
+                    onDismissDrawers()
+                    onUpdateNav(ConsoleNavReducer.selectTab(state.navState, ConsoleTab.DOWNLOADS))
+                },
+                onOpenStats = {
+                    onDismissDrawers()
+                    onUpdateNav(ConsoleNavReducer.openStatsDashboard(state.navState))
+                },
+                onOpenSettings = {
+                    onDismissDrawers()
+                    onUpdateNav(ConsoleNavReducer.openSettings(state.navState))
+                },
+                onOpenDeviceSettings = deps.onOpenDeviceSettings,
+                onDismiss = {
+                    onUpdateModal(
+                        state.modalState.copy(
+                            showQuickDrawer = false,
+                            lastOpenedDrawer = if (state.modalState.showAppDrawer) ActiveDrawer.APPS else null,
+                        ),
+                    )
+                },
+            ),
+    )
+}

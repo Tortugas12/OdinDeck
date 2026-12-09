@@ -29,9 +29,30 @@ internal object VitureGameSessionSbsPolicy {
     ): Boolean? = sbsStateBeforeGame?.takeIf { it != currentSbsActive }
 }
 
+/** Pure policy gating 20 Hz IMU Binder IPC while keeping local glance-down evaluation always active. */
+internal class VitureImuTelemetryGate {
+    @Volatile
+    private var enabled: Boolean = false
+
+    val isEnabled: Boolean get() = enabled
+
+    fun setEnabled(enabled: Boolean) {
+        this.enabled = enabled
+    }
+
+    fun onCallbackCountChanged(activeCallbackCount: Int) {
+        if (activeCallbackCount <= 0) {
+            enabled = false
+        }
+    }
+
+    fun shouldDispatchBinderSample(): Boolean = enabled
+}
+
 /** Tier 2 OdinDeck plugin exposing VITURE Beast XR controls over the `dev.odindeck.PLUGIN` AIDL bridge. */
 class VitureBeastPluginService : Service() {
     private val callbacks = RemoteCallbackList<IOdinDeckPluginCallback>()
+    private val imuTelemetryGate = VitureImuTelemetryGate()
     private val glance = GlanceDownTintController(initialAnchorActive = false)
     private var glanceConfig = GlanceDownConfig()
     private var adapter: VitureHardwareAdapter? = null
@@ -51,6 +72,7 @@ class VitureBeastPluginService : Service() {
     }
 
     override fun onDestroy() {
+        imuTelemetryGate.setEnabled(false)
         adapter?.run {
             onHardwareDofChanged = null
             setImuListener(null)
@@ -70,15 +92,17 @@ class VitureBeastPluginService : Service() {
             hardware.setAnchorBaselinePitch(synchronized(lock) { glance.currentBaselinePitchDeg() })
         }
         if (transition.changed) hardware.setElectrochromicTransparent(transition.isTransparent)
-        dispatch {
-            it.onImuAxesUpdated(
-                PLUGIN_ID,
-                sample.pitchDegrees,
-                sample.accelX,
-                sample.accelY,
-                sample.accelZ,
-                sample.timestampMs,
-            )
+        if (imuTelemetryGate.shouldDispatchBinderSample()) {
+            dispatch {
+                it.onImuAxesUpdated(
+                    PLUGIN_ID,
+                    sample.pitchDegrees,
+                    sample.accelX,
+                    sample.accelY,
+                    sample.accelZ,
+                    sample.timestampMs,
+                )
+            }
         }
         if (transition.changed || transition.baselineUpdated) broadcastState()
     }
@@ -106,7 +130,7 @@ class VitureBeastPluginService : Service() {
     private fun executeCommand(command: XrCommandDto): PluginCommandResultDto {
         val hardware = adapter ?: return PluginCommandResultDto(ok = false, message = "Adapter unavailable")
         val applied = applyCommand(hardware, command)
-        if (applied) broadcastState()
+        if (applied && command.type != XrCommandDto.SET_IMU_TELEMETRY_ENABLED) broadcastState()
         return PluginCommandResultDto(
             ok = applied,
             message = if (applied) "" else "Unsupported or invalid command: ${command.type}",
@@ -132,6 +156,11 @@ class VitureBeastPluginService : Service() {
             XrCommandDto.SET_DISPLAY_DISTANCE -> command.intValue?.let(hardware::setDisplayDistance) != null
             XrCommandDto.SET_DIMMING_LEVEL -> command.intValue?.let(hardware::setDimmingLevel) != null
             XrCommandDto.SET_MANUAL_TRANSPARENT -> command.boolValue?.let(hardware::setManualTransparent) != null
+            XrCommandDto.SET_IMU_TELEMETRY_ENABLED ->
+                command.boolValue?.let { enabled ->
+                    imuTelemetryGate.setEnabled(enabled)
+                    true
+                } ?: false
             XrCommandDto.RECENTER_DOF -> {
                 recenterDof(hardware)
                 true
@@ -241,6 +270,7 @@ class VitureBeastPluginService : Service() {
 
             override fun unregisterCallback(callback: IOdinDeckPluginCallback?) {
                 callback?.let { callbacks.unregister(it) }
+                imuTelemetryGate.onCallbackCountChanged(callbacks.registeredCallbackCount)
             }
 
             override fun executeCommandJson(commandJson: String?): String {

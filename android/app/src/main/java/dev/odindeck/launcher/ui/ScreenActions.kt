@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui
 
+import androidx.compose.runtime.Immutable
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
@@ -11,6 +12,7 @@ import dev.odindeck.launcher.data.scraper.ArtworkKind
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 
+@Immutable
 data class HomeLibraryStats(
     val totalPlaytimeSeconds: Long = 0L,
     val installedCount: Int = 0,
@@ -40,6 +42,7 @@ data class HomeLibraryStats(
     }
 }
 
+@Immutable
 data class GameEmulatorUiState(
     val activeEmulator: ResolvedEmulator? = null,
     val defaultEmulator: ResolvedEmulator? = null,
@@ -48,6 +51,7 @@ data class GameEmulatorUiState(
     val otherInstalledEmulators: List<ResolvedEmulator> = emptyList(),
 )
 
+@Immutable
 data class HomeActions(
     val onOpenPlatform: (PlatformItem) -> Unit,
     val onOpenGame: (GameItem) -> Unit,
@@ -65,6 +69,7 @@ data class HomeActions(
     val onWakePc: () -> Unit,
 )
 
+@Immutable
 data class AppsDrawerActions(
     val onLaunchApp: (String) -> Unit,
     val onTogglePin: (String) -> Unit,
@@ -73,6 +78,7 @@ data class AppsDrawerActions(
     val onBack: () -> Unit,
 )
 
+@Immutable
 data class GameDetailActions(
     val onPrimaryAction: () -> Unit,
     val onLaunchViaArtemis: () -> Unit = onPrimaryAction,
@@ -92,6 +98,7 @@ data class GameDetailActions(
     val onBack: () -> Unit,
 )
 
+@Immutable
 data class SettingsActions(
     val onSaveRomm: (url: String, token: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit,
     val onPairRommCode: (url: String, code: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit,
@@ -144,6 +151,7 @@ data class SettingsActions(
     val onToggleExternalPlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onRefreshExternalPlugins: () -> Unit = {},
     val onSetUltraWide: (Boolean) -> Unit = {},
+    val onSetImuTelemetryEnabled: (Boolean) -> Unit = {},
     val onTestRetroArchUdp: (port: Int) -> Unit = {},
     val onRefreshDisplays: () -> Unit = {},
     val onTestRootAccess: () -> Unit = {},
@@ -151,12 +159,14 @@ data class SettingsActions(
     val onBack: () -> Unit,
 )
 
+@Immutable
 data class BiosActions(
     val onSelectPlatform: (String?) -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onRefresh: () -> Unit,
     val onDownload: (BiosFileItem) -> Unit,
     val onDeleteLocal: (BiosFileItem) -> Unit,
+    val onOpenSettings: () -> Unit = {},
     val onBack: () -> Unit,
 )
 
@@ -171,6 +181,7 @@ enum class ConsoleTab(
     DOWNLOADS("Downloads"),
 }
 
+@Immutable
 data class QuickActionsCallbacks(
     val onLaunchOrDownload: (GameItem) -> Unit,
     val onLaunchIn3dSbs: ((GameItem) -> Unit)? = null,
@@ -185,6 +196,7 @@ data class QuickActionsCallbacks(
     val onDismiss: () -> Unit,
 )
 
+@Immutable
 data class StreamingActions(
     val onWakePc: () -> Unit,
     val onOpenStreamingSettings: () -> Unit,
@@ -192,6 +204,7 @@ data class StreamingActions(
     val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
 )
 
+@Immutable
 data class QuickConsoleDrawerCallbacks(
     val onToggleTailscale: (connect: Boolean) -> Unit,
     val onWakePc: () -> Unit,

@@ -17,6 +17,7 @@ import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
+import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

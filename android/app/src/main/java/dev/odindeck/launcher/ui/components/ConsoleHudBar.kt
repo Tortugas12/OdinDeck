@@ -59,11 +59,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.ConsoleTab
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
 
 internal fun resolveHudActivityLabel(
@@ -92,6 +94,7 @@ fun ConsoleHudBar(
     tailscaleConnected: Boolean = false,
     showTailscaleBadge: Boolean = true,
     scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
+    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>? = null,
     onPrevTab: () -> Unit = {},
     onNextTab: () -> Unit = {},
 ) {
@@ -137,6 +140,7 @@ fun ConsoleHudBar(
                 isSyncing = isSyncing,
                 activeDownloadCount = activeDownloadCount,
                 scrapeProgress = scrapeProgress,
+                scrapeProgressFlow = scrapeProgressFlow,
                 tailscaleConnected = tailscaleConnected && showTailscaleBadge,
                 wifiConnected = wifiConnected,
                 batteryPercent = batteryState.first,
@@ -253,6 +257,7 @@ private fun SystemStatusCluster(
     isSyncing: Boolean,
     activeDownloadCount: Int,
     scrapeProgress: LibraryScrapeProgress,
+    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
     tailscaleConnected: Boolean,
     wifiConnected: Boolean,
     batteryPercent: Int,
@@ -260,42 +265,16 @@ private fun SystemStatusCluster(
     clockText: String,
     onOpenSettings: () -> Unit,
 ) {
-    val activityLabel = resolveHudActivityLabel(isSyncing, activeDownloadCount, scrapeProgress)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        if (activityLabel != null) {
-            val activityIcon =
-                when {
-                    activeDownloadCount > 0 -> Icons.Rounded.Download
-                    scrapeProgress.isRunning -> Icons.Rounded.ImageSearch
-                    else -> Icons.Rounded.Sync
-                }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = activityIcon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = activityLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-        }
+        HudActivityBadge(
+            isSyncing = isSyncing,
+            activeDownloadCount = activeDownloadCount,
+            scrapeProgress = scrapeProgress,
+            scrapeProgressFlow = scrapeProgressFlow,
+        )
         if (tailscaleConnected) {
             TailscaleHudBadge()
         }
@@ -335,6 +314,49 @@ private fun SystemStatusCluster(
             color = MaterialTheme.colorScheme.onSurface,
         )
         HudSettingsButton(onOpenSettings = onOpenSettings)
+    }
+}
+
+@Composable
+private fun HudActivityBadge(
+    isSyncing: Boolean,
+    activeDownloadCount: Int,
+    scrapeProgress: LibraryScrapeProgress,
+    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
+) {
+    val effectiveScrape =
+        scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: scrapeProgress
+    val activityLabel = resolveHudActivityLabel(isSyncing, activeDownloadCount, effectiveScrape)
+    if (activityLabel != null) {
+        val activityIcon =
+            when {
+                activeDownloadCount > 0 -> Icons.Rounded.Download
+                effectiveScrape.isRunning -> Icons.Rounded.ImageSearch
+                else -> Icons.Rounded.Sync
+            }
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = activityIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = activityLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
     }
 }
 

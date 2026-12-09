@@ -1,5 +1,7 @@
 package dev.odindeck.launcher.core.model
 
+import androidx.compose.runtime.Immutable
+
 enum class CompletionStatus(
     val label: String,
 ) {
@@ -37,6 +39,7 @@ enum class SmartCollectionType(
     }
 }
 
+@Immutable
 data class GameCollection(
     val id: String,
     val name: String,
@@ -45,6 +48,7 @@ data class GameCollection(
     val updatedAt: Long = 0L,
 )
 
+@Immutable
 data class StorageSystemBreakdown(
     val canonicalSlug: String,
     val platformName: String,
@@ -52,12 +56,14 @@ data class StorageSystemBreakdown(
     val totalBytes: Long,
 )
 
+@Immutable
 data class NextAchievementTarget(
     val game: GameItem,
     val remaining: Int,
     val completionPercent: Int,
 )
 
+@Immutable
 data class SystemPlaytimeEntry(
     val canonicalSlug: String,
     val platformName: String,
@@ -65,6 +71,7 @@ data class SystemPlaytimeEntry(
     val gameCount: Int,
 )
 
+@Immutable
 data class StatsDashboardSnapshot(
     val totalGames: Int = 0,
     val installedGames: Int = 0,

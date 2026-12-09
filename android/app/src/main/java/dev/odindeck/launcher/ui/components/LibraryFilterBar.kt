@@ -1,0 +1,360 @@
+package dev.odindeck.launcher.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.model.CompletionStatus
+import dev.odindeck.launcher.core.model.ControllerFilter
+import dev.odindeck.launcher.core.model.FilterState
+import dev.odindeck.launcher.core.model.GameCollection
+import dev.odindeck.launcher.core.model.InstallFilter
+import dev.odindeck.launcher.core.model.SmartCollectionType
+import dev.odindeck.launcher.core.model.SortMode
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+
+@Composable
+fun UnifiedFilterBar(
+    filter: FilterState,
+    onFilterChange: (FilterState) -> Unit,
+    modifier: Modifier = Modifier,
+    collections: List<GameCollection> = emptyList(),
+    onManageCollections: (() -> Unit)? = null,
+    activeEditingFieldKey: String? = null,
+    onRequestEditField: ((String?) -> Unit)? = null,
+) {
+    var localEditingKey by remember { mutableStateOf<String?>(null) }
+    var showAdvanced by remember { mutableStateOf(filter.advancedFilterCount > 0) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
+    val handleEdit: (String?) -> Unit = { key ->
+        if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
+    }
+
+    RequestInitialFocus(
+        focusRequester = searchFocusRequester,
+        key = "unified_filter_bar",
+        restoreWithStageEpoch = false,
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterQuickRow(
+                filter = filter,
+                showAdvanced = showAdvanced,
+                searchFocusRequester = searchFocusRequester,
+                resolvedEditingKey = resolvedEditingKey,
+                onRequestEdit = handleEdit,
+                onToggleAdvanced = { showAdvanced = !showAdvanced },
+                onFilterChange = onFilterChange,
+            )
+            AnimatedVisibility(visible = showAdvanced) {
+                FilterAdvancedSections(
+                    filter = filter,
+                    collections = collections,
+                    onManageCollections = onManageCollections,
+                    onFilterChange = onFilterChange,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ActiveFilterSummaryStrip(
+    filter: FilterState,
+    collections: List<GameCollection>,
+    onEditFilters: () -> Unit,
+    onResetFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val summary = remember(filter, collections) { buildActiveFilterSummary(filter, collections) }
+    if (summary.isEmpty()) return
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = summary.joinToString(" • "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleFilterChip(
+                selected = false,
+                onClick = onEditFilters,
+                label = { Text("Edit") },
+            )
+            ConsoleFilterChip(
+                selected = false,
+                onClick = onResetFilters,
+                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text("Reset") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterQuickRow(
+    filter: FilterState,
+    showAdvanced: Boolean,
+    searchFocusRequester: FocusRequester,
+    resolvedEditingKey: String?,
+    onRequestEdit: (String?) -> Unit,
+    onToggleAdvanced: () -> Unit,
+    onFilterChange: (FilterState) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ConsoleTextField(
+            fieldKey = "filter_search",
+            value = filter.query,
+            onValueChange = { onFilterChange(filter.copy(query = it)) },
+            activeEditingFieldKey = resolvedEditingKey,
+            onRequestEdit = onRequestEdit,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            placeholder = "Search games...",
+            focusRequester = searchFocusRequester,
+            modifier = Modifier.weight(1f),
+        )
+        ConsoleFilterChip(
+            selected = filter.sortMode != SortMode.RECENT,
+            onClick = { onFilterChange(filter.copy(sortMode = filter.nextSortMode())) },
+            leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
+            label = { Text(sortLabel(filter.sortMode), maxLines = 1, softWrap = false) },
+        )
+        ConsoleFilterChip(
+            selected = filter.installFilter != InstallFilter.ALL,
+            onClick = { onFilterChange(filter.copy(installFilter = filter.nextInstallFilter())) },
+            label = { Text(installLabel(filter.installFilter), maxLines = 1, softWrap = false) },
+        )
+        ConsoleFilterChip(
+            selected = filter.favoritesOnly,
+            onClick = { onFilterChange(filter.copy(favoritesOnly = !filter.favoritesOnly)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = if (filter.favoritesOnly) FavoriteHeartColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            },
+            label = { Text("Favs", maxLines = 1, softWrap = false) },
+        )
+        val advancedCount = filter.advancedFilterCount
+        ConsoleFilterChip(
+            selected = showAdvanced || advancedCount > 0,
+            onClick = onToggleAdvanced,
+            leadingIcon = {
+                Icon(
+                    imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = if (advancedCount > 0) "More ($advancedCount)" else "More",
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
+        )
+        if (filter.hasActiveFilters) {
+            ConsoleFilterChip(
+                selected = false,
+                onClick = { onFilterChange(FilterState()) },
+                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text("Reset", maxLines = 1, softWrap = false) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterAdvancedSections(
+    filter: FilterState,
+    collections: List<GameCollection>,
+    onManageCollections: (() -> Unit)?,
+    onFilterChange: (FilterState) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LabeledFilterRow(label = "Collections") {
+            items(SmartCollectionType.entries, key = { "smart:${it.id}" }) { smart ->
+                ConsoleFilterChip(
+                    selected = filter.collectionId == smart.id,
+                    onClick = {
+                        val next = if (filter.collectionId == smart.id) null else smart.id
+                        onFilterChange(filter.copy(collectionId = next))
+                    },
+                    label = { Text(smart.label, maxLines = 1, softWrap = false) },
+                )
+            }
+            items(collections, key = { "col:${it.id}" }) { col ->
+                ConsoleFilterChip(
+                    selected = filter.collectionId == col.id,
+                    onClick = {
+                        val next = if (filter.collectionId == col.id) null else col.id
+                        onFilterChange(filter.copy(collectionId = next))
+                    },
+                    label = { Text("${col.name} (${col.gameIds.size})", maxLines = 1, softWrap = false) },
+                )
+            }
+            if (onManageCollections != null) {
+                item(key = "manage_collections") {
+                    ConsoleFilterChip(
+                        selected = false,
+                        onClick = onManageCollections,
+                        label = { Text("Manage...", maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+        LabeledFilterRow(label = "Status") {
+            items(CompletionStatus.entries.filter { it != CompletionStatus.NONE }, key = { it.name }) { status ->
+                ConsoleFilterChip(
+                    selected = filter.completionFilter == status,
+                    onClick = {
+                        val next = if (filter.completionFilter == status) null else status
+                        onFilterChange(filter.copy(completionFilter = next))
+                    },
+                    label = { Text(status.label, maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        LabeledFilterRow(label = "Controller") {
+            items(ControllerFilter.entries, key = { it.name }) { ctrl ->
+                ConsoleFilterChip(
+                    selected = filter.controllerFilter == ctrl,
+                    onClick = { onFilterChange(filter.copy(controllerFilter = ctrl)) },
+                    label = { Text(controllerLabel(ctrl), maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabeledFilterRow(
+    label: String,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(min = 76.dp),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f),
+            content = content,
+        )
+    }
+}
+
+private fun sortLabel(sort: SortMode): String =
+    when (sort) {
+        SortMode.RECENT -> "Recent"
+        SortMode.NAME_ASC -> "A–Z"
+        SortMode.NAME_DESC -> "Z–A"
+        SortMode.RECENTLY_ADDED -> "Added"
+        SortMode.MOST_PLAYED -> "Most Played"
+    }
+
+private fun installLabel(mode: InstallFilter): String =
+    when (mode) {
+        InstallFilter.ALL -> "All"
+        InstallFilter.INSTALLED -> "Installed"
+        InstallFilter.NOT_INSTALLED -> "Not Installed"
+    }
+
+private fun controllerLabel(ctrl: ControllerFilter): String =
+    when (ctrl) {
+        ControllerFilter.ANY -> "Any"
+        ControllerFilter.FULL_ONLY -> "Full"
+        ControllerFilter.PARTIAL_OR_FULL -> "Partial+"
+    }
+
+private fun buildActiveFilterSummary(
+    filter: FilterState,
+    collections: List<GameCollection>,
+): List<String> =
+    buildList {
+        if (filter.query.isNotBlank()) add("\"${filter.query.trim()}\"")
+        if (filter.installFilter != InstallFilter.ALL) add(installLabel(filter.installFilter))
+        if (filter.favoritesOnly) add("Favorites")
+        if (filter.sortMode != SortMode.RECENT) add("Sort: ${sortLabel(filter.sortMode)}")
+        if (filter.controllerFilter != ControllerFilter.ANY) add("Controller: ${controllerLabel(filter.controllerFilter)}")
+        filter.completionFilter?.let { add(it.label) }
+        filter.collectionId?.let { id ->
+            val name =
+                SmartCollectionType.entries.firstOrNull { it.id == id }?.label
+                    ?: collections.firstOrNull { it.id == id }?.name
+            if (name != null) add(name)
+        }
+    }

@@ -155,10 +155,8 @@ fun HomeScreen(
         modifier = modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
-                start = ConsoleScreenChrome.ScreenHorizontalPadding,
-                end = ConsoleScreenChrome.ScreenHorizontalPadding,
-                top = ConsoleScreenChrome.ScreenTopPadding,
-                bottom = 24.dp,
+                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
+                vertical = ConsoleScreenChrome.ScreenTopPadding,
             ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -205,6 +203,11 @@ fun HomeScreen(
             HomeCollectionsShelf(
                 collections = collections,
                 onSelectCollection = actions.onSelectCollection,
+                onChipFocused = {
+                    coroutineScope.launch {
+                        listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), 200)
+                    }
+                },
             )
         }
     }
@@ -274,8 +277,6 @@ private fun HomeHeroOverviewRow(
                         "to build your console library.",
                 primaryActionLabel = "Setup",
                 onPrimaryAction = actions.onOpenSettings,
-                secondaryActionLabel = if (isSyncing) "Syncing..." else "Sync",
-                onSecondaryAction = actions.onSyncNow,
                 scrollable = false,
                 fillViewport = false,
             )
@@ -929,17 +930,22 @@ private fun OverviewHeaderActions(
 private fun HomeCollectionsShelf(
     collections: List<GameCollection>,
     onSelectCollection: (String?) -> Unit,
+    onChipFocused: () -> Unit = {},
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         SectionTitle("Collections")
         LazyRow(
-            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(SmartCollectionType.entries, key = { it.id }) { smart ->
                 ConsoleFilterChip(
                     selected = false,
                     onClick = { onSelectCollection(smart.id) },
+                    onFocused = onChipFocused,
                     label = { Text(smart.label) },
                 )
             }
@@ -947,6 +953,7 @@ private fun HomeCollectionsShelf(
                 ConsoleFilterChip(
                     selected = false,
                     onClick = { onSelectCollection(col.id) },
+                    onFocused = onChipFocused,
                     label = { Text("${col.name} (${col.gameIds.size})") },
                 )
             }

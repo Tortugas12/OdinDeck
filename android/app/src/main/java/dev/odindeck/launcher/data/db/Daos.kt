@@ -4,8 +4,11 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+
+private const val SQLITE_BIND_CHUNK_SIZE = 500
 
 @Dao
 interface PlatformDao {
@@ -48,11 +51,18 @@ interface PlatformDao {
         iconPath: String?,
     )
 
-    @Query("DELETE FROM platforms WHERE sourceType = :sourceType AND id NOT IN (:keepIds)")
+    @Query("DELETE FROM platforms WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
+
+    @Transaction
     suspend fun pruneMissingBySource(
         sourceType: String,
         keepIds: List<String>,
-    )
+    ) {
+        val keepSet = keepIds.toHashSet()
+        val staleIds = getAll().filter { it.sourceType == sourceType && it.id !in keepSet }.map { it.id }
+        staleIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk -> deleteByIds(chunk) }
+    }
 
     @Query("DELETE FROM platforms WHERE sourceType = :sourceType")
     suspend fun deleteBySourceType(sourceType: String)
@@ -147,14 +157,20 @@ interface GameDao {
         total: Int,
     )
 
-    @Query("DELETE FROM games WHERE sourceType = :sourceType AND id NOT IN (:keepIds)")
-    suspend fun pruneMissingBySource(
-        sourceType: String,
-        keepIds: List<String>,
-    )
+    @Query("DELETE FROM games WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
 
     @Query("DELETE FROM games WHERE sourceType = :sourceType")
     suspend fun deleteBySourceType(sourceType: String)
+}
+
+suspend fun GameDao.pruneMissingBySource(
+    sourceType: String,
+    keepIds: List<String>,
+) {
+    val keepSet = keepIds.toHashSet()
+    val staleIds = getBySourceType(sourceType).filter { it.id !in keepSet }.map { it.id }
+    staleIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk -> deleteByIds(chunk) }
 }
 
 @Dao

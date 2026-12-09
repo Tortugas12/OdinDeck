@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
@@ -37,6 +39,7 @@ import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+@Stable
 internal data class HostDeps(
     val onLaunchIntent: (Intent) -> Unit,
     val onRequestHomeRole: () -> Unit,
@@ -83,6 +86,7 @@ internal fun resolveActiveDrawerFocusTarget(
         else -> null
     }
 
+@Immutable
 data class GamepadHintBarLayout(
     val leftPinned: List<GamepadHint> = emptyList(),
     val contextual: List<GamepadHint> = emptyList(),
@@ -98,7 +102,7 @@ internal object HintBarAnchors {
         listOf(
             GamepadHint("Select", "Apps", GamepadAction.APP_DRAWER),
             GamepadHint("Start", "Quick Menu", GamepadAction.QUICK_MENU),
-            GamepadHint("Home", "Home", GamepadAction.GO_HOME),
+            GamepadHint("Home", "Dashboard", GamepadAction.GO_HOME),
         )
 }
 
@@ -106,31 +110,14 @@ internal fun resolveHintBarLayout(
     navState: ConsoleNavState,
     settingsFocusState: SettingsFocusState,
     filterEditingFieldKey: String?,
+    hasDownloads: Boolean = false,
 ): GamepadHintBarLayout =
     when {
-        navState.isSettingsOpen && settingsFocusState.editingFieldKey != null ->
-            GamepadHintBarLayout(leftPinned = listOf(GamepadHint("BACK", "Done", GamepadAction.BACK)))
-        navState.isSettingsOpen && settingsFocusState.zone == SettingsFocusZone.DETAIL_PANE ->
-            GamepadHintBarLayout(
-                leftPinned = listOf(HintBarAnchors.settingsNav),
-                contextual =
-                    listOf(
-                        GamepadHint("CONFIRM", "Select / Edit"),
-                        GamepadHint("BACK", "Categories", GamepadAction.BACK),
-                    ),
-            )
-        navState.isSettingsOpen ->
-            GamepadHintBarLayout(
-                leftPinned = listOf(HintBarAnchors.settingsNav),
-                contextual =
-                    listOf(
-                        GamepadHint("CONFIRM", "Open"),
-                        GamepadHint("BACK", "Close Settings", GamepadAction.BACK),
-                    ),
-            )
+        navState.isSettingsOpen -> resolveSettingsHintBarLayout(settingsFocusState)
         navState.showFilterBar && filterEditingFieldKey != null ->
             GamepadHintBarLayout(leftPinned = listOf(GamepadHint("BACK", "Done", GamepadAction.BACK)))
-        navState.currentDestination is TabDestination.GameDetail ->
+        navState.currentDestination is TabDestination.GameDetail ||
+            navState.currentDestination == TabDestination.StatsDashboard ->
             GamepadHintBarLayout(
                 leftPinned = listOf(GamepadHint("BACK", "Back", GamepadAction.BACK)),
                 contextual = listOf(GamepadHint("CONFIRM", "Select")),
@@ -152,26 +139,19 @@ internal fun resolveHintBarLayout(
                 contextual = listOf(GamepadHint("CONFIRM", "Launch")),
                 rightPinned = HintBarAnchors.globalRight,
             )
-        navState.supportsFilterBar ->
+        navState.currentDestination == TabDestination.Root(ConsoleTab.BIOS) ->
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
-                contextual =
-                    buildList {
-                        add(GamepadHint("CONFIRM", "Details"))
-                        if (navState.showFilterBar || navState.currentDestination is TabDestination.SystemCatalog) {
-                            add(
-                                GamepadHint(
-                                    "BACK",
-                                    if (navState.showFilterBar) "Close Filter" else "Back",
-                                    GamepadAction.BACK,
-                                ),
-                            )
-                        }
-                        add(GamepadHint("X", "Quick Actions", GamepadAction.QUICK_ACTIONS))
-                        add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
-                    },
+                contextual = listOf(GamepadHint("CONFIRM", "Select")),
                 rightPinned = HintBarAnchors.globalRight,
             )
+        navState.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS) ->
+            GamepadHintBarLayout(
+                leftPinned = listOf(HintBarAnchors.tabNav),
+                contextual = if (hasDownloads) listOf(GamepadHint("CONFIRM", "Select")) else emptyList(),
+                rightPinned = HintBarAnchors.globalRight,
+            )
+        navState.supportsFilterBar -> resolveFilterableHintBarLayout(navState)
         else ->
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
@@ -184,11 +164,57 @@ internal fun resolveHintBarLayout(
             )
     }
 
+private fun resolveSettingsHintBarLayout(settingsFocusState: SettingsFocusState): GamepadHintBarLayout =
+    when {
+        settingsFocusState.editingFieldKey != null ->
+            GamepadHintBarLayout(leftPinned = listOf(GamepadHint("BACK", "Done", GamepadAction.BACK)))
+        settingsFocusState.zone == SettingsFocusZone.DETAIL_PANE ->
+            GamepadHintBarLayout(
+                leftPinned = listOf(HintBarAnchors.settingsNav),
+                contextual =
+                    listOf(
+                        GamepadHint("CONFIRM", "Select / Edit"),
+                        GamepadHint("BACK", "Categories", GamepadAction.BACK),
+                    ),
+            )
+        else ->
+            GamepadHintBarLayout(
+                leftPinned = listOf(HintBarAnchors.settingsNav),
+                contextual =
+                    listOf(
+                        GamepadHint("CONFIRM", "Open"),
+                        GamepadHint("BACK", "Close Settings", GamepadAction.BACK),
+                    ),
+            )
+    }
+
+private fun resolveFilterableHintBarLayout(navState: ConsoleNavState): GamepadHintBarLayout =
+    GamepadHintBarLayout(
+        leftPinned = listOf(HintBarAnchors.tabNav),
+        contextual =
+            buildList {
+                add(GamepadHint("CONFIRM", "Details"))
+                if (navState.showFilterBar || navState.currentDestination is TabDestination.SystemCatalog) {
+                    add(
+                        GamepadHint(
+                            "BACK",
+                            if (navState.showFilterBar) "Close Filter" else "Back",
+                            GamepadAction.BACK,
+                        ),
+                    )
+                }
+                add(GamepadHint("X", "Quick Actions", GamepadAction.QUICK_ACTIONS))
+                add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+            },
+        rightPinned = HintBarAnchors.globalRight,
+    )
+
 internal fun resolveHintsForState(
     navState: ConsoleNavState,
     settingsFocusState: SettingsFocusState,
     filterEditingFieldKey: String?,
-): List<GamepadHint> = resolveHintBarLayout(navState, settingsFocusState, filterEditingFieldKey).allHints
+    hasDownloads: Boolean = false,
+): List<GamepadHint> = resolveHintBarLayout(navState, settingsFocusState, filterEditingFieldKey, hasDownloads).allHints
 
 @Composable
 internal fun ConsoleSnackbarOverlay(
@@ -337,6 +363,7 @@ internal fun buildHostSettingsActions(
         },
         onRefreshExternalPlugins = companion.externalPluginBridge::refresh,
         onSetUltraWide = companion.xrSession::setUltraWide,
+        onSetImuTelemetryEnabled = companion.externalPluginBridge::setImuTelemetryEnabled,
         onTestRetroArchUdp = { port ->
             scope.launch {
                 val st = companion.retroArchUdpClient.queryStatus(port)

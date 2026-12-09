@@ -31,6 +31,7 @@ import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.storage.SaveAccessTier
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -169,6 +170,14 @@ internal fun LazyListScope.rootShizukuSettingsItems(
     }
 }
 
+internal fun formatSaveAccessTierLabel(tier: SaveAccessTier): String =
+    when (tier) {
+        SaveAccessTier.DIRECT_POSIX -> "Direct Storage (POSIX)"
+        SaveAccessTier.ROOT_LIBSU -> "Root (libsu)"
+        SaveAccessTier.SHIZUKU -> "Shizuku"
+        SaveAccessTier.LOCKED_UNAVAILABLE -> "Unavailable (Locked)"
+    }
+
 @Composable
 private fun RootShizukuStatusCard(diagnostics: SaveStorageDiagnostics) {
     Surface(
@@ -182,7 +191,7 @@ private fun RootShizukuStatusCard(diagnostics: SaveStorageDiagnostics) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Active Save Bridge: ${diagnostics.activeLockedTier.name}",
+                text = "Active Save Bridge: ${formatSaveAccessTierLabel(diagnostics.activeLockedTier)}",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )

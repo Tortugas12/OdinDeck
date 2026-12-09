@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.core.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -41,6 +42,7 @@ enum class ControllerFilter {
     PARTIAL_OR_FULL,
 }
 
+@Immutable
 data class FilterState(
     val query: String = "",
     val installFilter: InstallFilter = InstallFilter.ALL,
@@ -50,8 +52,33 @@ data class FilterState(
     val favoritesOnly: Boolean = false,
     val completionFilter: CompletionStatus? = null,
     val collectionId: String? = null,
-)
+) {
+    val advancedFilterCount: Int
+        get() =
+            (if (controllerFilter != ControllerFilter.ANY) 1 else 0) +
+                (if (completionFilter != null) 1 else 0) +
+                (if (collectionId != null) 1 else 0)
 
+    val hasActiveFilters: Boolean
+        get() =
+            query.isNotBlank() ||
+                installFilter != InstallFilter.ALL ||
+                sortMode != SortMode.RECENT ||
+                favoritesOnly ||
+                advancedFilterCount > 0
+
+    fun nextInstallFilter(): InstallFilter {
+        val entries = InstallFilter.entries
+        return entries[(entries.indexOf(installFilter) + 1) % entries.size]
+    }
+
+    fun nextSortMode(): SortMode {
+        val entries = SortMode.entries
+        return entries[(entries.indexOf(sortMode) + 1) % entries.size]
+    }
+}
+
+@Immutable
 data class PlatformItem(
     val id: String,
     val slug: String,
@@ -68,6 +95,7 @@ data class PlatformItem(
     val isFavorite: Boolean = false,
 )
 
+@Immutable
 data class GameItem(
     val id: String,
     val remoteId: String,

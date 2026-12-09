@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,6 +36,7 @@ import dev.odindeck.plugin.XrCommandDto
 import dev.odindeck.plugin.XrDeviceStateDto
 
 /** Everything the contextual XR card needs; null in the drawer means "no XR glasses connected". */
+@Immutable
 data class QuickConsoleXrUiState(
     val xrState: XrDeviceStateDto,
     val ultraWideEnabled: Boolean,

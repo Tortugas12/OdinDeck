@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.core.display
 
+import androidx.compose.runtime.Immutable
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.telemetry.RetroArchCommand
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -35,6 +36,7 @@ enum class PcHotkey(
     F11("F11", 141),
 }
 
+@Immutable
 data class CompanionDisplayState(
     val mode: CompanionMode = CompanionMode.DISCONNECTED,
     val focusedGame: GameItem? = null,

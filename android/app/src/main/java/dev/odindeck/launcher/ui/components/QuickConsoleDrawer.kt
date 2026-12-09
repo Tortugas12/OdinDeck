@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.display.HandheldExternalMode
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -59,17 +60,19 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun BoxScope.QuickConsoleDrawer(
     visible: Boolean,
     tailscaleConnected: Boolean,
     quickActions: Set<PluginQuickActionId> = PluginRegistry.resolveQuickActions(PluginId.DEFAULT_UPGRADE_ENABLED),
-    scrapeProgress: LibraryScrapeProgress,
+    scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     activeDownloadCount: Int,
     freeStorageBytes: Long,
     callbacks: QuickConsoleDrawerCallbacks,
     modifier: Modifier = Modifier,
+    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>? = null,
     isActiveDrawer: Boolean = visible,
     hasCompanionDisplay: Boolean = false,
     isCompanionBlackedOut: Boolean = false,
@@ -109,6 +112,7 @@ fun BoxScope.QuickConsoleDrawer(
                 tailscaleConnected = tailscaleConnected,
                 quickActions = quickActions,
                 scrapeProgress = scrapeProgress,
+                scrapeProgressFlow = scrapeProgressFlow,
                 activeDownloadCount = activeDownloadCount,
                 freeStorageBytes = freeStorageBytes,
                 firstFocus = firstFocus,
@@ -140,6 +144,7 @@ private fun QuickDrawerContent(
     tailscaleConnected: Boolean,
     quickActions: Set<PluginQuickActionId>,
     scrapeProgress: LibraryScrapeProgress,
+    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
     activeDownloadCount: Int,
     freeStorageBytes: Long,
     firstFocus: FocusRequester,
@@ -203,9 +208,11 @@ private fun QuickDrawerContent(
                 callbacks = callbacks,
             )
         }
-        if (scrapeProgress.isRunning) {
-            QuickDrawerScrapeCard(scrapeProgress = scrapeProgress, onCancel = callbacks.onCancelScrape)
-        }
+        QuickDrawerScrapeSlot(
+            scrapeProgress = scrapeProgress,
+            scrapeProgressFlow = scrapeProgressFlow,
+            onCancel = callbacks.onCancelScrape,
+        )
         QuickDrawerSectionCard("System & Shortcuts") {
             QuickDrawerStorageAndDownloads(
                 activeDownloadCount = activeDownloadCount,
@@ -365,6 +372,19 @@ private fun QuickDrawerDisplaysCard(
                 Text(if (displayUi.isCompanionBlackedOut) "Wake Bottom Screen" else "Blackout Bottom Screen")
             }
         }
+    }
+}
+
+@Composable
+private fun QuickDrawerScrapeSlot(
+    scrapeProgress: LibraryScrapeProgress,
+    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
+    onCancel: () -> Unit,
+) {
+    val effectiveScrape =
+        scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: scrapeProgress
+    if (effectiveScrape.isRunning) {
+        QuickDrawerScrapeCard(scrapeProgress = effectiveScrape, onCancel = onCancel)
     }
 }
 

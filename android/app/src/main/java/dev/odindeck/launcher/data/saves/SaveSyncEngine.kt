@@ -2,8 +2,10 @@ package dev.odindeck.launcher.data.saves
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.runtime.Immutable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SaveStorageAdapter
 import dev.odindeck.launcher.core.storage.SaveStorageRouter
@@ -36,6 +38,7 @@ enum class ConflictResolution {
     BACKUP_BOTH_KEEP_LOCAL,
 }
 
+@Immutable
 data class SaveConflict(
     val gameId: String,
     val romId: Long,
@@ -151,7 +154,7 @@ class SaveSyncEngine
             var lastError: Throwable? = null
             for (candidate in candidates) {
                 val attempt =
-                    runCatching {
+                    runCatchingCancellable {
                         val service = authManager.createService(candidate, config.trustSelfSignedCerts)
                         runNegotiatedSync(service, candidate, authHeader, config, adapter, req)
                     }
@@ -190,7 +193,7 @@ class SaveSyncEngine
             var lastError: Throwable? = null
             for (candidate in candidates) {
                 val attempt =
-                    runCatching {
+                    runCatchingCancellable {
                         val service = authManager.createService(candidate, config.trustSelfSignedCerts)
                         val deviceId = ensureDeviceRegistered(service, authHeader, config)
                         val ctx =

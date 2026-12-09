@@ -96,13 +96,15 @@ fun BiosBrowserScreen(
             title = "BIOS",
             subtitle = "Manual downloads only • Folder: ${biosFolderDisplayName.ifBlank { "Unset" }}",
             trailingContent = {
-                FilledTonalButton(
-                    onClick = actions.onPickBiosFolder,
-                    modifier = Modifier.focusProperties { canFocus = false },
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("BIOS Folder")
+                if (biosFolderDisplayName.isNotBlank()) {
+                    FilledTonalButton(
+                        onClick = actions.onPickBiosFolder,
+                        modifier = Modifier.focusProperties { canFocus = false },
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("BIOS Folder")
+                    }
                 }
                 ConsoleHeaderIconButton(
                     icon = Icons.Rounded.Refresh,
@@ -148,6 +150,7 @@ fun BiosBrowserScreen(
             downloadingIds = downloadingIds,
             hasBiosFolder = biosFolderDisplayName.isNotBlank(),
             onRefresh = actions.onRefresh,
+            onOpenSettings = actions.onOpenSettings,
             onDownload = actions.onDownload,
             onDeleteLocal = actions.onDeleteLocal,
         )
@@ -189,6 +192,7 @@ private fun BiosContentList(
     downloadingIds: Set<Long>,
     hasBiosFolder: Boolean,
     onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit,
     onDownload: (BiosFileItem) -> Unit,
     onDeleteLocal: (BiosFileItem) -> Unit,
 ) {
@@ -229,6 +233,8 @@ private fun BiosContentList(
                 message = errorMessage,
                 primaryActionLabel = "Retry",
                 onPrimaryAction = onRefresh,
+                secondaryActionLabel = "Open Settings",
+                onSecondaryAction = onOpenSettings,
             )
         }
         filtered.isEmpty() -> {
@@ -238,6 +244,8 @@ private fun BiosContentList(
                 message = "No BIOS firmware files were reported by RomM. Connect RomM in Settings or tap Refresh to check again.",
                 primaryActionLabel = "Refresh",
                 onPrimaryAction = onRefresh,
+                secondaryActionLabel = "Open Settings",
+                onSecondaryAction = onOpenSettings,
             )
         }
         else -> {

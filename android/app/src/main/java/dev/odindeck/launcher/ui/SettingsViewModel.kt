@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -179,7 +180,8 @@ class SettingsViewModel
                     isChecking = isChecking,
                     statusError = error,
                 )
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RommConnectionUiState())
+            }.flowOn(Dispatchers.IO)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RommConnectionUiState())
 
         val pcStreamingState: StateFlow<PcStreamingUiState> =
             combine(
@@ -210,7 +212,8 @@ class SettingsViewModel
                     usbAnywhereLanIp = usbEndpoints.lanIp,
                     usbAnywhereTailscaleIp = tsStatus.tailscaleIp ?: usbEndpoints.tailscaleIp,
                 )
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PcStreamingUiState())
+            }.flowOn(Dispatchers.IO)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PcStreamingUiState())
 
         val pcStreamingConfigured: StateFlow<Boolean> =
             pcStreamingState
@@ -231,7 +234,8 @@ class SettingsViewModel
                         igdbClientId = secretStore.get(SecretStore.KEY_IGDB_CLIENT_ID).orEmpty(),
                         hasIgdbClientSecret = !secretStore.get(SecretStore.KEY_IGDB_CLIENT_SECRET).isNullOrBlank(),
                     )
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScraperUiState())
+                }.flowOn(Dispatchers.IO)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScraperUiState())
 
         val raState: StateFlow<RaUiState> =
             combine(
@@ -242,7 +246,8 @@ class SettingsViewModel
                     raUsername = raConfig?.username.orEmpty(),
                     hasRaKey = !secretStore.get(SecretStore.KEY_RA_API_KEY).isNullOrBlank(),
                 )
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RaUiState())
+            }.flowOn(Dispatchers.IO)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RaUiState())
 
         private val _installedApps = MutableStateFlow<List<InstalledAppItem>>(emptyList())
         val installedApps: StateFlow<List<InstalledAppItem>> = _installedApps.asStateFlow()

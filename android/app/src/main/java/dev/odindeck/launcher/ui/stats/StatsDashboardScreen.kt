@@ -50,6 +50,19 @@ import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 
+internal fun formatStatsDashboardSubtitle(
+    totalGames: Int,
+    totalPlaytimeSeconds: Long,
+): String {
+    val playtimePart =
+        if (totalPlaytimeSeconds > 0L) {
+            "${ParsingUtils.formatPlaytime(totalPlaytimeSeconds)} played"
+        } else {
+            "No playtime yet"
+        }
+    return "$totalGames games tracked • $playtimePart"
+}
+
 @Composable
 fun StatsDashboardScreen(
     snapshot: StatsDashboardSnapshot,
@@ -72,7 +85,7 @@ fun StatsDashboardScreen(
     ) {
         ConsoleTabHeader(
             title = "Playtime & Achievements",
-            subtitle = "${snapshot.totalGames} games tracked • ${ParsingUtils.formatPlaytime(snapshot.totalPlaytimeSeconds)} played",
+            subtitle = formatStatsDashboardSubtitle(snapshot.totalGames, snapshot.totalPlaytimeSeconds),
             onBack = onBack,
         )
         Spacer(Modifier.height(10.dp))
