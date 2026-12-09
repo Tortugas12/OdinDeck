@@ -22,6 +22,7 @@ import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.storage.RootLibsuAdapter
 import dev.odindeck.launcher.core.storage.ShizukuAdapter
+import dev.odindeck.launcher.data.pc.PcInputDispatcher
 import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePackRepository
@@ -153,6 +154,7 @@ class CompanionRuntime
         val feedbackManager: ConsoleFeedbackManager,
         val companionAppLauncher: CompanionAppLauncher,
         val companionOverlayController: CompanionReturnOverlayController,
+        val pcInputDispatcher: PcInputDispatcher,
     )
 
 @Singleton

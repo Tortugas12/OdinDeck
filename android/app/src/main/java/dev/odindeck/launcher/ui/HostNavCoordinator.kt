@@ -26,6 +26,7 @@ internal data class HostModalState(
     val lastOpenedDrawer: ActiveDrawer? = null,
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
+    val showGlobalSearch: Boolean = false,
     val hasPending3dDialog: Boolean = false,
     val hasActiveConflict: Boolean = false,
 ) {
@@ -33,6 +34,7 @@ internal data class HostModalState(
         get() =
             listOf(quickActionsGame, assignCollectionsGame, editingPlatform, menuApp).any { it != null } ||
                 showManageCollections ||
+                showGlobalSearch ||
                 hasPending3dDialog ||
                 hasActiveConflict
 
@@ -154,6 +156,7 @@ internal object HostNavCoordinator {
                     showManageCollections = false,
                     editingPlatform = null,
                     menuApp = null,
+                    showGlobalSearch = false,
                     hasPending3dDialog = false,
                 )
             modal.showAppDrawer && modal.showQuickDrawer ->
@@ -183,6 +186,12 @@ internal object HostNavCoordinator {
         return modal.copy(showQuickDrawer = opening, lastOpenedDrawer = nextLast)
     }
 
+    fun toggleGlobalSearchModal(modal: HostModalState): HostModalState {
+        if (modal.showGlobalSearch) return modal.copy(showGlobalSearch = false)
+        if (modal.hasBlockingDialog) return modal
+        return modal.clearDrawers().copy(showGlobalSearch = true)
+    }
+
     fun handleGlobalGamepadAction(
         action: GamepadAction,
         navState: ConsoleNavState,
@@ -206,16 +215,8 @@ internal object HostNavCoordinator {
                 onResetSettingsFocus()
                 onUpdateNav(ConsoleNavReducer.goHome(navState))
             }
-            GamepadAction.APP_DRAWER ->
-                if (!modalState.hasBlockingDialog) {
-                    onConfirmFeedback()
-                    onUpdateModal(toggleAppDrawerModal(modalState))
-                }
-            GamepadAction.QUICK_MENU ->
-                if (!modalState.hasBlockingDialog) {
-                    onConfirmFeedback()
-                    onUpdateModal(toggleQuickDrawerModal(modalState))
-                }
+            GamepadAction.APP_DRAWER, GamepadAction.QUICK_MENU, GamepadAction.GLOBAL_SEARCH ->
+                handleOverlayToggle(action, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.QUICK_ACTIONS ->
                 triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.BACK -> onBack()
@@ -248,6 +249,27 @@ internal object HostNavCoordinator {
         if (xr?.isConnected == true && xr.threeDofMode == Xr3DofMode.ANCHOR) {
             xrSession.recenterAnchor()
             deps.launcherViewModel.postBanner("VITURE Anchor recentered")
+        }
+    }
+
+    private fun handleOverlayToggle(
+        action: GamepadAction,
+        modalState: HostModalState,
+        onConfirmFeedback: () -> Unit,
+        onUpdateModal: (HostModalState) -> Unit,
+    ) {
+        val updated =
+            when (action) {
+                GamepadAction.APP_DRAWER ->
+                    if (!modalState.hasBlockingDialog) toggleAppDrawerModal(modalState) else modalState
+                GamepadAction.QUICK_MENU ->
+                    if (!modalState.hasBlockingDialog) toggleQuickDrawerModal(modalState) else modalState
+                GamepadAction.GLOBAL_SEARCH -> toggleGlobalSearchModal(modalState)
+                else -> modalState
+            }
+        if (updated != modalState) {
+            onConfirmFeedback()
+            onUpdateModal(updated)
         }
     }
 

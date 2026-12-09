@@ -23,6 +23,12 @@
     <!-- Optional floating edge pill to return from companion-launched apps (falls back to notification) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- Quick Console OS controls (system brightness fallback & Do Not Disturb toggle) -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
     <queries>
         <intent>
             <action android:name="dev.odindeck.PLUGIN" />

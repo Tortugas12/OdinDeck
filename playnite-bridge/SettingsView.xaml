@@ -53,7 +53,9 @@
             <CheckBox Content="Allow remote install triggers (steam://install &amp; PlayniteApi.InstallGame)"
                       IsChecked="{Binding Settings.AllowRemoteInstall}" Margin="0,4,0,8" />
             <CheckBox Content="Allow remote game launch triggers (PlayniteApi.StartGame)"
-                      IsChecked="{Binding Settings.AllowRemoteLaunch}" Margin="0,0,0,16" />
+                      IsChecked="{Binding Settings.AllowRemoteLaunch}" Margin="0,0,0,8" />
+            <CheckBox Content="Allow remote trackpad, mouse click &amp; hotkey input (Win32 SendInput)"
+                      IsChecked="{Binding Settings.AllowRemoteInput}" Margin="0,0,0,16" />
 
             <Border BorderBrush="#44FFFFFF" BorderThickness="1" CornerRadius="6" Padding="12">
                 <StackPanel>

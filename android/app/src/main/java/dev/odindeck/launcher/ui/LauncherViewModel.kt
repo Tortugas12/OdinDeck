@@ -114,6 +114,9 @@ class LauncherViewModel
         internal var commandHostId: String = CompanionSessionBus.COMMAND_HOST_MAIN
 
         init {
+            viewModelScope.launch(Dispatchers.IO) {
+                companionRuntime.pcInputDispatcher.syncConfiguredState(companionRuntime.sessionBus)
+            }
             viewModelScope.launch {
                 companionRuntime.sessionBus.commands.collect { cmd ->
                     if (!companionRuntime.sessionBus.isCommandHost(commandHostId)) return@collect
@@ -140,23 +143,10 @@ class LauncherViewModel
                                 val ok = companionRuntime.retroArchUdpClient.sendCommand(cmd.command, port)
                                 if (!ok) postBanner("RetroArch UDP offline on port $port", isError = true)
                             }
-                        is CompanionCommand.SendPcHotkey ->
-                            viewModelScope.launch(Dispatchers.IO) {
-                                companionRuntime.orchestrator.dispatchPcInputCommand("input keyevent ${cmd.hotkey.keyEventCode}")
-                            }
-                        is CompanionCommand.SendPcTrackpadDelta ->
-                            if (kotlin.math.abs(cmd.dx) + kotlin.math.abs(cmd.dy) >= 6f) {
-                                viewModelScope.launch(Dispatchers.IO) {
-                                    val x2 = (960 + cmd.dx.toInt()).coerceIn(0, 1920)
-                                    val y2 = (540 + cmd.dy.toInt()).coerceIn(0, 1080)
-                                    companionRuntime.orchestrator.dispatchPcInputCommand("input swipe 960 540 $x2 $y2 30")
-                                }
-                            }
-                        is CompanionCommand.SendPcClick ->
-                            viewModelScope.launch(Dispatchers.IO) {
-                                val shellCmd = if (cmd.rightClick) "input keyevent 111" else "input tap 960 540"
-                                companionRuntime.orchestrator.dispatchPcInputCommand(shellCmd)
-                            }
+                        is CompanionCommand.SendPcHotkey,
+                        is CompanionCommand.SendPcTrackpadDelta,
+                        is CompanionCommand.SendPcClick,
+                        -> companionRuntime.pcInputDispatcher.dispatchCommand(viewModelScope, cmd) { postBanner(it, true) }
                         CompanionCommand.WakePc -> wakePcHost()
                         CompanionCommand.ReturnToLauncher -> {
                             companionRuntime.orchestrator.endExternalDisplaySession()
@@ -432,6 +422,7 @@ class LauncherViewModel
                             launchCoordinator = launchCoordinator,
                             saveSyncEngine = saveSyncEngine,
                         )
+                    companionRuntime.pcInputDispatcher.syncConfiguredState(companionRuntime.sessionBus)
                     postBanner(msg, isError = isError)
                 } finally {
                     _isSyncing.value = false

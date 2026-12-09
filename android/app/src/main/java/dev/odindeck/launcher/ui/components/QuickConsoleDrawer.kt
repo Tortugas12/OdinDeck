@@ -1,5 +1,8 @@
 package dev.odindeck.launcher.ui.components
 
+import android.content.Context
+import android.os.BatteryManager
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -10,11 +13,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,41 +28,71 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Brightness3
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SettingsApplications
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.device.AynHardwareController
+import dev.odindeck.launcher.core.device.AynHardwareState
+import dev.odindeck.launcher.core.device.DeviceQuickControlHelper
 import dev.odindeck.launcher.core.display.HandheldExternalMode
-import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginQuickActionId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
+import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.util.Date
+import java.util.Locale
+
+enum class QuickDrawerTab(
+    val label: String,
+) {
+    DEVICE("Device"),
+    NETWORK_PC("Network & PC"),
+    XR_DISPLAYS("XR & Displays"),
+    SYSTEM("System"),
+}
+
+internal fun resolveVisibleQuickDrawerTabs(
+    showConnectivity: Boolean,
+    hasXrOrDisplays: Boolean,
+): List<QuickDrawerTab> =
+    buildList {
+        add(QuickDrawerTab.DEVICE)
+        if (showConnectivity) add(QuickDrawerTab.NETWORK_PC)
+        if (hasXrOrDisplays) add(QuickDrawerTab.XR_DISPLAYS)
+        add(QuickDrawerTab.SYSTEM)
+    }
 
 @Composable
 fun BoxScope.QuickConsoleDrawer(
@@ -79,6 +111,8 @@ fun BoxScope.QuickConsoleDrawer(
     hasExternalDisplay: Boolean = false,
     handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
     xrUi: QuickConsoleXrUiState? = null,
+    allowRootHardware: Boolean = false,
+    telemetry: DeviceTelemetrySnapshot? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -87,16 +121,14 @@ fun BoxScope.QuickConsoleDrawer(
         modifier =
             modifier
                 .align(Alignment.CenterEnd)
-                .padding(top = 16.dp, bottom = 16.dp, end = 16.dp)
+                .padding(top = 12.dp, bottom = 12.dp, end = 12.dp)
                 .fillMaxHeight()
-                .width(316.dp),
+                .width(340.dp),
     ) {
         val firstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current
         LaunchedEffect(visible, isActiveDrawer) {
-            if (visible && isActiveDrawer) {
-                acquireFocusWithRetry(firstFocus, inputModeManager)
-            }
+            if (visible && isActiveDrawer) acquireFocusWithRetry(firstFocus, inputModeManager)
         }
         Surface(
             shape = RoundedCornerShape(22.dp),
@@ -108,134 +140,221 @@ fun BoxScope.QuickConsoleDrawer(
                     .pointerInput(Unit) { detectTapGestures { } }
                     .focusProperties { canFocus = false },
         ) {
-            QuickDrawerContent(
-                tailscaleConnected = tailscaleConnected,
-                quickActions = quickActions,
-                scrapeProgress = scrapeProgress,
-                scrapeProgressFlow = scrapeProgressFlow,
-                activeDownloadCount = activeDownloadCount,
-                freeStorageBytes = freeStorageBytes,
-                firstFocus = firstFocus,
-                isActiveDrawer = isActiveDrawer,
-                displayUi =
-                    QuickDrawerDisplayUi(
+            QuickDrawerShellContent(
+                ui =
+                    QuickDrawerShellInputs(
+                        tailscaleConnected = tailscaleConnected,
+                        quickActions = quickActions,
+                        scrapeProgress = scrapeProgress,
+                        scrapeProgressFlow = scrapeProgressFlow,
+                        activeDownloadCount = activeDownloadCount,
+                        freeStorageBytes = freeStorageBytes,
+                        isActiveDrawer = isActiveDrawer,
                         hasCompanionDisplay = hasCompanionDisplay,
                         isCompanionBlackedOut = isCompanionBlackedOut,
                         hasExternalDisplay = hasExternalDisplay,
                         handheldExternalMode = handheldExternalMode,
                         xrUi = xrUi,
+                        allowRootHardware = allowRootHardware,
+                        telemetry = telemetry,
                     ),
+                firstFocus = firstFocus,
                 callbacks = callbacks,
             )
         }
     }
 }
 
-private data class QuickDrawerDisplayUi(
+internal data class QuickDrawerShellInputs(
+    val tailscaleConnected: Boolean,
+    val quickActions: Set<PluginQuickActionId>,
+    val scrapeProgress: LibraryScrapeProgress,
+    val scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
+    val activeDownloadCount: Int,
+    val freeStorageBytes: Long,
+    val isActiveDrawer: Boolean,
     val hasCompanionDisplay: Boolean,
     val isCompanionBlackedOut: Boolean,
     val hasExternalDisplay: Boolean,
     val handheldExternalMode: HandheldExternalMode,
     val xrUi: QuickConsoleXrUiState?,
+    val allowRootHardware: Boolean,
+    val telemetry: DeviceTelemetrySnapshot?,
 )
 
 @Composable
-private fun QuickDrawerContent(
-    tailscaleConnected: Boolean,
-    quickActions: Set<PluginQuickActionId>,
-    scrapeProgress: LibraryScrapeProgress,
-    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
-    activeDownloadCount: Int,
-    freeStorageBytes: Long,
+private fun QuickDrawerShellContent(
+    ui: QuickDrawerShellInputs,
     firstFocus: FocusRequester,
-    isActiveDrawer: Boolean,
-    displayUi: QuickDrawerDisplayUi,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in quickActions
-    val showWakePc = PluginQuickActionId.WAKE_PC in quickActions
-    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in quickActions
+    val context = LocalContext.current
+    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in ui.quickActions
+    val showWakePc = PluginQuickActionId.WAKE_PC in ui.quickActions
+    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in ui.quickActions
     val showConnectivity = showTailscale || showWakePc || showUsbAnywhere
-    val connectedXr = displayUi.xrUi?.takeIf { it.xrState.isConnected }
-    val showHandheldToggle = displayUi.hasExternalDisplay || connectedXr != null
-    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in quickActions && displayUi.hasCompanionDisplay
-    val showDisplays = showHandheldToggle || showCompanionBlackout
+    val connectedXr = ui.xrUi?.takeIf { it.xrState.isConnected }
+    val showHandheldToggle = ui.hasExternalDisplay || connectedXr != null
+    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
+    val visibleTabs = resolveVisibleQuickDrawerTabs(showConnectivity, connectedXr != null || showHandheldToggle || showCompanionBlackout)
+
+    var selectedTab by remember { mutableStateOf(QuickDrawerTab.DEVICE) }
+    if (selectedTab !in visibleTabs) selectedTab = QuickDrawerTab.DEVICE
+    var deviceState by remember { mutableStateOf(DeviceQuickControlHelper.readState(context)) }
+    var aynState by remember { mutableStateOf(AynHardwareState()) }
+    LaunchedEffect(ui.allowRootHardware) {
+        deviceState = DeviceQuickControlHelper.readState(context)
+        aynState = AynHardwareController.readState(ui.allowRootHardware)
+    }
+
+    val deviceActions =
+        rememberDevicePaneActions(
+            context = context,
+            allowRootHardware = ui.allowRootHardware,
+            aynStateProvider = { aynState },
+            onDeviceState = { deviceState = it },
+            onAynState = { aynState = it },
+            onStatusBanner = callbacks.onStatusBanner,
+        )
+
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
                 .focusProperties {
                     canFocus = false
-                    onExit = {
-                        if (isActiveDrawer) {
-                            cancelFocusChange()
-                        }
-                    }
-                }.focusGroup()
-                .verticalScroll(rememberScrollState())
-                .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    onExit = { if (ui.isActiveDrawer) cancelFocusChange() }
+                }.focusGroup(),
     ) {
-        QuickDrawerHeader(onDismiss = callbacks.onDismiss)
-        if (showConnectivity) {
-            QuickDrawerConnectivityCard(
-                tailscaleConnected = tailscaleConnected,
-                showTailscale = showTailscale,
-                showWakePc = showWakePc,
-                showUsbAnywhere = showUsbAnywhere,
-                firstFocus = firstFocus,
-                callbacks = callbacks,
-            )
-        }
-        if (connectedXr != null) {
-            QuickDrawerSectionCard("XR Glasses") {
-                QuickConsoleXrSection(
-                    ui = connectedXr,
-                    firstFocus = if (!showConnectivity) firstFocus else null,
-                    onCommand = callbacks.onXrCommand,
-                    onToggleUltraWide = callbacks.onToggleUltraWide,
-                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
-                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
-                )
+        QuickDrawerHeaderBar(context = context, telemetry = ui.telemetry, onDismiss = callbacks.onDismiss)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            QuickDrawerIconRail(tabs = visibleTabs, selected = selectedTab, onSelect = { selectedTab = it })
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+            ) {
+                when (selectedTab) {
+                    QuickDrawerTab.DEVICE ->
+                        QuickConsoleDevicePane(
+                            deviceState,
+                            aynState,
+                            showTailscale,
+                            ui.tailscaleConnected,
+                            connectedXr,
+                            firstFocus,
+                            deviceActions,
+                            callbacks,
+                        )
+                    QuickDrawerTab.NETWORK_PC ->
+                        QuickConsoleNetworkPcPane(ui.tailscaleConnected, showTailscale, showWakePc, showUsbAnywhere, callbacks)
+                    QuickDrawerTab.XR_DISPLAYS ->
+                        QuickConsoleXrDisplaysPane(
+                            connectedXr,
+                            showHandheldToggle,
+                            showCompanionBlackout,
+                            ui.handheldExternalMode,
+                            ui.isCompanionBlackedOut,
+                            callbacks,
+                        )
+                    QuickDrawerTab.SYSTEM ->
+                        QuickConsoleSystemPane(
+                            activeDownloadCount = ui.activeDownloadCount,
+                            freeStorageBytes = ui.freeStorageBytes,
+                            scrapeProgress = ui.scrapeProgress,
+                            scrapeProgressFlow = ui.scrapeProgressFlow,
+                            callbacks = callbacks,
+                        )
+                }
             }
         }
-        if (showDisplays) {
-            QuickDrawerDisplaysCard(
-                showHandheldToggle = showHandheldToggle,
-                showCompanionBlackout = showCompanionBlackout,
-                displayUi = displayUi,
-                firstFocus = if (!showConnectivity && connectedXr == null) firstFocus else null,
-                callbacks = callbacks,
-            )
-        }
-        QuickDrawerScrapeSlot(
-            scrapeProgress = scrapeProgress,
-            scrapeProgressFlow = scrapeProgressFlow,
-            onCancel = callbacks.onCancelScrape,
-        )
-        QuickDrawerSectionCard("System & Shortcuts") {
-            QuickDrawerStorageAndDownloads(
-                activeDownloadCount = activeDownloadCount,
-                freeStorageBytes = freeStorageBytes,
-                downloadsFocusRequester = if (!showConnectivity && connectedXr == null && !showDisplays) firstFocus else null,
-                onOpenDownloads = {
-                    callbacks.onDismiss()
-                    callbacks.onOpenDownloads()
-                },
-            )
-            QuickDrawerShortcuts(callbacks = callbacks)
-        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        QuickDrawerIconFooter(activeDownloadCount = ui.activeDownloadCount, callbacks = callbacks)
     }
 }
 
 @Composable
-private fun QuickDrawerHeader(onDismiss: () -> Unit) {
+private fun rememberDevicePaneActions(
+    context: Context,
+    allowRootHardware: Boolean,
+    aynStateProvider: () -> AynHardwareState,
+    onDeviceState: (dev.odindeck.launcher.core.device.DeviceQuickControlState) -> Unit,
+    onAynState: (AynHardwareState) -> Unit,
+    onStatusBanner: (String) -> Unit,
+): DevicePaneActions {
+    val scope = rememberCoroutineScope()
+    return DevicePaneActions(
+        onStepBrightness = { onDeviceState(DeviceQuickControlHelper.setBrightness(context, it)) },
+        onRequestWriteSettings = { DeviceQuickControlHelper.openWriteSettingsGrant(context) },
+        onStepVolume = { onDeviceState(DeviceQuickControlHelper.setMediaVolume(context, it)) },
+        onOpenWifi = { DeviceQuickControlHelper.openWifiPanel(context) },
+        onOpenBluetooth = { DeviceQuickControlHelper.openBluetoothSettings(context) },
+        onToggleDnd = { onDeviceState(DeviceQuickControlHelper.toggleDnd(context)) },
+        onCycleAynPerf = {
+            scope.launch {
+                val cur = aynStateProvider()
+                val updated = AynHardwareController.setPerformanceMode(cur, cur.performanceMode.next(), allowRootHardware)
+                onAynState(updated)
+                if (!updated.verified) updated.statusMessage?.let(onStatusBanner)
+            }
+        },
+        onCycleAynFan = {
+            scope.launch {
+                val cur = aynStateProvider()
+                val nextFan = AynHardwareController.nextFanMode(cur.performanceMode, cur.fanMode)
+                val updated = AynHardwareController.setFanMode(cur, nextFan, allowRootHardware)
+                onAynState(updated)
+                if (!updated.verified) updated.statusMessage?.let(onStatusBanner)
+            }
+        },
+        onToggleAynBypass = {
+            scope.launch {
+                val cur = aynStateProvider()
+                val updated = AynHardwareController.setChargingSeparation(cur, !cur.chargingSeparation, allowRootHardware)
+                onAynState(updated)
+                if (!updated.verified) updated.statusMessage?.let(onStatusBanner)
+            }
+        },
+    )
+}
+
+@Composable
+private fun QuickDrawerHeaderBar(
+    context: Context,
+    telemetry: DeviceTelemetrySnapshot?,
+    onDismiss: () -> Unit,
+) {
+    val clock = remember { runCatching { DateFormat.getTimeFormat(context).format(Date()) }.getOrDefault("--:--") }
+    val batteryPct =
+        remember(telemetry) {
+            telemetry?.batteryPercent?.takeIf { it > 0 }
+                ?: runCatching {
+                    context.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                }.getOrNull()?.takeIf { it in 0..100 }
+        }
+    val extraMeta =
+        telemetry
+            ?.takeIf { it.batteryTempC > 0f || it.watts > 0.05 }
+            ?.let {
+                String.format(Locale.US, " · %.0f°C · %.1fW", it.batteryTempC, it.watts)
+            }.orEmpty()
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Quick Console", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Column {
+            Text("Quick Console", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "$clock · ${batteryPct?.let { "$it%" } ?: "--%"}$extraMeta",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         ConsoleTextButton(onClick = onDismiss) {
             Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
         }
@@ -243,255 +362,137 @@ private fun QuickDrawerHeader(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun QuickDrawerSectionCard(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
+private fun QuickDrawerIconRail(
+    tabs: List<QuickDrawerTab>,
+    selected: QuickDrawerTab,
+    onSelect: (QuickDrawerTab) -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(48.dp).fillMaxHeight().padding(vertical = 10.dp, horizontal = 4.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            content()
+        tabs.forEach { tab ->
+            val icon =
+                when (tab) {
+                    QuickDrawerTab.DEVICE -> Icons.Rounded.Tune
+                    QuickDrawerTab.NETWORK_PC -> Icons.Rounded.WifiTethering
+                    QuickDrawerTab.XR_DISPLAYS -> Icons.Rounded.Visibility
+                    QuickDrawerTab.SYSTEM -> Icons.Rounded.SettingsApplications
+                }
+            RailIconButton(icon = icon, label = tab.label, selected = tab == selected, onClick = { onSelect(tab) })
         }
     }
 }
 
 @Composable
-private fun HandheldScreenModeButton(
-    mode: HandheldExternalMode,
-    focusRequester: FocusRequester?,
+private fun RailIconButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
     onClick: () -> Unit,
 ) {
-    ConsoleTonalButton(
+    var focused by remember { mutableStateOf(false) }
+    Surface(
         onClick = onClick,
-        focusRequester = focusRequester,
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color =
+            when {
+                selected -> MaterialTheme.colorScheme.primaryContainer
+                focused -> MaterialTheme.colorScheme.surfaceContainerHighest
+                else -> MaterialTheme.colorScheme.surfaceContainer
+            },
+        border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier.size(38.dp).onFocusChanged { focused = it.isFocused },
     ) {
-        Text(
-            if (mode == HandheldExternalMode.OLED_BLACKOUT) {
-                "Handheld Screen: Pure OLED Black"
-            } else {
-                "Handheld Screen: Companion Deck"
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickDrawerIconFooter(
+    activeDownloadCount: Int,
+    callbacks: QuickConsoleDrawerCallbacks,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FooterIconButton(
+            icon = Icons.Rounded.CloudDownload,
+            label = "Downloads",
+            badgeCount = activeDownloadCount,
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onOpenDownloads()
+            },
+        )
+        FooterIconButton(
+            icon = Icons.Rounded.BarChart,
+            label = "Stats",
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onOpenStats()
+            },
+        )
+        FooterIconButton(
+            icon = Icons.Rounded.Tune,
+            label = "Settings",
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onOpenSettings()
+            },
+        )
+        FooterIconButton(
+            icon = Icons.Rounded.Settings,
+            label = "Android Device Settings",
+            onClick = {
+                callbacks.onDismiss()
+                callbacks.onOpenDeviceSettings()
             },
         )
     }
 }
 
 @Composable
-private fun QuickDrawerConnectivityCard(
-    tailscaleConnected: Boolean,
-    showTailscale: Boolean,
-    showWakePc: Boolean,
-    showUsbAnywhere: Boolean,
-    firstFocus: FocusRequester,
-    callbacks: QuickConsoleDrawerCallbacks,
+private fun FooterIconButton(
+    icon: ImageVector,
+    label: String,
+    badgeCount: Int = 0,
+    onClick: () -> Unit,
 ) {
-    val firstAction =
-        when {
-            showTailscale -> PluginQuickActionId.TAILSCALE_TOGGLE
-            showWakePc -> PluginQuickActionId.WAKE_PC
-            showUsbAnywhere -> PluginQuickActionId.OPEN_USB_ANYWHERE
-            else -> null
-        }
-    QuickDrawerSectionCard("Connectivity & PC") {
-        if (showTailscale) {
-            ConsoleToggleRow(
-                label = "Tailscale VPN",
-                checked = tailscaleConnected,
-                focusRequester = if (firstAction == PluginQuickActionId.TAILSCALE_TOGGLE) firstFocus else null,
-                onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
-            )
-        }
-        if (showWakePc) {
-            ConsoleButton(
-                onClick = {
-                    callbacks.onWakePc()
-                    callbacks.onDismiss()
-                },
-                focusRequester = if (firstAction == PluginQuickActionId.WAKE_PC) firstFocus else null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Wake Gaming PC")
-            }
-        }
-        if (showUsbAnywhere) {
-            ConsoleTonalButton(
-                onClick = {
-                    callbacks.onDismiss()
-                    callbacks.onOpenUsbAnywhere()
-                },
-                focusRequester = if (firstAction == PluginQuickActionId.OPEN_USB_ANYWHERE) firstFocus else null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Open USBAnywhere")
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickDrawerDisplaysCard(
-    showHandheldToggle: Boolean,
-    showCompanionBlackout: Boolean,
-    displayUi: QuickDrawerDisplayUi,
-    firstFocus: FocusRequester?,
-    callbacks: QuickConsoleDrawerCallbacks,
-) {
-    QuickDrawerSectionCard("Displays") {
-        if (showHandheldToggle) {
-            HandheldScreenModeButton(
-                mode = displayUi.handheldExternalMode,
-                focusRequester = firstFocus,
-                onClick = callbacks.onToggleHandheldScreen,
-            )
-        }
-        if (showCompanionBlackout) {
-            ConsoleTonalButton(
-                onClick = callbacks.onToggleCompanionBlackout,
-                focusRequester = if (!showHandheldToggle) firstFocus else null,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (displayUi.isCompanionBlackedOut) "Wake Bottom Screen" else "Blackout Bottom Screen")
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickDrawerScrapeSlot(
-    scrapeProgress: LibraryScrapeProgress,
-    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
-    onCancel: () -> Unit,
-) {
-    val effectiveScrape =
-        scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: scrapeProgress
-    if (effectiveScrape.isRunning) {
-        QuickDrawerScrapeCard(scrapeProgress = effectiveScrape, onCancel = onCancel)
-    }
-}
-
-@Composable
-private fun QuickDrawerScrapeCard(
-    scrapeProgress: LibraryScrapeProgress,
-    onCancel: () -> Unit,
-) {
+    var focused by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier.size(36.dp).onFocusChanged { focused = it.isFocused },
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "Scraping ${scrapeProgress.scopeLabel.ifBlank { "Library" }} (${scrapeProgress.current}/${scrapeProgress.total})",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            if (scrapeProgress.total > 0) {
-                LinearProgressIndicator(
-                    progress = { (scrapeProgress.current.toFloat() / scrapeProgress.total.toFloat()).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            ConsoleOutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancel Scrape", color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickDrawerStorageAndDownloads(
-    activeDownloadCount: Int,
-    freeStorageBytes: Long,
-    downloadsFocusRequester: FocusRequester?,
-    onOpenDownloads: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Free Storage", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    text = if (freeStorageBytes > 0L) ParsingUtils.formatByteSize(freeStorageBytes) else "Calculating...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
+            if (badgeCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
+                ) {
+                    Text(
+                        text = badgeCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 3.dp),
+                    )
+                }
             }
         }
-    }
-    ConsoleTonalButton(
-        onClick = onOpenDownloads,
-        focusRequester = downloadsFocusRequester,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (activeDownloadCount > 0) "Active Downloads ($activeDownloadCount)" else "Download Queue")
-    }
-}
-
-@Composable
-private fun QuickDrawerShortcuts(callbacks: QuickConsoleDrawerCallbacks) {
-    ConsoleTonalButton(
-        onClick = {
-            callbacks.onDismiss()
-            callbacks.onOpenStats()
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Icon(Icons.Rounded.BarChart, null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Stats & Achievements")
-    }
-    ConsoleTonalButton(
-        onClick = {
-            callbacks.onDismiss()
-            callbacks.onOpenSettings()
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("${BrandConfig.appName} Settings")
-    }
-    ConsoleOutlinedButton(
-        onClick = {
-            callbacks.onDismiss()
-            callbacks.onOpenDeviceSettings()
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Android Device Settings")
     }
 }

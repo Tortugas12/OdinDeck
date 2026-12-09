@@ -248,22 +248,7 @@ private fun OdinDeckShell(
             HeroBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl)
             Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(state.modalState.hasAnyOpen, setters.onMainStageFocusChanged)) {
                 if (navState.isHudVisible) {
-                    ConsoleHudBar(
-                        activeTab = navState.activeTab,
-                        isSyncing = state.isSyncing,
-                        activeDownloadCount = state.activeDownloadCount,
-                        visibleTabs = state.visibleTabs,
-                        scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
-                        tailscaleConnected = state.tailscaleConnected,
-                        showTailscaleBadge = state.showTailscaleBadge,
-                        onSelectTab = { tab ->
-                            cb.onTabFeedback()
-                            cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
-                        },
-                        onOpenSettings = { cb.onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
-                        onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
-                        onNextTab = { cb.onGamepadAction(GamepadAction.NEXT_TAB) },
-                    )
+                    ShellHudBar(navState, state, deps, cb)
                 }
                 AnimatedContent(
                     targetState = navState,
@@ -322,4 +307,32 @@ private fun OdinDeckShell(
             )
         }
     }
+}
+
+@Composable
+private fun ShellHudBar(
+    navState: ConsoleNavState,
+    state: ShellUiState,
+    deps: HostDeps,
+    cb: HostSideEffectCallbacks,
+) {
+    ConsoleHudBar(
+        activeTab = navState.activeTab,
+        isSyncing = state.isSyncing,
+        activeDownloadCount = state.activeDownloadCount,
+        visibleTabs = state.visibleTabs,
+        scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
+        tailscaleConnected = state.tailscaleConnected,
+        showTailscaleBadge = state.showTailscaleBadge,
+        onSelectTab = { tab ->
+            cb.onTabFeedback()
+            cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+        },
+        onOpenSettings = { cb.onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+        onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
+        onNextTab = { cb.onGamepadAction(GamepadAction.NEXT_TAB) },
+        onOpenAppDrawer = { cb.onGamepadAction(GamepadAction.APP_DRAWER) },
+        onOpenGlobalSearch = { cb.onGamepadAction(GamepadAction.GLOBAL_SEARCH) },
+        onOpenQuickDrawer = { cb.onGamepadAction(GamepadAction.QUICK_MENU) },
+    )
 }

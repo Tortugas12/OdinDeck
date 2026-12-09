@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -64,6 +65,22 @@ data class PlayniteActionResponse(
     val message: String = "",
 )
 
+@Serializable
+data class PlayniteMouseMoveRequest(
+    val dx: Int,
+    val dy: Int,
+)
+
+@Serializable
+data class PlayniteMouseClickRequest(
+    val button: String,
+)
+
+@Serializable
+data class PlayniteHotkeyRequest(
+    val hotkey: String,
+)
+
 interface PlayniteBridgeApi {
     @GET("api/v1/health")
     suspend fun getHealth(
@@ -85,6 +102,24 @@ interface PlayniteBridgeApi {
     suspend fun triggerLaunch(
         @Header("Authorization") auth: String,
         @Path("gameId") gameId: String,
+    ): Response<PlayniteActionResponse>
+
+    @POST("api/v1/input/mouse/move")
+    suspend fun sendMouseMove(
+        @Header("Authorization") auth: String,
+        @Body body: PlayniteMouseMoveRequest,
+    ): Response<PlayniteActionResponse>
+
+    @POST("api/v1/input/mouse/click")
+    suspend fun sendMouseClick(
+        @Header("Authorization") auth: String,
+        @Body body: PlayniteMouseClickRequest,
+    ): Response<PlayniteActionResponse>
+
+    @POST("api/v1/input/hotkey")
+    suspend fun sendHotkey(
+        @Header("Authorization") auth: String,
+        @Body body: PlayniteHotkeyRequest,
     ): Response<PlayniteActionResponse>
 }
 
@@ -311,6 +346,52 @@ class PlayniteBridgeClient {
                 ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
         return executeAcrossCandidates(candidates) { baseUrl ->
             val resp = createApi(baseUrl).triggerLaunch("Bearer $token", playniteGameId)
+            if (resp.isSuccessful && resp.body() != null) {
+                resp.body()!!
+            } else {
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            }
+        }
+    }
+
+    suspend fun sendMouseMove(
+        dx: Int,
+        dy: Int,
+    ): Result<PlayniteActionResponse> {
+        val (candidates, token) =
+            resolveCandidatesAndToken(null)
+                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
+        return executeAcrossCandidates(candidates) { baseUrl ->
+            val resp = createApi(baseUrl).sendMouseMove("Bearer $token", PlayniteMouseMoveRequest(dx, dy))
+            if (resp.isSuccessful && resp.body() != null) {
+                resp.body()!!
+            } else {
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            }
+        }
+    }
+
+    suspend fun sendMouseClick(rightClick: Boolean): Result<PlayniteActionResponse> {
+        val (candidates, token) =
+            resolveCandidatesAndToken(null)
+                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
+        val button = if (rightClick) "right" else "left"
+        return executeAcrossCandidates(candidates) { baseUrl ->
+            val resp = createApi(baseUrl).sendMouseClick("Bearer $token", PlayniteMouseClickRequest(button))
+            if (resp.isSuccessful && resp.body() != null) {
+                resp.body()!!
+            } else {
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            }
+        }
+    }
+
+    suspend fun sendHotkey(hotkeyName: String): Result<PlayniteActionResponse> {
+        val (candidates, token) =
+            resolveCandidatesAndToken(null)
+                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
+        return executeAcrossCandidates(candidates) { baseUrl ->
+            val resp = createApi(baseUrl).sendHotkey("Bearer $token", PlayniteHotkeyRequest(hotkeyName))
             if (resp.isSuccessful && resp.body() != null) {
                 resp.body()!!
             } else {

@@ -28,14 +28,42 @@ namespace OdinDeckPlayniteBridge
         public string code { get; set; }
     }
 
+    internal sealed class MouseMovePayload
+    {
+        public int dx { get; set; }
+        public int dy { get; set; }
+    }
+
+    internal sealed class MouseClickPayload
+    {
+        public string button { get; set; }
+    }
+
+    internal sealed class HotkeyPayload
+    {
+        public string hotkey { get; set; }
+    }
+
+    internal sealed class ParsedHttpRequest
+    {
+        public string Method { get; set; }
+        public string Path { get; set; }
+        public Dictionary<string, string> Headers { get; set; }
+        public string Body { get; set; }
+        public bool IsBadRequest { get; set; }
+    }
+
     /// <summary>
     /// Lightweight pure TcpListener HTTP/1.1 LAN server.
     /// Avoids Windows HTTP.sys / admin netsh urlacl requirements; only requires a standard Windows Firewall rule.
     /// </summary>
     public class LanHttpServer : IDisposable
     {
+        private const int MaxHeaderBytes = 8192;
         private const int MaxBodyBytes = 4096;
+        private const int MaxConcurrentConnections = 16;
         private static readonly ILogger Logger = LogManager.GetLogger();
+        private readonly SemaphoreSlim connectionSlots = new SemaphoreSlim(MaxConcurrentConnections, MaxConcurrentConnections);
 
         private readonly Func<BridgeSettings> settingsProvider;
         private readonly Func<string> cachedGamesJsonProvider;
@@ -108,7 +136,34 @@ namespace OdinDeckPlayniteBridge
                 try
                 {
                     var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
-                    _ = Task.Run(() => HandleClientAsync(client), token);
+                    var acquired = await connectionSlots.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
+                    if (!acquired)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            using (client)
+                            {
+                                try
+                                {
+                                    client.SendTimeout = 2000;
+                                    using (var stream = client.GetStream())
+                                    {
+                                        await WriteJsonAsync(stream, 503, "{\"error\":\"Service Unavailable\"}").ConfigureAwait(false);
+                                    }
+                                }
+                                catch
+                                {
+                                    // Best effort 503 response
+                                }
+                            }
+                        });
+                        continue;
+                    }
+                    _ = Task.Run(() => HandleClientAsync(client));
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
                 }
                 catch (ObjectDisposedException)
                 {
@@ -126,86 +181,164 @@ namespace OdinDeckPlayniteBridge
 
         private async Task HandleClientAsync(TcpClient client)
         {
-            using (client)
-            using (var stream = client.GetStream())
-            using (var reader = new StreamReader(stream, Encoding.UTF8, false, 4096, leaveOpen: true))
+            try
             {
-                try
+                using (client)
+                using (var stream = client.GetStream())
                 {
                     client.ReceiveTimeout = 5000;
-                    var requestLine = await reader.ReadLineAsync().ConfigureAwait(false);
-                    if (string.IsNullOrWhiteSpace(requestLine))
+                    client.SendTimeout = 5000;
+
+                    var request = await ReadHttpRequestAsync(stream).ConfigureAwait(false);
+                    if (request == null)
                     {
                         return;
                     }
-
-                    var parts = requestLine.Split(' ');
-                    if (parts.Length < 2)
+                    if (request.IsBadRequest)
                     {
                         await WriteJsonAsync(stream, 400, "{\"error\":\"Bad Request\"}").ConfigureAwait(false);
                         return;
                     }
 
-                    var method = parts[0].ToUpperInvariant();
-                    var path = parts[1].Split('?')[0];
-                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-                    string line;
-                    while (!string.IsNullOrEmpty(line = await reader.ReadLineAsync().ConfigureAwait(false)))
-                    {
-                        var colon = line.IndexOf(':');
-                        if (colon > 0)
-                        {
-                            headers[line.Substring(0, colon).Trim()] = line.Substring(colon + 1).Trim();
-                        }
-                    }
-
                     var settings = settingsProvider();
 
                     // Unauthenticated 6-digit pairing endpoint (rate-limited + time-limited)
-                    if (method == "POST" && string.Equals(path, "/api/v1/pair", StringComparison.OrdinalIgnoreCase))
+                    if (request.Method == "POST" && string.Equals(request.Path, "/api/v1/pair", StringComparison.OrdinalIgnoreCase))
                     {
-                        var body = await ReadRequestBodyAsync(reader, headers).ConfigureAwait(false);
-                        await HandlePairRequestAsync(stream, body, settings).ConfigureAwait(false);
+                        await HandlePairRequestAsync(stream, request.Body, settings).ConfigureAwait(false);
                         return;
                     }
 
-                    if (!IsAuthorized(headers, settings.SharedLanToken))
+                    if (!IsAuthorized(request.Headers, settings.SharedLanToken))
                     {
                         await WriteJsonAsync(stream, 401, "{\"error\":\"Unauthorized\"}").ConfigureAwait(false);
                         return;
                     }
 
-                    await RouteRequestAsync(stream, method, path, settings).ConfigureAwait(false);
+                    await RouteRequestAsync(stream, request.Method, request.Path, request.Body, settings).ConfigureAwait(false);
                 }
-                catch (Exception ex)
-                {
-                    Logger.Error(ex, "Unhandled error serving HTTP request");
-                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Unhandled error serving HTTP request");
+            }
+            finally
+            {
+                connectionSlots.Release();
             }
         }
 
-        private static async Task<string> ReadRequestBodyAsync(StreamReader reader, IDictionary<string, string> headers)
+        private static async Task<ParsedHttpRequest> ReadHttpRequestAsync(NetworkStream stream)
         {
-            if (!headers.TryGetValue("Content-Length", out var lengthStr) ||
-                !int.TryParse(lengthStr, out var contentLength) ||
-                contentLength <= 0)
+            var headerBuffer = new MemoryStream();
+            var chunk = new byte[1024];
+            var headerEndIndex = -1;
+
+            while (headerEndIndex < 0)
             {
-                return string.Empty;
-            }
-            var toRead = Math.Min(contentLength, MaxBodyBytes);
-            var buffer = new char[toRead];
-            var totalRead = 0;
-            while (totalRead < toRead)
-            {
-                var read = await reader.ReadAsync(buffer, totalRead, toRead - totalRead).ConfigureAwait(false);
+                var read = await stream.ReadAsync(chunk, 0, chunk.Length).ConfigureAwait(false);
                 if (read <= 0)
                 {
-                    break;
+                    return headerBuffer.Length == 0 ? null : new ParsedHttpRequest { IsBadRequest = true };
                 }
-                totalRead += read;
+
+                headerBuffer.Write(chunk, 0, read);
+                var raw = headerBuffer.GetBuffer();
+                var len = (int)headerBuffer.Length;
+                headerEndIndex = FindHeaderTerminator(raw, len);
+                if (headerEndIndex < 0 && len > MaxHeaderBytes)
+                {
+                    return new ParsedHttpRequest { IsBadRequest = true };
+                }
             }
-            return new string(buffer, 0, totalRead);
+
+            var allBytes = headerBuffer.GetBuffer();
+            var totalBuffered = (int)headerBuffer.Length;
+            var headerText = Encoding.ASCII.GetString(allBytes, 0, headerEndIndex);
+            var lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
+            if (lines.Length == 0 || string.IsNullOrWhiteSpace(lines[0]))
+            {
+                return new ParsedHttpRequest { IsBadRequest = true };
+            }
+
+            var parts = lines[0].Split(' ');
+            if (parts.Length < 2)
+            {
+                return new ParsedHttpRequest { IsBadRequest = true };
+            }
+
+            var method = parts[0].ToUpperInvariant();
+            var path = parts[1].Split('?')[0];
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            for (var i = 1; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                if (string.IsNullOrEmpty(line))
+                {
+                    continue;
+                }
+                var colon = line.IndexOf(':');
+                if (colon > 0)
+                {
+                    headers[line.Substring(0, colon).Trim()] = line.Substring(colon + 1).Trim();
+                }
+            }
+
+            var bodyStart = headerEndIndex + 4;
+            var leftoverLen = totalBuffered - bodyStart;
+            var body = string.Empty;
+
+            if (headers.TryGetValue("Content-Length", out var lengthStr) &&
+                int.TryParse(lengthStr, out var contentLength) &&
+                contentLength > 0)
+            {
+                var toRead = Math.Min(contentLength, MaxBodyBytes);
+                var bodyBytes = new byte[toRead];
+                var totalBodyBytes = 0;
+
+                if (leftoverLen > 0)
+                {
+                    var copyLen = Math.Min(leftoverLen, toRead);
+                    Buffer.BlockCopy(allBytes, bodyStart, bodyBytes, 0, copyLen);
+                    totalBodyBytes = copyLen;
+                }
+
+                while (totalBodyBytes < toRead)
+                {
+                    var read = await stream.ReadAsync(bodyBytes, totalBodyBytes, toRead - totalBodyBytes).ConfigureAwait(false);
+                    if (read <= 0)
+                    {
+                        break;
+                    }
+                    totalBodyBytes += read;
+                }
+
+                body = Encoding.UTF8.GetString(bodyBytes, 0, totalBodyBytes);
+            }
+
+            return new ParsedHttpRequest
+            {
+                Method = method,
+                Path = path,
+                Headers = headers,
+                Body = body,
+            };
+        }
+
+        private static int FindHeaderTerminator(byte[] buffer, int length)
+        {
+            for (var i = 0; i <= length - 4; i++)
+            {
+                if (buffer[i] == (byte)'\r' &&
+                    buffer[i + 1] == (byte)'\n' &&
+                    buffer[i + 2] == (byte)'\r' &&
+                    buffer[i + 3] == (byte)'\n')
+                {
+                    return i;
+                }
+            }
+            return -1;
         }
 
         private async Task HandlePairRequestAsync(NetworkStream stream, string body, BridgeSettings settings)
@@ -246,7 +379,7 @@ namespace OdinDeckPlayniteBridge
             await WriteJsonAsync(stream, 200, responseJson).ConfigureAwait(false);
         }
 
-        private async Task RouteRequestAsync(NetworkStream stream, string method, string path, BridgeSettings settings)
+        private async Task RouteRequestAsync(NetworkStream stream, string method, string path, string body, BridgeSettings settings)
         {
             if (method == "GET" && path == "/api/v1/health")
             {
@@ -314,6 +447,83 @@ namespace OdinDeckPlayniteBridge
                 }
             }
 
+            if (method == "POST" && string.Equals(path, "/api/v1/input/mouse/move", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!settings.AllowRemoteInput)
+                {
+                    await WriteJsonAsync(stream, 403, "{\"ok\":false,\"message\":\"Remote input disabled\"}").ConfigureAwait(false);
+                    return;
+                }
+                MouseMovePayload payload = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        payload = Serialization.FromJson<MouseMovePayload>(body);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn(ex, "Malformed JSON in POST /api/v1/input/mouse/move");
+                }
+                if (payload == null)
+                {
+                    await WriteJsonAsync(stream, 400, "{\"ok\":false,\"message\":\"Invalid mouse move payload\"}").ConfigureAwait(false);
+                    return;
+                }
+                var result = NativeInputInjector.MoveMouseRelative(payload.dx, payload.dy);
+                await WriteJsonAsync(stream, result.Ok ? 200 : 400, Serialization.ToJson(new { ok = result.Ok, message = result.Message })).ConfigureAwait(false);
+                return;
+            }
+
+            if (method == "POST" && string.Equals(path, "/api/v1/input/mouse/click", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!settings.AllowRemoteInput)
+                {
+                    await WriteJsonAsync(stream, 403, "{\"ok\":false,\"message\":\"Remote input disabled\"}").ConfigureAwait(false);
+                    return;
+                }
+                MouseClickPayload payload = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        payload = Serialization.FromJson<MouseClickPayload>(body);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn(ex, "Malformed JSON in POST /api/v1/input/mouse/click");
+                }
+                var result = NativeInputInjector.ClickMouse(payload?.button ?? "left");
+                await WriteJsonAsync(stream, result.Ok ? 200 : 400, Serialization.ToJson(new { ok = result.Ok, message = result.Message })).ConfigureAwait(false);
+                return;
+            }
+
+            if (method == "POST" && string.Equals(path, "/api/v1/input/hotkey", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!settings.AllowRemoteInput)
+                {
+                    await WriteJsonAsync(stream, 403, "{\"ok\":false,\"message\":\"Remote input disabled\"}").ConfigureAwait(false);
+                    return;
+                }
+                HotkeyPayload payload = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        payload = Serialization.FromJson<HotkeyPayload>(body);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn(ex, "Malformed JSON in POST /api/v1/input/hotkey");
+                }
+                var result = NativeInputInjector.SendHotkey(payload?.hotkey);
+                await WriteJsonAsync(stream, result.Ok ? 200 : 400, Serialization.ToJson(new { ok = result.Ok, message = result.Message })).ConfigureAwait(false);
+                return;
+            }
+
             await WriteJsonAsync(stream, 404, "{\"error\":\"Not Found\"}").ConfigureAwait(false);
         }
 
@@ -351,6 +561,7 @@ namespace OdinDeckPlayniteBridge
                 401 => "Unauthorized",
                 403 => "Forbidden",
                 404 => "Not Found",
+                503 => "Service Unavailable",
                 _ => "Error",
             };
             var header = $"HTTP/1.1 {statusCode} {reason}\r\n" +

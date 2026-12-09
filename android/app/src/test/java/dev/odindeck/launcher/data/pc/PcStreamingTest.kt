@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.data.pc
 
 import android.content.Context
+import dev.odindeck.launcher.core.display.PcHotkey
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SecretStore
@@ -298,5 +299,97 @@ class PcStreamingTest {
             val basicReq = server.takeRequest()
             assertEquals("/api/apps", basicReq.path)
             assertTrue(basicReq.getHeader("Authorization").orEmpty().startsWith("Basic "))
+        }
+
+    @Test
+    fun `PlayniteBridgeClient sends authenticated mouse move, click, and hotkey payloads`() =
+        runTest {
+            val secrets = MemorySecretStore()
+            secrets.put(SecretStore.KEY_PLAYNITE_TOKEN, "bridge_token_abc")
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val configDao = mockk<ServerConfigDao>(relaxed = true)
+            coEvery { configDao.getByKey(PlayniteBridgeClient.CONFIG_KEY_PLAYNITE) } returns
+                ServerConfigEntity(
+                    key = PlayniteBridgeClient.CONFIG_KEY_PLAYNITE,
+                    baseUrl = baseUrl,
+                    isEnabled = true,
+                )
+
+            val client =
+                PlayniteBridgeClient(
+                    lanClient = OkHttpClient(),
+                    json = json,
+                    secretStore = secrets,
+                    serverConfigDao = configDao,
+                    platformDao = mockk(relaxed = true),
+                    gameDao = mockk(relaxed = true),
+                    apolloClient = mockk(relaxed = true),
+                )
+
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true,"message":"Moved"}"""))
+            val moveResult = client.sendMouseMove(18, -12)
+            assertTrue(moveResult.isSuccess)
+            val moveReq = server.takeRequest()
+            assertEquals("POST", moveReq.method)
+            assertEquals("/api/v1/input/mouse/move", moveReq.path)
+            assertEquals("Bearer bridge_token_abc", moveReq.getHeader("Authorization"))
+            assertEquals("""{"dx":18,"dy":-12}""", moveReq.body.readUtf8())
+
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true,"message":"Clicked right"}"""))
+            val clickResult = client.sendMouseClick(rightClick = true)
+            assertTrue(clickResult.isSuccess)
+            val clickReq = server.takeRequest()
+            assertEquals("POST", clickReq.method)
+            assertEquals("/api/v1/input/mouse/click", clickReq.path)
+            assertEquals("Bearer bridge_token_abc", clickReq.getHeader("Authorization"))
+            assertEquals("""{"button":"right"}""", clickReq.body.readUtf8())
+
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true,"message":"Sent ALT_TAB"}"""))
+            val hotkeyResult = client.sendHotkey("ALT_TAB")
+            assertTrue(hotkeyResult.isSuccess)
+            val hotkeyReq = server.takeRequest()
+            assertEquals("POST", hotkeyReq.method)
+            assertEquals("/api/v1/input/hotkey", hotkeyReq.path)
+            assertEquals("Bearer bridge_token_abc", hotkeyReq.getHeader("Authorization"))
+            assertEquals("""{"hotkey":"ALT_TAB"}""", hotkeyReq.body.readUtf8())
+        }
+
+    @Test
+    fun `unconfigured PlayniteBridgeClient fails and PcInputDispatcher rate-limits offline banners`() =
+        runTest {
+            val configDao = mockk<ServerConfigDao>(relaxed = true)
+            coEvery { configDao.getByKey(PlayniteBridgeClient.CONFIG_KEY_PLAYNITE) } returns null
+            val client =
+                PlayniteBridgeClient(
+                    lanClient = OkHttpClient(),
+                    json = json,
+                    secretStore = MemorySecretStore(),
+                    serverConfigDao = configDao,
+                    platformDao = mockk(relaxed = true),
+                    gameDao = mockk(relaxed = true),
+                    apolloClient = mockk(relaxed = true),
+                )
+
+            assertTrue(client.sendMouseMove(10, 5).isFailure)
+            assertTrue(client.sendMouseClick(rightClick = false).isFailure)
+            assertTrue(client.sendHotkey("ESC").isFailure)
+
+            var nowMs = 10_000L
+            val dispatcher = PcInputDispatcher(playniteBridgeClient = client, clockMs = { nowMs })
+            val banners = mutableListOf<String>()
+
+            dispatcher.sendHotkey(PcHotkey.ESC) { banners.add(it) }
+            assertEquals(1, banners.size)
+            assertEquals(PcInputDispatcher.OFFLINE_BANNER_MESSAGE, banners.first())
+
+            // Within 5-second cooldown: suppressed
+            nowMs = 14_999L
+            dispatcher.sendClick(rightClick = true) { banners.add(it) }
+            assertEquals(1, banners.size)
+
+            // At/after 5-second cooldown: allowed again
+            nowMs = 15_000L
+            dispatcher.sendHotkey(PcHotkey.ALT_TAB) { banners.add(it) }
+            assertEquals(2, banners.size)
         }
 }

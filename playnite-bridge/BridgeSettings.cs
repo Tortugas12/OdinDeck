@@ -123,6 +123,7 @@ namespace OdinDeckPlayniteBridge
         private string sharedLanToken = GenerateToken();
         private bool allowRemoteInstall = true;
         private bool allowRemoteLaunch = true;
+        private bool allowRemoteInput = true;
         private string steamBigPictureAppUuid = string.Empty;
 
         public int Port
@@ -147,6 +148,12 @@ namespace OdinDeckPlayniteBridge
         {
             get => allowRemoteLaunch;
             set => SetValue(ref allowRemoteLaunch, value);
+        }
+
+        public bool AllowRemoteInput
+        {
+            get => allowRemoteInput;
+            set => SetValue(ref allowRemoteInput, value);
         }
 
         public string SteamBigPictureAppUuid

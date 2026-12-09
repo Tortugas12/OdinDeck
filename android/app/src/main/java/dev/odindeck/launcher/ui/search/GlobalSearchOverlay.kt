@@ -1,0 +1,279 @@
+package dev.odindeck.launcher.ui.search
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.plugin.PluginRegistry
+import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.ConsoleNavReducer
+import dev.odindeck.launcher.ui.ConsoleNavState
+import dev.odindeck.launcher.ui.HostDeps
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+
+@Composable
+internal fun GlobalSearchOverlay(
+    deps: HostDeps,
+    navState: ConsoleNavState,
+    prefs: LauncherPreferences,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val games by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
+    val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
+    val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val settingsTargets =
+        remember(prefs.enabledPluginIds) {
+            GlobalSearchEngine.defaultSettingsTargets(PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds))
+        }
+    var query by rememberSaveable { mutableStateOf("") }
+    val results =
+        remember(query, games, apps, streamingServices, settingsTargets) {
+            GlobalSearchEngine.search(query, games, apps, streamingServices, settingsTargets)
+        }
+    val inputFocusRequester = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    LaunchedEffect(Unit) { acquireFocusWithRetry(inputFocusRequester, inputModeManager) }
+    val onSelectResult: (GlobalSearchResult) -> Unit = { selected ->
+        onDismiss()
+        dispatchSearchSelection(selected, deps, navState, onUpdateNav)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+                    .focusProperties { canFocus = false },
+        )
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 42.dp, start = 24.dp, end = 24.dp, bottom = 48.dp)
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .focusProperties {
+                        canFocus = false
+                        onExit = { cancelFocusChange() }
+                    }.focusGroup(),
+        ) {
+            GlobalSearchPanelContent(
+                query = query,
+                results = results,
+                inputFocusRequester = inputFocusRequester,
+                onQueryChange = { query = it },
+                onSelectResult = onSelectResult,
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+private fun dispatchSearchSelection(
+    selected: GlobalSearchResult,
+    deps: HostDeps,
+    navState: ConsoleNavState,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    when (selected) {
+        is GlobalSearchResult.GameResult -> deps.launchOrDownload(selected.game)
+        is GlobalSearchResult.AppResult ->
+            deps.settingsViewModel.buildAppLaunchIntent(selected.app.packageName)?.let(deps.onLaunchIntent)
+        is GlobalSearchResult.StreamingResult ->
+            deps.streamingServicesViewModel.launchService(
+                service = selected.service,
+                onLaunchIntent = deps.onLaunchIntent,
+                onBanner = { msg, isError -> deps.launcherViewModel.postBanner(msg, isError) },
+            )
+        is GlobalSearchResult.SettingsResult ->
+            onUpdateNav(ConsoleNavReducer.openSettings(navState, selected.target.sectionKey))
+    }
+}
+
+@Composable
+private fun GlobalSearchPanelContent(
+    query: String,
+    results: List<GlobalSearchResult>,
+    inputFocusRequester: FocusRequester,
+    onQueryChange: (String) -> Unit,
+    onSelectResult: (GlobalSearchResult) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(16.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                placeholder = { Text("Search games, apps, cloud, or settings…") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { results.firstOrNull()?.let(onSelectResult) }),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f).focusRequester(inputFocusRequester),
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close search")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = if (query.isBlank()) "Quick Jumps & Recent Games" else "${results.size} results",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        if (results.isEmpty() && query.isNotBlank()) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)) {
+                Text(
+                    text = "No matches for \"${query.trim()}\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            ) {
+                items(results, key = { it.stableKey }) { item ->
+                    GlobalSearchResultRow(item = item, onClick = { onSelectResult(item) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlobalSearchResultRow(
+    item: GlobalSearchResult,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val (icon, badge) = resolveResultPresentation(item)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (focused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.displayTitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = item.displaySubtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun resolveResultPresentation(item: GlobalSearchResult): Pair<ImageVector, String> =
+    when (item) {
+        is GlobalSearchResult.GameResult -> Icons.Rounded.SportsEsports to "GAME"
+        is GlobalSearchResult.AppResult -> Icons.Rounded.Apps to "APP"
+        is GlobalSearchResult.StreamingResult -> Icons.Rounded.CloudQueue to "STREAM"
+        is GlobalSearchResult.SettingsResult -> Icons.Rounded.Settings to "SETTINGS"
+    }

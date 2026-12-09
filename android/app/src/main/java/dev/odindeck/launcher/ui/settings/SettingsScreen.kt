@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,6 +92,7 @@ import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.plugin.XrDeviceStateDto
 import dev.odindeck.plugin.XrLiveImuSample
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 
 internal enum class SettingsCategory(
     val title: String,
@@ -563,6 +564,7 @@ private fun SettingsCategoryRail(
     modifier: Modifier = Modifier,
 ) {
     val railListState = rememberLazyListState()
+    val railEntries = remember(categories) { buildGroupedRailItems(categories) }
     val requesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val inputModeManager = LocalInputModeManager.current
@@ -571,7 +573,7 @@ private fun SettingsCategoryRail(
     var previousEpoch by remember { mutableIntStateOf(stageRestoreEpoch) }
 
     val currentZone = if (isRailZoneActive) SettingsFocusZone.CATEGORY_RAIL else SettingsFocusZone.DETAIL_PANE
-    LaunchedEffect(currentZone, selected, categories, stageRestoreEpoch) {
+    LaunchedEffect(currentZone, selected, railEntries, stageRestoreEpoch) {
         val shouldFocus =
             shouldRequestRailFocus(
                 previousZone = previousZone,
@@ -583,7 +585,7 @@ private fun SettingsCategoryRail(
         previousZone = currentZone
         previousEpoch = stageRestoreEpoch
         if (shouldFocus) {
-            val selectedIndex = categories.indexOf(selected).coerceAtLeast(0)
+            val selectedIndex = scrollIndexForCategory(railEntries, selected)
             railListState.scrollToItem(selectedIndex)
             requesters[selected]?.let { acquireFocusWithRetry(it, inputModeManager) }
         }
@@ -604,27 +606,50 @@ private fun SettingsCategoryRail(
         contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        itemsIndexed(categories, key = { _, cat -> cat.name }) { index, category ->
-            SettingsRailItem(
-                category = category,
-                isSelected = category == selected,
-                isFirst = index == 0,
-                isLast = index == categories.lastIndex,
-                statusDotActive = resolveRailStatusDot(category, data),
-                isDisabledPlugin = category.pluginId != null && !data.prefs.isPluginEnabled(category.pluginId),
-                focusRequester = requesters[category],
-                onFocusChanged = { isFocused ->
-                    if (isFocused) {
-                        focusedCategory = category
-                        onPreviewFocus(category)
-                    } else if (focusedCategory == category) {
-                        focusedCategory = null
-                    }
-                },
-                onActivate = { onActivate(category) },
-            )
+        items(railEntries, key = { it.key }) { entry ->
+            when (entry) {
+                is SettingsRailEntry.Header -> SettingsRailGroupHeader(title = entry.group.title)
+                is SettingsRailEntry.Category -> {
+                    val category = entry.category
+                    SettingsRailItem(
+                        category = category,
+                        isSelected = category == selected,
+                        isFirst = entry.isFirst,
+                        isLast = entry.isLast,
+                        statusDotActive = resolveRailStatusDot(category, data),
+                        isDisabledPlugin = category.pluginId != null && !data.prefs.isPluginEnabled(category.pluginId),
+                        focusRequester = requesters[category],
+                        onFocusChanged = { isFocused ->
+                            if (isFocused) {
+                                focusedCategory = category
+                                onPreviewFocus(category)
+                            } else if (focusedCategory == category) {
+                                focusedCategory = null
+                            }
+                        },
+                        onActivate = { onActivate(category) },
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun SettingsRailGroupHeader(title: String) {
+    Text(
+        text = title.uppercase(Locale.US),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = false }
+                .padding(start = 6.dp, top = 6.dp, bottom = 2.dp),
+    )
 }
 
 private fun resolveRailStatusDot(

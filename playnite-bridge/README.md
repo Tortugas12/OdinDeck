@@ -1,13 +1,13 @@
-# OdinDeck Playnite Bridge (`v0.7.0`)
+# OdinDeck Playnite Bridge (`v0.8.0`)
 
-A lightweight **Playnite 10** generic plugin (`net462`, `PlayniteSDK 6.19.0`) that exposes your PC game library to **OdinDeck** over LAN and Tailscale.
+A lightweight **Playnite 10** generic plugin (`net462`, `PlayniteSDK 6.19.0`) that exposes your PC game library and resolution-independent remote mouse/hotkey input to **OdinDeck** over LAN and Tailscale.
 
 ## Features
 
 - **UDP LAN Auto-Discovery (Port `47996`)**: Responds to `ODINDECK_DISCOVER_V1` broadcasts with your PC's hostname, LAN IP, Tailscale CGNAT IP (`100.64.0.0/10`), and HTTP port (never broadcasts tokens or secrets).
 - **6-Digit Quick Pairing (`POST /api/v1/pair`)**: Time-limited (10 minutes) and rate-limited (5 failed attempts) pairing endpoint that sends your Bearer Token, LAN IP, Tailscale IP, Wake-on-LAN MAC address, and port to OdinDeck in one step.
-- **1-Click Windows Firewall Helper**: Opens inbound TCP `47995` and UDP `47996` with **`-Profile Any`** so both Home Wi-Fi and Tailscale virtual adapters work without manual firewall edits.
-- **Pure `TcpListener` HTTP/1.1 Server (Port `47995`)**: Requires no Windows HTTP.sys / `netsh urlacl` reservations.
+- **Resolution-Independent Win32 `SendInput` Remote Control (`v0.8.0`)**: Authenticated relative mouse movement, left/right/middle click, and PC hotkeys (`ESC`, `ALT_TAB`, `WIN`, `ENTER`, `F11`, `ALT_F4`) that work at any desktop or ultrawide resolution without Android root (toggleable via **Allow remote trackpad, mouse click & hotkey input**).
+- **Hardened Pure `TcpListener` HTTP/1.1 Server (Port `47995`)**: Exact UTF-8 byte `Content-Length` body parsing, 5-second receive/send timeouts, and a `SemaphoreSlim(16)` concurrent-connection cap—no Windows HTTP.sys / `netsh urlacl` reservations needed.
 - **Endpoints**:
   - `POST /api/v1/pair` *(unauthenticated, 6-digit code required)*
   - `GET /api/v1/health` *(Bearer token)*
@@ -15,13 +15,16 @@ A lightweight **Playnite 10** generic plugin (`net462`, `PlayniteSDK 6.19.0`) th
   - `GET /api/v1/covers/{gameId}` *(Bearer token)*
   - `POST /api/v1/games/{gameId}/install` *(Bearer token)*
   - `POST /api/v1/games/{gameId}/launch` *(Bearer token)*
+  - `POST /api/v1/input/mouse/move` *(Bearer token, `{"dx": int, "dy": int}`)*
+  - `POST /api/v1/input/mouse/click` *(Bearer token, `{"button": "left"|"right"|"middle"}`)*
+  - `POST /api/v1/input/hotkey` *(Bearer token, `{"hotkey": "ESC"|"ALT_TAB"|"WIN"|"ENTER"|"F11"|"ALT_F4"}`)*
 
 ---
 
 ## Installation
 
 ### Option 1 — 1-Click `.pext` Package (Recommended)
-1. Download [`../releases/OdinDeckPlayniteBridge-v0.7.0.pext`](../releases/OdinDeckPlayniteBridge-v0.7.0.pext).
+1. Download [`../releases/OdinDeckPlayniteBridge-v0.8.0.pext`](../releases/OdinDeckPlayniteBridge-v0.8.0.pext).
 2. Double-click the `.pext` file (or drag-and-drop it onto the Playnite window).
 3. Restart Playnite 10 when prompted.
 
@@ -40,19 +43,12 @@ A lightweight **Playnite 10** generic plugin (`net462`, `PlayniteSDK 6.19.0`) th
    New-NetFirewallRule -DisplayName "OdinDeck Playnite Bridge (TCP)" -Direction Inbound -Protocol TCP -LocalPort 47995 -Action Allow -Profile Any
    New-NetFirewallRule -DisplayName "OdinDeck Playnite Bridge Discovery (UDP)" -Direction Inbound -Protocol UDP -LocalPort 47996 -Action Allow -Profile Any
    ```
-3. In OdinDeck on your handheld, open **Settings → PC Streaming**:
-   - Tap **Discover PC on LAN** (or enter your PC's LAN/Tailscale IP manually).
-   - Type the **6-Digit Quick Pairing Code** shown in Playnite and tap **Pair PC**.
-   - Optionally enter your **Apollo** Web Admin credentials (port `47990`) and tap **Test PC Connection**.
+3. In OdinDeck, open **Settings → PC Streaming**, tap **Auto-Discover PC**, enter the 6-digit pairing code shown in Playnite, and tap **Pair**.
 
 ---
 
-## Building & Packaging from Source
+## Building from Source (Windows)
 
-Requires the `.NET SDK` (`net462` reference assemblies are restored automatically via NuGet):
-
-```bash
-dotnet build playnite-bridge/OdinDeckPlayniteBridge.csproj -c Release
+```powershell
+dotnet build playnite-bridge\OdinDeckPlayniteBridge.csproj -c Release
 ```
-
-Output binaries are written to `playnite-bridge/bin/Release/` (`OdinDeckPlayniteBridge.dll` and `extension.yaml`). To create a `.pext` installer archive, zip `OdinDeckPlayniteBridge.dll` and `extension.yaml` at the root of the archive and rename the file to `.pext`.

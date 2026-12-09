@@ -74,6 +74,8 @@ class KeyDispatchHelperTest {
                 KeyEvent.KEYCODE_BUTTON_L2 to GamepadAction.FILTER_BAR,
                 KeyEvent.KEYCODE_BUTTON_L1 to GamepadAction.PREV_TAB,
                 KeyEvent.KEYCODE_BUTTON_R1 to GamepadAction.NEXT_TAB,
+                KeyEvent.KEYCODE_BUTTON_R2 to GamepadAction.GLOBAL_SEARCH,
+                KeyEvent.KEYCODE_SEARCH to GamepadAction.GLOBAL_SEARCH,
                 KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.APP_DRAWER,
                 KeyEvent.KEYCODE_BUTTON_START to GamepadAction.QUICK_MENU,
                 KeyEvent.KEYCODE_BUTTON_MODE to GamepadAction.GO_HOME,
@@ -140,5 +142,39 @@ class KeyDispatchHelperTest {
 
         // If previously focused item is filtered out -> falls back to index 0
         assertEquals(0, store.resolveTargetIndex("system:ps2", listOf("g1", "g3")))
+    }
+
+    @Test
+    fun `ctrl plus K emits GLOBAL_SEARCH while plain K passes through`() {
+        assertEquals(
+            KeyDispatchDecision.EmitAndConsume(GamepadAction.GLOBAL_SEARCH, shouldEmit = true),
+            KeyDispatchHelper.decide(
+                keyCode = KeyEvent.KEYCODE_K,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                swapNintendoButtons = false,
+                isCtrlPressed = true,
+            ),
+        )
+        assertEquals(
+            KeyDispatchDecision.EmitAndConsume(GamepadAction.GLOBAL_SEARCH, shouldEmit = false),
+            KeyDispatchHelper.decide(
+                keyCode = KeyEvent.KEYCODE_K,
+                action = KeyEvent.ACTION_UP,
+                repeatCount = 0,
+                swapNintendoButtons = false,
+                isCtrlPressed = true,
+            ),
+        )
+        assertEquals(
+            KeyDispatchDecision.PassThrough,
+            KeyDispatchHelper.decide(
+                keyCode = KeyEvent.KEYCODE_K,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                swapNintendoButtons = false,
+                isCtrlPressed = false,
+            ),
+        )
     }
 }

@@ -220,5 +220,6 @@ data class QuickConsoleDrawerCallbacks(
     val onOpenStats: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenDeviceSettings: () -> Unit,
+    val onStatusBanner: (String) -> Unit = {},
     val onDismiss: () -> Unit,
 )

@@ -123,6 +123,7 @@ fun CompanionInGameDeck(
                 activePage = pagerState.currentPage,
                 isDimmed = state.isDimmed,
                 onSelectPage = { page -> pagerScope.launch { pagerState.animateScrollToPage(page) } },
+                onOpenAppDrawer = onOpenAppDrawer,
                 onCommand = onCommand,
             )
             HorizontalPager(
@@ -142,7 +143,6 @@ fun CompanionInGameDeck(
                             oledShiftEnabled = state.oledShiftEnabled,
                             telemetry = telemetry,
                             retroArchStatus = retroArchStatus,
-                            onOpenAppDrawer = onOpenAppDrawer,
                         )
                     1 ->
                         TelemetryDashboardCard(
@@ -215,6 +215,7 @@ private fun InGameDeckTopBar(
     activePage: Int,
     isDimmed: Boolean,
     onSelectPage: (Int) -> Unit,
+    onOpenAppDrawer: () -> Unit,
     onCommand: (CompanionCommand) -> Unit,
 ) {
     Row(
@@ -272,7 +273,13 @@ private fun InGameDeckTopBar(
                 }
             }
         }
-        CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompanionAppsButton(onClick = onOpenAppDrawer)
+            CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+        }
     }
 }
 
@@ -282,7 +289,6 @@ private fun OledMutedArtCard(
     oledShiftEnabled: Boolean,
     telemetry: DeviceTelemetrySnapshot,
     retroArchStatus: RetroArchStatus,
-    onOpenAppDrawer: () -> Unit = {},
 ) {
     var shiftStep by remember { mutableIntStateOf(0) }
     LaunchedEffect(oledShiftEnabled) {
@@ -353,11 +359,7 @@ private fun OledMutedArtCard(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 14.dp, top = 14.dp, end = 104.dp, bottom = 14.dp),
-        )
-        CompanionAppsButton(
-            onClick = onOpenAppDrawer,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),
+                    .padding(14.dp),
         )
     }
 }
@@ -404,25 +406,25 @@ internal fun CompanionAppsButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
         modifier = modifier.focusProperties { canFocus = false },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Apps,
                 contentDescription = "Open Companion Apps",
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(14.dp),
             )
             Text(
                 text = "Apps",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
@@ -720,16 +722,17 @@ private fun PcStreamingControlsPanel(
     state: CompanionDisplayState,
     onCommand: (CompanionCommand) -> Unit,
 ) {
+    val pcInputReady = state.playniteBridgeConfigured
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text =
-                if (state.elevatedInputAvailable) {
-                    "PC Trackpad & Hotkeys (Direct Display 0 Injection Active)"
+                if (pcInputReady) {
+                    "PC Trackpad & Hotkeys (Playnite Bridge Ready)"
                 } else {
-                    "PC Streaming Companion (Zero-Root Actions; Enable Root/Shizuku for Trackpad)"
+                    "PC Streaming Companion (Pair Playnite Bridge for Trackpad & Hotkeys)"
                 },
             style = MaterialTheme.typography.labelSmall,
-            color = if (state.elevatedInputAvailable) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (pcInputReady) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -757,10 +760,10 @@ private fun PcStreamingControlsPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     val trackpadHint =
-                        if (state.elevatedInputAvailable) {
+                        if (pcInputReady) {
                             "Drag to Move • Tap Click • Hold Right Click"
                         } else {
-                            "Trackpad requires Root/Shizuku"
+                            "Pair Playnite Bridge for Trackpad"
                         }
                     Text(
                         text = trackpadHint,
@@ -781,7 +784,7 @@ private fun PcStreamingControlsPanel(
                 Spacer(Modifier.width(4.dp))
                 Text(BrandConfig.appName, maxLines = 1, softWrap = false)
             }
-            if (state.elevatedInputAvailable) {
+            if (pcInputReady) {
                 PcHotkey.entries.forEach { hotkey ->
                     ConsoleOutlinedButton(onClick = { onCommand(CompanionCommand.SendPcHotkey(hotkey)) }) {
                         Text(hotkey.label, maxLines = 1, softWrap = false)

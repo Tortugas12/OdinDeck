@@ -13,6 +13,7 @@ enum class GamepadAction {
     QUICK_MENU,
     GO_HOME,
     RECENTER_XR_ANCHOR,
+    GLOBAL_SEARCH,
 }
 
 /**
@@ -39,6 +40,7 @@ object GamepadKeyMapper {
             KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadAction.APP_DRAWER
             KeyEvent.KEYCODE_BUTTON_START -> GamepadAction.QUICK_MENU
             KeyEvent.KEYCODE_BUTTON_MODE -> GamepadAction.GO_HOME
+            KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_SEARCH -> GamepadAction.GLOBAL_SEARCH
             else -> null
         }
 }

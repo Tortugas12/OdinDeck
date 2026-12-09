@@ -52,6 +52,7 @@ data class CompanionDisplayState(
     val activeCompanionDisplayId: Int? = null,
     val oledShiftEnabled: Boolean = true,
     val elevatedInputAvailable: Boolean = false,
+    val playniteBridgeConfigured: Boolean = false,
     val retroArchPort: Int = LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT,
     val activeExternalDisplayId: Int? = null,
     val externalDisplayKind: ExternalDisplayKind = ExternalDisplayKind.NONE,

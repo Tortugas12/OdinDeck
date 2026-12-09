@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -101,6 +102,37 @@ class XrConnectedUiTest {
                 }
             }
         }
+
+        // Default Device tab shows XR Quick tiles and dispatches commands.
+        composeTestRule
+            .onNodeWithText("Mode: 0DoF")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(
+            XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = Xr3DofMode.ANCHOR.name),
+            dispatchedCommands.last(),
+        )
+        composeTestRule
+            .onNodeWithText("Transparent")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(
+            XrCommandDto(XrCommandDto.SET_MANUAL_TRANSPARENT, boolValue = true),
+            dispatchedCommands.last(),
+        )
+        composeTestRule
+            .onNodeWithText("Ultrawide")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(listOf(true), ultraWideToggles)
+        dispatchedCommands.clear()
+        ultraWideToggles.clear()
+
+        // Switch to XR & Displays rail tab for full VITURE Beast Controls.
+        composeTestRule.onNodeWithContentDescription("XR & Displays").performClick()
 
         // Connected header and 3DoF mode pills render without raw enum names.
         composeTestRule.onNodeWithText("VITURE Beast Controls").performScrollTo().assertIsDisplayed()

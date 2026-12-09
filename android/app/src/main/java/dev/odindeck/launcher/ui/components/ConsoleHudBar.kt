@@ -28,12 +28,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +101,9 @@ fun ConsoleHudBar(
     scrapeProgressFlow: StateFlow<LibraryScrapeProgress>? = null,
     onPrevTab: () -> Unit = {},
     onNextTab: () -> Unit = {},
+    onOpenAppDrawer: () -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
+    onOpenQuickDrawer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val batteryState = rememberBatteryStatus(context)
@@ -133,19 +140,25 @@ fun ConsoleHudBar(
                 onSelectTab = onSelectTab,
                 onPrevTab = onPrevTab,
                 onNextTab = onNextTab,
+                onOpenAppDrawer = onOpenAppDrawer,
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             SystemStatusCluster(
-                isSyncing = isSyncing,
-                activeDownloadCount = activeDownloadCount,
-                scrapeProgress = scrapeProgress,
-                scrapeProgressFlow = scrapeProgressFlow,
-                tailscaleConnected = tailscaleConnected && showTailscaleBadge,
-                wifiConnected = wifiConnected,
-                batteryPercent = batteryState.first,
-                isCharging = batteryState.second,
-                clockText = clockText,
+                status =
+                    HudStatusInfo(
+                        isSyncing = isSyncing,
+                        activeDownloadCount = activeDownloadCount,
+                        scrapeProgress = scrapeProgress,
+                        scrapeProgressFlow = scrapeProgressFlow,
+                        tailscaleConnected = tailscaleConnected && showTailscaleBadge,
+                        wifiConnected = wifiConnected,
+                        batteryPercent = batteryState.first,
+                        isCharging = batteryState.second,
+                        clockText = clockText,
+                    ),
+                onOpenGlobalSearch = onOpenGlobalSearch,
+                onOpenQuickDrawer = onOpenQuickDrawer,
                 onOpenSettings = onOpenSettings,
             )
         }
@@ -159,6 +172,7 @@ private fun TabStrip(
     onSelectTab: (ConsoleTab) -> Unit,
     onPrevTab: () -> Unit,
     onNextTab: () -> Unit,
+    onOpenAppDrawer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -166,6 +180,11 @@ private fun TabStrip(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
     ) {
+        HudTouchIconButton(
+            icon = Icons.Rounded.Apps,
+            contentDescription = "Apps",
+            onClick = onOpenAppDrawer,
+        )
         HudShoulderChip(label = "L1", onClick = onPrevTab)
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -252,17 +271,23 @@ private fun HudShoulderChip(
     }
 }
 
+private data class HudStatusInfo(
+    val isSyncing: Boolean,
+    val activeDownloadCount: Int,
+    val scrapeProgress: LibraryScrapeProgress,
+    val scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
+    val tailscaleConnected: Boolean,
+    val wifiConnected: Boolean,
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+    val clockText: String,
+)
+
 @Composable
 private fun SystemStatusCluster(
-    isSyncing: Boolean,
-    activeDownloadCount: Int,
-    scrapeProgress: LibraryScrapeProgress,
-    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
-    tailscaleConnected: Boolean,
-    wifiConnected: Boolean,
-    batteryPercent: Int,
-    isCharging: Boolean,
-    clockText: String,
+    status: HudStatusInfo,
+    onOpenGlobalSearch: () -> Unit,
+    onOpenQuickDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -270,19 +295,19 @@ private fun SystemStatusCluster(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         HudActivityBadge(
-            isSyncing = isSyncing,
-            activeDownloadCount = activeDownloadCount,
-            scrapeProgress = scrapeProgress,
-            scrapeProgressFlow = scrapeProgressFlow,
+            isSyncing = status.isSyncing,
+            activeDownloadCount = status.activeDownloadCount,
+            scrapeProgress = status.scrapeProgress,
+            scrapeProgressFlow = status.scrapeProgressFlow,
         )
-        if (tailscaleConnected) {
+        if (status.tailscaleConnected) {
             TailscaleHudBadge()
         }
         Icon(
-            imageVector = if (wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-            contentDescription = if (wifiConnected) "Wi-Fi Connected" else "Offline",
+            imageVector = if (status.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+            contentDescription = if (status.wifiConnected) "Wi-Fi Connected" else "Offline",
             tint =
-                if (wifiConnected) {
+                if (status.wifiConnected) {
                     MaterialTheme.colorScheme.secondary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -291,29 +316,43 @@ private fun SystemStatusCluster(
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Icon(
-                imageVector = if (isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                imageVector = if (status.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
                 contentDescription = "Battery",
                 tint =
                     when {
-                        isCharging -> Color(0xFF34D399)
-                        batteryPercent in 1..20 -> MaterialTheme.colorScheme.error
+                        status.isCharging -> Color(0xFF34D399)
+                        status.batteryPercent in 1..20 -> MaterialTheme.colorScheme.error
                         else -> MaterialTheme.colorScheme.onSurface
                     },
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = if (batteryPercent >= 0) "$batteryPercent%" else "--%",
+                text = if (status.batteryPercent >= 0) "${status.batteryPercent}%" else "--%",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         Text(
-            text = clockText,
+            text = status.clockText,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        HudSettingsButton(onOpenSettings = onOpenSettings)
+        HudTouchIconButton(
+            icon = Icons.Rounded.Search,
+            contentDescription = "Search",
+            onClick = onOpenGlobalSearch,
+        )
+        HudTouchIconButton(
+            icon = Icons.Rounded.Tune,
+            contentDescription = "Quick Console",
+            onClick = onOpenQuickDrawer,
+        )
+        HudTouchIconButton(
+            icon = Icons.Rounded.Settings,
+            contentDescription = "Settings",
+            onClick = onOpenSettings,
+        )
     }
 }
 
@@ -361,7 +400,11 @@ private fun HudActivityBadge(
 }
 
 @Composable
-private fun HudSettingsButton(onOpenSettings: () -> Unit) {
+private fun HudTouchIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier =
@@ -369,11 +412,11 @@ private fun HudSettingsButton(onOpenSettings: () -> Unit) {
                 .size(30.dp)
                 .clip(CircleShape)
                 .focusProperties { canFocus = false }
-                .pointerInput(onOpenSettings) { detectTapGestures { onOpenSettings() } },
+                .pointerInput(contentDescription, onClick) { detectTapGestures { onClick() } },
     ) {
         Icon(
-            imageVector = Icons.Rounded.Settings,
-            contentDescription = "Settings",
+            imageVector = icon,
+            contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(18.dp),
         )

@@ -18,16 +18,35 @@ sealed interface KeyDispatchDecision {
  * Guarantees paired ACTION_DOWN + ACTION_UP handling so confirm/back keys never leak or double-fire.
  */
 object KeyDispatchHelper {
+    private val staticActionMap: Map<Int, GamepadAction> =
+        mapOf(
+            KeyEvent.KEYCODE_BACK to GamepadAction.RECENTER_XR_ANCHOR,
+            KeyEvent.KEYCODE_BUTTON_X to GamepadAction.QUICK_ACTIONS,
+            KeyEvent.KEYCODE_BUTTON_Y to GamepadAction.FILTER_BAR,
+            KeyEvent.KEYCODE_BUTTON_L2 to GamepadAction.FILTER_BAR,
+            KeyEvent.KEYCODE_BUTTON_L1 to GamepadAction.PREV_TAB,
+            KeyEvent.KEYCODE_BUTTON_R1 to GamepadAction.NEXT_TAB,
+            KeyEvent.KEYCODE_BUTTON_R2 to GamepadAction.GLOBAL_SEARCH,
+            KeyEvent.KEYCODE_SEARCH to GamepadAction.GLOBAL_SEARCH,
+            KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.APP_DRAWER,
+            KeyEvent.KEYCODE_BUTTON_START to GamepadAction.QUICK_MENU,
+            KeyEvent.KEYCODE_BUTTON_MODE to GamepadAction.GO_HOME,
+        )
+
     fun decide(
         keyCode: Int,
         action: Int,
         repeatCount: Int,
         swapNintendoButtons: Boolean,
+        isCtrlPressed: Boolean = false,
     ): KeyDispatchDecision {
         val isDownOrUp = action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP
         if (!isDownOrUp) return KeyDispatchDecision.PassThrough
 
         val isFreshDown = action == KeyEvent.ACTION_DOWN && repeatCount == 0
+        if (isCtrlPressed && keyCode == KeyEvent.KEYCODE_K) {
+            return KeyDispatchDecision.EmitAndConsume(GamepadAction.GLOBAL_SEARCH, shouldEmit = isFreshDown)
+        }
         val confirmKey = if (swapNintendoButtons) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
         val backKey = if (swapNintendoButtons) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
 
@@ -35,23 +54,10 @@ object KeyDispatchHelper {
             confirmKey -> KeyDispatchDecision.RemapToDpadCenter
             backKey, KeyEvent.KEYCODE_ESCAPE ->
                 KeyDispatchDecision.EmitAndConsume(GamepadAction.BACK, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BACK ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.RECENTER_XR_ANCHOR, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_X ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.QUICK_ACTIONS, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L2 ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.FILTER_BAR, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_L1 ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.PREV_TAB, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_R1 ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.NEXT_TAB, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_SELECT ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.APP_DRAWER, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_START ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.QUICK_MENU, shouldEmit = isFreshDown)
-            KeyEvent.KEYCODE_BUTTON_MODE ->
-                KeyDispatchDecision.EmitAndConsume(GamepadAction.GO_HOME, shouldEmit = isFreshDown)
-            else -> KeyDispatchDecision.PassThrough
+            else ->
+                staticActionMap[keyCode]?.let { mapped ->
+                    KeyDispatchDecision.EmitAndConsume(mapped, shouldEmit = isFreshDown)
+                } ?: KeyDispatchDecision.PassThrough
         }
     }
 

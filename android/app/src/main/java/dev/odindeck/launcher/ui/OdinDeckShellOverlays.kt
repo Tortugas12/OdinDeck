@@ -32,6 +32,7 @@ import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.QuickActionsModal
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
 import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
+import dev.odindeck.launcher.ui.search.GlobalSearchOverlay
 
 @Composable
 internal fun ShellOverlays(
@@ -101,6 +102,15 @@ internal fun ShellOverlays(
             onUpdateModal = onUpdateModal,
             onDismissDrawers = onDismissDrawers,
         )
+        if (state.modalState.showGlobalSearch) {
+            GlobalSearchOverlay(
+                deps = deps,
+                navState = state.navState,
+                prefs = prefs,
+                onUpdateNav = onUpdateNav,
+                onDismiss = { onUpdateModal(state.modalState.copy(showGlobalSearch = false)) },
+            )
+        }
     }
 }
 
@@ -252,6 +262,7 @@ private fun BoxScope.HostQuickDrawerOverlay(
         scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
         activeDownloadCount = state.activeDownloadCount,
         freeStorageBytes = state.freeStorageBytes,
+        allowRootHardware = prefs.allowRootSaves,
         callbacks =
             QuickConsoleDrawerCallbacks(
                 onToggleTailscale = { connect ->
@@ -282,6 +293,7 @@ private fun BoxScope.HostQuickDrawerOverlay(
                     onUpdateNav(ConsoleNavReducer.openSettings(state.navState))
                 },
                 onOpenDeviceSettings = deps.onOpenDeviceSettings,
+                onStatusBanner = { msg -> deps.launcherViewModel.postBanner(msg, isError = true) },
                 onDismiss = {
                     onUpdateModal(
                         state.modalState.copy(
