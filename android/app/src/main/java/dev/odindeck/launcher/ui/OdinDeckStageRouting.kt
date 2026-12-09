@@ -108,7 +108,7 @@ private fun TabRootStage(
                 deps = deps,
                 onUpdateNav = onUpdateNav,
             )
-        ConsoleTab.BIOS -> BiosStage(deps, onBack)
+        ConsoleTab.BIOS -> BiosStage(navState, deps, onUpdateNav, onBack)
         ConsoleTab.DOWNLOADS -> DownloadsStage(deps)
     }
 }
@@ -225,6 +225,7 @@ private fun SystemsStage(
         onPickSystemIcon = { p -> deps.onPickSystemIcon(p.id, p.fsSlug.ifBlank { p.slug }) },
         onResetSystemIcon = deps.launcherViewModel::resetCustomSystemIcon,
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
         gridColumns = gridColumns,
         libraryLayoutMode = prefs.libraryLayoutMode,
         onScrapeSystemArtwork = { p ->

@@ -1,6 +1,8 @@
 package dev.odindeck.launcher.ui
 
 import android.content.Intent
+import android.os.Build
+import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
@@ -66,6 +69,7 @@ internal data class HostStateSetters(
     val onNavChanged: (ConsoleNavState) -> Unit,
     val onModalChanged: (HostModalState) -> Unit,
     val onSettingsFocusChanged: (SettingsFocusState) -> Unit,
+    val onTransformSettingsFocus: ((SettingsFocusState) -> SettingsFocusState) -> Unit = {},
     val onFilterEditingChanged: (String?) -> Unit,
     val onFocusPlatform: (PlatformItem?) -> Unit,
     val onFocusApp: (InstalledAppItem?) -> Unit,
@@ -177,6 +181,7 @@ private fun OdinDeckLoadedHost(
                 },
                 onModalChanged = { modalState = it },
                 onSettingsFocusChanged = { settingsFocusState = it },
+                onTransformSettingsFocus = { transform -> settingsFocusState = transform(settingsFocusState) },
                 onFilterEditingChanged = { filterEditingFieldKey = it },
                 onFocusPlatform = { focusedPlatform = it },
                 onFocusApp = { focusedApp = it },
@@ -211,6 +216,20 @@ private fun OdinDeckLoadedHost(
 }
 
 @Composable
+private fun DisableDefaultFocusHighlight() {
+    val rootView = LocalView.current
+    LaunchedEffect(rootView) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            var current: View? = rootView
+            while (current != null) {
+                current.defaultFocusHighlightEnabled = false
+                current = current.parent as? View
+            }
+        }
+    }
+}
+
+@Composable
 private fun OdinDeckShell(
     deps: HostDeps,
     state: ShellUiState,
@@ -219,6 +238,7 @@ private fun OdinDeckShell(
     setters: HostStateSetters,
 ) {
     val navState = state.navState
+    DisableDefaultFocusHighlight()
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -273,7 +293,13 @@ private fun OdinDeckShell(
                     )
                 }
                 if (!navState.showOnboarding) {
-                    val hintLayout = resolveHintBarLayout(navState, state.settingsFocusState, state.filterEditingFieldKey)
+                    val hintLayout =
+                        resolveHintBarLayout(
+                            navState = navState,
+                            settingsFocusState = state.settingsFocusState,
+                            filterEditingFieldKey = state.filterEditingFieldKey,
+                            hasDownloads = state.hasDownloadTasks,
+                        )
                     GamepadHintBar(state.swapNintendoButtons, hintLayout, cb.onGamepadAction)
                 }
             }

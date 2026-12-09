@@ -196,12 +196,10 @@ fun ConsoleEmptyStateCard(
         contentAlignment = Alignment.Center,
     ) {
         val enableScroll = shouldEnableEmptyStateScroll(constraints.hasBoundedHeight, scrollable)
-        val contentModifier =
-            if (enableScroll) {
-                Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
-            } else {
-                Modifier.padding(16.dp)
-            }
+        val isCompactHeight = constraints.hasBoundedHeight && maxHeight < 210.dp
+        val verticalPadding = if (isCompactHeight) 8.dp else 16.dp
+        val scrollModifier = if (enableScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        val contentModifier = scrollModifier.padding(horizontal = 16.dp, vertical = verticalPadding)
         Surface(
             shape = RoundedCornerShape(ConsoleScreenChrome.EmptyCardCornerRadius),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -212,28 +210,32 @@ fun ConsoleEmptyStateCard(
             Column(
                 modifier = contentModifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 8.dp),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp),
-                )
+                if (!isCompactHeight) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (isCompactHeight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
                 Text(
                     text = message,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (isCompactHeight) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
                 if (primaryActionLabel != null && onPrimaryAction != null) {
-                    Spacer(Modifier.height(2.dp))
+                    if (!isCompactHeight) {
+                        Spacer(Modifier.height(2.dp))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ConsoleButton(onClick = onPrimaryAction, focusRequester = primaryFocus) {
                             Text(primaryActionLabel)

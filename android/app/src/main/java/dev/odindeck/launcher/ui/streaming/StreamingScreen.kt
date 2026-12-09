@@ -49,7 +49,6 @@ import dev.odindeck.launcher.data.pc.StreamingLaunchMode
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.StreamingActions
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
-import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
@@ -138,13 +137,6 @@ fun StreamingScreen(
         ConsoleTabHeader(
             title = "Streaming",
             subtitle = subtitle,
-            trailingContent = {
-                ConsoleHeaderIconButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Streaming Services Settings",
-                    onClick = actions.onOpenStreamingSettings,
-                )
-            },
         )
         Spacer(Modifier.height(10.dp))
 

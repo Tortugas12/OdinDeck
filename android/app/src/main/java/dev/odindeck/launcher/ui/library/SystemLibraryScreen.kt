@@ -136,12 +136,13 @@ fun SystemLibraryScreen(
         Spacer(Modifier.height(8.dp))
 
         if (games.isEmpty()) {
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.SportsEsports,
-                title = if (platform == null) "No Games Found" else "No Games in ${platform.name}",
-                message = "No games match the current filter. Try clearing your filter or syncing your libraries.",
-                primaryActionLabel = "Sync Libraries",
-                onPrimaryAction = onSyncNow,
+            LibraryEmptyState(
+                platform = platform,
+                filter = filter,
+                showFilterBar = showFilterBar,
+                onFilterChange = onFilterChange,
+                onSyncNow = onSyncNow,
+                modifier = Modifier.weight(1f),
             )
         } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
             LibrarySingleRowCarousel(
@@ -164,6 +165,41 @@ fun SystemLibraryScreen(
             )
         }
     }
+}
+
+@Composable
+private fun LibraryEmptyState(
+    platform: PlatformItem?,
+    filter: FilterState,
+    showFilterBar: Boolean,
+    onFilterChange: (FilterState) -> Unit,
+    onSyncNow: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val emptyTitle =
+        when {
+            filter.hasActiveFilters -> "No Matching Games"
+            platform == null -> "No Games Yet"
+            else -> "No Games in ${platform.name}"
+        }
+    val emptyMessage =
+        when {
+            filter.hasActiveFilters -> "No games match the active filters. Reset filters to see your full library."
+            platform == null ->
+                "Your library is empty. Pick a Base ROM Folder or connect RomM in Settings, then sync your libraries."
+            else -> "No games have been synced for ${platform.name} yet. Sync your libraries to scan for ROMs."
+        }
+    ConsoleEmptyStateCard(
+        icon = Icons.Rounded.SportsEsports,
+        title = emptyTitle,
+        message = emptyMessage,
+        primaryActionLabel = if (filter.hasActiveFilters) "Reset Filters" else "Sync Libraries",
+        onPrimaryAction = if (filter.hasActiveFilters) ({ onFilterChange(FilterState()) }) else onSyncNow,
+        secondaryActionLabel = if (filter.hasActiveFilters) "Sync Libraries" else null,
+        onSecondaryAction = if (filter.hasActiveFilters) onSyncNow else null,
+        autoFocusPrimary = !showFilterBar,
+        modifier = modifier,
+    )
 }
 
 @Composable

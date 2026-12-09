@@ -166,6 +166,7 @@ data class BiosActions(
     val onRefresh: () -> Unit,
     val onDownload: (BiosFileItem) -> Unit,
     val onDeleteLocal: (BiosFileItem) -> Unit,
+    val onOpenSettings: () -> Unit = {},
     val onBack: () -> Unit,
 )
 

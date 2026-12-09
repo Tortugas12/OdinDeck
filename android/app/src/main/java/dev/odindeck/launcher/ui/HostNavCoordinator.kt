@@ -66,6 +66,7 @@ internal data class ShellUiState(
     val showTailscaleBadge: Boolean = true,
     val freeStorageBytes: Long = 0L,
     val effectiveGridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
+    val hasDownloadTasks: Boolean = false,
 )
 
 internal object HostNavCoordinator {
@@ -76,11 +77,14 @@ internal object HostNavCoordinator {
     ): SettingsFocusState =
         when {
             updated.isSettingsOpen && !previous.isSettingsOpen -> SettingsFocusReducer.initial(updated.settingsSection)
-            updated.isSettingsOpen && updated.settingsSection != previous.settingsSection ->
-                SettingsFocusReducer.onCategoryCycled(
-                    currentSettingsFocus,
-                    updated.settingsSection ?: SettingsFocusState.DEFAULT_CATEGORY,
-                )
+            updated.isSettingsOpen && updated.settingsSection != previous.settingsSection -> {
+                val target = SettingsFocusReducer.normalizeCategory(updated.settingsSection)
+                if (currentSettingsFocus.selectedCategoryName.equals(target, ignoreCase = true)) {
+                    currentSettingsFocus
+                } else {
+                    SettingsFocusReducer.onCategoryCycled(currentSettingsFocus, target)
+                }
+            }
             else -> currentSettingsFocus
         }
 

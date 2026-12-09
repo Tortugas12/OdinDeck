@@ -73,6 +73,7 @@ fun SystemsScreen(
     onPickSystemIcon: (PlatformItem) -> Unit,
     onResetSystemIcon: (PlatformItem) -> Unit,
     onSyncNow: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     libraryLayoutMode: String = LauncherPreferences.LIBRARY_LAYOUT_GRID,
@@ -120,6 +121,8 @@ fun SystemsScreen(
                 message = "Connect RomM or select a Base ROM Folder via Android SAF in Settings to populate your console systems.",
                 primaryActionLabel = "Sync Libraries",
                 onPrimaryAction = onSyncNow,
+                secondaryActionLabel = if (onOpenSettings != null) "Open Settings" else null,
+                onSecondaryAction = onOpenSettings,
             )
         } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
             SystemsSingleRowCarousel(

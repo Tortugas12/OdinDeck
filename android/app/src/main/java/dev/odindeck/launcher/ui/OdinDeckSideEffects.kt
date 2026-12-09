@@ -79,9 +79,9 @@ internal fun rememberHostCallbacks(
                 val cur = latest.value
                 if (updated.activeTab != cur.navState.activeTab) deps.launcherViewModel.updateFocusedGame(null)
                 if (!updated.showFilterBar) setters.onFilterEditingChanged(null)
-                setters.onSettingsFocusChanged(
-                    HostNavCoordinator.syncSettingsFocus(cur.navState, updated, cur.settingsFocusState),
-                )
+                setters.onTransformSettingsFocus { currentFocus ->
+                    HostNavCoordinator.syncSettingsFocus(cur.navState, updated, currentFocus)
+                }
                 setters.onNavChanged(updated)
             }
         }
@@ -194,6 +194,12 @@ internal fun collectShellUiState(
 ): ShellUiState {
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
     val activeDownloadCount by deps.launcherViewModel.activeDownloadCount.collectAsStateWithLifecycle()
+    val hasDownloadTasks by
+        remember(deps.launcherViewModel) {
+            deps.launcherViewModel.downloads
+                .map { it.isNotEmpty() }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = false)
     val launcherBanner by deps.launcherViewModel.statusBanner.collectAsStateWithLifecycle()
     val settingsBanner by deps.settingsViewModel.statusBanner.collectAsStateWithLifecycle()
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
@@ -214,6 +220,7 @@ internal fun collectShellUiState(
         remember(prefs.enabledPluginIds) { PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds) },
         freeStorageBytes,
         prefs.gridColumns,
+        hasDownloadTasks,
     )
 }
 

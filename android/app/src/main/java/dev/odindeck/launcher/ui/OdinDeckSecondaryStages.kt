@@ -87,7 +87,9 @@ internal fun StreamingStage(
 
 @Composable
 internal fun BiosStage(
+    navState: ConsoleNavState,
     deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
     onBack: () -> Unit,
 ) {
     val biosVm: BiosViewModel = hiltViewModel()
@@ -111,6 +113,9 @@ internal fun BiosStage(
                 onRefresh = biosVm::refresh,
                 onDownload = biosVm::downloadBios,
                 onDeleteLocal = biosVm::deleteLocalBios,
+                onOpenSettings = {
+                    onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_ROMM))
+                },
                 onBack = onBack,
             ),
     )
