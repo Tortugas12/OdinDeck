@@ -21,6 +21,7 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.ConsoleFeedbackManager
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.shouldTriggerOverlayFocusRecovery
 import dev.odindeck.launcher.ui.input.shouldTriggerStageFocusRecovery
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
@@ -136,6 +137,7 @@ internal fun rememberHostCallbacks(
             onResetSettings,
             performBack,
             setters.onRecoverStageFocus,
+            setters.onRecoverOverlayFocus,
             recenterXrAnchor,
             dispatchGamepadAction,
             onTabFeedback,
@@ -254,6 +256,8 @@ internal fun OdinDeckSideEffects(
             val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
             if (shouldTriggerStageFocusRecovery(latestShellState.modalState.hasAnyOpen, latestMainStageHasFocus, inGameExternal)) {
                 latestCallbacks.onRecoverStageFocus()
+            } else if (shouldTriggerOverlayFocusRecovery(latestShellState.modalState.hasAnyOpen, inGameExternal)) {
+                latestCallbacks.onRecoverOverlayFocus()
             }
         }
     }

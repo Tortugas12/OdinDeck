@@ -67,17 +67,9 @@ internal fun LazyListScope.xrDisplaySettingsItems(
         }
     }
     item(key = "xr_handheld_mode") {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Handheld Screen Mode (external active)", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HandheldOptions.forEach { (label, value) ->
-                    ConsoleSelectableButton(
-                        selected = prefs.handheldExternalScreenMode == value,
-                        onClick = { actions.onUpdatePrefs { it.copy(handheldExternalScreenMode = value) } },
-                    ) { Text(label) }
-                }
-            }
-        }
+        XrHandheldModeSelector(prefs = prefs, actions = actions)
+    }
+    item(key = "xr_wear_and_sbs") {
         XrWearAndSbsSettingsControls(prefs = prefs, xrState = xrState, actions = actions)
     }
     item(key = "xr_ultrawide") {
@@ -135,6 +127,25 @@ internal fun LazyListScope.xrDisplaySettingsItems(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun XrHandheldModeSelector(
+    prefs: LauncherPreferences,
+    actions: SettingsActions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Handheld Screen Mode (external active)", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HandheldOptions.forEach { (label, value) ->
+                ConsoleSelectableButton(
+                    selected = prefs.handheldExternalScreenMode == value,
+                    onClick = { actions.onUpdatePrefs { it.copy(handheldExternalScreenMode = value) } },
+                ) { Text(label) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun XrApolloUuidField(
     savedUuid: String,
@@ -178,21 +189,27 @@ private fun XrWearAndSbsSettingsControls(
     xrState: XrDeviceStateDto?,
     actions: SettingsActions,
 ) {
-    ConsoleToggleRow("Auto-Flip to Handheld When Glasses Removed", prefs.xrWearAutoFlipEnabled) { on ->
-        actions.onUpdatePrefs { it.copy(xrWearAutoFlipEnabled = on) }
-    }
-    Text(
-        text = formatWearStatusText(xrState),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Text("3D SBS Launcher Depth", style = MaterialTheme.typography.labelLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SbsDepthOptions.forEach { step ->
-            ConsoleSelectableButton(
-                selected = prefs.xrSbsUiDepthStep == step,
-                onClick = { actions.onUpdatePrefs { it.copy(xrSbsUiDepthStep = step) } },
-            ) { Text(sbsDepthLabel(step)) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ConsoleToggleRow("Auto-Flip to Handheld When Glasses Removed", prefs.xrWearAutoFlipEnabled) { on ->
+                actions.onUpdatePrefs { it.copy(xrWearAutoFlipEnabled = on) }
+            }
+            Text(
+                text = formatWearStatusText(xrState),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("3D SBS Launcher Depth", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SbsDepthOptions.forEach { step ->
+                    ConsoleSelectableButton(
+                        selected = prefs.xrSbsUiDepthStep == step,
+                        onClick = { actions.onUpdatePrefs { it.copy(xrSbsUiDepthStep = step) } },
+                    ) { Text(sbsDepthLabel(step)) }
+                }
+            }
         }
     }
 }

@@ -9,7 +9,6 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,8 +35,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -65,6 +62,9 @@ import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
+import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
+import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -101,13 +101,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        configureImmersiveEdgeToEdge(this)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
         )
-        applyImmersiveFullscreen()
+        applyImmersiveFullscreen(window)
+        installImmersiveInsetsGuard(window)
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
 
         setContent {
@@ -122,10 +123,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 onDisconnectFinish = { finish() },
             )
         }
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) applyImmersiveFullscreen(window)
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        applyImmersiveFullscreen(window)
         companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = currentDisplayId())
     }
 
@@ -147,20 +152,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            applyImmersiveFullscreen()
+            applyImmersiveFullscreen(window)
         }
-    }
-
-    private fun applyImmersiveFullscreen() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.attributes =
-                window.attributes.apply {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                }
-        }
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 }
 

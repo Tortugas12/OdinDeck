@@ -17,7 +17,6 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
@@ -27,8 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -52,6 +49,9 @@ import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
+import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
+import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
 import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
@@ -179,8 +179,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        applyImmersiveFullscreen()
+        configureImmersiveEdgeToEdge(this)
+        applyImmersiveFullscreen(window)
+        installImmersiveInsetsGuard(window)
         ensureNotificationPermission()
         companionRuntime.externalPluginBridge.start()
         companionRuntime.orchestrator.attachHostActivity(this)
@@ -226,6 +227,7 @@ class MainActivity : ComponentActivity() {
 
         window.decorView.post {
             if (!isFinishing && !isDestroyed) {
+                applyImmersiveFullscreen(window)
                 companionRuntime.orchestrator.start()
             }
         }
@@ -281,7 +283,7 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            applyImmersiveFullscreen()
+            applyImmersiveFullscreen(window)
             val snapshot = companionRuntime.sessionBus.state.value
             if (snapshot.isInGameOnExternalDisplay &&
                 isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId)
@@ -316,26 +318,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applyImmersiveFullscreen() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes =
-                window.attributes.apply {
-                    layoutInDisplayCutoutMode =
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                        } else {
-                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                        }
-                }
-        }
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-    }
-
     private fun ensureNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -346,6 +328,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyImmersiveFullscreen(window)
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.externalPluginBridge.refresh()
         val preClearState = companionRuntime.sessionBus.state.value

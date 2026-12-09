@@ -39,6 +39,7 @@ import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
@@ -75,6 +76,7 @@ internal data class HostStateSetters(
     val onFocusApp: (InstalledAppItem?) -> Unit,
     val onMainStageFocusChanged: (Boolean) -> Unit,
     val onRecoverStageFocus: () -> Unit,
+    val onRecoverOverlayFocus: () -> Unit = {},
 )
 
 @Composable
@@ -161,6 +163,7 @@ private fun OdinDeckLoadedHost(
     var filterEditingFieldKey by remember { mutableStateOf<String?>(null) }
     var mainStageHasFocus by remember { mutableStateOf(false) }
     var recoveryCount by remember { mutableIntStateOf(0) }
+    var overlayRecoveryCount by remember { mutableIntStateOf(0) }
     val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { fromPcStream = true }) }
     val effectiveModalState = modalState.copy(hasPending3dDialog = pending3dGame != null, hasActiveConflict = activeConflict != null)
     val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, recoveryCount)
@@ -187,6 +190,7 @@ private fun OdinDeckLoadedHost(
                 onFocusApp = { focusedApp = it },
                 onMainStageFocusChanged = { mainStageHasFocus = it },
                 onRecoverStageFocus = { recoveryCount += 1 },
+                onRecoverOverlayFocus = { overlayRecoveryCount += 1 },
             )
         }
     val cb =
@@ -208,6 +212,7 @@ private fun OdinDeckLoadedHost(
             LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
             LocalShowRetroAchievements provides prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
             LocalStageFocusRestoreEpoch provides stageFocusRestoreEpoch,
+            LocalOverlayFocusRecoveryEpoch provides overlayRecoveryCount,
             LocalXrAnchorRecenter provides cb.onRecenterXrAnchor,
         ) {
             OdinDeckShell(trackedDeps, shellState, prefs, cb, setters)

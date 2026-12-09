@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,12 +50,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,6 +71,7 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -82,6 +86,24 @@ enum class QuickDrawerTab(
     XR_DISPLAYS("XR & Displays"),
     SYSTEM("System"),
 }
+
+internal enum class QuickDrawerScrollExitAction {
+    SCROLL_UP,
+    SCROLL_DOWN,
+    ALLOW_EXIT,
+}
+
+internal fun resolveQuickDrawerScrollExitAction(
+    directionUp: Boolean,
+    directionDown: Boolean,
+    scrollValue: Int,
+    maxScrollValue: Int,
+): QuickDrawerScrollExitAction =
+    when {
+        directionUp && scrollValue > 0 -> QuickDrawerScrollExitAction.SCROLL_UP
+        directionDown && scrollValue < maxScrollValue -> QuickDrawerScrollExitAction.SCROLL_DOWN
+        else -> QuickDrawerScrollExitAction.ALLOW_EXIT
+    }
 
 internal fun resolveVisibleQuickDrawerTabs(
     showConnectivity: Boolean,
@@ -127,8 +149,16 @@ fun BoxScope.QuickConsoleDrawer(
     ) {
         val firstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current
-        LaunchedEffect(visible, isActiveDrawer) {
-            if (visible && isActiveDrawer) acquireFocusWithRetry(firstFocus, inputModeManager)
+        val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+        var drawerHasFocus by remember { mutableStateOf(false) }
+        val canReceiveFocus = visible && isActiveDrawer
+        LaunchedEffect(canReceiveFocus) {
+            if (canReceiveFocus) acquireFocusWithRetry(firstFocus, inputModeManager)
+        }
+        LaunchedEffect(overlayRecoveryEpoch) {
+            if (canReceiveFocus && overlayRecoveryEpoch > 0 && !drawerHasFocus) {
+                acquireFocusWithRetry(firstFocus, inputModeManager)
+            }
         }
         Surface(
             shape = RoundedCornerShape(22.dp),
@@ -159,6 +189,7 @@ fun BoxScope.QuickConsoleDrawer(
                         telemetry = telemetry,
                     ),
                 firstFocus = firstFocus,
+                onDrawerFocusChanged = { drawerHasFocus = it },
                 callbacks = callbacks,
             )
         }
@@ -186,6 +217,7 @@ internal data class QuickDrawerShellInputs(
 private fun QuickDrawerShellContent(
     ui: QuickDrawerShellInputs,
     firstFocus: FocusRequester,
+    onDrawerFocusChanged: (Boolean) -> Unit,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val context = LocalContext.current
@@ -200,6 +232,7 @@ private fun QuickDrawerShellContent(
 
     var selectedTab by remember { mutableStateOf(QuickDrawerTab.DEVICE) }
     if (selectedTab !in visibleTabs) selectedTab = QuickDrawerTab.DEVICE
+
     var deviceState by remember { mutableStateOf(DeviceQuickControlHelper.readState(context)) }
     var aynState by remember { mutableStateOf(AynHardwareState()) }
     LaunchedEffect(ui.allowRootHardware) {
@@ -221,6 +254,7 @@ private fun QuickDrawerShellContent(
         modifier =
             Modifier
                 .fillMaxSize()
+                .onFocusChanged { onDrawerFocusChanged(it.hasFocus) }
                 .focusProperties {
                     canFocus = false
                     onExit = { if (ui.isActiveDrawer) cancelFocusChange() }
@@ -230,50 +264,121 @@ private fun QuickDrawerShellContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             QuickDrawerIconRail(tabs = visibleTabs, selected = selectedTab, onSelect = { selectedTab = it })
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(10.dp),
-            ) {
-                when (selectedTab) {
-                    QuickDrawerTab.DEVICE ->
-                        QuickConsoleDevicePane(
-                            deviceState,
-                            aynState,
-                            showTailscale,
-                            ui.tailscaleConnected,
-                            connectedXr,
-                            firstFocus,
-                            deviceActions,
-                            callbacks,
-                        )
-                    QuickDrawerTab.NETWORK_PC ->
-                        QuickConsoleNetworkPcPane(ui.tailscaleConnected, showTailscale, showWakePc, showUsbAnywhere, callbacks)
-                    QuickDrawerTab.XR_DISPLAYS ->
-                        QuickConsoleXrDisplaysPane(
-                            connectedXr,
-                            showHandheldToggle,
-                            showCompanionBlackout,
-                            ui.handheldExternalMode,
-                            ui.isCompanionBlackedOut,
-                            callbacks,
-                        )
-                    QuickDrawerTab.SYSTEM ->
-                        QuickConsoleSystemPane(
-                            activeDownloadCount = ui.activeDownloadCount,
-                            freeStorageBytes = ui.freeStorageBytes,
-                            scrapeProgress = ui.scrapeProgress,
-                            scrapeProgressFlow = ui.scrapeProgressFlow,
-                            callbacks = callbacks,
-                        )
-                }
-            }
+            QuickDrawerScrollablePane(
+                selectedTab = selectedTab,
+                ui = ui,
+                deviceState = deviceState,
+                aynState = aynState,
+                connectedXr = connectedXr,
+                firstFocus = firstFocus,
+                deviceActions = deviceActions,
+                callbacks = callbacks,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         QuickDrawerIconFooter(activeDownloadCount = ui.activeDownloadCount, callbacks = callbacks)
+    }
+}
+
+@Composable
+private fun QuickDrawerScrollablePane(
+    selectedTab: QuickDrawerTab,
+    ui: QuickDrawerShellInputs,
+    deviceState: dev.odindeck.launcher.core.device.DeviceQuickControlState,
+    aynState: AynHardwareState,
+    connectedXr: QuickConsoleXrUiState?,
+    firstFocus: FocusRequester,
+    deviceActions: DevicePaneActions,
+    callbacks: QuickConsoleDrawerCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val showTailscale = PluginQuickActionId.TAILSCALE_TOGGLE in ui.quickActions
+    val showWakePc = PluginQuickActionId.WAKE_PC in ui.quickActions
+    val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in ui.quickActions
+    val showHandheldToggle = ui.hasExternalDisplay || connectedXr != null
+    val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
+    val contentScrollState = rememberScrollState()
+    val scrollScope = rememberCoroutineScope()
+    val scrollStepPx = with(LocalDensity.current) { QUICK_DRAWER_SCROLL_STEP_DP.dp.toPx() }
+    LaunchedEffect(selectedTab) { contentScrollState.scrollTo(0) }
+    val paneFocusHooks =
+        QuickPaneFocusHooks(
+            firstFocus = firstFocus,
+            onFirstFocused = { scrollScope.launch { contentScrollState.animateScrollTo(0) } },
+            onLastFocused = { scrollScope.launch { contentScrollState.animateScrollTo(contentScrollState.maxValue) } },
+        )
+
+    Column(
+        modifier =
+            modifier
+                .focusProperties {
+                    canFocus = false
+                    onExit = {
+                        when (
+                            resolveQuickDrawerScrollExitAction(
+                                directionUp = requestedFocusDirection == FocusDirection.Up,
+                                directionDown = requestedFocusDirection == FocusDirection.Down,
+                                scrollValue = contentScrollState.value,
+                                maxScrollValue = contentScrollState.maxValue,
+                            )
+                        ) {
+                            QuickDrawerScrollExitAction.SCROLL_UP -> {
+                                cancelFocusChange()
+                                scrollScope.launch { contentScrollState.animateScrollBy(-scrollStepPx) }
+                            }
+                            QuickDrawerScrollExitAction.SCROLL_DOWN -> {
+                                cancelFocusChange()
+                                scrollScope.launch { contentScrollState.animateScrollBy(scrollStepPx) }
+                            }
+                            QuickDrawerScrollExitAction.ALLOW_EXIT -> Unit
+                        }
+                    }
+                }.focusGroup()
+                .verticalScroll(contentScrollState)
+                .padding(10.dp),
+    ) {
+        when (selectedTab) {
+            QuickDrawerTab.DEVICE ->
+                QuickConsoleDevicePane(
+                    deviceState,
+                    aynState,
+                    showTailscale,
+                    ui.tailscaleConnected,
+                    connectedXr,
+                    paneFocusHooks,
+                    deviceActions,
+                    callbacks,
+                )
+            QuickDrawerTab.NETWORK_PC ->
+                QuickConsoleNetworkPcPane(
+                    ui.tailscaleConnected,
+                    showTailscale,
+                    showWakePc,
+                    showUsbAnywhere,
+                    paneFocusHooks,
+                    callbacks,
+                )
+            QuickDrawerTab.XR_DISPLAYS ->
+                QuickConsoleXrDisplaysPane(
+                    connectedXr,
+                    showHandheldToggle,
+                    showCompanionBlackout,
+                    ui.handheldExternalMode,
+                    ui.isCompanionBlackedOut,
+                    paneFocusHooks,
+                    callbacks,
+                )
+            QuickDrawerTab.SYSTEM ->
+                QuickConsoleSystemPane(
+                    activeDownloadCount = ui.activeDownloadCount,
+                    freeStorageBytes = ui.freeStorageBytes,
+                    scrapeProgress = ui.scrapeProgress,
+                    scrapeProgressFlow = ui.scrapeProgressFlow,
+                    focusHooks = paneFocusHooks,
+                    callbacks = callbacks,
+                )
+        }
     }
 }
 
@@ -496,3 +601,5 @@ private fun FooterIconButton(
         }
     }
 }
+
+private const val QUICK_DRAWER_SCROLL_STEP_DP = 120

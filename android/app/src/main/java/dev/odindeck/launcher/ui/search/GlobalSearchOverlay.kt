@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
@@ -31,7 +29,6 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -61,6 +57,8 @@ import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.ConsoleNavReducer
 import dev.odindeck.launcher.ui.ConsoleNavState
 import dev.odindeck.launcher.ui.HostDeps
+import dev.odindeck.launcher.ui.components.ConsoleTextField
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 
 @Composable
@@ -68,6 +66,8 @@ internal fun GlobalSearchOverlay(
     deps: HostDeps,
     navState: ConsoleNavState,
     prefs: LauncherPreferences,
+    isEditingSearch: Boolean,
+    onEditingSearchChange: (Boolean) -> Unit,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -85,7 +85,14 @@ internal fun GlobalSearchOverlay(
         }
     val inputFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    var panelHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { acquireFocusWithRetry(inputFocusRequester, inputModeManager) }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (overlayRecoveryEpoch > 0 && !panelHasFocus && !isEditingSearch) {
+            acquireFocusWithRetry(inputFocusRequester, inputModeManager)
+        }
+    }
     val onSelectResult: (GlobalSearchResult) -> Unit = { selected ->
         onDismiss()
         dispatchSearchSelection(selected, deps, navState, onUpdateNav)
@@ -111,6 +118,7 @@ internal fun GlobalSearchOverlay(
                     .padding(top = 42.dp, start = 24.dp, end = 24.dp, bottom = 48.dp)
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
+                    .onFocusChanged { panelHasFocus = it.hasFocus }
                     .focusProperties {
                         canFocus = false
                         onExit = { cancelFocusChange() }
@@ -119,8 +127,10 @@ internal fun GlobalSearchOverlay(
             GlobalSearchPanelContent(
                 query = query,
                 results = results,
+                isEditingSearch = isEditingSearch,
                 inputFocusRequester = inputFocusRequester,
                 onQueryChange = { query = it },
+                onEditingSearchChange = onEditingSearchChange,
                 onSelectResult = onSelectResult,
                 onDismiss = onDismiss,
             )
@@ -153,8 +163,10 @@ private fun dispatchSearchSelection(
 private fun GlobalSearchPanelContent(
     query: String,
     results: List<GlobalSearchResult>,
+    isEditingSearch: Boolean,
     inputFocusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
+    onEditingSearchChange: (Boolean) -> Unit,
     onSelectResult: (GlobalSearchResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -164,23 +176,31 @@ private fun GlobalSearchPanelContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            OutlinedTextField(
+            ConsoleTextField(
+                fieldKey = GLOBAL_SEARCH_FIELD_KEY,
                 value = query,
                 onValueChange = onQueryChange,
-                singleLine = true,
-                placeholder = { Text("Search games, apps, cloud, or settings…") },
+                activeEditingFieldKey = if (isEditingSearch) GLOBAL_SEARCH_FIELD_KEY else null,
+                onRequestEdit = { key -> onEditingSearchChange(key != null) },
+                placeholder = "Search games, apps, cloud, or settings…",
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
+                trailingIcon =
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            }
                         }
-                    }
+                    } else {
+                        null
+                    },
+                imeAction = ImeAction.Search,
+                onImeAction = {
+                    onEditingSearchChange(false)
+                    results.firstOrNull()?.let(onSelectResult)
                 },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { results.firstOrNull()?.let(onSelectResult) }),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).focusRequester(inputFocusRequester),
+                focusRequester = inputFocusRequester,
+                modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onDismiss) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close search")
@@ -277,3 +297,5 @@ private fun resolveResultPresentation(item: GlobalSearchResult): Pair<ImageVecto
         is GlobalSearchResult.StreamingResult -> Icons.Rounded.CloudQueue to "STREAM"
         is GlobalSearchResult.SettingsResult -> Icons.Rounded.Settings to "SETTINGS"
     }
+
+private const val GLOBAL_SEARCH_FIELD_KEY = "global_search"

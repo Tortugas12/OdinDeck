@@ -342,7 +342,7 @@ private fun SettingsScreenLayout(
         )
         Spacer(Modifier.height(14.dp))
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             SettingsCategoryRail(
@@ -586,7 +586,17 @@ private fun SettingsCategoryRail(
         previousEpoch = stageRestoreEpoch
         if (shouldFocus) {
             val selectedIndex = scrollIndexForCategory(railEntries, selected)
-            railListState.scrollToItem(selectedIndex)
+            val layoutInfo = railListState.layoutInfo
+            val fullyVisibleIndices =
+                layoutInfo.visibleItemsInfo
+                    .filter { item ->
+                        item.offset >= layoutInfo.viewportStartOffset &&
+                            item.offset + item.size <= layoutInfo.viewportEndOffset
+                    }.map { it.index }
+                    .toSet()
+            if (shouldScrollRailToSelected(selectedIndex, fullyVisibleIndices)) {
+                railListState.animateScrollToItem(selectedIndex)
+            }
             requesters[selected]?.let { acquireFocusWithRetry(it, inputModeManager) }
         }
     }

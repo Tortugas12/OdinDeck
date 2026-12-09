@@ -32,6 +32,7 @@ internal data class HostSideEffectCallbacks(
     val onResetSettingsFocus: () -> Unit,
     val onBack: () -> Unit,
     val onRecoverStageFocus: () -> Unit = {},
+    val onRecoverOverlayFocus: () -> Unit = {},
     val onRecenterXrAnchor: () -> Unit = {},
     val onGamepadAction: (GamepadAction) -> Unit = {},
     val onTabFeedback: () -> Unit = {},

@@ -354,7 +354,10 @@ fun ConsoleTextField(
     label: String? = null,
     placeholder: String? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
     singleLine: Boolean = true,
+    imeAction: ImeAction = ImeAction.Done,
+    onImeAction: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
 ) {
     val isEditing = activeEditingFieldKey == fieldKey
@@ -401,11 +404,16 @@ fun ConsoleTextField(
             label = label?.let { { Text(it) } },
             placeholder = placeholder?.let { { Text(it) } },
             leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
             singleLine = singleLine,
             readOnly = !isEditing,
             shape = RoundedCornerShape(RowCornerRadius),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onRequestEdit(null) }),
+            keyboardOptions = KeyboardOptions(imeAction = imeAction),
+            keyboardActions =
+                KeyboardActions(
+                    onDone = { onImeAction?.invoke() ?: onRequestEdit(null) },
+                    onSearch = { onImeAction?.invoke() ?: onRequestEdit(null) },
+                ),
             modifier =
                 Modifier
                     .fillMaxWidth()

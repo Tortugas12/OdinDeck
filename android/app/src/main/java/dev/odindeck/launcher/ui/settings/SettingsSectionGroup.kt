@@ -101,3 +101,8 @@ internal fun scrollIndexForCategory(
     entries: List<SettingsRailEntry>,
     selected: SettingsCategory,
 ): Int = entries.indexOfFirst { it is SettingsRailEntry.Category && it.category == selected }.coerceAtLeast(0)
+
+internal fun shouldScrollRailToSelected(
+    selectedIndex: Int,
+    fullyVisibleIndices: Set<Int>,
+): Boolean = selectedIndex >= 0 && selectedIndex !in fullyVisibleIndices

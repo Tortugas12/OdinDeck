@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,8 +68,18 @@ internal fun QuickConsoleNetworkPcPane(
     showTailscale: Boolean,
     showWakePc: Boolean,
     showUsbAnywhere: Boolean,
+    focusHooks: QuickPaneFocusHooks,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
+    var assignedFirst = false
+    val nextFirstRequester: () -> FocusRequester? = {
+        if (!assignedFirst) {
+            assignedFirst = true
+            focusHooks.firstFocus
+        } else {
+            null
+        }
+    }
     QuickDrawerSectionCard("Connectivity & PC") {
         if (showWakePc) {
             ConsoleButton(
@@ -76,6 +87,8 @@ internal fun QuickConsoleNetworkPcPane(
                     callbacks.onWakePc()
                     callbacks.onDismiss()
                 },
+                focusRequester = nextFirstRequester(),
+                onFocused = focusHooks.onFirstFocused,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
@@ -84,17 +97,32 @@ internal fun QuickConsoleNetworkPcPane(
             }
         }
         if (showTailscale) {
+            val isFirst = !assignedFirst
             ConsoleToggleRow(
                 label = "Tailscale VPN",
                 checked = tailscaleConnected,
+                focusRequester = nextFirstRequester(),
                 onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
+                modifier =
+                    Modifier.onFocusChanged { state ->
+                        if (state.isFocused) {
+                            if (isFirst) focusHooks.onFirstFocused()
+                            if (!showUsbAnywhere) focusHooks.onLastFocused()
+                        }
+                    },
             )
         }
         if (showUsbAnywhere) {
+            val isFirst = !assignedFirst
             ConsoleTonalButton(
                 onClick = {
                     callbacks.onDismiss()
                     callbacks.onOpenUsbAnywhere()
+                },
+                focusRequester = nextFirstRequester(),
+                onFocused = {
+                    if (isFirst) focusHooks.onFirstFocused()
+                    focusHooks.onLastFocused()
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -113,6 +141,7 @@ internal fun QuickConsoleXrDisplaysPane(
     showCompanionBlackout: Boolean,
     handheldExternalMode: HandheldExternalMode,
     isCompanionBlackedOut: Boolean,
+    focusHooks: QuickPaneFocusHooks,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -120,7 +149,7 @@ internal fun QuickConsoleXrDisplaysPane(
             QuickDrawerSectionCard("XR Glasses") {
                 QuickConsoleXrSection(
                     ui = connectedXr,
-                    firstFocus = null,
+                    firstFocus = focusHooks.firstFocus,
                     onCommand = callbacks.onXrCommand,
                     onToggleUltraWide = callbacks.onToggleUltraWide,
                     onToggleGlanceDown = callbacks.onToggleGlanceDown,
@@ -133,13 +162,22 @@ internal fun QuickConsoleXrDisplaysPane(
                 if (showHandheldToggle) {
                     HandheldScreenModeButton(
                         mode = handheldExternalMode,
-                        focusRequester = null,
+                        focusRequester = if (connectedXr == null) focusHooks.firstFocus else null,
+                        onFocused = {
+                            if (connectedXr == null) focusHooks.onFirstFocused()
+                            if (!showCompanionBlackout) focusHooks.onLastFocused()
+                        },
                         onClick = callbacks.onToggleHandheldScreen,
                     )
                 }
                 if (showCompanionBlackout) {
                     ConsoleTonalButton(
                         onClick = callbacks.onToggleCompanionBlackout,
+                        focusRequester = if (connectedXr == null && !showHandheldToggle) focusHooks.firstFocus else null,
+                        onFocused = {
+                            if (connectedXr == null && !showHandheldToggle) focusHooks.onFirstFocused()
+                            focusHooks.onLastFocused()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(18.dp))
@@ -158,12 +196,18 @@ internal fun QuickConsoleSystemPane(
     freeStorageBytes: Long,
     scrapeProgress: LibraryScrapeProgress,
     scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
+    focusHooks: QuickPaneFocusHooks,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val effectiveScrape = scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: scrapeProgress
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         if (effectiveScrape.isRunning) {
-            QuickDrawerScrapeCard(scrapeProgress = effectiveScrape, onCancel = callbacks.onCancelScrape)
+            QuickDrawerScrapeCard(
+                scrapeProgress = effectiveScrape,
+                focusRequester = focusHooks.firstFocus,
+                onFocused = focusHooks.onFirstFocused,
+                onCancel = callbacks.onCancelScrape,
+            )
         }
         QuickDrawerSectionCard("Storage & Queue") {
             Surface(
@@ -196,6 +240,11 @@ internal fun QuickConsoleSystemPane(
                     callbacks.onDismiss()
                     callbacks.onOpenDownloads()
                 },
+                focusRequester = if (!effectiveScrape.isRunning) focusHooks.firstFocus else null,
+                onFocused = {
+                    if (!effectiveScrape.isRunning) focusHooks.onFirstFocused()
+                    focusHooks.onLastFocused()
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp))
@@ -210,11 +259,13 @@ internal fun QuickConsoleSystemPane(
 private fun HandheldScreenModeButton(
     mode: HandheldExternalMode,
     focusRequester: FocusRequester?,
+    onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     ConsoleTonalButton(
         onClick = onClick,
         focusRequester = focusRequester,
+        onFocused = onFocused,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
@@ -230,6 +281,8 @@ private fun HandheldScreenModeButton(
 @Composable
 private fun QuickDrawerScrapeCard(
     scrapeProgress: LibraryScrapeProgress,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
     onCancel: () -> Unit,
 ) {
     Surface(
@@ -252,7 +305,12 @@ private fun QuickDrawerScrapeCard(
             } else {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            ConsoleOutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+            ConsoleOutlinedButton(
+                onClick = onCancel,
+                focusRequester = focusRequester,
+                onFocused = onFocused,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text("Cancel Scrape", color = MaterialTheme.colorScheme.error)
             }
         }

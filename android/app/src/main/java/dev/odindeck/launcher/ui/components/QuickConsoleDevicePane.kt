@@ -66,6 +66,12 @@ internal fun xr3DofShortLabel(mode: Xr3DofMode): String =
         Xr3DofMode.SIDE -> "Side"
     }
 
+internal data class QuickPaneFocusHooks(
+    val firstFocus: FocusRequester? = null,
+    val onFirstFocused: () -> Unit = {},
+    val onLastFocused: () -> Unit = {},
+)
+
 internal data class DevicePaneActions(
     val onStepBrightness: (Float) -> Unit,
     val onRequestWriteSettings: () -> Unit,
@@ -85,10 +91,11 @@ internal fun QuickConsoleDevicePane(
     showTailscale: Boolean,
     tailscaleConnected: Boolean,
     connectedXr: QuickConsoleXrUiState?,
-    firstFocus: FocusRequester?,
+    focusHooks: QuickPaneFocusHooks,
     actions: DevicePaneActions,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
+    val quickTogglesIsLast = connectedXr == null
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         QuickDrawerSectionCard("Display & Audio") {
             SteppedSliderRow(
@@ -97,7 +104,8 @@ internal fun QuickConsoleDevicePane(
                 value = deviceState.brightness,
                 badgeText = if (!deviceState.canWriteSystemSettings) "App" else null,
                 onBadgeClick = actions.onRequestWriteSettings,
-                firstFocus = firstFocus,
+                firstFocus = focusHooks.firstFocus,
+                onRowFocused = focusHooks.onFirstFocused,
                 onStep = actions.onStepBrightness,
             )
             SteppedSliderRow(
@@ -107,6 +115,7 @@ internal fun QuickConsoleDevicePane(
                 badgeText = null,
                 onBadgeClick = null,
                 firstFocus = null,
+                onRowFocused = null,
                 onStep = actions.onStepVolume,
             )
         }
@@ -144,25 +153,66 @@ internal fun QuickConsoleDevicePane(
                 }
             }
         }
-        QuickDrawerSectionCard("Quick Toggles") {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                QuickTileButton(Icons.Rounded.Wifi, "Wi-Fi", deviceState.wifiConnected, actions.onOpenWifi, Modifier.weight(1f))
-                QuickTileButton(Icons.Rounded.Bluetooth, "BT", deviceState.bluetoothEnabled, actions.onOpenBluetooth, Modifier.weight(1f))
-                QuickTileButton(Icons.Rounded.DoNotDisturbOn, "DND", deviceState.dndEnabled, actions.onToggleDnd, Modifier.weight(1f))
-                if (showTailscale) {
-                    QuickTileButton(
-                        icon = Icons.Rounded.VpnKey,
-                        label = "VPN",
-                        active = tailscaleConnected,
-                        onClick = { callbacks.onToggleTailscale(!tailscaleConnected) },
-                        modifier = Modifier.weight(1f),
-                        activeColor = Color(0xFF34D399),
-                    )
-                }
-            }
-        }
+        QuickTogglesSectionCard(
+            deviceState = deviceState,
+            showTailscale = showTailscale,
+            tailscaleConnected = tailscaleConnected,
+            onFocused = if (quickTogglesIsLast) focusHooks.onLastFocused else null,
+            actions = actions,
+            callbacks = callbacks,
+        )
         if (connectedXr != null) {
-            XrQuickTilesCard(xrUi = connectedXr, callbacks = callbacks)
+            XrQuickTilesCard(xrUi = connectedXr, callbacks = callbacks, onFocused = focusHooks.onLastFocused)
+        }
+    }
+}
+
+@Composable
+private fun QuickTogglesSectionCard(
+    deviceState: DeviceQuickControlState,
+    showTailscale: Boolean,
+    tailscaleConnected: Boolean,
+    onFocused: (() -> Unit)?,
+    actions: DevicePaneActions,
+    callbacks: QuickConsoleDrawerCallbacks,
+) {
+    QuickDrawerSectionCard("Quick Toggles") {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            QuickTileButton(
+                Icons.Rounded.Wifi,
+                "Wi-Fi",
+                deviceState.wifiConnected,
+                actions.onOpenWifi,
+                Modifier.weight(1f),
+                onFocused = onFocused,
+            )
+            QuickTileButton(
+                Icons.Rounded.Bluetooth,
+                "BT",
+                deviceState.bluetoothEnabled,
+                actions.onOpenBluetooth,
+                Modifier.weight(1f),
+                onFocused = onFocused,
+            )
+            QuickTileButton(
+                Icons.Rounded.DoNotDisturbOn,
+                "DND",
+                deviceState.dndEnabled,
+                actions.onToggleDnd,
+                Modifier.weight(1f),
+                onFocused = onFocused,
+            )
+            if (showTailscale) {
+                QuickTileButton(
+                    icon = Icons.Rounded.VpnKey,
+                    label = "VPN",
+                    active = tailscaleConnected,
+                    onClick = { callbacks.onToggleTailscale(!tailscaleConnected) },
+                    modifier = Modifier.weight(1f),
+                    activeColor = Color(0xFF34D399),
+                    onFocused = onFocused,
+                )
+            }
         }
     }
 }
@@ -171,6 +221,7 @@ internal fun QuickConsoleDevicePane(
 private fun XrQuickTilesCard(
     xrUi: QuickConsoleXrUiState,
     callbacks: QuickConsoleDrawerCallbacks,
+    onFocused: (() -> Unit)? = null,
 ) {
     val mode = xrUi.xrState.threeDofMode
     QuickDrawerSectionCard("XR Quick") {
@@ -184,6 +235,7 @@ private fun XrQuickTilesCard(
                     callbacks.onXrCommand(XrCommandDto(XrCommandDto.SET_3DOF_MODE, stringValue = next.name))
                 },
                 modifier = Modifier.weight(1f),
+                onFocused = onFocused,
             )
             QuickTileButton(
                 icon = Icons.Rounded.Visibility,
@@ -195,6 +247,7 @@ private fun XrQuickTilesCard(
                     )
                 },
                 modifier = Modifier.weight(1f),
+                onFocused = onFocused,
             )
             QuickTileButton(
                 icon = Icons.Rounded.AspectRatio,
@@ -202,6 +255,7 @@ private fun XrQuickTilesCard(
                 active = xrUi.ultraWideEnabled,
                 onClick = { callbacks.onToggleUltraWide(!xrUi.ultraWideEnabled) },
                 modifier = Modifier.weight(1f),
+                onFocused = onFocused,
             )
         }
     }
@@ -215,6 +269,7 @@ private fun SteppedSliderRow(
     badgeText: String?,
     onBadgeClick: (() -> Unit)?,
     firstFocus: FocusRequester?,
+    onRowFocused: (() -> Unit)?,
     onStep: (Float) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
@@ -226,6 +281,7 @@ private fun SteppedSliderRow(
                     onClick = onBadgeClick,
                     shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.onFocusChanged { if (it.isFocused) onRowFocused?.invoke() },
                 ) {
                     Text(
                         text = badgeText,
@@ -242,12 +298,22 @@ private fun SteppedSliderRow(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SliderStepButton(text = "−", focusRequester = firstFocus, onClick = { onStep((value - 0.1f).coerceIn(0f, 1f)) })
+            SliderStepButton(
+                text = "−",
+                focusRequester = firstFocus,
+                onFocused = onRowFocused,
+                onClick = { onStep((value - 0.1f).coerceIn(0f, 1f)) },
+            )
             LinearProgressIndicator(
                 progress = { value.coerceIn(0f, 1f) },
                 modifier = Modifier.weight(1f).height(8.dp),
             )
-            SliderStepButton(text = "+", focusRequester = null, onClick = { onStep((value + 0.1f).coerceIn(0f, 1f)) })
+            SliderStepButton(
+                text = "+",
+                focusRequester = null,
+                onFocused = onRowFocused,
+                onClick = { onStep((value + 0.1f).coerceIn(0f, 1f)) },
+            )
         }
     }
 }
@@ -256,6 +322,7 @@ private fun SteppedSliderRow(
 private fun SliderStepButton(
     text: String,
     focusRequester: FocusRequester?,
+    onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -265,7 +332,11 @@ private fun SliderStepButton(
         shape = RoundedCornerShape(8.dp),
         color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = mod.size(28.dp).onFocusChanged { focused = it.isFocused },
+        modifier =
+            mod.size(28.dp).onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused?.invoke()
+            },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -281,6 +352,7 @@ private fun QuickTileButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.primary,
+    onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val bg =
@@ -299,7 +371,11 @@ private fun QuickTileButton(
                 active -> BorderStroke(1.dp, activeColor.copy(alpha = 0.65f))
                 else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             },
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
+        modifier =
+            modifier.onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused?.invoke()
+            },
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

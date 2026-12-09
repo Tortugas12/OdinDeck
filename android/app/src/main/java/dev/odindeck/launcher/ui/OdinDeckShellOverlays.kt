@@ -107,8 +107,14 @@ internal fun ShellOverlays(
                 deps = deps,
                 navState = state.navState,
                 prefs = prefs,
+                isEditingSearch = state.modalState.isGlobalSearchEditing,
+                onEditingSearchChange = { editing ->
+                    onUpdateModal(state.modalState.copy(isGlobalSearchEditing = editing))
+                },
                 onUpdateNav = onUpdateNav,
-                onDismiss = { onUpdateModal(state.modalState.copy(showGlobalSearch = false)) },
+                onDismiss = {
+                    onUpdateModal(state.modalState.copy(showGlobalSearch = false, isGlobalSearchEditing = false))
+                },
             )
         }
     }

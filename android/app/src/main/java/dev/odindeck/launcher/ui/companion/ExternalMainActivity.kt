@@ -14,12 +14,9 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -40,6 +37,9 @@ import dev.odindeck.launcher.ui.bindCommandHost
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
+import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
+import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
 import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
@@ -119,9 +119,10 @@ class ExternalMainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        configureImmersiveEdgeToEdge(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        applyImmersiveFullscreen()
+        applyImmersiveFullscreen(window)
+        installImmersiveInsetsGuard(window)
         val hostedDisplayId = currentDisplayId()
         launcherViewModel.bindCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
@@ -178,10 +179,14 @@ class ExternalMainActivity : ComponentActivity() {
                 )
             }
         }
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) applyImmersiveFullscreen(window)
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        applyImmersiveFullscreen(window)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         resumeEvents.tryEmit(System.currentTimeMillis())
         focusRecoveryEvents.tryEmit(Unit)
@@ -190,7 +195,7 @@ class ExternalMainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            applyImmersiveFullscreen()
+            applyImmersiveFullscreen(window)
             focusRecoveryEvents.tryEmit(Unit)
         }
     }
@@ -309,19 +314,5 @@ class ExternalMainActivity : ComponentActivity() {
 
     private fun finishSafely() {
         if (!isFinishing && !isDestroyed) finish()
-    }
-
-    private fun applyImmersiveFullscreen() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.attributes =
-                window.attributes.apply {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                }
-        }
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 }

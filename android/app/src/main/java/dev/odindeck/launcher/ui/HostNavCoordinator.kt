@@ -27,6 +27,7 @@ internal data class HostModalState(
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
     val showGlobalSearch: Boolean = false,
+    val isGlobalSearchEditing: Boolean = false,
     val hasPending3dDialog: Boolean = false,
     val hasActiveConflict: Boolean = false,
 ) {
@@ -149,6 +150,7 @@ internal object HostNavCoordinator {
     fun dismissTopModalLayer(modal: HostModalState): HostModalState =
         when {
             modal.menuApp != null -> modal.copy(menuApp = null)
+            modal.showGlobalSearch && modal.isGlobalSearchEditing -> modal.copy(isGlobalSearchEditing = false)
             modal.hasBlockingDialog ->
                 modal.copy(
                     quickActionsGame = null,
@@ -157,6 +159,7 @@ internal object HostNavCoordinator {
                     editingPlatform = null,
                     menuApp = null,
                     showGlobalSearch = false,
+                    isGlobalSearchEditing = false,
                     hasPending3dDialog = false,
                 )
             modal.showAppDrawer && modal.showQuickDrawer ->
@@ -187,9 +190,9 @@ internal object HostNavCoordinator {
     }
 
     fun toggleGlobalSearchModal(modal: HostModalState): HostModalState {
-        if (modal.showGlobalSearch) return modal.copy(showGlobalSearch = false)
+        if (modal.showGlobalSearch) return modal.copy(showGlobalSearch = false, isGlobalSearchEditing = false)
         if (modal.hasBlockingDialog) return modal
-        return modal.clearDrawers().copy(showGlobalSearch = true)
+        return modal.clearDrawers().copy(showGlobalSearch = true, isGlobalSearchEditing = false)
     }
 
     fun handleGlobalGamepadAction(

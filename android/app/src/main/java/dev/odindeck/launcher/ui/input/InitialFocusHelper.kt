@@ -82,6 +82,7 @@ val LocalSwapNintendoButtons = compositionLocalOf { false }
 val LocalShowSystemBadgeOnTiles = compositionLocalOf { true }
 val LocalSystemIconPack = compositionLocalOf { SystemIconPack.SILHOUETTE }
 val LocalStageFocusRestoreEpoch = compositionLocalOf { 0 }
+val LocalOverlayFocusRecoveryEpoch = compositionLocalOf { 0 }
 val LocalExternalPresentationHost = compositionLocalOf { false }
 
 internal fun shouldRequestInitialFocus(
@@ -107,6 +108,11 @@ internal fun shouldTriggerStageFocusRecovery(
     mainStageHasFocus: Boolean,
     isInGameOnExternalDisplay: Boolean,
 ): Boolean = !hasOverlayOpen && !mainStageHasFocus && !isInGameOnExternalDisplay
+
+internal fun shouldTriggerOverlayFocusRecovery(
+    hasOverlayOpen: Boolean,
+    isInGameOnExternalDisplay: Boolean,
+): Boolean = hasOverlayOpen && !isInGameOnExternalDisplay
 
 internal fun isDirectionalNavigationKey(keyCode: Int): Boolean =
     keyCode == KeyEvent.KEYCODE_DPAD_UP ||
