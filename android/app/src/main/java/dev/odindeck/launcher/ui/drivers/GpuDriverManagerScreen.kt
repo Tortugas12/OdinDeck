@@ -71,6 +71,9 @@ fun GpuDriverManagerScreen(
             subtitle = "Vulkan / AdrenoTools releases • ETag cached",
             onBack = actions.onBack,
             trailingContent = {
+                ConsoleOutlinedButton(onClick = actions.onPickDriversFolder) {
+                    Text("Drivers Folder")
+                }
                 ConsoleOutlinedButton(onClick = actions.onOpenFeedsEditor) {
                     Text("GitHub Feeds")
                 }
@@ -124,9 +127,11 @@ fun GpuDriverManagerScreen(
     if (state.showFeedsEditor) {
         GpuDriverFeedsDialog(
             feeds = state.feeds,
+            updateCadence = state.updateCadence,
             onToggleFeed = actions.onToggleFeed,
             onAddFeed = actions.onAddFeed,
             onRemoveFeed = actions.onRemoveFeed,
+            onSelectUpdateCadence = actions.onSelectUpdateCadence,
             onDismiss = actions.onDismissFeedsEditor,
         )
     }
@@ -226,6 +231,7 @@ private fun DriverReleaseList(
                 release = release,
                 installedRecord = record,
                 isBusy = busyReleaseId == release.id,
+                onDownloadOnly = { actions.onDownloadOnly(release) },
                 onInstall = { actions.onRequestInstall(release) },
                 onUninstall = { record?.let(actions.onUninstallRecord) },
                 onRollback = { record?.let(actions.onRollbackRecord) },
@@ -239,6 +245,7 @@ private fun DriverReleaseCard(
     release: GpuDriverRelease,
     installedRecord: GpuDriverInstallRecord?,
     isBusy: Boolean,
+    onDownloadOnly: () -> Unit,
     onInstall: () -> Unit,
     onUninstall: () -> Unit,
     onRollback: () -> Unit,
@@ -281,6 +288,9 @@ private fun DriverReleaseCard(
                         ConsoleOutlinedButton(onClick = onRollback) { Text("Rollback") }
                     }
                     ConsoleTonalButton(onClick = onUninstall) { Text("Uninstall") }
+                }
+                ConsoleOutlinedButton(onClick = onDownloadOnly, enabled = !isBusy) {
+                    Text("Download")
                 }
                 ConsoleButton(onClick = onInstall, enabled = !isBusy) {
                     Text(if (isBusy) "Working..." else "Install")

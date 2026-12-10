@@ -2,7 +2,9 @@ package dev.odindeck.launcher.data.drivers
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -17,10 +19,14 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import dev.odindeck.launcher.MainActivity
+import dev.odindeck.launcher.OdinDeckApp
 import dev.odindeck.launcher.R
-import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -32,10 +38,11 @@ class GpuDriverUpdateWorker
         private val hardwareDetector: GpuHardwareDetector,
         private val feedRepository: GpuDriverFeedRepository,
         private val prefsRepo: ThemePackRepository,
+        private val json: Json,
     ) : CoroutineWorker(appContext, params) {
         override suspend fun doWork(): Result {
-            val cadence = prefsRepo.observePreferences().first().gpuDriverUpdateCadence
-            if (cadence.equals(GpuDriverUpdateCadence.OFF.name, ignoreCase = true)) {
+            val prefs = prefsRepo.observePreferences().first()
+            if (prefs.gpuDriverUpdateCadence.equals(GpuDriverUpdateCadence.OFF.name, ignoreCase = true)) {
                 return Result.success()
             }
             val hardware = hardwareDetector.detect()
@@ -45,10 +52,22 @@ class GpuDriverUpdateWorker
                     it.compatibility == DriverCompatibility.RECOMMENDED ||
                         it.compatibility == DriverCompatibility.COMPATIBLE
                 }
-            if (eligible.isNotEmpty()) {
-                postGroupedNotification(eligible)
+            val previouslyNotified = decodeNotifiedIds(prefs.gpuDriverNotifiedReleaseIdsJson)
+            val newlySeen = eligible.filterNot { it.id in previouslyNotified }
+            if (newlySeen.isNotEmpty()) {
+                postGroupedNotification(newlySeen)
+                val updatedIds = (previouslyNotified + newlySeen.map { it.id }).toList().takeLast(MAX_NOTIFIED_IDS)
+                val encoded = json.encodeToString(ListSerializer(String.serializer()), updatedIds)
+                prefsRepo.updatePreferences { it.copy(gpuDriverNotifiedReleaseIdsJson = encoded) }
             }
             return Result.success()
+        }
+
+        private fun decodeNotifiedIds(raw: String?): Set<String> {
+            if (raw.isNullOrBlank()) return emptySet()
+            return runCatching {
+                json.decodeFromString(ListSerializer(String.serializer()), raw).toSet()
+            }.getOrDefault(emptySet())
         }
 
         private fun postGroupedNotification(releases: List<GpuDriverRelease>) {
@@ -68,12 +87,25 @@ class GpuDriverUpdateWorker
                 } else {
                     "${releases.size} compatible GPU drivers available (${top.tagName} + more)"
                 }
+            val launchIntent =
+                Intent(applicationContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_OPEN_GPU_DRIVERS, true)
+                }
+            val contentIntent =
+                PendingIntent.getActivity(
+                    applicationContext,
+                    NOTIFICATION_ID,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
             val notification =
                 NotificationCompat
-                    .Builder(applicationContext, BrandConfig.syncNotificationChannelId)
+                    .Builder(applicationContext, OdinDeckApp.CHANNEL_GPU_DRIVERS)
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .setContentTitle("GPU Driver Updates Available")
                     .setContentText(summary)
+                    .setContentIntent(contentIntent)
                     .setGroup(NOTIFICATION_GROUP)
                     .setAutoCancel(true)
                     .build()
@@ -82,8 +114,10 @@ class GpuDriverUpdateWorker
 
         companion object {
             const val WORK_NAME = "odindeck_gpu_driver_update"
+            const val EXTRA_OPEN_GPU_DRIVERS = "dev.odindeck.launcher.OPEN_GPU_DRIVERS"
             private const val NOTIFICATION_GROUP = "odindeck_gpu_driver_updates"
             private const val NOTIFICATION_ID = 4102
+            private const val MAX_NOTIFIED_IDS = 128
 
             fun schedule(
                 context: Context,

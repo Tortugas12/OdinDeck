@@ -74,11 +74,21 @@ class OdinDeckApp :
                 description = getString(R.string.sync_channel_desc)
                 setShowBadge(false)
             }
+        val gpuDriverChannel =
+            NotificationChannel(
+                CHANNEL_GPU_DRIVERS,
+                "GPU Driver Updates",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Notifications when new compatible GPU drivers are available"
+            }
         manager.createNotificationChannel(downloadChannel)
         manager.createNotificationChannel(syncChannel)
+        manager.createNotificationChannel(gpuDriverChannel)
     }
 
     companion object {
+        const val CHANNEL_GPU_DRIVERS = "odindeck_gpu_drivers"
         private const val COIL_DISK_CACHE_BYTES = 150L * 1024L * 1024L
 
         init {

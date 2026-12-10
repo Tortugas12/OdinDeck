@@ -116,12 +116,20 @@ object DualScreenAutoYieldPolicy {
     val DEFAULT_YIELD_PACKAGES: Set<String> =
         setOf(
             "org.azahar_emu.azahar",
+            "org.azahar_emu.azaharplus",
+            "io.github.azaharplus.azaharplus",
             "io.github.lime3ds.android",
             "org.citra.citra_emu",
             "org.citra.citra_emu.canary",
+            "org.citra.emu",
             "me.magnum.melonds",
             "me.magnum.melonds.nightly",
             "me.magnum.melonds.dev",
+            "me.magnum.melondualds",
+            "me.magnum.melondualds.nightly",
+            "me.magnum.melondualds.playstore",
+            "com.seedlessds.app",
+            "com.seedlessds.app.playstore",
             "com.dsemu.drastic",
             "info.cemu.cemu",
         )

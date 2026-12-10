@@ -107,6 +107,7 @@ data class EmulatorDriverTarget(
     val packageNames: List<String>,
     val relativeDriverDir: String,
     val supportsDirectInjection: Boolean = true,
+    val useExternalStorageRoot: Boolean = false,
 )
 
 sealed interface DriverInstallResult {
@@ -119,6 +120,12 @@ sealed interface DriverInstallResult {
         val safFileName: String,
         val safUri: String?,
         val targetEmulator: EmulatorDriverTarget?,
+    ) : DriverInstallResult
+
+    data class DownloadedToFolder(
+        val safFileName: String,
+        val safUri: String?,
+        val installedEmulators: List<EmulatorDriverTarget>,
     ) : DriverInstallResult
 
     data class Failure(
@@ -162,17 +169,57 @@ object GpuDriverDefaults {
     val EMULATOR_TARGETS: List<EmulatorDriverTarget> =
         listOf(
             EmulatorDriverTarget("eden", "Eden", listOf("dev.eden.eden_emulator"), "gpu_drivers"),
-            EmulatorDriverTarget("sudachi", "Sudachi", listOf("org.sudachi.sudachi_emu"), "gpu_drivers"),
-            EmulatorDriverTarget("citron", "Citron", listOf("org.citron.citron_emu"), "gpu_drivers"),
-            EmulatorDriverTarget("yuzu", "Yuzu", listOf("org.yuzu.yuzu_emu"), "gpu_drivers"),
-            EmulatorDriverTarget("dolphin", "Dolphin", listOf("org.dolphinemu.dolphinemu"), "Drivers"),
+            EmulatorDriverTarget(
+                "sudachi",
+                "Sudachi",
+                listOf("org.sudachi.sudachi_emu.ea", "org.sudachi.sudachi_emu"),
+                "gpu_drivers",
+            ),
+            EmulatorDriverTarget(
+                "citron",
+                "Citron",
+                listOf("org.citron.citron_emu", "org.citron.citron_emu.ea"),
+                "gpu_drivers",
+            ),
+            EmulatorDriverTarget(
+                "yuzu",
+                "Yuzu",
+                listOf("org.yuzu.yuzu_emu", "org.yuzu.yuzu_emu.ea"),
+                "gpu_drivers",
+            ),
+            EmulatorDriverTarget("kenjinx", "Kenji-NX", listOf("org.kenjinx.android"), "drivers"),
+            EmulatorDriverTarget(
+                "dolphin",
+                "Dolphin",
+                listOf("org.dolphinemu.dolphinemu", "org.dolphinemu.mmjr", "org.dolphinemu.handheld"),
+                "GpuDrivers",
+            ),
             EmulatorDriverTarget(
                 "azahar",
                 "Azahar / Lime3DS",
-                listOf("io.github.azahar_emu.azahar", "io.github.lime3ds.android"),
+                listOf(
+                    "org.azahar_emu.azahar",
+                    "org.azahar_emu.azaharplus",
+                    "io.github.azaharplus.azaharplus",
+                    "io.github.lime3ds.android",
+                ),
+                "Azahar/gpu_drivers",
+                useExternalStorageRoot = true,
+            ),
+            EmulatorDriverTarget(
+                "vita3k",
+                "Vita3K",
+                listOf("org.vita3k.emulator", "org.vita3k.emulator.ikhoeyZX"),
+                "Vita3K/driver",
+                useExternalStorageRoot = true,
+            ),
+            EmulatorDriverTarget("cemu", "Cemu", listOf("info.cemu.cemu"), "customDrivers"),
+            EmulatorDriverTarget(
+                "watermelonds",
+                "WatermelonDS",
+                listOf("me.magnum.melondualds", "me.magnum.melondualds.nightly"),
                 "gpu_drivers",
             ),
-            EmulatorDriverTarget("vita3k", "Vita3K", listOf("org.vita3k.emulator"), "drivers"),
-            EmulatorDriverTarget("cemu", "Cemu", listOf("info.cemu.cemu"), "gpu_drivers"),
+            EmulatorDriverTarget("aps3e", "aPS3e", listOf("aenu.aps3e"), "gpu_drivers"),
         )
 }

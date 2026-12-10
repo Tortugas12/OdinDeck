@@ -110,12 +110,14 @@ data class LauncherPreferences(
     val sbs3dNeverPromptGameIds: Set<String> = emptySet(),
     val disabledExternalPluginIds: Set<String> = emptySet(),
     val pinnedCompanionMediaPackages: List<String>? = null,
+    val showQuickConsoleMediaStrip: Boolean = true,
     val gpuDriverFeedsJson: String? = null,
     val gpuDriverManifestUrlOverride: String? = null,
     val gpuDriverUpdateCadence: String = DEFAULT_GPU_DRIVER_UPDATE_CADENCE,
     val gpuDriverSafTreeUri: String? = null,
     val gpuDriverEtagCacheJson: String? = null,
     val gpuDriverHistoryJson: String? = null,
+    val gpuDriverNotifiedReleaseIdsJson: String? = null,
 ) {
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
@@ -256,12 +258,14 @@ class ThemePackRepository {
     private val keyDisabledExternalPlugins = stringSetPreferencesKey("disabled_external_plugin_ids")
     private val keyDualScreenMigrated = booleanPreferencesKey("plugins_v2_dual_screen_migrated")
     private val keyPinnedCompanionMediaPackages = stringPreferencesKey("pinned_companion_media_packages")
+    private val keyShowQuickConsoleMediaStrip = booleanPreferencesKey("show_quick_console_media_strip")
     private val keyGpuDriverFeedsJson = stringPreferencesKey("gpu_driver_feeds_json")
     private val keyGpuDriverManifestUrlOverride = stringPreferencesKey("gpu_driver_manifest_url_override")
     private val keyGpuDriverUpdateCadence = stringPreferencesKey("gpu_driver_update_cadence")
     private val keyGpuDriverSafTreeUri = stringPreferencesKey("gpu_driver_saf_tree_uri")
     private val keyGpuDriverEtagCacheJson = stringPreferencesKey("gpu_driver_etag_cache_json")
     private val keyGpuDriverHistoryJson = stringPreferencesKey("gpu_driver_history_json")
+    private val keyGpuDriverNotifiedReleaseIdsJson = stringPreferencesKey("gpu_driver_notified_release_ids_json")
 
     val builtinDark =
         ThemePack(
@@ -528,10 +532,16 @@ class ThemePackRepository {
         } else {
             p.remove(keyGpuDriverEtagCacheJson)
         }
+        p[keyShowQuickConsoleMediaStrip] = updated.showQuickConsoleMediaStrip
         if (updated.gpuDriverHistoryJson != null) {
             p[keyGpuDriverHistoryJson] = updated.gpuDriverHistoryJson
         } else {
             p.remove(keyGpuDriverHistoryJson)
+        }
+        if (updated.gpuDriverNotifiedReleaseIdsJson != null) {
+            p[keyGpuDriverNotifiedReleaseIdsJson] = updated.gpuDriverNotifiedReleaseIdsJson
+        } else {
+            p.remove(keyGpuDriverNotifiedReleaseIdsJson)
         }
     }
 
@@ -633,12 +643,14 @@ class ThemePackRepository {
             sbs3dAlwaysGameIds = p.orDefault(keySbs3dAlwaysGameIds, emptySet()),
             sbs3dNeverPromptGameIds = p.orDefault(keySbs3dNeverPromptGameIds, emptySet()),
             disabledExternalPluginIds = p.orDefault(keyDisabledExternalPlugins, emptySet()),
+            showQuickConsoleMediaStrip = p.orDefault(keyShowQuickConsoleMediaStrip, true),
             gpuDriverFeedsJson = p[keyGpuDriverFeedsJson],
             gpuDriverManifestUrlOverride = p[keyGpuDriverManifestUrlOverride],
             gpuDriverUpdateCadence = p.orDefault(keyGpuDriverUpdateCadence, LauncherPreferences.DEFAULT_GPU_DRIVER_UPDATE_CADENCE),
             gpuDriverSafTreeUri = p[keyGpuDriverSafTreeUri],
             gpuDriverEtagCacheJson = p[keyGpuDriverEtagCacheJson],
             gpuDriverHistoryJson = p[keyGpuDriverHistoryJson],
+            gpuDriverNotifiedReleaseIdsJson = p[keyGpuDriverNotifiedReleaseIdsJson],
         )
 
     private fun LauncherPreferences.withDualScreenPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =

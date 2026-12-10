@@ -171,19 +171,26 @@ fun SafDriversHandoffDialog(
 @Composable
 fun GpuDriverFeedsDialog(
     feeds: List<GpuDriverFeed>,
+    updateCadence: dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence =
+        dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence.DAILY,
     onToggleFeed: (String) -> Unit,
     onAddFeed: (String) -> Unit,
     onRemoveFeed: (String) -> Unit,
+    onSelectUpdateCadence: (dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var customRepo by remember { mutableStateOf("") }
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("GitHub Driver Feeds") },
+        title = { Text("GitHub Driver Feeds & Updates") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                UpdateCadenceSelectorRow(
+                    updateCadence = updateCadence,
+                    onSelectUpdateCadence = onSelectUpdateCadence,
+                )
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 220.dp),
+                    modifier = Modifier.heightIn(max = 200.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(feeds, key = { it.id }) { feed ->
@@ -249,4 +256,34 @@ fun GpuDriverFeedsDialog(
             }
         },
     )
+}
+
+@Composable
+private fun UpdateCadenceSelectorRow(
+    updateCadence: dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence,
+    onSelectUpdateCadence: (dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence) -> Unit,
+) {
+    Text(
+        text = "Background Update Check (Wi-Fi)",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence.entries.forEach { cadence ->
+            val label =
+                when (cadence) {
+                    dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence.OFF -> "Off"
+                    dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence.DAILY -> "Daily"
+                    dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence.WEEKLY -> "Weekly"
+                }
+            dev.odindeck.launcher.ui.components.ConsoleFilterChip(
+                selected = updateCadence == cadence,
+                onClick = { onSelectUpdateCadence(cadence) },
+                label = { Text(label) },
+            )
+        }
+    }
 }

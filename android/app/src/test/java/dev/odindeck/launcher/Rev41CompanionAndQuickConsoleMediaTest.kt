@@ -79,13 +79,23 @@ class Rev41CompanionAndQuickConsoleMediaTest {
     }
 
     @Test
-    fun `shouldShowQuickConsoleMediaStrip activates for playing session, fallback app, or permitted pinned apps`() {
-        assertFalse(shouldShowQuickConsoleMediaStrip(MediaSessionSnapshot()))
+    fun `shouldShowQuickConsoleMediaStrip respects enabled toggle across permission, idle, and active states`() {
+        assertTrue(shouldShowQuickConsoleMediaStrip(MediaSessionSnapshot(), enabled = true))
+        assertFalse(shouldShowQuickConsoleMediaStrip(MediaSessionSnapshot(), enabled = false))
         assertTrue(
             shouldShowQuickConsoleMediaStrip(
                 MediaSessionSnapshot(
                     activeSession = MediaTrackSession("com.spotify.music", "Spotify", "Song", "Artist", "Album", isPlaying = true),
                 ),
+                enabled = true,
+            ),
+        )
+        assertFalse(
+            shouldShowQuickConsoleMediaStrip(
+                MediaSessionSnapshot(
+                    activeSession = MediaTrackSession("com.spotify.music", "Spotify", "Song", "Artist", "Album", isPlaying = true),
+                ),
+                enabled = false,
             ),
         )
         assertTrue(

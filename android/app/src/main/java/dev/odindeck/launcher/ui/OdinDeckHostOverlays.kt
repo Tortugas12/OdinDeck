@@ -48,6 +48,7 @@ internal data class HostDeps(
     val onPickRomFolder: () -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onPickThemesFolder: () -> Unit,
+    val onPickDriversFolder: () -> Unit = {},
     val onEnsureNotificationPermission: () -> Unit,
     val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
     val onMarkPcStreamLaunch: () -> Unit = {},

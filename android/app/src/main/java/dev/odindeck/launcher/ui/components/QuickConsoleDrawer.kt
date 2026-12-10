@@ -119,6 +119,7 @@ fun BoxScope.QuickConsoleDrawer(
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
     mediaController: CompanionMediaController? = null,
+    showMediaStrip: Boolean = true,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -172,6 +173,7 @@ fun BoxScope.QuickConsoleDrawer(
                         allowRootHardware = allowRootHardware,
                         telemetry = telemetry,
                         mediaController = mediaController,
+                        showMediaStrip = showMediaStrip,
                     ),
                 firstFocus = firstFocus,
                 onDrawerFocusChanged = { drawerHasFocus = it },
@@ -197,6 +199,7 @@ internal data class QuickDrawerShellInputs(
     val allowRootHardware: Boolean,
     val telemetry: DeviceTelemetrySnapshot?,
     val mediaController: CompanionMediaController?,
+    val showMediaStrip: Boolean = true,
 )
 
 @Composable
@@ -273,7 +276,7 @@ private fun QuickDrawerSinglePane(
     val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
     val showPcStreaming = showWakePc || showUsbAnywhere
     val showDisplays = showHandheldToggle || showCompanionBlackout
-    val showMedia = ui.mediaController != null && shouldShowQuickConsoleMediaStrip(mediaSnapshot)
+    val showMedia = ui.mediaController != null && shouldShowQuickConsoleMediaStrip(mediaSnapshot, ui.showMediaStrip)
     val sections = resolveQuickConsoleSections(effectiveScrape.isRunning, showPcStreaming, showDisplays, showMedia)
 
     val contentScrollState = rememberScrollState()

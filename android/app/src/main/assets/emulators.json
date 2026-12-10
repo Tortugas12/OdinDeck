@@ -404,5 +404,201 @@
     "supportedExtensions": ["steam", "droiddeck", "pcgame"],
     "defaultSavePaths": [],
     "isAndroidDataLocked": false
+  },
+  {
+    "id": "watermelonds",
+    "displayName": "WatermelonDS / melonDualDS (DS)",
+    "platformSlugs": ["nds", "ds"],
+    "packageNames": [
+      "me.magnum.melondualds",
+      "me.magnum.melondualds.nightly",
+      "me.magnum.melondualds.playstore"
+    ],
+    "activity": "me.magnum.melonds.ui.emulator.EmulatorActivity",
+    "action": "me.magnum.melondualds.LAUNCH_ROM",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["nds", "dsi", "zip", "7z"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "seedlessds",
+    "displayName": "SeedlessDS (DS)",
+    "platformSlugs": ["nds", "ds"],
+    "packageNames": [
+      "com.seedlessds.app",
+      "com.seedlessds.app.playstore",
+      "com.seedlessds.app.debug"
+    ],
+    "activity": "com.seedlessds.app.LaunchGame",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "EXTRA_PATH",
+    "extraKey": "rom_path",
+    "supportedExtensions": ["nds", "dsi", "zip", "7z"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "drastic",
+    "displayName": "DraStic (DS)",
+    "platformSlugs": ["nds", "ds"],
+    "packageNames": [
+      "com.dsemu.drastic"
+    ],
+    "activity": "com.dsemu.drastic.DraSticActivity",
+    "action": "android.intent.action.MAIN",
+    "romArgType": "EXTRA_PATH",
+    "extraKey": "GAMEPATH",
+    "supportedExtensions": ["nds", "zip", "7z"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "azaharplus",
+    "displayName": "AzaharPlus (3DS)",
+    "platformSlugs": ["3ds", "n3ds"],
+    "packageNames": [
+      "org.azahar_emu.azaharplus",
+      "io.github.azaharplus.azaharplus"
+    ],
+    "activity": "org.citra.citra_emu.activities.EmulationActivity",
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["cci", "cia", "3dsx", "cxi", "3ds", "app"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "citra",
+    "displayName": "Citra / Citra MMJ (3DS)",
+    "platformSlugs": ["3ds", "n3ds"],
+    "packageNames": [
+      "org.citra.citra_emu",
+      "org.citra.citra_emu.canary",
+      "org.citra.emu"
+    ],
+    "activity": "org.citra.citra_emu.activities.EmulationActivity",
+    "action": "android.intent.action.VIEW",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["cci", "cia", "3dsx", "cxi", "3ds"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "citron",
+    "displayName": "Citron (Switch)",
+    "platformSlugs": ["switch", "nsw"],
+    "packageNames": [
+      "org.citron.citron_emu",
+      "org.citron.citron_emu.ea"
+    ],
+    "activity": "org.citron.citron_emu.activities.EmulationActivity",
+    "action": "android.nfc.action.TECH_DISCOVERED",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["nsp", "xci", "nca", "nro"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "kenjinx",
+    "displayName": "Kenji-NX (Switch)",
+    "platformSlugs": ["switch", "nsw"],
+    "packageNames": [
+      "org.kenjinx.android"
+    ],
+    "activity": "org.kenjinx.android.MainActivity",
+    "action": "org.kenjinx.android.LAUNCH_GAME",
+    "romArgType": "EXTRA_URI",
+    "extraKey": "bootPath",
+    "supportedExtensions": ["nsp", "xci", "nca", "nro"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "yuzu",
+    "displayName": "Yuzu (Switch)",
+    "platformSlugs": ["switch", "nsw"],
+    "packageNames": [
+      "org.yuzu.yuzu_emu",
+      "org.yuzu.yuzu_emu.ea"
+    ],
+    "activity": "org.yuzu.yuzu_emu.activities.EmulationActivity",
+    "action": "android.nfc.action.TECH_DISCOVERED",
+    "romArgType": "DATA_URI",
+    "extraKey": null,
+    "supportedExtensions": ["nsp", "xci", "nca", "nro"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": true
+  },
+  {
+    "id": "aps3e",
+    "displayName": "aPS3e (PS3)",
+    "platformSlugs": ["ps3"],
+    "packageNames": [
+      "aenu.aps3e"
+    ],
+    "activity": null,
+    "action": "android.intent.action.MAIN",
+    "romArgType": "APP_ONLY",
+    "extraKey": null,
+    "supportedExtensions": ["iso", "pkg", "ps3"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "rpcsx",
+    "displayName": "RPCSX (PS3)",
+    "platformSlugs": ["ps3"],
+    "packageNames": [
+      "net.rpcsx",
+      "net.rpcsx.ui",
+      "com.ps3.rpcs3emulator"
+    ],
+    "activity": null,
+    "action": "android.intent.action.MAIN",
+    "romArgType": "APP_ONLY",
+    "extraKey": null,
+    "supportedExtensions": ["iso", "pkg", "ps3"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "winlator",
+    "displayName": "Winlator (PC)",
+    "platformSlugs": ["pc", "windows"],
+    "packageNames": [
+      "com.winlator",
+      "com.winlator.vanilla",
+      "com.winlator.cmod",
+      "com.winlator.frost"
+    ],
+    "activity": null,
+    "action": "android.intent.action.MAIN",
+    "romArgType": "APP_ONLY",
+    "extraKey": null,
+    "supportedExtensions": ["exe", "desktop"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
+  },
+  {
+    "id": "gamehub",
+    "displayName": "GameHub (PC)",
+    "platformSlugs": ["pc", "steam", "windows"],
+    "packageNames": [
+      "com.xiaoji.egggame",
+      "gamehub.lite",
+      "banner.hub"
+    ],
+    "activity": null,
+    "action": "android.intent.action.MAIN",
+    "romArgType": "APP_ONLY",
+    "extraKey": null,
+    "supportedExtensions": ["exe", "steam"],
+    "defaultSavePaths": [],
+    "isAndroidDataLocked": false
   }
 ]

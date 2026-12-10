@@ -15,11 +15,15 @@ import dev.odindeck.launcher.data.drivers.GpuDriverFeedRepository
 import dev.odindeck.launcher.data.drivers.GpuDriverInstallRecord
 import dev.odindeck.launcher.data.drivers.GpuDriverInstaller
 import dev.odindeck.launcher.data.drivers.GpuDriverRelease
+import dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence
+import dev.odindeck.launcher.data.drivers.GpuDriverUpdateWorker
 import dev.odindeck.launcher.data.drivers.GpuHardwareDetector
 import dev.odindeck.launcher.data.drivers.GpuHardwareInfo
+import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -40,11 +44,14 @@ data class GpuDriverActions(
     val onToggleUntagged: () -> Unit = {},
     val onRefresh: () -> Unit = {},
     val onPruneOld: () -> Unit = {},
+    val onPickDriversFolder: () -> Unit = {},
     val onOpenFeedsEditor: () -> Unit = {},
     val onDismissFeedsEditor: () -> Unit = {},
     val onToggleFeed: (String) -> Unit = {},
     val onAddFeed: (String) -> Unit = {},
     val onRemoveFeed: (String) -> Unit = {},
+    val onSelectUpdateCadence: (GpuDriverUpdateCadence) -> Unit = {},
+    val onDownloadOnly: (GpuDriverRelease) -> Unit = {},
     val onRequestInstall: (GpuDriverRelease) -> Unit = {},
     val onConfirmInstallTargets: (GpuDriverRelease, List<EmulatorDriverTarget>) -> Unit = { _, _ -> },
     val onDismissTargetPicker: () -> Unit = {},
@@ -63,6 +70,8 @@ data class GpuDriverUiState(
     val installHistory: List<GpuDriverInstallRecord> = emptyList(),
     val installedTargets: List<EmulatorDriverTarget> = emptyList(),
     val hasPrivilegedAccess: Boolean = false,
+    val safFolderConfigured: Boolean = false,
+    val updateCadence: GpuDriverUpdateCadence = GpuDriverUpdateCadence.DAILY,
     val selectedFilter: DriverFilterTab = DriverFilterTab.RECOMMENDED,
     val showUntaggedExperimental: Boolean = false,
     val isLoading: Boolean = false,
@@ -115,6 +124,7 @@ class GpuDriverViewModel
         private val hardwareDetector: GpuHardwareDetector,
         private val feedRepository: GpuDriverFeedRepository,
         private val installer: GpuDriverInstaller,
+        private val prefsRepo: ThemePackRepository,
     ) : ViewModel() {
         private val mutableState = MutableStateFlow(GpuDriverUiState())
         val uiState: StateFlow<GpuDriverUiState> = mutableState.asStateFlow()
@@ -126,6 +136,11 @@ class GpuDriverViewModel
         fun refresh() {
             viewModelScope.launch {
                 mutableState.update { it.copy(isLoading = true, statusMessage = null) }
+                val prefs = prefsRepo.observePreferences().first()
+                val cadence =
+                    GpuDriverUpdateCadence.entries.firstOrNull {
+                        it.name.equals(prefs.gpuDriverUpdateCadence, ignoreCase = true)
+                    } ?: GpuDriverUpdateCadence.DAILY
                 val hardware = hardwareDetector.detect()
                 val feeds = feedRepository.getFeeds()
                 val history = installer.getInstallHistory()
@@ -139,6 +154,8 @@ class GpuDriverViewModel
                         installHistory = history,
                         installedTargets = targets,
                         hasPrivilegedAccess = privileged,
+                        safFolderConfigured = !prefs.gpuDriverSafTreeUri.isNullOrBlank(),
+                        updateCadence = cadence,
                         releases = fetched.releases,
                         rateLimited = fetched.rateLimited,
                         isLoading = false,
@@ -175,6 +192,48 @@ class GpuDriverViewModel
             mutableState.update { it.copy(showFeedsEditor = false) }
         }
 
+        fun setUpdateCadence(cadence: GpuDriverUpdateCadence) {
+            mutableState.update { it.copy(updateCadence = cadence) }
+            viewModelScope.launch {
+                prefsRepo.updatePreferences { it.copy(gpuDriverUpdateCadence = cadence.name) }
+                runCatching { GpuDriverUpdateWorker.schedule(context, cadence) }
+            }
+        }
+
+        fun downloadOnly(release: GpuDriverRelease) {
+            viewModelScope.launch {
+                mutableState.update { it.copy(busyReleaseId = release.id, statusMessage = null) }
+                val destZip = File(context.cacheDir, "gpu_driver_dl/${release.assetName}")
+                val zipFile =
+                    feedRepository.downloadDriverZip(release, destZip).getOrElse { err ->
+                        mutableState.update {
+                            it.copy(busyReleaseId = null, statusMessage = err.message ?: "Download failed")
+                        }
+                        return@launch
+                    }
+                when (val result = installer.downloadToDriversFolder(release, zipFile)) {
+                    is DriverInstallResult.DownloadedToFolder -> {
+                        val updatedHistory = installer.getInstallHistory()
+                        mutableState.update {
+                            it.copy(
+                                busyReleaseId = null,
+                                installHistory = updatedHistory,
+                                statusMessage = "Saved ${result.safFileName} to Drivers folder",
+                            )
+                        }
+                    }
+                    is DriverInstallResult.Failure -> {
+                        mutableState.update {
+                            it.copy(busyReleaseId = null, statusMessage = result.message)
+                        }
+                    }
+                    else -> {
+                        mutableState.update { it.copy(busyReleaseId = null) }
+                    }
+                }
+            }
+        }
+
         fun installToTargets(
             release: GpuDriverRelease,
             targets: List<EmulatorDriverTarget>,
@@ -204,8 +263,23 @@ class GpuDriverViewModel
                         }
                     }
                     is DriverInstallResult.SafFallbackRequired -> {
+                        val updatedHistory = installer.getInstallHistory()
                         mutableState.update {
-                            it.copy(busyReleaseId = null, pendingSafHandoff = result)
+                            it.copy(
+                                busyReleaseId = null,
+                                installHistory = updatedHistory,
+                                pendingSafHandoff = result,
+                            )
+                        }
+                    }
+                    is DriverInstallResult.DownloadedToFolder -> {
+                        val updatedHistory = installer.getInstallHistory()
+                        mutableState.update {
+                            it.copy(
+                                busyReleaseId = null,
+                                installHistory = updatedHistory,
+                                statusMessage = "Saved ${result.safFileName} to Drivers folder",
+                            )
                         }
                     }
                     is DriverInstallResult.Failure -> {

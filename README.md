@@ -8,7 +8,7 @@ No desktop widgets. No tiny touch targets. No fighting Android just to start a g
 
 ---
 
-## What OdinDeck Does Today (`v1.6.0+`)
+## What OdinDeck Does Today (`v1.6.1+`)
 
 - **Companion & Single-Screen Media Controls (Spotify & Any Android Media App):** Control music and podcasts right from your handheld without ever leaving your game or stealing gamepad focus:
   - **Companion Screen:** A dedicated **Media** tab right after **Artwork** (keeping **VITURE Beast Controls** at Page 0 when XR glasses are connected) with OLED-safe dimmed album art, play/pause/skip, touch-only scrub bar, `STREAM_MUSIC` + remote Cast volume, multi-session source switching (automatically excluding the active game/emulator), and customizable 1-tap pinned music app launchers—plus a **collapsible persistent mini-player strip** visible across tabs in both `IN_GAME` and `BROWSING` modes.
@@ -29,7 +29,7 @@ No desktop widgets. No tiny touch targets. No fighting Android just to start a g
 
 1. **Install OdinDeck:** Grab the latest APK from [`releases/`](releases/) (or GitHub Releases / Actions artifacts) and install it on your handheld or phone.
    ```bash
-   adb install -r OdinDeck-v1.6.0-release.apk
+   adb install -r OdinDeck-v1.6.1-release.apk
    ```
 2. **Walk Through the Guided Checklist:** Use the live onboarding checklist to (1) **Set Default Home**, (2) **Pick Base ROM Folder** via Android SAF, and (3) optionally **Pair RomM / PC**, then tap **Scan Local ROMs Now**.
 3. **Unlock Live Media Controls & GPU Drivers:** Open the Companion **Media** tab (or Quick Console) to grant Notification Access (use the built-in **App Info** helper button on sideloaded Android 13+ builds if restricted), and visit **Settings → Emulators → GPU Driver Manager** to grab recommended Vulkan drivers for your handheld.
@@ -69,7 +69,7 @@ No desktop widgets. No tiny touch targets. No fighting Android just to start a g
 
 | Feature / Integration | Type | What You'll Set Up | Engineering Guide |
 |---|---|---|---|
-| **Companion/Single-Screen Media & GPU Driver Manager** | Core (`v1.6.0`) | Notification Access (incl. Android 13+ sideloaded Restricted Settings), headless play, GitHub ETag feeds, Shizuku/Root auto-install, SAF fallback & ADB focus audit | [Media & GPU Drivers Guide](docs/integrations/companion-media-and-gpu-drivers.md) |
+| **Companion/Single-Screen Media & GPU Driver Manager** | Core (`v1.6.1`) | Notification Access (incl. Android 13+ sideloaded Restricted Settings), headless play, GitHub ETag feeds, Shizuku/Root auto-install, SAF fallback & ADB focus audit | [Media & GPU Drivers Guide](docs/integrations/companion-media-and-gpu-drivers.md) |
 | **Companion App Launcher & Return Pill** | Core (Dual-Screen / XR) | Persistent `Apps` drawer pill, Recent/Pinned apps, draggable Floating Return Pill & notification fallback | [Companion App Launcher Guide](docs/integrations/companion-app-launcher.md) |
 | **VITURE Beast XR & External Monitors** | External APK + Core | `viture-beast-plugin` APK, AIDL binding, 2D/3D SBS popup, 32:9 UltraWide, Glance-Down dimming, Couch Mode & OLED blackout | [VITURE Beast XR & External Display Guide](docs/integrations/viture-beast-xr.md) |
 | **Playnite Bridge (`v0.8.0`)** | Windows Companion Plugin | `.pext` install, 6-digit pairing, Win32 `SendInput` trackpad/hotkeys, LAN & Tailscale HTTP/UDP server | [Playnite Bridge Guide](playnite-bridge/README.md) |
@@ -98,3 +98,8 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 ## License
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
+
+### What's New in `v1.6.1` (`rev_42`)
+- **Single-Screen Quick Console Media Setup & Toggle:** Always-accessible Media strip in Quick Console (`Grant Access` + `App Info` when ungranted, headless `Resume` + pinned app launch when idle), `MainActivity.onResume()` session refresh, and a hide/show toggle in **Settings → Appearance & Audio**.
+- **GPU Driver Download-to-Folder & Fixes:** Dedicated **Download** button beside **Install** on every driver card, **Drivers Folder** SAF picker in the header, zip validation (`meta.json`/`.so`) and `<driverSlug>/` extraction, Root/Shizuku-aware uninstall, **Update Cadence (`Off` / `Daily` / `Weekly`)** inside **GitHub Feeds**, seen-release deduplication, and notification tap deep link.
+- **Expanded Emulator Support & Collapsible Settings Categories:** Added **WatermelonDS / melonDualDS**, **SeedlessDS**, **DraStic**, **AzaharPlus**, **Citra / Citra MMJ**, **Citron**, **Kenji-NX**, **Yuzu**, **aPS3e**, **RPCSX**, **Winlator**, and **GameHub** (with Dual-Screen Auto-Yield & GPU driver targets synced), plus collapsible console categories (collapsed by default with `X / Y installed` counts) in **Settings → Emulators**.

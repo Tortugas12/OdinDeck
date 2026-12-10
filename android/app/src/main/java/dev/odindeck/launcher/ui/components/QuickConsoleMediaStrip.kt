@@ -37,10 +37,10 @@ import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.media.MediaTrackSession
 
-internal fun shouldShowQuickConsoleMediaStrip(snapshot: MediaSessionSnapshot): Boolean =
-    snapshot.activeSession != null ||
-        snapshot.headlessFallbackApp != null ||
-        (snapshot.hasNotificationAccess && snapshot.pinnedApps.isNotEmpty())
+internal fun shouldShowQuickConsoleMediaStrip(
+    snapshot: MediaSessionSnapshot,
+    enabled: Boolean = true,
+): Boolean = enabled && (snapshot.activeSession != null || true)
 
 @Composable
 internal fun QuickConsoleMediaStrip(
@@ -49,26 +49,60 @@ internal fun QuickConsoleMediaStrip(
     modifier: Modifier = Modifier,
 ) {
     val session = snapshot.activeSession
-    val fallback = snapshot.headlessFallbackApp
+    val fallback = snapshot.headlessFallbackApp ?: snapshot.pinnedApps.firstOrNull()
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
-        if (session != null) {
-            ActiveQuickMediaRow(
-                session = session,
-                onPrev = { mediaController?.skipToPrevious() },
-                onTogglePlay = { mediaController?.togglePlayPause() },
-                onNext = { mediaController?.skipToNext() },
-            )
-        } else {
-            IdleQuickMediaRow(
-                fallbackLabel = fallback?.label,
-                onResume = { mediaController?.playOrResumeHeadless() },
-                onLaunchFallback = { fallback?.let { mediaController?.launchPinnedApp(it.packageName) } },
-            )
+        when {
+            !snapshot.hasNotificationAccess ->
+                PermissionQuickMediaRow(
+                    onGrantAccess = { mediaController?.openNotificationListenerSettings() },
+                    onOpenAppInfo = { mediaController?.openAppDetailsSettings() },
+                )
+            session != null ->
+                ActiveQuickMediaRow(
+                    session = session,
+                    onPrev = { mediaController?.skipToPrevious() },
+                    onTogglePlay = { mediaController?.togglePlayPause() },
+                    onNext = { mediaController?.skipToNext() },
+                )
+            else ->
+                IdleQuickMediaRow(
+                    pinnedLabel = fallback?.label,
+                    onResume = { mediaController?.playOrResumeHeadless() },
+                    onLaunchPinned = { fallback?.let { mediaController?.launchPinnedApp(it.packageName) } },
+                )
+        }
+    }
+}
+
+@Composable
+private fun PermissionQuickMediaRow(
+    onGrantAccess: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Text(
+            text = "Media Controls",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ConsoleButton(onClick = onGrantAccess) {
+            Text("Grant Access", maxLines = 1)
+        }
+        ConsoleOutlinedButton(onClick = onOpenAppInfo) {
+            Text("App Info", maxLines = 1)
         }
     }
 }
@@ -136,32 +170,31 @@ private fun ActiveQuickMediaRow(
 
 @Composable
 private fun IdleQuickMediaRow(
-    fallbackLabel: String?,
+    pinnedLabel: String?,
     onResume: () -> Unit,
-    onLaunchFallback: () -> Unit,
+    onLaunchPinned: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         Text(
-            text = if (fallbackLabel != null) "No active session" else "Media Idle",
+            text = "Media Idle",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (fallbackLabel != null) {
-            ConsoleButton(onClick = onLaunchFallback) {
-                Text("Open $fallbackLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        } else {
-            ConsoleTonalButton(onClick = onResume) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume", modifier = Modifier.size(16.dp))
-                Text("Resume", maxLines = 1)
+        ConsoleTonalButton(onClick = onResume) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume", modifier = Modifier.size(16.dp))
+            Text("Resume", maxLines = 1)
+        }
+        if (pinnedLabel != null) {
+            ConsoleOutlinedButton(onClick = onLaunchPinned) {
+                Text(pinnedLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

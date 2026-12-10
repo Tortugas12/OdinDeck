@@ -98,6 +98,8 @@ fun OdinDeckAppHost(
     onPickBiosFolder: () -> Unit,
     onPickThemesFolder: () -> Unit,
     focusRecoveryEvents: SharedFlow<Unit> = remember { MutableSharedFlow() },
+    openGpuDriverEvents: SharedFlow<Unit> = remember { MutableSharedFlow() },
+    onPickDriversFolder: () -> Unit = {},
     onEnsureNotificationPermission: () -> Unit = {},
     onOpenDeviceSettings: () -> Unit = {},
     onOpenOverlayPermissionSettings: () -> Unit = {},
@@ -124,6 +126,7 @@ fun OdinDeckAppHost(
             onPickRomFolder = onPickRomFolder,
             onPickBiosFolder = onPickBiosFolder,
             onPickThemesFolder = onPickThemesFolder,
+            onPickDriversFolder = onPickDriversFolder,
             onEnsureNotificationPermission = onEnsureNotificationPermission,
             onPickSystemIcon = onPickSystemIcon,
             launcherViewModel = launcherViewModel,
@@ -144,6 +147,7 @@ fun OdinDeckAppHost(
         gamepadActions = gamepadActions,
         resumeEvents = resumeEvents,
         focusRecoveryEvents = focusRecoveryEvents,
+        openGpuDriverEvents = openGpuDriverEvents,
     )
 }
 
@@ -155,6 +159,7 @@ private fun OdinDeckLoadedHost(
     gamepadActions: SharedFlow<GamepadAction>,
     resumeEvents: SharedFlow<Long>,
     focusRecoveryEvents: SharedFlow<Unit>,
+    openGpuDriverEvents: SharedFlow<Unit>,
 ) {
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
     val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
@@ -179,6 +184,11 @@ private fun OdinDeckLoadedHost(
     val shellState = collectShellUiState(navState, prefs, effectiveModalState, settingsFocusState, filterEditingFieldKey, trackedDeps)
     LaunchedEffect(shellState.visibleTabs) {
         ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) navState = it }
+    }
+    LaunchedEffect(openGpuDriverEvents) {
+        openGpuDriverEvents.collect {
+            navState = ConsoleNavReducer.openGpuDriverManager(navState)
+        }
     }
     val setters =
         remember {

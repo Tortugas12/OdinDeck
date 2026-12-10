@@ -272,6 +272,7 @@ private fun BoxScope.HostQuickDrawerOverlay(
         freeStorageBytes = state.freeStorageBytes,
         allowRootHardware = prefs.allowRootSaves,
         mediaController = companionRuntime.mediaController,
+        showMediaStrip = prefs.showQuickConsoleMediaStrip,
         callbacks =
             QuickConsoleDrawerCallbacks(
                 onToggleTailscale = { connect ->
