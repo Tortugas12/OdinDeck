@@ -66,6 +66,10 @@ internal fun ConsoleScreenStage(
                     SpatialGlassIfActive(spatial3dActive) {
                         BiosStage(navState, deps, onUpdateNav, onBack)
                     }
+                TabDestination.GpuDriverManager ->
+                    SpatialGlassIfActive(spatial3dActive) {
+                        GpuDriverStage(deps, onBack)
+                    }
                 is TabDestination.SystemCatalog ->
                     if (spatial3dActive) {
                         SpatialSystemCatalogStage(

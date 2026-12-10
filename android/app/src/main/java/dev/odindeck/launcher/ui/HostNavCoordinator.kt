@@ -145,6 +145,7 @@ internal object HostNavCoordinator {
             is TabDestination.GameDetail -> detailGamePlatformSlug
             TabDestination.StatsDashboard,
             TabDestination.BiosBrowser,
+            TabDestination.GpuDriverManager,
             -> null
             is TabDestination.Root -> focusedPlatform?.let { it.fsSlug.ifBlank { it.slug } } ?: focusedGameSlug
         }?.takeIf(String::isNotBlank)?.let(PlatformCanonicalizer::canonicalSlug) ?: lastResolved

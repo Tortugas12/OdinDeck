@@ -365,6 +365,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
                 cb.onTabFeedback()
                 cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
             },
+            mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
+            onOpenQuickDrawer = { cb.onGamepadAction(GamepadAction.QUICK_MENU) },
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 4.dp),
         )
         return
@@ -375,6 +377,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
         activeDownloadCount = state.activeDownloadCount,
         visibleTabs = state.visibleTabs,
         scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
+        mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
         tailscaleConnected = state.tailscaleConnected,
         showTailscaleBadge = state.showTailscaleBadge,
         onSelectTab = { tab ->

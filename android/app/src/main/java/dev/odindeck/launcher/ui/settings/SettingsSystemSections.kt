@@ -295,6 +295,7 @@ private fun LazyListScope.smartStorageBreakdownItems(
 internal fun LazyListScope.emulatorsSettingsItems(
     emulators: List<ResolvedEmulator>,
     firstControlFocus: FocusRequester,
+    onOpenGpuDriverManager: () -> Unit = {},
 ) {
     val installedCount = emulators.count { it.isInstalled }
     item(key = "emu_header") {
@@ -303,10 +304,29 @@ internal fun LazyListScope.emulatorsSettingsItems(
             subtitle = "$installedCount of ${emulators.size} supported emulators installed on this device.",
         )
     }
-    itemsIndexed(emulators, key = { _, item -> "emu_${item.spec.id}" }) { index, item ->
+    item(key = "emu_gpu_driver_manager") {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ConsoleTonalButton(
+                onClick = onOpenGpuDriverManager,
+                focusRequester = firstControlFocus,
+            ) {
+                Text("GPU Driver Manager")
+            }
+            Text(
+                text = "AdrenoTools / Turnip Vulkan drivers & emulator handoff",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    itemsIndexed(emulators, key = { _, item -> "emu_${item.spec.id}" }) { _, item ->
         EmulatorStatusRow(
             item = item,
-            focusRequester = if (index == 0) firstControlFocus else null,
+            focusRequester = null,
         )
     }
 }

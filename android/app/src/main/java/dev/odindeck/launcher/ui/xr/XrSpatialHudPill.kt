@@ -27,10 +27,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,6 +50,8 @@ fun XrSpatialHudPill(
     receded: Boolean,
     onSelectTab: (ConsoleTab) -> Unit,
     modifier: Modifier = Modifier,
+    mediaStateFlow: StateFlow<MediaSessionSnapshot>? = null,
+    onOpenQuickDrawer: () -> Unit = {},
 ) {
     val animatedAlpha by animateFloatAsState(
         targetValue = if (receded) 0.42f else 1f,
@@ -79,6 +84,7 @@ fun XrSpatialHudPill(
                 SpatialTabPill(tab.label, tab == activeTab) { onSelectTab(tab) }
             }
             ShoulderHintChip("R1")
+            XrMediaPlayingPill(mediaStateFlow = mediaStateFlow, onClick = onOpenQuickDrawer)
             Xr3dBadge()
             Text(
                 text = clockText,
@@ -149,6 +155,32 @@ private fun ShoulderHintChip(label: String) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun XrMediaPlayingPill(
+    mediaStateFlow: StateFlow<MediaSessionSnapshot>?,
+    onClick: () -> Unit,
+) {
+    val active = mediaStateFlow?.collectAsStateWithLifecycle()?.value?.activeSession
+    if (active?.isPlaying != true) return
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier =
+            Modifier
+                .clip(shape)
+                .background(HudBadgeColor)
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)), shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = "♪",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "manifestVersion": "2026.12.10",
+  "updatedAt": "2026-12-10T00:00:00Z",
+  "gpuFamilies": [
+    {
+      "id": "adreno_8xx",
+      "displayName": "Qualcomm Adreno 8xx (Snapdragon 8 Elite)",
+      "rendererRegex": "Adreno\\s*\\(TM\\)\\s*8\\d{2}",
+      "recommendedPatterns": [
+        "(?i)(800\\.\\d+|a8xx|adreno[-_ ]?8\\d{2}|gen8|elite)"
+      ],
+      "compatiblePatterns": [
+        "(?i)(turnip.*(26\\.|a8xx|gen8)|purple.*a8|qualcomm.*8\\d{2})"
+      ],
+      "incompatiblePatterns": [
+        "(?i)(a6xx[-_ ]?only|adreno[-_ ]?6\\d{2}[-_ ]?only|v24\\.|v25\\.[0-3].*(?!a8xx))"
+      ]
+    },
+    {
+      "id": "adreno_7xx",
+      "displayName": "Qualcomm Adreno 7xx (Snapdragon 8 Gen 2 / Gen 3)",
+      "rendererRegex": "Adreno\\s*\\(TM\\)\\s*7\\d{2}",
+      "recommendedPatterns": [
+        "(?i)(turnip.*(25\\.|26\\.)|r9v2|t22|a7xx)"
+      ],
+      "compatiblePatterns": [
+        "(?i)(turnip|adreno|qualcomm|purple|mrpurple)"
+      ],
+      "incompatiblePatterns": [
+        "(?i)(a8xx[-_ ]?only|mali[-_ ]?only)"
+      ]
+    },
+    {
+      "id": "adreno_6xx",
+      "displayName": "Qualcomm Adreno 6xx (Snapdragon 865 / 870 / 888)",
+      "rendererRegex": "Adreno\\s*\\(TM\\)\\s*6\\d{2}",
+      "recommendedPatterns": [
+        "(?i)(turnip.*(24\\.|25\\.)|a6xx)"
+      ],
+      "compatiblePatterns": [
+        "(?i)(turnip|adreno|qualcomm)"
+      ],
+      "incompatiblePatterns": [
+        "(?i)(a7xx[-_ ]?only|a8xx[-_ ]?only|mali[-_ ]?only)"
+      ]
+    },
+    {
+      "id": "mali",
+      "displayName": "ARM Mali / Immortalis",
+      "rendererRegex": "(?i)(Mali|Immortalis)",
+      "recommendedPatterns": [],
+      "compatiblePatterns": [
+        "(?i)(mali)"
+      ],
+      "incompatiblePatterns": [
+        "(?i)(turnip|adreno|qualcomm|purple)"
+      ]
+    }
+  ]
+}

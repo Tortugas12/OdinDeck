@@ -503,7 +503,7 @@ private fun LazyListScope.settingsDetailItems(
                 actions = actions,
             )
         SettingsCategory.EMULATORS ->
-            emulatorsSettingsItems(data.emulators, detailFirstFocus)
+            emulatorsSettingsItems(data.emulators, detailFirstFocus, actions.onOpenGpuDriverManager)
         SettingsCategory.SCRAPERS ->
             scrapersSettingsItems(
                 data = data,

@@ -109,6 +109,13 @@ data class LauncherPreferences(
     val sbs3dAlwaysGameIds: Set<String> = emptySet(),
     val sbs3dNeverPromptGameIds: Set<String> = emptySet(),
     val disabledExternalPluginIds: Set<String> = emptySet(),
+    val pinnedCompanionMediaPackages: List<String>? = null,
+    val gpuDriverFeedsJson: String? = null,
+    val gpuDriverManifestUrlOverride: String? = null,
+    val gpuDriverUpdateCadence: String = DEFAULT_GPU_DRIVER_UPDATE_CADENCE,
+    val gpuDriverSafTreeUri: String? = null,
+    val gpuDriverEtagCacheJson: String? = null,
+    val gpuDriverHistoryJson: String? = null,
 ) {
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
@@ -132,6 +139,7 @@ data class LauncherPreferences(
         const val MIN_SBS_UI_DEPTH_STEP = 0
         const val MAX_SBS_UI_DEPTH_STEP = 3
         const val DEFAULT_COMPANION_AUTO_REFOCUS_DELAY_MS = 350
+        const val DEFAULT_GPU_DRIVER_UPDATE_CADENCE = "DAILY"
         val ALLOWED_COMPANION_REFOCUS_DELAYS_MS: List<Int> = listOf(350, 1000, 2500)
         const val BUILTIN_DARK_ID = "odindeck_dark"
         const val BUILTIN_OLED_ID = "odindeck_oled"
@@ -247,6 +255,13 @@ class ThemePackRepository {
     private val keySbs3dNeverPromptGameIds = stringSetPreferencesKey("sbs3d_never_prompt_game_ids")
     private val keyDisabledExternalPlugins = stringSetPreferencesKey("disabled_external_plugin_ids")
     private val keyDualScreenMigrated = booleanPreferencesKey("plugins_v2_dual_screen_migrated")
+    private val keyPinnedCompanionMediaPackages = stringPreferencesKey("pinned_companion_media_packages")
+    private val keyGpuDriverFeedsJson = stringPreferencesKey("gpu_driver_feeds_json")
+    private val keyGpuDriverManifestUrlOverride = stringPreferencesKey("gpu_driver_manifest_url_override")
+    private val keyGpuDriverUpdateCadence = stringPreferencesKey("gpu_driver_update_cadence")
+    private val keyGpuDriverSafTreeUri = stringPreferencesKey("gpu_driver_saf_tree_uri")
+    private val keyGpuDriverEtagCacheJson = stringPreferencesKey("gpu_driver_etag_cache_json")
+    private val keyGpuDriverHistoryJson = stringPreferencesKey("gpu_driver_history_json")
 
     val builtinDark =
         ThemePack(
@@ -492,6 +507,32 @@ class ThemePackRepository {
         p[keySbs3dAlwaysGameIds] = updated.sbs3dAlwaysGameIds
         p[keySbs3dNeverPromptGameIds] = updated.sbs3dNeverPromptGameIds
         p[keyDisabledExternalPlugins] = updated.disabledExternalPluginIds
+        if (updated.gpuDriverFeedsJson != null) {
+            p[keyGpuDriverFeedsJson] = updated.gpuDriverFeedsJson
+        } else {
+            p.remove(keyGpuDriverFeedsJson)
+        }
+        if (updated.gpuDriverManifestUrlOverride != null) {
+            p[keyGpuDriverManifestUrlOverride] = updated.gpuDriverManifestUrlOverride
+        } else {
+            p.remove(keyGpuDriverManifestUrlOverride)
+        }
+        p[keyGpuDriverUpdateCadence] = updated.gpuDriverUpdateCadence
+        if (updated.gpuDriverSafTreeUri != null) {
+            p[keyGpuDriverSafTreeUri] = updated.gpuDriverSafTreeUri
+        } else {
+            p.remove(keyGpuDriverSafTreeUri)
+        }
+        if (updated.gpuDriverEtagCacheJson != null) {
+            p[keyGpuDriverEtagCacheJson] = updated.gpuDriverEtagCacheJson
+        } else {
+            p.remove(keyGpuDriverEtagCacheJson)
+        }
+        if (updated.gpuDriverHistoryJson != null) {
+            p[keyGpuDriverHistoryJson] = updated.gpuDriverHistoryJson
+        } else {
+            p.remove(keyGpuDriverHistoryJson)
+        }
     }
 
     private fun sanitizeHandheldMode(mode: String): String =
@@ -522,6 +563,16 @@ class ThemePackRepository {
                 .distinct()
                 .take(4)
                 .joinToString("|")
+        val pinnedMedia = updated.pinnedCompanionMediaPackages
+        if (pinnedMedia == null) {
+            p.remove(keyPinnedCompanionMediaPackages)
+        } else {
+            p[keyPinnedCompanionMediaPackages] =
+                pinnedMedia
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .joinToString("|")
+        }
         p[keyDualScreenMigrated] = true
     }
 
@@ -582,6 +633,12 @@ class ThemePackRepository {
             sbs3dAlwaysGameIds = p.orDefault(keySbs3dAlwaysGameIds, emptySet()),
             sbs3dNeverPromptGameIds = p.orDefault(keySbs3dNeverPromptGameIds, emptySet()),
             disabledExternalPluginIds = p.orDefault(keyDisabledExternalPlugins, emptySet()),
+            gpuDriverFeedsJson = p[keyGpuDriverFeedsJson],
+            gpuDriverManifestUrlOverride = p[keyGpuDriverManifestUrlOverride],
+            gpuDriverUpdateCadence = p.orDefault(keyGpuDriverUpdateCadence, LauncherPreferences.DEFAULT_GPU_DRIVER_UPDATE_CADENCE),
+            gpuDriverSafTreeUri = p[keyGpuDriverSafTreeUri],
+            gpuDriverEtagCacheJson = p[keyGpuDriverEtagCacheJson],
+            gpuDriverHistoryJson = p[keyGpuDriverHistoryJson],
         )
 
     private fun LauncherPreferences.withDualScreenPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
@@ -609,6 +666,14 @@ class ThemePackRepository {
                     ?.distinct()
                     ?.take(4)
                     ?: emptyList(),
+            pinnedCompanionMediaPackages =
+                p[keyPinnedCompanionMediaPackages]?.let { raw ->
+                    if (raw.isEmpty()) {
+                        emptyList()
+                    } else {
+                        raw.split("|").filter { it.isNotBlank() }.distinct()
+                    }
+                },
         )
 
     private fun readFromPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences {

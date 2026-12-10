@@ -59,7 +59,10 @@ import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.PcHotkey
+import dev.odindeck.launcher.core.media.CompanionMediaController
+import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.data.telemetry.RetroArchCommand
@@ -80,9 +83,9 @@ import kotlin.math.roundToInt
 
 internal fun cardLabelsFor(hasXrBeast: Boolean): List<String> =
     if (hasXrBeast) {
-        listOf("VITURE Beast", "Artwork", "Telemetry", "RA", "Controls")
+        listOf("VITURE Beast", "Artwork", "Media", "Telemetry", "RA", "Controls")
     } else {
-        listOf("Artwork", "Telemetry", "RA", "Controls")
+        listOf("Artwork", "Media", "Telemetry", "RA", "Controls")
     }
 
 @Composable
@@ -95,6 +98,9 @@ fun CompanionInGameDeck(
     onCommand: (CompanionCommand) -> Unit,
     modifier: Modifier = Modifier,
     onOpenAppDrawer: () -> Unit = {},
+    mediaSnapshot: MediaSessionSnapshot = MediaSessionSnapshot(),
+    mediaController: CompanionMediaController? = null,
+    installedApps: List<InstalledAppItem> = emptyList(),
 ) {
     val hasXrBeast = state.xrState?.isConnected == true
     val labels = remember(hasXrBeast) { cardLabelsFor(hasXrBeast) }
@@ -130,41 +136,81 @@ fun CompanionInGameDeck(
                 state = pagerState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
-                val logicalPage = if (hasXrBeast) page - 1 else page
-                when (logicalPage) {
-                    -1 ->
-                        VitureBeastInGameCard(
-                            state = state,
-                            onCommand = onCommand,
-                        )
-                    0 ->
-                        OledMutedArtCard(
-                            game = state.activeGame,
-                            oledShiftEnabled = state.oledShiftEnabled,
-                            telemetry = telemetry,
-                            retroArchStatus = retroArchStatus,
-                        )
-                    1 ->
-                        TelemetryDashboardCard(
-                            telemetry = telemetry,
-                            retroArchStatus = retroArchStatus,
-                            retroArchPort = state.retroArchPort,
-                        )
-                    2 ->
-                        UnearnedRaChecklistCard(
-                            game = state.activeGame,
-                            achievements = achievements,
-                            onCommand = onCommand,
-                        )
-                    else ->
-                        QuickControlsCard(
-                            state = state,
-                            retroArchStatus = retroArchStatus,
-                            onCommand = onCommand,
-                        )
-                }
+                InGameDeckPageContent(
+                    logicalPage = if (hasXrBeast) page - 1 else page,
+                    state = state,
+                    telemetry = telemetry,
+                    retroArchStatus = retroArchStatus,
+                    achievements = achievements,
+                    mediaSnapshot = mediaSnapshot,
+                    mediaController = mediaController,
+                    installedApps = installedApps,
+                    onCommand = onCommand,
+                )
+            }
+            val mediaPageIndex = if (hasXrBeast) 2 else 1
+            if (
+                shouldShowCompanionMiniPlayer(
+                    mode = state.mode,
+                    hasActiveSession = mediaSnapshot.activeSession != null,
+                    isOnMediaTab = pagerState.currentPage == mediaPageIndex,
+                )
+            ) {
+                CompanionMiniPlayerStrip(
+                    snapshot = mediaSnapshot,
+                    mediaController = mediaController,
+                    onOpenFullMedia = { pagerScope.launch { pagerState.animateScrollToPage(mediaPageIndex) } },
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun InGameDeckPageContent(
+    logicalPage: Int,
+    state: CompanionDisplayState,
+    telemetry: DeviceTelemetrySnapshot,
+    retroArchStatus: RetroArchStatus,
+    achievements: List<RetroAchievementEntity>,
+    mediaSnapshot: MediaSessionSnapshot,
+    mediaController: CompanionMediaController?,
+    installedApps: List<InstalledAppItem>,
+    onCommand: (CompanionCommand) -> Unit,
+) {
+    when (logicalPage) {
+        -1 -> VitureBeastInGameCard(state = state, onCommand = onCommand)
+        0 ->
+            OledMutedArtCard(
+                game = state.activeGame,
+                oledShiftEnabled = state.oledShiftEnabled,
+                telemetry = telemetry,
+                retroArchStatus = retroArchStatus,
+            )
+        1 ->
+            CompanionMediaTab(
+                snapshot = mediaSnapshot,
+                mediaController = mediaController,
+                installedApps = installedApps,
+            )
+        2 ->
+            TelemetryDashboardCard(
+                telemetry = telemetry,
+                retroArchStatus = retroArchStatus,
+                retroArchPort = state.retroArchPort,
+            )
+        3 ->
+            UnearnedRaChecklistCard(
+                game = state.activeGame,
+                achievements = achievements,
+                onCommand = onCommand,
+            )
+        else ->
+            QuickControlsCard(
+                state = state,
+                retroArchStatus = retroArchStatus,
+                onCommand = onCommand,
+            )
     }
 }
 

@@ -24,6 +24,7 @@ import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
+import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.onboarding.OnboardingChecklistStatus
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
@@ -126,6 +127,40 @@ internal fun BiosStage(
                 onOpenSettings = {
                     onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_ROMM))
                 },
+                onBack = onBack,
+            ),
+    )
+}
+
+@Composable
+internal fun GpuDriverStage(
+    deps: HostDeps,
+    onBack: () -> Unit,
+) {
+    val driverVm: GpuDriverViewModel = hiltViewModel()
+    val uiState by driverVm.uiState.collectAsStateWithLifecycle()
+    GpuDriverManagerScreen(
+        state = uiState,
+        actions =
+            GpuDriverActions(
+                onSelectFilter = driverVm::selectFilter,
+                onToggleUntagged = driverVm::toggleShowUntagged,
+                onRefresh = driverVm::refresh,
+                onPruneOld = driverVm::pruneOldDownloads,
+                onOpenFeedsEditor = driverVm::openFeedsEditor,
+                onDismissFeedsEditor = driverVm::dismissFeedsEditor,
+                onToggleFeed = driverVm::toggleFeed,
+                onAddFeed = driverVm::addCustomFeed,
+                onRemoveFeed = driverVm::removeFeed,
+                onRequestInstall = driverVm::openTargetPicker,
+                onConfirmInstallTargets = driverVm::installToTargets,
+                onDismissTargetPicker = driverVm::dismissTargetPicker,
+                onDismissSafHandoff = driverVm::dismissSafHandoff,
+                onLaunchEmulatorPackage = { pkg ->
+                    deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent)
+                },
+                onUninstallRecord = driverVm::uninstallRecord,
+                onRollbackRecord = driverVm::rollbackRecord,
                 onBack = onBack,
             ),
     )

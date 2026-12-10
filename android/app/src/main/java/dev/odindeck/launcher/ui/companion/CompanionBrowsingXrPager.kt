@@ -1,23 +1,40 @@
 package dev.odindeck.launcher.ui.companion
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.media.CompanionMediaController
+import dev.odindeck.launcher.core.media.MediaSessionSnapshot
+import dev.odindeck.launcher.data.apps.InstalledAppItem
 import kotlinx.coroutines.launch
 
 internal fun browsingCompanionLabelsFor(hasXrBeast: Boolean): List<String> =
@@ -33,28 +50,72 @@ internal fun CompanionBrowsingHost(
     onCommand: (CompanionCommand) -> Unit,
     onOpenAppDrawer: () -> Unit,
     modifier: Modifier = Modifier,
+    mediaSnapshot: MediaSessionSnapshot = MediaSessionSnapshot(),
+    mediaController: CompanionMediaController? = null,
+    installedApps: List<InstalledAppItem> = emptyList(),
 ) {
     val hasXrBeast = state.xrState?.isConnected == true
-    if (!hasXrBeast) {
-        CompanionBrowsingInspector(
-            game = state.focusedGame,
-            isDimmed = state.isDimmed,
-            onCommand = onCommand,
-            modifier = modifier,
-            onOpenAppDrawer = onOpenAppDrawer,
-        )
-        return
+    var showMediaSheet by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (!hasXrBeast) {
+                    CompanionBrowsingInspector(
+                        game = state.focusedGame,
+                        isDimmed = state.isDimmed,
+                        onCommand = onCommand,
+                        onOpenAppDrawer = onOpenAppDrawer,
+                    )
+                } else {
+                    CompanionBrowsingXrDeck(
+                        state = state,
+                        onCommand = onCommand,
+                        onOpenAppDrawer = onOpenAppDrawer,
+                    )
+                }
+            }
+            if (
+                shouldShowCompanionMiniPlayer(
+                    mode = state.mode,
+                    hasActiveSession = mediaSnapshot.activeSession != null,
+                    isOnMediaTab = showMediaSheet,
+                )
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    CompanionMiniPlayerStrip(
+                        snapshot = mediaSnapshot,
+                        mediaController = mediaController,
+                        onOpenFullMedia = { showMediaSheet = true },
+                    )
+                }
+            }
+        }
+        if (showMediaSheet) {
+            BrowsingMediaQuickSheet(
+                mediaSnapshot = mediaSnapshot,
+                mediaController = mediaController,
+                installedApps = installedApps,
+                onDismiss = { showMediaSheet = false },
+            )
+        }
     }
+}
+
+@Composable
+private fun CompanionBrowsingXrDeck(
+    state: CompanionDisplayState,
+    onCommand: (CompanionCommand) -> Unit,
+    onOpenAppDrawer: () -> Unit,
+) {
     val labels = remember { browsingCompanionLabelsFor(hasXrBeast = true) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { labels.size })
     val pagerScope = rememberCoroutineScope()
-    LaunchedEffect(hasXrBeast) {
-        pagerState.scrollToPage(0)
-    }
+    LaunchedEffect(Unit) { pagerState.scrollToPage(0) }
     Surface(
         color = Color.Black,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(12.dp),
@@ -83,6 +144,41 @@ internal fun CompanionBrowsingHost(
                         )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BrowsingMediaQuickSheet(
+    mediaSnapshot: MediaSessionSnapshot,
+    mediaController: CompanionMediaController?,
+    installedApps: List<InstalledAppItem>,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.85f))
+                .focusProperties { canFocus = false }
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(12.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Media Controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TouchCircleIconButton(Icons.Rounded.Close, "Close Media", highlighted = false, onClick = onDismiss)
+            }
+            CompanionMediaTab(
+                snapshot = mediaSnapshot,
+                mediaController = mediaController,
+                installedApps = installedApps,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

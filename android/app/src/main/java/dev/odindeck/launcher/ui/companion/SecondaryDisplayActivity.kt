@@ -51,6 +51,8 @@ import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.core.media.CompanionMediaController
+import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
@@ -99,6 +101,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
     @Inject
     lateinit var companionAppLauncher: CompanionAppLauncher
 
+    @Inject
+    lateinit var mediaController: CompanionMediaController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureImmersiveEdgeToEdge(this)
@@ -119,6 +124,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 telemetryReader = telemetryReader,
                 retroArchUdpClient = retroArchUdpClient,
                 installedAppsRepository = installedAppsRepository,
+                mediaController = mediaController,
                 isActivityHost = true,
                 onDisconnectFinish = { finish() },
             )
@@ -131,6 +137,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveFullscreen(window)
+        mediaController.refreshSessions()
         companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = currentDisplayId())
     }
 
@@ -166,6 +173,7 @@ class SecondaryDisplayPresentation(
     private val telemetryReader: DeviceTelemetryReader,
     private val retroArchUdpClient: RetroArchUdpClient,
     private val installedAppsRepository: InstalledAppsRepository? = null,
+    private val mediaController: CompanionMediaController? = null,
 ) : Presentation(context, display),
     LifecycleOwner,
     SavedStateRegistryOwner {
@@ -200,6 +208,7 @@ class SecondaryDisplayPresentation(
                         telemetryReader = telemetryReader,
                         retroArchUdpClient = retroArchUdpClient,
                         installedAppsRepository = installedAppsRepository,
+                        mediaController = mediaController,
                         isActivityHost = false,
                         onDisconnectFinish = { dismiss() },
                     )
@@ -248,11 +257,13 @@ internal fun CompanionScreenHost(
     isActivityHost: Boolean,
     onDisconnectFinish: () -> Unit,
     installedAppsRepository: InstalledAppsRepository? = null,
+    mediaController: CompanionMediaController? = null,
     modeOverride: CompanionMode? = null,
     onBlackoutNow: (() -> Unit)? = null,
 ) {
     val busState by sessionBus.state.collectAsStateWithLifecycle()
     val state = if (modeOverride != null) busState.copy(mode = modeOverride) else busState
+    val mediaSnapshot = mediaController?.state?.collectAsStateWithLifecycle()?.value ?: MediaSessionSnapshot()
     val prefsFlow = remember(themePackRepository) { themePackRepository.observePreferences() }
     val prefs by prefsFlow.collectAsStateWithLifecycle(initialValue = LauncherPreferences())
     val themePack = remember(prefs, themePackRepository) { themePackRepository.resolveThemePack(prefs) }
@@ -320,6 +331,8 @@ internal fun CompanionScreenHost(
             isAppDrawerOpen = isAppDrawerOpen,
             installedApps = installedApps,
             recentAppPackages = prefs.recentCompanionAppPackages,
+            mediaSnapshot = mediaSnapshot,
+            mediaController = mediaController,
             onPageChanged = sessionBus::updateActiveCardIndex,
             onCommand = dispatchCommand,
             onOpenAppDrawer = { isAppDrawerOpen = true },
@@ -343,6 +356,8 @@ internal fun CompanionRootScreen(
     isAppDrawerOpen: Boolean = false,
     installedApps: List<InstalledAppItem> = emptyList(),
     recentAppPackages: List<String> = emptyList(),
+    mediaSnapshot: MediaSessionSnapshot = MediaSessionSnapshot(),
+    mediaController: CompanionMediaController? = null,
     onOpenAppDrawer: () -> Unit = {},
     onDismissAppDrawer: () -> Unit = {},
     onLaunchCompanionApp: (String) -> Unit = {},
@@ -372,6 +387,9 @@ internal fun CompanionRootScreen(
                     state = state,
                     onCommand = onCommand,
                     onOpenAppDrawer = onOpenAppDrawer,
+                    mediaSnapshot = mediaSnapshot,
+                    mediaController = mediaController,
+                    installedApps = installedApps,
                 )
             CompanionMode.IN_GAME ->
                 CompanionInGameDeck(
@@ -382,6 +400,9 @@ internal fun CompanionRootScreen(
                     onPageChanged = onPageChanged,
                     onCommand = onCommand,
                     onOpenAppDrawer = onOpenAppDrawer,
+                    mediaSnapshot = mediaSnapshot,
+                    mediaController = mediaController,
+                    installedApps = installedApps,
                 )
         }
         CompanionAppDrawerSheet(

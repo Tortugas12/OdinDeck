@@ -16,6 +16,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.topjohnwu.superuser.Shell
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
@@ -155,6 +156,7 @@ class CompanionRuntime
         val companionAppLauncher: CompanionAppLauncher,
         val companionOverlayController: CompanionReturnOverlayController,
         val pcInputDispatcher: PcInputDispatcher,
+        val mediaController: CompanionMediaController,
     )
 
 @Singleton

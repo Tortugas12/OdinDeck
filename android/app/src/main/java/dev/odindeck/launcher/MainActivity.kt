@@ -244,6 +244,7 @@ class MainActivity : ComponentActivity() {
                 telemetryReader = telemetryReader,
                 retroArchUdpClient = companionRuntime.retroArchUdpClient,
                 installedAppsRepository = installedAppsRepository,
+                mediaController = companionRuntime.mediaController,
             )
         }
         companionRuntime.orchestrator.registerExternalMainPresentationFactory { activity, display ->

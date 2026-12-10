@@ -145,6 +145,7 @@ data class SettingsActions(
     val onPickThemesFolder: () -> Unit = {},
     val onScanLocalRoms: () -> Unit = {},
     val onOpenBiosManager: () -> Unit = {},
+    val onOpenGpuDriverManager: () -> Unit = {},
     val onOffloadSystemRoms: (canonicalSlug: String) -> Unit = {},
     val onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onResetPluginsToDefault: () -> Unit = {},

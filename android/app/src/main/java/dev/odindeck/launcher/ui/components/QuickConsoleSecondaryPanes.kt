@@ -34,10 +34,12 @@ internal fun resolveQuickConsoleSections(
     isScraping: Boolean,
     showPcStreaming: Boolean,
     showDisplays: Boolean,
+    showMedia: Boolean = false,
 ): List<QuickConsoleSection> =
     buildList {
         if (isScraping) add(QuickConsoleSection.ACTIVE_SCRAPE)
         add(QuickConsoleSection.QUICK_TOGGLES)
+        if (showMedia) add(QuickConsoleSection.MEDIA_NOW_PLAYING)
         if (showPcStreaming) add(QuickConsoleSection.PC_STREAMING)
         if (showDisplays) add(QuickConsoleSection.DISPLAYS)
         add(QuickConsoleSection.DISPLAY_AUDIO)
