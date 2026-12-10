@@ -123,8 +123,14 @@ class Rev22VitureBeastFixesTest {
     }
 
     @Test
-    fun `in-game companion card labels place viture beast first when connected and preserve 4 pages otherwise`() {
-        assertEquals(listOf("VITURE Beast", "Artwork", "Telemetry", "RA", "Controls"), cardLabelsFor(hasXrBeast = true))
-        assertEquals(listOf("Artwork", "Telemetry", "RA", "Controls"), cardLabelsFor(hasXrBeast = false))
+    fun `in-game companion card labels place viture beast first when connected and include media tab`() {
+        assertEquals(
+            listOf("VITURE Beast", "Artwork", "Media", "Telemetry", "RA", "Controls"),
+            cardLabelsFor(hasXrBeast = true),
+        )
+        assertEquals(
+            listOf("Artwork", "Media", "Telemetry", "RA", "Controls"),
+            cardLabelsFor(hasXrBeast = false),
+        )
     }
 }

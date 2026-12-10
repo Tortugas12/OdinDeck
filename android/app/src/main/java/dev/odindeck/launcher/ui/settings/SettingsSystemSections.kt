@@ -11,15 +11,23 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -295,6 +303,7 @@ private fun LazyListScope.smartStorageBreakdownItems(
 internal fun LazyListScope.emulatorsSettingsItems(
     emulators: List<ResolvedEmulator>,
     firstControlFocus: FocusRequester,
+    onOpenGpuDriverManager: () -> Unit = {},
 ) {
     val installedCount = emulators.count { it.isInstalled }
     item(key = "emu_header") {
@@ -303,11 +312,112 @@ internal fun LazyListScope.emulatorsSettingsItems(
             subtitle = "$installedCount of ${emulators.size} supported emulators installed on this device.",
         )
     }
-    itemsIndexed(emulators, key = { _, item -> "emu_${item.spec.id}" }) { index, item ->
-        EmulatorStatusRow(
-            item = item,
-            focusRequester = if (index == 0) firstControlFocus else null,
+    item(key = "emu_gpu_driver_manager") {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ConsoleTonalButton(
+                onClick = onOpenGpuDriverManager,
+                focusRequester = firstControlFocus,
+            ) {
+                Text("GPU Driver Manager")
+            }
+            Text(
+                text = "AdrenoTools / Turnip Vulkan drivers & emulator handoff",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    val groups = groupEmulatorsByConsole(emulators)
+    items(groups, key = { group -> "emu_cat_${group.category.name}" }) { group ->
+        CollapsibleEmulatorCategoryGroup(group = group)
+    }
+}
+
+@Composable
+private fun CollapsibleEmulatorCategoryGroup(group: EmulatorConsoleGroup) {
+    var expanded by remember(group.category) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConsoleCategoryHeaderRow(
+            group = group,
+            expanded = expanded,
+            onToggle = { expanded = !expanded },
         )
+        if (expanded) {
+            group.emulators.forEach { item ->
+                EmulatorStatusRow(
+                    item = item,
+                    focusRequester = null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleCategoryHeaderRow(
+    group: EmulatorConsoleGroup,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val installedCount = group.installedCount
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onToggle,
+                ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = 12.dp,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = group.category.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "$installedCount / ${group.emulators.size} installed",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (installedCount > 0) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "Collapse ${group.category.title}" else "Expand ${group.category.title}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -392,6 +502,13 @@ internal fun LazyListScope.appearanceSettingsItems(
             checked = prefs.showSystemBadgeOnTiles,
             focusRequester = if (themes.isEmpty()) firstControlFocus else null,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(showSystemBadgeOnTiles = v) } },
+        )
+    }
+    item(key = "app_quick_console_media_strip") {
+        ConsoleToggleRow(
+            label = "Show Media Strip in Quick Console",
+            checked = prefs.showQuickConsoleMediaStrip,
+            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(showQuickConsoleMediaStrip = v) } },
         )
     }
     appearanceLayoutAndIconItems(prefs = prefs, actions = actions)

@@ -48,6 +48,7 @@ internal data class HostDeps(
     val onPickRomFolder: () -> Unit,
     val onPickBiosFolder: () -> Unit,
     val onPickThemesFolder: () -> Unit,
+    val onPickDriversFolder: () -> Unit = {},
     val onEnsureNotificationPermission: () -> Unit,
     val onPickSystemIcon: (platformId: String, slug: String) -> Unit,
     val onMarkPcStreamLaunch: () -> Unit = {},
@@ -118,7 +119,8 @@ internal fun resolveHintBarLayout(
             GamepadHintBarLayout(leftPinned = listOf(GamepadHint("BACK", "Done", GamepadAction.BACK)))
         navState.currentDestination is TabDestination.GameDetail ||
             navState.currentDestination == TabDestination.StatsDashboard ||
-            navState.currentDestination == TabDestination.BiosBrowser ->
+            navState.currentDestination == TabDestination.BiosBrowser ||
+            navState.currentDestination == TabDestination.GpuDriverManager ->
             GamepadHintBarLayout(
                 leftPinned = listOf(GamepadHint("BACK", "Back", GamepadAction.BACK)),
                 contextual = listOf(GamepadHint("CONFIRM", "Select")),
@@ -357,6 +359,7 @@ internal fun buildHostSettingsActions(
         onPickThemesFolder = deps.onPickThemesFolder,
         onScanLocalRoms = { launcherVm.syncAllLibraries(localOnly = true) },
         onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.openBiosBrowser(navState)) },
+        onOpenGpuDriverManager = { onUpdateNav(ConsoleNavReducer.openGpuDriverManager(navState)) },
         onTogglePlugin = settingsVm::togglePlugin,
         onResetPluginsToDefault = settingsVm::resetPluginsToDefault,
         onToggleExternalPlugin = { pluginId, enabled ->

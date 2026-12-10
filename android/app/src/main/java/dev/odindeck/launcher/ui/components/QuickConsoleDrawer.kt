@@ -66,6 +66,8 @@ import dev.odindeck.launcher.core.device.DeviceQuickControlState
 import dev.odindeck.launcher.core.device.openCastSettings
 import dev.odindeck.launcher.core.device.openVpnSettings
 import dev.odindeck.launcher.core.display.HandheldExternalMode
+import dev.odindeck.launcher.core.media.CompanionMediaController
+import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginQuickActionId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -116,6 +118,8 @@ fun BoxScope.QuickConsoleDrawer(
     xrUi: QuickConsoleXrUiState? = null,
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
+    mediaController: CompanionMediaController? = null,
+    showMediaStrip: Boolean = true,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -168,6 +172,8 @@ fun BoxScope.QuickConsoleDrawer(
                         xrUi = xrUi,
                         allowRootHardware = allowRootHardware,
                         telemetry = telemetry,
+                        mediaController = mediaController,
+                        showMediaStrip = showMediaStrip,
                     ),
                 firstFocus = firstFocus,
                 onDrawerFocusChanged = { drawerHasFocus = it },
@@ -192,6 +198,8 @@ internal data class QuickDrawerShellInputs(
     val xrUi: QuickConsoleXrUiState?,
     val allowRootHardware: Boolean,
     val telemetry: DeviceTelemetrySnapshot?,
+    val mediaController: CompanionMediaController?,
+    val showMediaStrip: Boolean = true,
 )
 
 @Composable
@@ -256,6 +264,11 @@ private fun QuickDrawerSinglePane(
     modifier: Modifier = Modifier,
 ) {
     val effectiveScrape = ui.scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: ui.scrapeProgress
+    val mediaSnapshot =
+        ui.mediaController
+            ?.state
+            ?.collectAsStateWithLifecycle()
+            ?.value ?: MediaSessionSnapshot()
     val showWakePc = PluginQuickActionId.WAKE_PC in ui.quickActions
     val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in ui.quickActions
     val connectedXr = ui.xrUi?.takeIf { it.xrState.isConnected }
@@ -263,7 +276,8 @@ private fun QuickDrawerSinglePane(
     val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
     val showPcStreaming = showWakePc || showUsbAnywhere
     val showDisplays = showHandheldToggle || showCompanionBlackout
-    val sections = resolveQuickConsoleSections(effectiveScrape.isRunning, showPcStreaming, showDisplays)
+    val showMedia = ui.mediaController != null && shouldShowQuickConsoleMediaStrip(mediaSnapshot, ui.showMediaStrip)
+    val sections = resolveQuickConsoleSections(effectiveScrape.isRunning, showPcStreaming, showDisplays, showMedia)
 
     val contentScrollState = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
@@ -310,6 +324,7 @@ private fun QuickDrawerSinglePane(
                 section = section,
                 ui = ui,
                 effectiveScrape = effectiveScrape,
+                mediaSnapshot = mediaSnapshot,
                 deviceState = deviceState,
                 aynState = aynState,
                 firstFocus = firstFocus,
@@ -327,6 +342,7 @@ private fun QuickDrawerSectionItem(
     section: QuickConsoleSection,
     ui: QuickDrawerShellInputs,
     effectiveScrape: LibraryScrapeProgress,
+    mediaSnapshot: MediaSessionSnapshot,
     deviceState: DeviceQuickControlState,
     aynState: AynHardwareState,
     firstFocus: FocusRequester,
@@ -357,6 +373,11 @@ private fun QuickDrawerSectionItem(
                 onFirstFocused = onFirstFocused,
                 actions = deviceActions,
                 callbacks = callbacks,
+            )
+        QuickConsoleSection.MEDIA_NOW_PLAYING ->
+            QuickConsoleMediaStrip(
+                snapshot = mediaSnapshot,
+                mediaController = ui.mediaController,
             )
         QuickConsoleSection.PC_STREAMING ->
             QuickConsolePcStreamingCard(

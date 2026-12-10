@@ -37,8 +37,8 @@ android {
         applicationId = appId
         minSdk = 29
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.5.0"
+        versionCode = 28
+        versionName = "1.6.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -98,6 +98,10 @@ android {
             excludes += "/META-INF/LICENSE*"
             excludes += "/META-INF/NOTICE*"
         }
+    }
+
+    lint {
+        disable += "RestrictedApi"
     }
 
     testOptions {

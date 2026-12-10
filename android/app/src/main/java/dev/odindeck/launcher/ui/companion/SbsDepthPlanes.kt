@@ -97,8 +97,7 @@ class SbsStereoLayerController(
         notifyDirty()
     }
 
-    internal fun entriesFor(plane: SbsDepthPlane): List<RegisteredPlaneEntry> =
-        registered.values.filter { it.plane == plane }
+    internal fun entriesFor(plane: SbsDepthPlane): List<RegisteredPlaneEntry> = registered.values.filter { it.plane == plane }
 
     internal fun resolveOffsetInViewport(childCoordinates: LayoutCoordinates?): Offset {
         val root = viewportCoordinates?.takeIf { it.isAttached } ?: return Offset.Zero

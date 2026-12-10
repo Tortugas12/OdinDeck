@@ -38,6 +38,8 @@ import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
+import dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence
+import dev.odindeck.launcher.data.drivers.GpuDriverUpdateWorker
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.LauncherViewModel
@@ -59,6 +61,7 @@ import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -100,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    private val openGpuDriverEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
@@ -149,6 +153,16 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val pickDriversFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                safHelper.persistTreePermission(uri)
+                settingsViewModel.updatePreferences {
+                    it.copy(gpuDriverSafTreeUri = uri.toString())
+                }
+            }
+        }
+
     private val pickSystemIconLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             val target = pendingSystemIconTarget ?: return@registerForActivityResult
@@ -187,6 +201,14 @@ class MainActivity : ComponentActivity() {
         companionRuntime.orchestrator.attachHostActivity(this)
         registerPresentationFactories()
 
+        lifecycleScope.launch {
+            val rawCadence = themePackRepository.observePreferences().first().gpuDriverUpdateCadence
+            val cadence =
+                GpuDriverUpdateCadence.entries.firstOrNull {
+                    it.name.equals(rawCadence, ignoreCase = true)
+                } ?: GpuDriverUpdateCadence.DAILY
+            runCatching { GpuDriverUpdateWorker.schedule(applicationContext, cadence) }
+        }
         lifecycleScope.launch {
             themePackRepository.observePreferences().collect { prefs ->
                 swapNintendoButtons = prefs.swapNintendoButtons
@@ -229,6 +251,9 @@ class MainActivity : ComponentActivity() {
             if (!isFinishing && !isDestroyed) {
                 applyImmersiveFullscreen(window)
                 companionRuntime.orchestrator.start()
+                if (intent?.getBooleanExtra(EXTRA_OPEN_GPU_DRIVERS, false) == true) {
+                    openGpuDriverEvents.tryEmit(Unit)
+                }
             }
         }
     }
@@ -244,6 +269,7 @@ class MainActivity : ComponentActivity() {
                 telemetryReader = telemetryReader,
                 retroArchUdpClient = companionRuntime.retroArchUdpClient,
                 installedAppsRepository = installedAppsRepository,
+                mediaController = companionRuntime.mediaController,
             )
         }
         companionRuntime.orchestrator.registerExternalMainPresentationFactory { activity, display ->
@@ -262,6 +288,7 @@ class MainActivity : ComponentActivity() {
             gamepadActions = gamepadActions,
             resumeEvents = resumeEvents,
             focusRecoveryEvents = focusRecoveryEvents,
+            openGpuDriverEvents = openGpuDriverEvents,
             onLaunchIntent = ::launchExternalIntentSafely,
             onRequestHomeRole = ::requestDefaultHomeRole,
             onOpenDeviceSettings = ::openAndroidDeviceSettings,
@@ -269,6 +296,7 @@ class MainActivity : ComponentActivity() {
             onPickRomFolder = { pickRomFolderLauncher.launch(null) },
             onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
             onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+            onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
             onEnsureNotificationPermission = ::ensureNotificationPermission,
             onPickSystemIcon = { platformId, slug ->
                 pendingSystemIconTarget = platformId to slug
@@ -331,6 +359,7 @@ class MainActivity : ComponentActivity() {
         applyImmersiveFullscreen(window)
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.externalPluginBridge.refresh()
+        companionRuntime.mediaController.refreshSessions()
         val preClearState = companionRuntime.sessionBus.state.value
         val hadCompanionOnDefault = preClearState.activeCompanionAppDisplayId == Display.DEFAULT_DISPLAY
         companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
@@ -372,6 +401,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_GPU_DRIVERS, false)) {
+            openGpuDriverEvents.tryEmit(Unit)
+            return
+        }
         if (intent.getBooleanExtra(EXTRA_REFOCUS_MAIN_DISPLAY, false)) {
             focusRecoveryEvents.tryEmit(Unit)
             return
@@ -501,6 +534,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_RETURN_TO_COMPANION = "dev.odindeck.launcher.extra.RETURN_TO_COMPANION"
         const val EXTRA_REFOCUS_EXTERNAL_GAME = "dev.odindeck.launcher.extra.REFOCUS_EXTERNAL_GAME"
         const val EXTRA_REFOCUS_MAIN_DISPLAY = "dev.odindeck.launcher.extra.REFOCUS_MAIN_DISPLAY"
+        const val EXTRA_OPEN_GPU_DRIVERS = "dev.odindeck.launcher.OPEN_GPU_DRIVERS"
     }
 }
 

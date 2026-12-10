@@ -161,9 +161,11 @@ class Rev24CompanionAppLauncherTest {
         val xrLabels = cardLabelsFor(hasXrBeast = true)
         assertEquals("VITURE Beast", xrLabels[0])
         assertEquals("Artwork", xrLabels[1])
+        assertEquals("Media", xrLabels[2])
 
         val standardLabels = cardLabelsFor(hasXrBeast = false)
         assertEquals("Artwork", standardLabels[0])
+        assertEquals("Media", standardLabels[1])
     }
 
     @Test

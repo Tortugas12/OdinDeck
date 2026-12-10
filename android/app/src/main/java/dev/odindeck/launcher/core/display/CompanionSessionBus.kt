@@ -174,7 +174,7 @@ class CompanionSessionBus
         }
 
         fun updateActiveCardIndex(index: Int) {
-            val maxIndex = if (mutableState.value.xrState?.isConnected == true) 4 else 3
+            val maxIndex = if (mutableState.value.xrState?.isConnected == true) 5 else 4
             val clamped = index.coerceIn(0, maxIndex)
             mutableState.update { current ->
                 if (current.activeCardIndex == clamped) current else current.copy(activeCardIndex = clamped)

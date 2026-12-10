@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
@@ -64,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
@@ -99,6 +101,7 @@ fun ConsoleHudBar(
     showTailscaleBadge: Boolean = true,
     scrapeProgress: LibraryScrapeProgress = LibraryScrapeProgress(),
     scrapeProgressFlow: StateFlow<LibraryScrapeProgress>? = null,
+    mediaStateFlow: StateFlow<MediaSessionSnapshot>? = null,
     onPrevTab: () -> Unit = {},
     onNextTab: () -> Unit = {},
     onOpenAppDrawer: () -> Unit = {},
@@ -156,6 +159,7 @@ fun ConsoleHudBar(
                         activeDownloadCount = activeDownloadCount,
                         scrapeProgress = scrapeProgress,
                         scrapeProgressFlow = scrapeProgressFlow,
+                        mediaStateFlow = mediaStateFlow,
                         tailscaleConnected = tailscaleConnected && showTailscaleBadge,
                         wifiConnected = wifiConnected,
                         batteryPercent = batteryState.first,
@@ -287,6 +291,7 @@ private data class HudStatusInfo(
     val activeDownloadCount: Int,
     val scrapeProgress: LibraryScrapeProgress,
     val scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
+    val mediaStateFlow: StateFlow<MediaSessionSnapshot>?,
     val tailscaleConnected: Boolean,
     val wifiConnected: Boolean,
     val batteryPercent: Int,
@@ -311,6 +316,10 @@ private fun SystemStatusCluster(
             activeDownloadCount = status.activeDownloadCount,
             scrapeProgress = status.scrapeProgress,
             scrapeProgressFlow = status.scrapeProgressFlow,
+        )
+        HudMediaNowPlayingPill(
+            mediaStateFlow = status.mediaStateFlow,
+            onOpenQuickDrawer = onOpenQuickDrawer,
         )
         if (status.tailscaleConnected) {
             TailscaleHudBadge()
@@ -367,6 +376,43 @@ private fun SystemStatusCluster(
             contentDescription = "Settings",
             onClick = onOpenSettings,
         )
+    }
+}
+
+@Composable
+private fun HudMediaNowPlayingPill(
+    mediaStateFlow: StateFlow<MediaSessionSnapshot>?,
+    onOpenQuickDrawer: () -> Unit,
+) {
+    val active = mediaStateFlow?.collectAsStateWithLifecycle()?.value?.activeSession
+    if (active?.isPlaying != true) return
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .focusProperties { canFocus = false }
+                .pointerInput(onOpenQuickDrawer) { detectTapGestures { onOpenQuickDrawer() } },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = "Now Playing",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = "♪",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
     }
 }
 

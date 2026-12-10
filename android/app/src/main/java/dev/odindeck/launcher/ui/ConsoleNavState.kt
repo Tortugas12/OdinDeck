@@ -24,6 +24,9 @@ sealed interface TabDestination {
 
     @Immutable
     data object BiosBrowser : TabDestination
+
+    @Immutable
+    data object GpuDriverManager : TabDestination
 }
 
 enum class BackEffect {
@@ -64,7 +67,8 @@ data class ConsoleNavState(
                 settingsSection == null &&
                 currentDestination !is TabDestination.GameDetail &&
                 currentDestination !is TabDestination.StatsDashboard &&
-                currentDestination !is TabDestination.BiosBrowser
+                currentDestination !is TabDestination.BiosBrowser &&
+                currentDestination !is TabDestination.GpuDriverManager
 
     val supportsFilterBar: Boolean
         get() =
@@ -76,6 +80,7 @@ data class ConsoleNavState(
                     is TabDestination.GameDetail -> false
                     TabDestination.StatsDashboard -> false
                     TabDestination.BiosBrowser -> false
+                    TabDestination.GpuDriverManager -> false
                 }
 
     val screenKey: String
@@ -90,6 +95,7 @@ data class ConsoleNavState(
                         is TabDestination.GameDetail -> "detail:${dest.gameId}"
                         TabDestination.StatsDashboard -> "stats_dashboard"
                         TabDestination.BiosBrowser -> "bios_browser"
+                        TabDestination.GpuDriverManager -> "gpu_driver_manager"
                     }
             }
 
@@ -288,6 +294,18 @@ object ConsoleNavReducer {
     fun openBiosBrowser(state: ConsoleNavState): ConsoleNavState {
         val existing = state.currentTabStack
         val target = TabDestination.BiosBrowser
+        val updatedStack = if (existing.lastOrNull() == target) existing else existing + target
+        return state.copy(
+            tabStacks = state.tabStacks + (state.activeTab to updatedStack),
+            showFilterBar = false,
+            settingsSection = null,
+            lastTransitionForward = true,
+        )
+    }
+
+    fun openGpuDriverManager(state: ConsoleNavState): ConsoleNavState {
+        val existing = state.currentTabStack
+        val target = TabDestination.GpuDriverManager
         val updatedStack = if (existing.lastOrNull() == target) existing else existing + target
         return state.copy(
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),

@@ -54,6 +54,7 @@ internal fun rememberActiveConsoleSlug(
                 }.collectAsStateWithLifecycle(initialValue = null).value
             TabDestination.StatsDashboard,
             TabDestination.BiosBrowser,
+            TabDestination.GpuDriverManager,
             -> null
             is TabDestination.Root -> {
                 val focusedGameSlug by
