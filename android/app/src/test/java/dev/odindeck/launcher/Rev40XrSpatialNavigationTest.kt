@@ -8,9 +8,9 @@ import dev.odindeck.launcher.ui.xr.resolveXmbColumns
 import dev.odindeck.launcher.ui.xr.resolveXmbItemPlane
 import dev.odindeck.launcher.ui.xr.stepCarouselIndex
 import dev.odindeck.launcher.ui.xr.stepHomeCategory
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class Rev40XrSpatialNavigationTest {
     @Test

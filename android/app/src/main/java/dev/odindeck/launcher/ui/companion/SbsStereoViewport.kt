@@ -93,8 +93,11 @@ fun SbsStereoViewport(
                 Modifier
                     .fillMaxSize()
                     .drawWithContent {
-                        controller.beginFrame()
+                        // Subscribe outer stereo compositor to draw-only invalidations from child planes/fallbackLayer.
+                        controller.compositeRevision
+                        controller.isCompositingOuter = true
                         drawContent()
+                        controller.isCompositingOuter = false
                         val halfW = size.width / 2f
                         drawStereoEye(
                             clipLeft = 0f,
@@ -124,6 +127,7 @@ fun SbsStereoViewport(
                         .onGloballyPositioned { controller.viewportCoordinates = it }
                         .drawWithContent {
                             fallbackLayer.record { this@drawWithContent.drawContent() }
+                            controller.notifyDirty()
                         },
             ) {
                 CompositionLocalProvider(
@@ -155,9 +159,10 @@ private fun DrawScope.drawStereoEye(
                 }
             }
             controller.entriesFor(plane).forEach { entry ->
+                val offset = controller.resolveOffsetInViewport(entry.childCoordinates)
                 translate(
-                    left = eyeOffsetX + planeShift + entry.offsetInViewport.x,
-                    top = entry.offsetInViewport.y,
+                    left = eyeOffsetX + planeShift + offset.x,
+                    top = offset.y,
                 ) {
                     drawLayer(entry.layer)
                 }

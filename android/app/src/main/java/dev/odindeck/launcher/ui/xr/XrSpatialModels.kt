@@ -90,7 +90,7 @@ data class XrSpatialXmbAnchor(
 
 @Immutable
 data class XrSpatialXmbState(
-    val anchor: XrSpatialXmbAnchor,
+    val anchor: XrSpatialXmbAnchor? = null,
     val games: List<GameItem>,
     val gridColumns: Int,
     val emptyTitle: String = "No games in this library",
@@ -106,7 +106,10 @@ data class XrSpatialXmbActions(
     val onEmptyAction: () -> Unit = {},
 )
 
-fun resolveXmbColumns(gridColumns: Int): Int = gridColumns.coerceIn(3, 4)
+fun resolveXmbColumns(
+    gridColumns: Int,
+    hasAnchor: Boolean = true,
+): Int = if (hasAnchor) gridColumns.coerceIn(3, 4) else 5
 
 fun computeCarouselCardPose(
     offset: Int,

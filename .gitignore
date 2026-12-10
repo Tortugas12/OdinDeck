@@ -1,3 +1,6 @@
+# Local audit artifacts
+test_artifacts/
+
 # Gradle & Build outputs
 .gradle/
 .kotlin/

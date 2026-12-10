@@ -2,7 +2,10 @@ package dev.odindeck.launcher.ui.companion
 
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
@@ -12,7 +15,6 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import java.util.EnumMap
 
 /**
  * Ordered stereo depth planes for the 6-plane Full-SBS compositor (Plane 0 = farthest, Plane 5 = closest).
@@ -44,23 +46,37 @@ fun resolveSpatial3dLayoutActive(
     xrSpatial3dLayoutEnabled: Boolean,
 ): Boolean = isSbsStereoActive && xrSpatial3dLayoutEnabled
 
-internal data class RecordedPlaneEntry(
+internal class RegisteredPlaneEntry(
+    var plane: SbsDepthPlane,
     val layer: GraphicsLayer,
-    val offsetInViewport: Offset,
+    var childCoordinates: LayoutCoordinates? = null,
 )
 
 /**
- * Coordinates per-plane [GraphicsLayer] recording and frame-start clearing inside [SbsStereoViewport].
+ * Coordinates persistent per-plane [GraphicsLayer] recording and outer-viewport invalidation inside [SbsStereoViewport].
  */
 class SbsStereoLayerController(
     private val graphicsContext: GraphicsContext,
 ) {
     internal var viewportCoordinates: LayoutCoordinates? = null
-    private val nodeLayers = HashMap<Any, GraphicsLayer>()
-    private val frameEntries = EnumMap<SbsDepthPlane, MutableList<RecordedPlaneEntry>>(SbsDepthPlane::class.java)
+    internal var isCompositingOuter: Boolean = false
+    internal var compositeRevision by mutableLongStateOf(0L)
+        private set
+    private val registered = LinkedHashMap<Any, RegisteredPlaneEntry>()
 
-    internal fun beginFrame() {
-        frameEntries.values.forEach { it.clear() }
+    internal fun notifyDirty() {
+        if (!isCompositingOuter) {
+            compositeRevision += 1L
+        }
+    }
+
+    internal fun updateCoordinates(
+        nodeId: Any,
+        coordinates: LayoutCoordinates,
+    ) {
+        val entry = registered[nodeId] ?: return
+        entry.childCoordinates = coordinates
+        notifyDirty()
     }
 
     internal fun recordIntoPlane(
@@ -69,30 +85,37 @@ class SbsStereoLayerController(
         childCoordinates: LayoutCoordinates?,
         drawScope: ContentDrawScope,
     ) {
-        val layer = nodeLayers.getOrPut(nodeId) { graphicsContext.createGraphicsLayer() }
-        val offset = resolveOffsetInViewport(childCoordinates)
+        val entry =
+            registered.getOrPut(nodeId) {
+                RegisteredPlaneEntry(plane = plane, layer = graphicsContext.createGraphicsLayer())
+            }
+        entry.plane = plane
+        if (childCoordinates != null) entry.childCoordinates = childCoordinates
         with(drawScope) {
-            layer.record { drawScope.drawContent() }
+            entry.layer.record { drawScope.drawContent() }
         }
-        frameEntries.getOrPut(plane) { mutableListOf() }.add(RecordedPlaneEntry(layer, offset))
+        notifyDirty()
     }
 
-    internal fun entriesFor(plane: SbsDepthPlane): List<RecordedPlaneEntry> = frameEntries[plane].orEmpty()
+    internal fun entriesFor(plane: SbsDepthPlane): List<RegisteredPlaneEntry> =
+        registered.values.filter { it.plane == plane }
 
-    internal fun releaseNode(nodeId: Any) {
-        nodeLayers.remove(nodeId)?.let { graphicsContext.releaseGraphicsLayer(it) }
-    }
-
-    internal fun releaseAll() {
-        nodeLayers.values.forEach { graphicsContext.releaseGraphicsLayer(it) }
-        nodeLayers.clear()
-        frameEntries.clear()
-    }
-
-    private fun resolveOffsetInViewport(childCoordinates: LayoutCoordinates?): Offset {
+    internal fun resolveOffsetInViewport(childCoordinates: LayoutCoordinates?): Offset {
         val root = viewportCoordinates?.takeIf { it.isAttached } ?: return Offset.Zero
         val child = childCoordinates?.takeIf { it.isAttached } ?: return Offset.Zero
         return root.localPositionOf(child, Offset.Zero)
+    }
+
+    internal fun releaseNode(nodeId: Any) {
+        registered.remove(nodeId)?.let {
+            graphicsContext.releaseGraphicsLayer(it.layer)
+            notifyDirty()
+        }
+    }
+
+    internal fun releaseAll() {
+        registered.values.forEach { graphicsContext.releaseGraphicsLayer(it.layer) }
+        registered.clear()
     }
 }
 
@@ -115,8 +138,10 @@ fun Modifier.sbsDepthPlane(plane: SbsDepthPlane): Modifier =
             onDispose { controller.releaseNode(nodeId) }
         }
         this
-            .onGloballyPositioned { childCoords.value = it }
-            .drawWithContent {
+            .onGloballyPositioned { coords ->
+                childCoords.value = coords
+                controller.updateCoordinates(nodeId, coords)
+            }.drawWithContent {
                 controller.recordIntoPlane(
                     plane = plane,
                     nodeId = nodeId,

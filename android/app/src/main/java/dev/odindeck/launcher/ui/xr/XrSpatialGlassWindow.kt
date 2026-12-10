@@ -11,16 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +35,6 @@ import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 
-private val SpatialGlassSurface = Color(0xD9101520)
 private val EmptyGlassSurface = Color(0xCC111622)
 
 @Composable
@@ -46,36 +42,13 @@ fun XrSpatialGlassWindow(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    val entranceScale by animateFloatAsState(
-        targetValue = if (entered) 1f else 0.96f,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
-        label = "xr_glass_window_scale",
-    )
-    val entranceAlpha by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 340f),
-        label = "xr_glass_window_alpha",
-    )
-    val shape = RoundedCornerShape(24.dp)
-    val borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(
             modifier =
                 Modifier
+                    .widthIn(max = 1160.dp)
                     .fillMaxSize()
-                    .padding(top = 74.dp, start = 56.dp, end = 56.dp, bottom = 24.dp)
-                    .sbsDepthPlane(SbsDepthPlane.BACKGROUND_ROWS)
-                    .graphicsLayer {
-                        scaleX = entranceScale
-                        scaleY = entranceScale
-                        alpha = entranceAlpha
-                    }.clip(shape)
-                    .background(SpatialGlassSurface)
-                    .border(BorderStroke(1.dp, borderColor), shape),
+                    .padding(top = 12.dp, start = 48.dp, end = 48.dp, bottom = 20.dp),
         ) {
             content()
         }
@@ -164,8 +137,8 @@ internal fun XmbLeftAnchorCard(
     Column(
         modifier =
             modifier
-                .padding(start = 28.dp)
-                .width(164.dp)
+                .padding(start = 36.dp)
+                .width(210.dp)
                 .sbsDepthPlane(SbsDepthPlane.HUD_ANCHOR)
                 .graphicsLayer {
                     translationX = slidePx
@@ -179,7 +152,7 @@ internal fun XmbLeftAnchorCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (!anchor.slug.isNullOrBlank()) {
-            SystemIconBadge(slug = anchor.slug, customIconPath = anchor.customIconPath, size = 76.dp)
+            SystemIconBadge(slug = anchor.slug, customIconPath = anchor.customIconPath, size = 104.dp)
         }
         Text(
             text = anchor.title,

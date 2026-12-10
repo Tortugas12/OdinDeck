@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Build
 import android.view.View
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,9 +38,7 @@ import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.resolveCouchModeScale
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
-import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
-import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
@@ -256,7 +256,7 @@ private fun OdinDeckShell(
     DisableDefaultFocusHighlight()
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = if (spatial3dActive) Color.Black else MaterialTheme.colorScheme.background,
+        color = if (spatial3dActive) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -269,12 +269,16 @@ private fun OdinDeckShell(
                     targetState = navState,
                     contentKey = { it.screenKey },
                     transitionSpec = {
-                        val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
-                        if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
-                            OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
+                        if (spatial3dActive) {
+                            EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
-                                OdinDeckMotion.tabExit(targetState.lastTransitionForward)
+                            val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
+                            if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
+                                OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
+                            } else {
+                                OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
+                                    OdinDeckMotion.tabExit(targetState.lastTransitionForward)
+                            }
                         }
                     },
                     label = "console_screen_stage",
@@ -330,11 +334,7 @@ private fun ShellBackdrop(
     heroUrlFlow: kotlinx.coroutines.flow.StateFlow<String?>,
     spatial3dActive: Boolean,
 ) {
-    if (spatial3dActive) {
-        Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP)) {
-            HeroBackdrop(heroUrlFlow = heroUrlFlow)
-        }
-    } else {
+    if (!spatial3dActive) {
         HeroBackdrop(heroUrlFlow = heroUrlFlow)
     }
 }
@@ -346,18 +346,7 @@ private fun isSpatialXmbDestination(dest: TabDestination): Boolean =
 private fun shouldShowHintBar(
     navState: ConsoleNavState,
     spatial3dActive: Boolean,
-): Boolean {
-    if (navState.showOnboarding) return false
-    if (!spatial3dActive || navState.isSettingsOpen) return true
-    return when (val dest = navState.currentDestination) {
-        is TabDestination.SystemCatalog -> false
-        is TabDestination.Root ->
-            dest.tab != ConsoleTab.HOME &&
-                dest.tab != ConsoleTab.SYSTEMS &&
-                dest.tab != ConsoleTab.ALL_GAMES
-        else -> true
-    }
-}
+): Boolean = !navState.showOnboarding && !spatial3dActive
 
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,13 +38,15 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
+import kotlin.math.roundToInt
 
-private val CarouselCardSize = 180.dp
-private val CarouselCardSpacing = 216.dp
+private val CarouselCardSize = 248.dp
+private val CarouselCardSpacing = 296.dp
 private val CarouselCardBg = Color(0xFF141A26)
 
 @Composable
@@ -161,9 +164,9 @@ private fun CarouselCard(
     Box(
         modifier =
             Modifier
+                .offset { IntOffset(tx.roundToInt(), 0) }
                 .sbsDepthPlane(pose.depthPlane)
                 .graphicsLayer {
-                    translationX = tx
                     scaleX = scale
                     scaleY = scale
                     rotationY = rotY
@@ -180,7 +183,7 @@ private fun CarouselCard(
             is XrCarouselItem.Game ->
                 SpatialArtworkOrTitle(item.game.effectiveCover ?: item.game.effectiveHero, item.title)
             is XrCarouselItem.Platform ->
-                SystemIconBadge(slug = item.platform.slug, customIconPath = item.platform.customIconPath, size = 92.dp)
+                SystemIconBadge(slug = item.platform.slug, customIconPath = item.platform.customIconPath, size = 124.dp)
             is XrCarouselItem.Collection ->
                 SpatialArtworkOrTitle(item.coverUrl, item.name)
         }
@@ -200,7 +203,14 @@ private fun handleCarouselKey(
         Key.DirectionRight -> stepCarousel(safeIndex, 1, state.items.size, actions)
         Key.DirectionUp -> stepCategoryIfPresent(state.homeCategory, -1, actions)
         Key.DirectionDown -> stepCategoryIfPresent(state.homeCategory, 1, actions)
-        Key.Enter, Key.DirectionCenter, Key.ButtonA -> true.also { focusedItem?.let(actions.onSelectItem) }
+        Key.Enter, Key.DirectionCenter, Key.ButtonA ->
+            true.also {
+                if (focusedItem != null) {
+                    actions.onSelectItem(focusedItem)
+                } else if (state.items.isEmpty()) {
+                    actions.onEmptyAction()
+                }
+            }
         Key.ButtonX -> true.also { (focusedItem as? XrCarouselItem.Game)?.let { actions.onQuickActionGame(it.game) } }
         else -> false
     }

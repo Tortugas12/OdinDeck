@@ -476,7 +476,7 @@ private fun SpatialAllGamesStage(
     XrSpatialXmbStage(
         state =
             XrSpatialXmbState(
-                anchor = XrSpatialXmbAnchor(title = "All Games", subtitle = "${games.size} games"),
+                anchor = null,
                 games = games,
                 gridColumns = gridColumns,
             ),
