@@ -57,6 +57,7 @@ import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SystemIconTile
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
@@ -134,7 +135,12 @@ fun SystemsScreen(
         } else {
             SystemsGrid(
                 platforms = platforms,
-                gridColumns = resolveEffectiveGridColumns(gridColumns),
+                gridColumns =
+                    resolveEffectiveGridColumns(
+                        gridColumns,
+                        isSystemsScreen = true,
+                        isCompactPortrait = rememberIsCompactPortrait(),
+                    ),
                 onOpenPlatform = onOpenPlatform,
                 onFocusPlatform = onFocusPlatform,
                 onEditPlatform = openEdit,
@@ -282,15 +288,18 @@ private fun SystemIconActionDialog(
     onDismiss: () -> Unit,
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
+    val isCompactPortrait = rememberIsCompactPortrait()
     val primaryFocus = rememberDialogInitialFocusRequester(platform.id)
+    val dialogSizeModifier =
+        if (isCompactPortrait) {
+            Modifier.fillMaxWidth(0.92f).widthIn(max = 500.dp)
+        } else {
+            Modifier.fillMaxWidth(0.60f).widthIn(min = 420.dp, max = 500.dp)
+        }
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier =
-            Modifier
-                .fillMaxWidth(0.60f)
-                .widthIn(min = 420.dp, max = 500.dp)
-                .consoleDialogKeys(swapNintendo, onDismiss),
+        modifier = dialogSizeModifier.consoleDialogKeys(swapNintendo, onDismiss),
         title = { Text("${platform.name} Options", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(

@@ -74,6 +74,7 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SquareGameTile
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
@@ -232,11 +233,9 @@ private fun HomeHeroOverviewRow(
     actions: HomeActions,
     onRecordFocus: (String) -> Unit,
 ) {
+    val isCompactPortrait = rememberIsCompactPortrait()
     if (activeSpotlight != null) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(178.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        val spotlightBanner: @Composable (Modifier) -> Unit = { bannerModifier ->
             SpotlightQuickResumeBanner(
                 game = activeSpotlight,
                 primaryFocusRequester = if (restoredTargetId == FOCUS_SPOTLIGHT_PRIMARY) initialFocus else null,
@@ -253,8 +252,10 @@ private fun HomeHeroOverviewRow(
                     actions.onFocusGame(activeSpotlight)
                     actions.onFocusHero(activeSpotlight.effectiveHero ?: activeSpotlight.effectiveCover)
                 },
-                modifier = Modifier.weight(0.56f).fillMaxHeight(),
+                modifier = bannerModifier,
             )
+        }
+        val overviewPanel: @Composable (Modifier) -> Unit = { panelModifier ->
             CompactLibraryOverviewPanel(
                 stats = combinedStats,
                 isSyncing = isSyncing,
@@ -264,8 +265,25 @@ private fun HomeHeroOverviewRow(
                 onStatsFocused = { onRecordFocus(FOCUS_OVERVIEW_STATS) },
                 syncFocusRequester = if (restoredTargetId == FOCUS_SYNC_LIBRARIES) initialFocus else null,
                 onSyncFocused = { onRecordFocus(FOCUS_SYNC_LIBRARIES) },
-                modifier = Modifier.weight(0.44f).fillMaxHeight(),
+                modifier = panelModifier,
             )
+        }
+        if (isCompactPortrait) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                spotlightBanner(Modifier.fillMaxWidth().height(178.dp))
+                overviewPanel(Modifier.fillMaxWidth().height(168.dp))
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(178.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                spotlightBanner(Modifier.weight(0.56f).fillMaxHeight())
+                overviewPanel(Modifier.weight(0.44f).fillMaxHeight())
+            }
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

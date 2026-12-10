@@ -39,6 +39,7 @@ internal fun ConsoleScreenStage(
             when (val dest = navState.currentDestination) {
                 is TabDestination.GameDetail -> GameDetailStage(dest.gameId, deps, onUpdateModal, onBack)
                 TabDestination.StatsDashboard -> StatsDashboardStage(navState, deps, onUpdateNav, onBack)
+                TabDestination.BiosBrowser -> BiosStage(navState, deps, onUpdateNav, onBack)
                 is TabDestination.SystemCatalog ->
                     SystemCatalogStage(
                         platformId = dest.platformId,

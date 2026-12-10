@@ -368,9 +368,8 @@ internal fun CompanionRootScreen(
                     onWakeOverride = { onCommand(CompanionCommand.WakeFromYield) },
                 )
             CompanionMode.BROWSING ->
-                CompanionBrowsingInspector(
-                    game = state.focusedGame,
-                    isDimmed = state.isDimmed,
+                CompanionBrowsingHost(
+                    state = state,
                     onCommand = onCommand,
                     onOpenAppDrawer = onOpenAppDrawer,
                 )

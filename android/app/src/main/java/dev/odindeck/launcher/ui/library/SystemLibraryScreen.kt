@@ -44,6 +44,7 @@ import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
@@ -157,7 +158,7 @@ fun SystemLibraryScreen(
             LibraryGamesGrid(
                 screenKey = screenKey,
                 games = games,
-                gridColumns = resolveEffectiveGridColumns(gridColumns),
+                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
                 extraRestoreEpoch = filterCloseEpoch,
                 onOpenGame = onOpenGame,
                 onFocusGame = onFocusGame,

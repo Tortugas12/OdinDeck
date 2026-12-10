@@ -20,12 +20,11 @@ object PluginRegistry {
                 capabilities =
                     setOf(
                         PluginCapability.LIBRARY_SOURCE,
-                        PluginCapability.HUD_TAB,
                         PluginCapability.SETTINGS_PAGE,
                         PluginCapability.SESSION_HOOK,
                     ),
                 settingsSectionKey = ConsoleNavState.SECTION_ROMM,
-                badgeNote = "Controls BIOS tab",
+                badgeNote = "BIOS manager in Settings -> Storage",
             ),
             PluginManifest(
                 id = PluginId.PC_STREAMING,
@@ -147,7 +146,7 @@ object PluginRegistry {
         ConsoleTab.entries.filter { tab ->
             when (tab) {
                 ConsoleTab.STREAMING -> PluginId.STREAMING_HUB in enabledPluginIds
-                ConsoleTab.BIOS -> PluginId.ROMM in enabledPluginIds
+                ConsoleTab.BIOS -> false
                 ConsoleTab.HOME,
                 ConsoleTab.ALL_GAMES,
                 ConsoleTab.SYSTEMS,

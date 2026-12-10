@@ -634,7 +634,7 @@ class ThemePackRepository {
                 ?: LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK
         val rawStartupTab = p.orDefault(keyDefaultStartupTab, LauncherPreferences.DEFAULT_STARTUP_TAB)
         val sanitizedStartupTab =
-            if (rawStartupTab.equals("APPS", ignoreCase = true)) {
+            if (rawStartupTab.equals("APPS", ignoreCase = true) || rawStartupTab.equals("BIOS", ignoreCase = true)) {
                 LauncherPreferences.DEFAULT_STARTUP_TAB
             } else {
                 ConsoleNavReducer.resolveTab(rawStartupTab, visibleTabs).name

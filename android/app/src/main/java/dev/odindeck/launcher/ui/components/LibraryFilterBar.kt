@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -167,73 +168,119 @@ private fun FilterQuickRow(
     onToggleAdvanced: () -> Unit,
     onFilterChange: (FilterState) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ConsoleTextField(
-            fieldKey = "filter_search",
-            value = filter.query,
-            onValueChange = { onFilterChange(filter.copy(query = it)) },
-            activeEditingFieldKey = resolvedEditingKey,
-            onRequestEdit = onRequestEdit,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            placeholder = "Search games...",
-            focusRequester = searchFocusRequester,
-            modifier = Modifier.weight(1f),
-        )
-        ConsoleFilterChip(
-            selected = filter.sortMode != SortMode.RECENT,
-            onClick = { onFilterChange(filter.copy(sortMode = filter.nextSortMode())) },
-            leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
-            label = { Text(sortLabel(filter.sortMode), maxLines = 1, softWrap = false) },
-        )
-        ConsoleFilterChip(
-            selected = filter.installFilter != InstallFilter.ALL,
-            onClick = { onFilterChange(filter.copy(installFilter = filter.nextInstallFilter())) },
-            label = { Text(installLabel(filter.installFilter), maxLines = 1, softWrap = false) },
-        )
-        ConsoleFilterChip(
-            selected = filter.favoritesOnly,
-            onClick = { onFilterChange(filter.copy(favoritesOnly = !filter.favoritesOnly)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Favorite,
-                    contentDescription = null,
-                    tint = if (filter.favoritesOnly) FavoriteHeartColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp),
+    val isCompactPortrait = rememberIsCompactPortrait()
+    if (isCompactPortrait) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleTextField(
+                fieldKey = "filter_search",
+                value = filter.query,
+                onValueChange = { onFilterChange(filter.copy(query = it)) },
+                activeEditingFieldKey = resolvedEditingKey,
+                onRequestEdit = onRequestEdit,
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                placeholder = "Search games...",
+                focusRequester = searchFocusRequester,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilterQuickChips(
+                    filter = filter,
+                    showAdvanced = showAdvanced,
+                    onToggleAdvanced = onToggleAdvanced,
+                    onFilterChange = onFilterChange,
                 )
-            },
-            label = { Text("Favs", maxLines = 1, softWrap = false) },
-        )
-        val advancedCount = filter.advancedFilterCount
-        ConsoleFilterChip(
-            selected = showAdvanced || advancedCount > 0,
-            onClick = onToggleAdvanced,
-            leadingIcon = {
-                Icon(
-                    imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-            },
-            label = {
-                Text(
-                    text = if (advancedCount > 0) "More ($advancedCount)" else "More",
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            },
-        )
-        if (filter.hasActiveFilters) {
-            ConsoleFilterChip(
-                selected = false,
-                onClick = { onFilterChange(FilterState()) },
-                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                label = { Text("Reset", maxLines = 1, softWrap = false) },
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ConsoleTextField(
+                fieldKey = "filter_search",
+                value = filter.query,
+                onValueChange = { onFilterChange(filter.copy(query = it)) },
+                activeEditingFieldKey = resolvedEditingKey,
+                onRequestEdit = onRequestEdit,
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                placeholder = "Search games...",
+                focusRequester = searchFocusRequester,
+                modifier = Modifier.weight(1f),
+            )
+            FilterQuickChips(
+                filter = filter,
+                showAdvanced = showAdvanced,
+                onToggleAdvanced = onToggleAdvanced,
+                onFilterChange = onFilterChange,
             )
         }
+    }
+}
+
+@Composable
+private fun FilterQuickChips(
+    filter: FilterState,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
+    onFilterChange: (FilterState) -> Unit,
+) {
+    ConsoleFilterChip(
+        selected = filter.sortMode != SortMode.RECENT,
+        onClick = { onFilterChange(filter.copy(sortMode = filter.nextSortMode())) },
+        leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
+        label = { Text(sortLabel(filter.sortMode), maxLines = 1, softWrap = false) },
+    )
+    ConsoleFilterChip(
+        selected = filter.installFilter != InstallFilter.ALL,
+        onClick = { onFilterChange(filter.copy(installFilter = filter.nextInstallFilter())) },
+        label = { Text(installLabel(filter.installFilter), maxLines = 1, softWrap = false) },
+    )
+    ConsoleFilterChip(
+        selected = filter.favoritesOnly,
+        onClick = { onFilterChange(filter.copy(favoritesOnly = !filter.favoritesOnly)) },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = null,
+                tint = if (filter.favoritesOnly) FavoriteHeartColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(15.dp),
+            )
+        },
+        label = { Text("Favs", maxLines = 1, softWrap = false) },
+    )
+    val advancedCount = filter.advancedFilterCount
+    ConsoleFilterChip(
+        selected = showAdvanced || advancedCount > 0,
+        onClick = onToggleAdvanced,
+        leadingIcon = {
+            Icon(
+                imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+        },
+        label = {
+            Text(
+                text = if (advancedCount > 0) "More ($advancedCount)" else "More",
+                maxLines = 1,
+                softWrap = false,
+            )
+        },
+    )
+    if (filter.hasActiveFilters) {
+        ConsoleFilterChip(
+            selected = false,
+            onClick = { onFilterChange(FilterState()) },
+            leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+            label = { Text("Reset", maxLines = 1, softWrap = false) },
+        )
     }
 }
 

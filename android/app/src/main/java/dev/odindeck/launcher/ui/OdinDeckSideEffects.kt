@@ -21,6 +21,9 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.ConsoleFeedbackManager
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.SystemBackAction
+import dev.odindeck.launcher.ui.input.hasConnectedPhysicalGamepad
+import dev.odindeck.launcher.ui.input.resolveSystemBackAction
 import dev.odindeck.launcher.ui.input.shouldTriggerOverlayFocusRecovery
 import dev.odindeck.launcher.ui.input.shouldTriggerStageFocusRecovery
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
@@ -49,7 +52,9 @@ internal fun rememberActiveConsoleSlug(
                         .map { PlatformCanonicalizer.resolveCanonicalSlugForPlatformId(dest.platformId, it) }
                         .distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = null).value
-            TabDestination.StatsDashboard -> null
+            TabDestination.StatsDashboard,
+            TabDestination.BiosBrowser,
+            -> null
             is TabDestination.Root -> {
                 val focusedGameSlug by
                     remember(deps.launcherViewModel) {
@@ -245,7 +250,15 @@ internal fun OdinDeckSideEffects(
     val latestPrefs by rememberUpdatedState(prefs)
     val latestCallbacks by rememberUpdatedState(callbacks)
     val sessionBus = deps.launcherViewModel.companionRuntime.sessionBus
-    BackHandler(enabled = !shellState.navState.showOnboarding) { latestCallbacks.onRecenterXrAnchor() }
+    BackHandler(enabled = !shellState.navState.showOnboarding) {
+        val xr = sessionBus.state.value.xrState
+        val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
+        when (resolveSystemBackAction(isXrAnchorActive, hasConnectedPhysicalGamepad())) {
+            SystemBackAction.RECENTER_XR_ANCHOR -> latestCallbacks.onRecenterXrAnchor()
+            SystemBackAction.NAVIGATE_BACK -> latestCallbacks.onBack()
+            SystemBackAction.IGNORE -> Unit
+        }
+    }
     LaunchedEffect(streams.focusRecoveryEvents, sessionBus) {
         val tabChanges =
             sessionBus.state

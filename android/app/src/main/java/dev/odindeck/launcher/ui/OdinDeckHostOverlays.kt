@@ -117,7 +117,8 @@ internal fun resolveHintBarLayout(
         navState.showFilterBar && filterEditingFieldKey != null ->
             GamepadHintBarLayout(leftPinned = listOf(GamepadHint("BACK", "Done", GamepadAction.BACK)))
         navState.currentDestination is TabDestination.GameDetail ||
-            navState.currentDestination == TabDestination.StatsDashboard ->
+            navState.currentDestination == TabDestination.StatsDashboard ||
+            navState.currentDestination == TabDestination.BiosBrowser ->
             GamepadHintBarLayout(
                 leftPinned = listOf(GamepadHint("BACK", "Back", GamepadAction.BACK)),
                 contextual = listOf(GamepadHint("CONFIRM", "Select")),
@@ -355,7 +356,7 @@ internal fun buildHostSettingsActions(
         onPickBiosFolder = deps.onPickBiosFolder,
         onPickThemesFolder = deps.onPickThemesFolder,
         onScanLocalRoms = { launcherVm.syncAllLibraries(localOnly = true) },
-        onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.BIOS)) },
+        onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.openBiosBrowser(navState)) },
         onTogglePlugin = settingsVm::togglePlugin,
         onResetPluginsToDefault = settingsVm::resetPluginsToDefault,
         onToggleExternalPlugin = { pluginId, enabled ->

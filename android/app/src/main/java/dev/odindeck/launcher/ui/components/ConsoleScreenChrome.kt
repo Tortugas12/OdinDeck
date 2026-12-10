@@ -39,12 +39,15 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+
+internal const val COMPACT_PORTRAIT_BREAKPOINT_DP = 600
 
 object ConsoleScreenChrome {
     val ScreenHorizontalPadding = 24.dp
@@ -59,15 +62,35 @@ object ConsoleScreenChrome {
     val RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
 }
 
+internal fun isCompactPortraitWidth(
+    screenWidthDp: Int,
+    screenHeightDp: Int,
+): Boolean = screenWidthDp < COMPACT_PORTRAIT_BREAKPOINT_DP && screenHeightDp > screenWidthDp
+
+@Composable
+internal fun rememberIsCompactPortrait(): Boolean {
+    val config = LocalConfiguration.current
+    return isCompactPortraitWidth(config.screenWidthDp, config.screenHeightDp)
+}
+
 internal fun resolveEffectiveGridColumns(
     gridColumns: Int,
     isSystemsScreen: Boolean = false,
-): Int =
-    if (isSystemsScreen) {
+    isCompactPortrait: Boolean = false,
+): Int {
+    if (isCompactPortrait) {
+        return if (isSystemsScreen) {
+            2
+        } else {
+            if (gridColumns >= LauncherPreferences.DEFAULT_GRID_COLUMNS) 3 else 2
+        }
+    }
+    return if (isSystemsScreen) {
         gridColumns.coerceIn(LauncherPreferences.MIN_GRID_COLUMNS, 6)
     } else {
         gridColumns.coerceIn(LauncherPreferences.MIN_GRID_COLUMNS, LauncherPreferences.MAX_GRID_COLUMNS)
     }
+}
 
 internal fun shouldEnableEmptyStateScroll(
     hasBoundedHeight: Boolean,

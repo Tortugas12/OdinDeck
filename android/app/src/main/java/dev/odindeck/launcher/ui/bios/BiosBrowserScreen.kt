@@ -95,6 +95,7 @@ fun BiosBrowserScreen(
         ConsoleTabHeader(
             title = "BIOS",
             subtitle = "Manual downloads only • Folder: ${biosFolderDisplayName.ifBlank { "Unset" }}",
+            onBack = actions.onBack,
             trailingContent = {
                 if (biosFolderDisplayName.isNotBlank()) {
                     FilledTonalButton(

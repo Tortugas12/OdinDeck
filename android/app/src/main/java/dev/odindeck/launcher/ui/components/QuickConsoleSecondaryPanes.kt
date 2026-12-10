@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Brightness3
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -23,18 +21,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.display.HandheldExternalMode
-import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
-import kotlinx.coroutines.flow.StateFlow
+
+internal fun resolveQuickConsoleSections(
+    isScraping: Boolean,
+    showPcStreaming: Boolean,
+    showDisplays: Boolean,
+): List<QuickConsoleSection> =
+    buildList {
+        if (isScraping) add(QuickConsoleSection.ACTIVE_SCRAPE)
+        add(QuickConsoleSection.QUICK_TOGGLES)
+        if (showPcStreaming) add(QuickConsoleSection.PC_STREAMING)
+        if (showDisplays) add(QuickConsoleSection.DISPLAYS)
+        add(QuickConsoleSection.DISPLAY_AUDIO)
+    }
 
 @Composable
 internal fun QuickDrawerSectionCard(
@@ -63,223 +70,87 @@ internal fun QuickDrawerSectionCard(
 }
 
 @Composable
-internal fun QuickConsoleNetworkPcPane(
-    tailscaleConnected: Boolean,
-    showTailscale: Boolean,
+internal fun QuickConsolePcStreamingCard(
     showWakePc: Boolean,
     showUsbAnywhere: Boolean,
-    focusHooks: QuickPaneFocusHooks,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    var assignedFirst = false
-    val nextFirstRequester: () -> FocusRequester? = {
-        if (!assignedFirst) {
-            assignedFirst = true
-            focusHooks.firstFocus
-        } else {
-            null
-        }
-    }
-    QuickDrawerSectionCard("Connectivity & PC") {
-        if (showWakePc) {
-            ConsoleButton(
-                onClick = {
-                    callbacks.onWakePc()
-                    callbacks.onDismiss()
-                },
-                focusRequester = nextFirstRequester(),
-                onFocused = focusHooks.onFirstFocused,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Wake Gaming PC")
-            }
-        }
-        if (showTailscale) {
-            val isFirst = !assignedFirst
-            ConsoleToggleRow(
-                label = "Tailscale VPN",
-                checked = tailscaleConnected,
-                focusRequester = nextFirstRequester(),
-                onCheckedChange = { checked -> callbacks.onToggleTailscale(checked) },
-                modifier =
-                    Modifier.onFocusChanged { state ->
-                        if (state.isFocused) {
-                            if (isFirst) focusHooks.onFirstFocused()
-                            if (!showUsbAnywhere) focusHooks.onLastFocused()
-                        }
+    QuickDrawerSectionCard("PC Streaming") {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            if (showWakePc) {
+                ConsoleButton(
+                    onClick = {
+                        callbacks.onWakePc()
+                        callbacks.onDismiss()
                     },
-            )
-        }
-        if (showUsbAnywhere) {
-            val isFirst = !assignedFirst
-            ConsoleTonalButton(
-                onClick = {
-                    callbacks.onDismiss()
-                    callbacks.onOpenUsbAnywhere()
-                },
-                focusRequester = nextFirstRequester(),
-                onFocused = {
-                    if (isFirst) focusHooks.onFirstFocused()
-                    focusHooks.onLastFocused()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Open USBAnywhere")
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Wake PC", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (showUsbAnywhere) {
+                ConsoleTonalButton(
+                    onClick = {
+                        callbacks.onDismiss()
+                        callbacks.onOpenUsbAnywhere()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("USBAnywhere", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun QuickConsoleXrDisplaysPane(
-    connectedXr: QuickConsoleXrUiState?,
+internal fun QuickConsoleDisplaysCard(
     showHandheldToggle: Boolean,
     showCompanionBlackout: Boolean,
     handheldExternalMode: HandheldExternalMode,
     isCompanionBlackedOut: Boolean,
-    focusHooks: QuickPaneFocusHooks,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        if (connectedXr != null) {
-            QuickDrawerSectionCard("XR Glasses") {
-                QuickConsoleXrSection(
-                    ui = connectedXr,
-                    firstFocus = focusHooks.firstFocus,
-                    onCommand = callbacks.onXrCommand,
-                    onToggleUltraWide = callbacks.onToggleUltraWide,
-                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
-                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
+    QuickDrawerSectionCard("Displays") {
+        if (showHandheldToggle) {
+            ConsoleTonalButton(
+                onClick = callbacks.onToggleHandheldScreen,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT) {
+                        "Handheld Screen: OLED Black"
+                    } else {
+                        "Handheld Screen: Companion"
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (showHandheldToggle || showCompanionBlackout) {
-            QuickDrawerSectionCard("Displays") {
-                if (showHandheldToggle) {
-                    HandheldScreenModeButton(
-                        mode = handheldExternalMode,
-                        focusRequester = if (connectedXr == null) focusHooks.firstFocus else null,
-                        onFocused = {
-                            if (connectedXr == null) focusHooks.onFirstFocused()
-                            if (!showCompanionBlackout) focusHooks.onLastFocused()
-                        },
-                        onClick = callbacks.onToggleHandheldScreen,
-                    )
-                }
-                if (showCompanionBlackout) {
-                    ConsoleTonalButton(
-                        onClick = callbacks.onToggleCompanionBlackout,
-                        focusRequester = if (connectedXr == null && !showHandheldToggle) focusHooks.firstFocus else null,
-                        onFocused = {
-                            if (connectedXr == null && !showHandheldToggle) focusHooks.onFirstFocused()
-                            focusHooks.onLastFocused()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (isCompanionBlackedOut) "Wake Bottom Screen" else "Blackout Bottom Screen")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun QuickConsoleSystemPane(
-    activeDownloadCount: Int,
-    freeStorageBytes: Long,
-    scrapeProgress: LibraryScrapeProgress,
-    scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
-    focusHooks: QuickPaneFocusHooks,
-    callbacks: QuickConsoleDrawerCallbacks,
-) {
-    val effectiveScrape = scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: scrapeProgress
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        if (effectiveScrape.isRunning) {
-            QuickDrawerScrapeCard(
-                scrapeProgress = effectiveScrape,
-                focusRequester = focusHooks.firstFocus,
-                onFocused = focusHooks.onFirstFocused,
-                onCancel = callbacks.onCancelScrape,
-            )
-        }
-        QuickDrawerSectionCard("Storage & Queue") {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Free Storage",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = if (freeStorageBytes > 0L) ParsingUtils.formatByteSize(freeStorageBytes) else "Calculating...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
+        if (showCompanionBlackout) {
             ConsoleTonalButton(
-                onClick = {
-                    callbacks.onDismiss()
-                    callbacks.onOpenDownloads()
-                },
-                focusRequester = if (!effectiveScrape.isRunning) focusHooks.firstFocus else null,
-                onFocused = {
-                    if (!effectiveScrape.isRunning) focusHooks.onFirstFocused()
-                    focusHooks.onLastFocused()
-                },
+                onClick = callbacks.onToggleCompanionBlackout,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (activeDownloadCount > 0) "Active Downloads ($activeDownloadCount)" else "Download Queue")
+                Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (isCompanionBlackedOut) "Wake Bottom" else "Blackout Bottom",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HandheldScreenModeButton(
-    mode: HandheldExternalMode,
-    focusRequester: FocusRequester?,
-    onFocused: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    ConsoleTonalButton(
-        onClick = onClick,
-        focusRequester = focusRequester,
-        onFocused = onFocused,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            if (mode == HandheldExternalMode.OLED_BLACKOUT) {
-                "Handheld Screen: Pure OLED Black"
-            } else {
-                "Handheld Screen: Companion Deck"
-            },
-        )
-    }
-}
-
-@Composable
-private fun QuickDrawerScrapeCard(
+internal fun QuickDrawerScrapeCard(
     scrapeProgress: LibraryScrapeProgress,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
