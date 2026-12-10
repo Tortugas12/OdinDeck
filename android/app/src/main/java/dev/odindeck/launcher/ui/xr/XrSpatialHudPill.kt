@@ -1,0 +1,187 @@
+package dev.odindeck.launcher.ui.xr
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.ui.ConsoleTab
+import dev.odindeck.launcher.ui.companion.SbsDepthPlane
+import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val HudPillContainerColor = Color(0xCC111622)
+private val HudBadgeColor = Color(0x3340C4FF)
+private val CategoryPillContainerColor = Color(0xB80E1420)
+private const val CLOCK_REFRESH_INTERVAL_MS = 30_000L
+
+@Composable
+fun XrSpatialHudPill(
+    tabs: List<ConsoleTab>,
+    activeTab: ConsoleTab,
+    receded: Boolean,
+    onSelectTab: (ConsoleTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val animatedAlpha by animateFloatAsState(
+        targetValue = if (receded) 0.42f else 1f,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
+        label = "xr_hud_pill_alpha",
+    )
+    val plane = if (receded) SbsDepthPlane.HUD_ANCHOR else SbsDepthPlane.FOCUSED_ROW
+    val clockText = rememberSpatialClockText()
+    val pillShape = RoundedCornerShape(999.dp)
+    val borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+
+    Box(
+        modifier = modifier.fillMaxWidth().padding(top = 14.dp, start = 24.dp, end = 24.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .sbsDepthPlane(plane)
+                    .graphicsLayer { alpha = animatedAlpha }
+                    .clip(pillShape)
+                    .background(HudPillContainerColor)
+                    .border(BorderStroke(1.dp, borderColor), pillShape)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ShoulderHintChip("L1")
+            tabs.forEach { tab ->
+                SpatialTabPill(tab.label, tab == activeTab) { onSelectTab(tab) }
+            }
+            ShoulderHintChip("R1")
+            Xr3dBadge()
+            Text(
+                text = clockText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun XrHomeCategoryPillRow(
+    selected: XrHomeCategory,
+    onSelect: (XrHomeCategory) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rowShape = RoundedCornerShape(999.dp)
+    Row(
+        modifier =
+            modifier
+                .sbsDepthPlane(SbsDepthPlane.FOCUSED_ROW)
+                .clip(rowShape)
+                .background(CategoryPillContainerColor)
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)), rowShape)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        XrHomeCategory.entries.forEach { category ->
+            SpatialTabPill(category.label, category == selected) { onSelect(category) }
+        }
+    }
+}
+
+@Composable
+private fun SpatialTabPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val bgColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.26f) else Color.Transparent
+    val textColor = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier =
+            Modifier
+                .clip(shape)
+                .background(bgColor)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = textColor,
+        )
+    }
+}
+
+@Composable
+private fun ShoulderHintChip(label: String) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(Modifier.clip(shape).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun Xr3dBadge() {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier =
+            Modifier
+                .clip(shape)
+                .background(HudBadgeColor)
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)), shape)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = "XR 3D",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun rememberSpatialClockText(): String {
+    val formatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    var text by remember { mutableStateOf(formatter.format(Date())) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            text = formatter.format(Date())
+            delay(CLOCK_REFRESH_INTERVAL_MS)
+        }
+    }
+    return text
+}

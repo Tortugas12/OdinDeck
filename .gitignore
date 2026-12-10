@@ -40,6 +40,7 @@ playnite-bridge/.vs/
 *_modifications_rev_*.md
 *_Modifications_Rev_*.md
 *-bundle*.zip
+*.bundle
 odindeck_icon_packs_part*.zip
 .env*
 *.log

@@ -8,15 +8,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.unit.dp
 
 internal fun resolveSbsViewportActive(
@@ -48,8 +54,8 @@ internal fun stepSbsDepth(
 val LocalSbsStereoActive = compositionLocalOf { false }
 
 /**
- * Renders a single interactive Compose tree into a Full-SBS stereo viewport
- * (left eye + right eye with symmetric parallax) without duplicating focus nodes.
+ * Renders a single interactive Compose tree into a 6-plane Full-SBS stereo viewport
+ * (left eye + right eye with per-plane symmetric parallax) without duplicating focus nodes.
  */
 @Composable
 fun SbsStereoViewport(
@@ -59,13 +65,27 @@ fun SbsStereoViewport(
     content: @Composable () -> Unit,
 ) {
     if (!active) {
-        CompositionLocalProvider(LocalSbsStereoActive provides false) {
+        CompositionLocalProvider(
+            LocalSbsStereoActive provides false,
+            LocalSbsLayerController provides null,
+        ) {
             content()
         }
         return
     }
-    val graphicsLayer = rememberGraphicsLayer()
-    val halfParallaxPx = with(LocalDensity.current) { (resolveSbsParallaxDp(depthStep) / 2f).dp.toPx() }
+    val graphicsContext = LocalGraphicsContext.current
+    val controller = remember(graphicsContext) { SbsStereoLayerController(graphicsContext) }
+    DisposableEffect(controller) {
+        onDispose { controller.releaseAll() }
+    }
+    val fallbackLayer = rememberGraphicsLayer()
+    val density = LocalDensity.current
+    val halfPlaneDisparitiesPx =
+        remember(depthStep, density) {
+            SbsDepthPlane.entries.map { plane ->
+                with(density) { (resolveSbsPlaneDisparityDp(plane, depthStep) / 2f).dp.toPx() }
+            }
+        }
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color.Black)) {
         val eyeWidth = maxWidth / 2
         Box(
@@ -73,14 +93,27 @@ fun SbsStereoViewport(
                 Modifier
                     .fillMaxSize()
                     .drawWithContent {
+                        controller.beginFrame()
                         drawContent()
                         val halfW = size.width / 2f
-                        clipRect(left = 0f, top = 0f, right = halfW, bottom = size.height) {
-                            translate(left = halfParallaxPx) { drawLayer(graphicsLayer) }
-                        }
-                        clipRect(left = halfW, top = 0f, right = size.width, bottom = size.height) {
-                            translate(left = halfW - halfParallaxPx) { drawLayer(graphicsLayer) }
-                        }
+                        drawStereoEye(
+                            clipLeft = 0f,
+                            clipRight = halfW,
+                            eyeOffsetX = 0f,
+                            disparitySign = 1f,
+                            halfPlaneDisparitiesPx = halfPlaneDisparitiesPx,
+                            controller = controller,
+                            fallbackLayer = fallbackLayer,
+                        )
+                        drawStereoEye(
+                            clipLeft = halfW,
+                            clipRight = size.width,
+                            eyeOffsetX = halfW,
+                            disparitySign = -1f,
+                            halfPlaneDisparitiesPx = halfPlaneDisparitiesPx,
+                            controller = controller,
+                            fallbackLayer = fallbackLayer,
+                        )
                     },
         ) {
             Box(
@@ -88,12 +121,45 @@ fun SbsStereoViewport(
                     Modifier
                         .width(eyeWidth)
                         .fillMaxHeight()
+                        .onGloballyPositioned { controller.viewportCoordinates = it }
                         .drawWithContent {
-                            graphicsLayer.record { this@drawWithContent.drawContent() }
+                            fallbackLayer.record { this@drawWithContent.drawContent() }
                         },
             ) {
-                CompositionLocalProvider(LocalSbsStereoActive provides true) {
+                CompositionLocalProvider(
+                    LocalSbsStereoActive provides true,
+                    LocalSbsLayerController provides controller,
+                ) {
                     content()
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawStereoEye(
+    clipLeft: Float,
+    clipRight: Float,
+    eyeOffsetX: Float,
+    disparitySign: Float,
+    halfPlaneDisparitiesPx: List<Float>,
+    controller: SbsStereoLayerController,
+    fallbackLayer: GraphicsLayer,
+) {
+    clipRect(left = clipLeft, top = 0f, right = clipRight, bottom = size.height) {
+        SbsDepthPlane.entries.forEach { plane ->
+            val planeShift = disparitySign * halfPlaneDisparitiesPx[plane.ordinal]
+            if (plane == SbsDepthPlane.BACKGROUND_ROWS) {
+                translate(left = eyeOffsetX + planeShift) {
+                    drawLayer(fallbackLayer)
+                }
+            }
+            controller.entriesFor(plane).forEach { entry ->
+                translate(
+                    left = eyeOffsetX + planeShift + entry.offsetInViewport.x,
+                    top = entry.offsetInViewport.y,
+                ) {
+                    drawLayer(entry.layer)
                 }
             }
         }

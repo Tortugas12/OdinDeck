@@ -25,6 +25,8 @@ import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import dev.odindeck.launcher.ui.companion.SbsDepthPlane
+import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.AppDrawerOverlay
 import dev.odindeck.launcher.ui.components.AssignGameCollectionsDialog
 import dev.odindeck.launcher.ui.components.Launch3dModeDialog
@@ -46,7 +48,7 @@ internal fun ShellOverlays(
     onDismissDrawers: () -> Unit,
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
         state.activeBanner?.let { banner ->
             ConsoleSnackbarOverlay(
                 banner = banner,
