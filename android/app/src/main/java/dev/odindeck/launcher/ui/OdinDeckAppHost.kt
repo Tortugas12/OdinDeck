@@ -4,10 +4,13 @@ import android.content.Intent
 import android.os.Build
 import android.view.View
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -20,8 +23,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
@@ -31,6 +37,8 @@ import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.resolveCouchModeScale
+import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
+import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
@@ -52,6 +60,7 @@ import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconPack
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
+import dev.odindeck.launcher.ui.xr.XrSpatialHudPill
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -243,28 +252,33 @@ private fun OdinDeckShell(
     setters: HostStateSetters,
 ) {
     val navState = state.navState
+    val spatial3dActive = resolveSpatial3dLayoutActive(LocalSbsStereoActive.current, prefs.xrSpatial3dLayoutEnabled)
     DisableDefaultFocusHighlight()
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+        color = if (spatial3dActive) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            HeroBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl)
+            ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(state.modalState.hasAnyOpen, setters.onMainStageFocusChanged)) {
                 if (navState.isHudVisible) {
-                    ShellHudBar(navState, state, deps, cb)
+                    ShellHudBar(navState, state, deps, cb, spatial3dActive)
                 }
                 AnimatedContent(
                     targetState = navState,
                     contentKey = { it.screenKey },
                     transitionSpec = {
-                        val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
-                        if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
-                            OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
+                        if (spatial3dActive) {
+                            EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
-                                OdinDeckMotion.tabExit(targetState.lastTransitionForward)
+                            val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
+                            if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
+                                OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
+                            } else {
+                                OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
+                                    OdinDeckMotion.tabExit(targetState.lastTransitionForward)
+                            }
                         }
                     },
                     label = "console_screen_stage",
@@ -280,9 +294,10 @@ private fun OdinDeckShell(
                         setters.onFocusPlatform,
                         cb.onBack,
                         cb.onExitSettings,
+                        spatial3dActive,
                     )
                 }
-                if (!navState.showOnboarding) {
+                if (shouldShowHintBar(navState, spatial3dActive)) {
                     val hintLayout =
                         resolveHintBarLayout(
                             navState = navState,
@@ -315,12 +330,45 @@ private fun OdinDeckShell(
 }
 
 @Composable
-private fun ShellHudBar(
+private fun ShellBackdrop(
+    heroUrlFlow: kotlinx.coroutines.flow.StateFlow<String?>,
+    spatial3dActive: Boolean,
+) {
+    if (!spatial3dActive) {
+        HeroBackdrop(heroUrlFlow = heroUrlFlow)
+    }
+}
+
+private fun isSpatialXmbDestination(dest: TabDestination): Boolean =
+    dest is TabDestination.SystemCatalog ||
+        (dest is TabDestination.Root && dest.tab == ConsoleTab.ALL_GAMES)
+
+private fun shouldShowHintBar(
+    navState: ConsoleNavState,
+    spatial3dActive: Boolean,
+): Boolean = !navState.showOnboarding && !spatial3dActive
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
     navState: ConsoleNavState,
     state: ShellUiState,
     deps: HostDeps,
     cb: HostSideEffectCallbacks,
+    spatial3dActive: Boolean,
 ) {
+    if (spatial3dActive) {
+        XrSpatialHudPill(
+            tabs = state.visibleTabs,
+            activeTab = navState.activeTab,
+            receded = isSpatialXmbDestination(navState.currentDestination),
+            onSelectTab = { tab ->
+                cb.onTabFeedback()
+                cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+            },
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 4.dp),
+        )
+        return
+    }
     ConsoleHudBar(
         activeTab = navState.activeTab,
         isSyncing = state.isSyncing,

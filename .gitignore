@@ -1,3 +1,6 @@
+# Local audit artifacts
+test_artifacts/
+
 # Gradle & Build outputs
 .gradle/
 .kotlin/
@@ -40,6 +43,7 @@ playnite-bridge/.vs/
 *_modifications_rev_*.md
 *_Modifications_Rev_*.md
 *-bundle*.zip
+*.bundle
 odindeck_icon_packs_part*.zip
 .env*
 *.log

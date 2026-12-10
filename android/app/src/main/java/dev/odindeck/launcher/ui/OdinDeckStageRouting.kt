@@ -3,6 +3,10 @@ package dev.odindeck.launcher.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
@@ -10,6 +14,16 @@ import dev.odindeck.launcher.ui.home.HomeScreen
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.systems.SystemsScreen
+import dev.odindeck.launcher.ui.xr.XrCarouselItem
+import dev.odindeck.launcher.ui.xr.XrHomeCategory
+import dev.odindeck.launcher.ui.xr.XrSpatialCarouselActions
+import dev.odindeck.launcher.ui.xr.XrSpatialCarouselStage
+import dev.odindeck.launcher.ui.xr.XrSpatialCarouselState
+import dev.odindeck.launcher.ui.xr.XrSpatialGlassWindow
+import dev.odindeck.launcher.ui.xr.XrSpatialXmbActions
+import dev.odindeck.launcher.ui.xr.XrSpatialXmbAnchor
+import dev.odindeck.launcher.ui.xr.XrSpatialXmbStage
+import dev.odindeck.launcher.ui.xr.XrSpatialXmbState
 
 @Composable
 internal fun ConsoleScreenStage(
@@ -22,36 +36,60 @@ internal fun ConsoleScreenStage(
     onFocusPlatform: (PlatformItem?) -> Unit,
     onBack: () -> Unit,
     onExitSettings: () -> Unit = onBack,
+    spatial3dActive: Boolean = false,
 ) {
     val navState = state.navState
     when {
         navState.showOnboarding -> OnboardingStage(navState, deps, onUpdateNav)
         navState.isSettingsOpen ->
-            SettingsStage(
-                navState = navState,
-                focusState = state.settingsFocusState,
-                deps = deps,
-                onUpdateNav = onUpdateNav,
-                onUpdateFocusState = onUpdateSettingsFocus,
-                onBack = onExitSettings,
-            )
+            SpatialGlassIfActive(spatial3dActive) {
+                SettingsStage(
+                    navState = navState,
+                    focusState = state.settingsFocusState,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateFocusState = onUpdateSettingsFocus,
+                    onBack = onExitSettings,
+                )
+            }
         else ->
             when (val dest = navState.currentDestination) {
-                is TabDestination.GameDetail -> GameDetailStage(dest.gameId, deps, onUpdateModal, onBack)
-                TabDestination.StatsDashboard -> StatsDashboardStage(navState, deps, onUpdateNav, onBack)
-                TabDestination.BiosBrowser -> BiosStage(navState, deps, onUpdateNav, onBack)
+                is TabDestination.GameDetail ->
+                    SpatialGlassIfActive(spatial3dActive) {
+                        GameDetailStage(dest.gameId, deps, onUpdateModal, onBack)
+                    }
+                TabDestination.StatsDashboard ->
+                    SpatialGlassIfActive(spatial3dActive) {
+                        StatsDashboardStage(navState, deps, onUpdateNav, onBack)
+                    }
+                TabDestination.BiosBrowser ->
+                    SpatialGlassIfActive(spatial3dActive) {
+                        BiosStage(navState, deps, onUpdateNav, onBack)
+                    }
                 is TabDestination.SystemCatalog ->
-                    SystemCatalogStage(
-                        platformId = dest.platformId,
-                        navState = navState,
-                        filterEditingFieldKey = state.filterEditingFieldKey,
-                        gridColumns = state.effectiveGridColumns,
-                        deps = deps,
-                        onUpdateNav = onUpdateNav,
-                        onUpdateModal = onUpdateModal,
-                        onUpdateFilterEditing = onUpdateFilterEditing,
-                        onBack = onBack,
-                    )
+                    if (spatial3dActive) {
+                        SpatialSystemCatalogStage(
+                            platformId = dest.platformId,
+                            navState = navState,
+                            gridColumns = state.effectiveGridColumns,
+                            deps = deps,
+                            onUpdateNav = onUpdateNav,
+                            onUpdateModal = onUpdateModal,
+                            onBack = onBack,
+                        )
+                    } else {
+                        SystemCatalogStage(
+                            platformId = dest.platformId,
+                            navState = navState,
+                            filterEditingFieldKey = state.filterEditingFieldKey,
+                            gridColumns = state.effectiveGridColumns,
+                            deps = deps,
+                            onUpdateNav = onUpdateNav,
+                            onUpdateModal = onUpdateModal,
+                            onUpdateFilterEditing = onUpdateFilterEditing,
+                            onBack = onBack,
+                        )
+                    }
                 is TabDestination.Root ->
                     TabRootStage(
                         tab = dest.tab,
@@ -62,8 +100,21 @@ internal fun ConsoleScreenStage(
                         onUpdateFilterEditing = onUpdateFilterEditing,
                         onFocusPlatform = onFocusPlatform,
                         onBack = onBack,
+                        spatial3dActive = spatial3dActive,
                     )
             }
+    }
+}
+
+@Composable
+private fun SpatialGlassIfActive(
+    spatial3dActive: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (spatial3dActive) {
+        XrSpatialGlassWindow { content() }
+    } else {
+        content()
     }
 }
 
@@ -77,40 +128,62 @@ private fun TabRootStage(
     onUpdateFilterEditing: (String?) -> Unit,
     onFocusPlatform: (PlatformItem?) -> Unit,
     onBack: () -> Unit,
+    spatial3dActive: Boolean,
 ) {
     val navState = state.navState
     when (tab) {
-        ConsoleTab.HOME -> HomeStage(navState, deps, onUpdateNav, onUpdateModal)
+        ConsoleTab.HOME ->
+            if (spatial3dActive) {
+                SpatialHomeStage(navState, deps, onUpdateNav, onUpdateModal)
+            } else {
+                HomeStage(navState, deps, onUpdateNav, onUpdateModal)
+            }
         ConsoleTab.ALL_GAMES ->
-            AllGamesStage(
-                navState = navState,
-                filterEditingFieldKey = state.filterEditingFieldKey,
-                gridColumns = state.effectiveGridColumns,
-                deps = deps,
-                onUpdateNav = onUpdateNav,
-                onUpdateModal = onUpdateModal,
-                onUpdateFilterEditing = onUpdateFilterEditing,
-                onBack = onBack,
-            )
+            if (spatial3dActive) {
+                SpatialAllGamesStage(navState, state.effectiveGridColumns, deps, onUpdateNav, onUpdateModal, onBack)
+            } else {
+                AllGamesStage(
+                    navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
+                    gridColumns = state.effectiveGridColumns,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateModal = onUpdateModal,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
+                    onBack = onBack,
+                )
+            }
         ConsoleTab.SYSTEMS ->
-            SystemsStage(
-                navState = navState,
-                modalState = state.modalState,
-                gridColumns = state.effectiveGridColumns,
-                deps = deps,
-                onUpdateNav = onUpdateNav,
-                onUpdateModal = onUpdateModal,
-                onFocusPlatform = onFocusPlatform,
-            )
+            if (spatial3dActive) {
+                SpatialSystemsStage(navState, deps, onUpdateNav, onFocusPlatform)
+            } else {
+                SystemsStage(
+                    navState = navState,
+                    modalState = state.modalState,
+                    gridColumns = state.effectiveGridColumns,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateModal = onUpdateModal,
+                    onFocusPlatform = onFocusPlatform,
+                )
+            }
         ConsoleTab.STREAMING ->
-            StreamingStage(
-                navState = navState,
-                gridColumns = state.effectiveGridColumns,
-                deps = deps,
-                onUpdateNav = onUpdateNav,
-            )
-        ConsoleTab.BIOS -> BiosStage(navState, deps, onUpdateNav, onBack)
-        ConsoleTab.DOWNLOADS -> DownloadsStage(deps)
+            SpatialGlassIfActive(spatial3dActive) {
+                StreamingStage(
+                    navState = navState,
+                    gridColumns = state.effectiveGridColumns,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                )
+            }
+        ConsoleTab.BIOS ->
+            SpatialGlassIfActive(spatial3dActive) {
+                BiosStage(navState, deps, onUpdateNav, onBack)
+            }
+        ConsoleTab.DOWNLOADS ->
+            SpatialGlassIfActive(spatial3dActive) {
+                DownloadsStage(deps)
+            }
     }
 }
 
@@ -294,5 +367,164 @@ private fun SystemCatalogStage(
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
+    )
+}
+
+@Composable
+private fun SpatialHomeStage(
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+) {
+    val recentGames by deps.launcherViewModel.recentGames.collectAsStateWithLifecycle()
+    val favoriteGames by deps.launcherViewModel.favoriteGames.collectAsStateWithLifecycle()
+    val favoritePlatforms by deps.launcherViewModel.favoritePlatforms.collectAsStateWithLifecycle()
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
+    var selectedCategory by remember { mutableStateOf(XrHomeCategory.RECENT) }
+    var focusedIndex by remember(selectedCategory) { mutableIntStateOf(0) }
+    val items: List<XrCarouselItem> =
+        when (selectedCategory) {
+            XrHomeCategory.RECENT -> recentGames.map { XrCarouselItem.Game(it) }
+            XrHomeCategory.FAVORITES -> favoriteGames.map { XrCarouselItem.Game(it) }
+            XrHomeCategory.PLATFORMS -> favoritePlatforms.map { XrCarouselItem.Platform(it) }
+            XrHomeCategory.COLLECTIONS ->
+                collections.map { XrCarouselItem.Collection(it.id, it.name, it.gameIds.size) }
+        }
+    val focusedItem = items.getOrNull(focusedIndex)
+    val heroUrl = (focusedItem as? XrCarouselItem.Game)?.game?.effectiveHero
+    LaunchedEffect(focusedItem) {
+        deps.launcherViewModel.updateFocusedGame((focusedItem as? XrCarouselItem.Game)?.game, heroUrl)
+    }
+    XrSpatialCarouselStage(
+        state =
+            XrSpatialCarouselState(
+                items = items,
+                focusedIndex = focusedIndex,
+                homeCategory = selectedCategory,
+                heroUrl = heroUrl,
+            ),
+        actions =
+            XrSpatialCarouselActions(
+                onFocusIndexChanged = { focusedIndex = it },
+                onSelectItem = { item ->
+                    when (item) {
+                        is XrCarouselItem.Game ->
+                            onUpdateNav(ConsoleNavReducer.openGameDetail(navState, item.game.id))
+                        is XrCarouselItem.Platform -> {
+                            deps.launcherViewModel.selectPlatform(item.platform.id)
+                            onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, item.platform.id))
+                        }
+                        is XrCarouselItem.Collection -> {
+                            val current = deps.launcherViewModel.filterState.value
+                            deps.launcherViewModel.updateFilter(current.copy(collectionId = item.id))
+                            onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.ALL_GAMES))
+                        }
+                    }
+                },
+                onQuickActionGame = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+                onSelectHomeCategory = { selectedCategory = it },
+                onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+            ),
+    )
+}
+
+@Composable
+private fun SpatialSystemsStage(
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onFocusPlatform: (PlatformItem?) -> Unit,
+) {
+    val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+    var focusedIndex by remember { mutableIntStateOf(0) }
+    val items = platforms.map { XrCarouselItem.Platform(it) }
+    LaunchedEffect(focusedIndex, platforms) {
+        onFocusPlatform(platforms.getOrNull(focusedIndex))
+    }
+    XrSpatialCarouselStage(
+        state =
+            XrSpatialCarouselState(
+                items = items,
+                focusedIndex = focusedIndex,
+                emptyTitle = "No systems configured yet",
+            ),
+        actions =
+            XrSpatialCarouselActions(
+                onFocusIndexChanged = { focusedIndex = it },
+                onSelectItem = { item ->
+                    if (item is XrCarouselItem.Platform) {
+                        deps.launcherViewModel.selectPlatform(item.platform.id)
+                        onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, item.platform.id))
+                    }
+                },
+                onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+            ),
+    )
+}
+
+@Composable
+private fun SpatialAllGamesStage(
+    navState: ConsoleNavState,
+    gridColumns: Int,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onBack: () -> Unit,
+) {
+    val games by deps.launcherViewModel.allFilteredGames.collectAsStateWithLifecycle()
+    XrSpatialXmbStage(
+        state =
+            XrSpatialXmbState(
+                anchor = null,
+                games = games,
+                gridColumns = gridColumns,
+            ),
+        actions =
+            XrSpatialXmbActions(
+                onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+                onQuickActionGame = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+                onFocusedGameChanged = { g -> deps.launcherViewModel.updateFocusedGame(g) },
+                onBack = onBack,
+                onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+            ),
+    )
+}
+
+@Composable
+private fun SpatialSystemCatalogStage(
+    platformId: String,
+    navState: ConsoleNavState,
+    gridColumns: Int,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onBack: () -> Unit,
+) {
+    LaunchedEffect(platformId) { deps.launcherViewModel.selectPlatform(platformId) }
+    val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+    val games by deps.launcherViewModel.filteredPlatformGames.collectAsStateWithLifecycle()
+    val activePlatform = platforms.firstOrNull { it.id == platformId }
+    XrSpatialXmbStage(
+        state =
+            XrSpatialXmbState(
+                anchor =
+                    XrSpatialXmbAnchor(
+                        title = activePlatform?.name ?: "Library",
+                        subtitle = "${games.size} games",
+                        slug = activePlatform?.fsSlug?.ifBlank { activePlatform.slug } ?: activePlatform?.slug,
+                        customIconPath = activePlatform?.customIconPath,
+                    ),
+                games = games,
+                gridColumns = gridColumns,
+            ),
+        actions =
+            XrSpatialXmbActions(
+                onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+                onQuickActionGame = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+                onFocusedGameChanged = { g -> deps.launcherViewModel.updateFocusedGame(g) },
+                onBack = onBack,
+                onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+            ),
     )
 }

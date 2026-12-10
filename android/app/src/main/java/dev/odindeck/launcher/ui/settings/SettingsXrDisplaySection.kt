@@ -211,6 +211,9 @@ private fun XrWearAndSbsSettingsControls(
                 }
             }
         }
+        ConsoleToggleRow("Spatial 3D Floating Layout (Auto in 3D SBS)", prefs.xrSpatial3dLayoutEnabled) { on ->
+            actions.onUpdatePrefs { it.copy(xrSpatial3dLayoutEnabled = on) }
+        }
     }
 }
 
