@@ -9,6 +9,7 @@ import com.topjohnwu.superuser.Shell
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.storage.RootLibsuAdapter
 import dev.odindeck.launcher.core.storage.ShizukuAdapter
+import dev.odindeck.launcher.core.storage.deleteRecursively
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -61,19 +62,26 @@ class GpuDriverInstaller
                 val useRoot = rootAdapter.isAvailable()
                 val useShizuku = !useRoot && shizukuAdapter.isAvailable()
 
-                if (shouldUseSafFallback(useRoot, useShizuku)) {
+                val directResult =
+                    if (shouldUseSafFallback(useRoot, useShizuku)) {
+                        null
+                    } else {
+                        installToPrivilegedTargets(release, downloadedZip, targets, useRoot)
+                    }
+
+                if (directResult != null && (directResult !is DriverInstallResult.Failure || useRoot)) {
+                    directResult
+                } else {
                     val exportedPath =
                         exportToSafOrDownloads(downloadedZip, release.assetName, prefs.gpuDriverSafTreeUri)
                             ?: return@withContext DriverInstallResult.Failure("Failed to export driver zip to Drivers/")
                     recordSafExport(release, exportedPath)
-                    return@withContext DriverInstallResult.SafFallbackRequired(
+                    DriverInstallResult.SafFallbackRequired(
                         safFileName = release.assetName,
                         safUri = prefs.gpuDriverSafTreeUri,
                         targetEmulator = targets.firstOrNull(),
                     )
                 }
-
-                installToPrivilegedTargets(release, downloadedZip, targets, useRoot)
             }
 
         suspend fun downloadToDriversFolder(
@@ -110,6 +118,8 @@ class GpuDriverInstaller
                                 val escaped = record.installedPath.replace("'", "'\\''")
                                 Shell.cmd("rm -rf '$escaped'").exec().isSuccess
                             }.getOrDefault(false)
+                        record.installedPath.contains("/Android/data/") && shizukuAdapter.isAvailable() ->
+                            shizukuAdapter.deleteRecursively(record.installedPath)
                         else ->
                             runCatching {
                                 val direct = File(record.installedPath)

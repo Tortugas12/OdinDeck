@@ -233,7 +233,9 @@ class DisplayOrchestrator
             if (hostActivityRef?.get() === activity) {
                 hostActivityRef = null
                 companionSurface.stop()
+                companionSurface.clearFactory()
                 externalMainHost.stop()
+                externalMainHost.clearFactory()
             }
         }
 
@@ -543,6 +545,10 @@ private class CompanionSurfaceHost(
         presentationFactory = factory
     }
 
+    fun clearFactory() {
+        presentationFactory = null
+    }
+
     fun onActivityAttached(displayId: Int) {
         activeActivityDisplayId = displayId
     }
@@ -633,12 +639,18 @@ private class CompanionSurfaceHost(
     }
 }
 
-internal fun DisplayOrchestrator.onExternalMainActivityAttached(displayId: Int) {
-    externalMainHost.onActivityAttached(displayId)
+internal fun DisplayOrchestrator.onExternalMainActivityAttached(
+    displayId: Int,
+    activity: Activity? = null,
+) {
+    externalMainHost.onActivityAttached(displayId, activity)
 }
 
-internal fun DisplayOrchestrator.onExternalMainActivityDetached(displayId: Int) {
-    externalMainHost.onActivityDetached(displayId)
+internal fun DisplayOrchestrator.onExternalMainActivityDetached(
+    displayId: Int,
+    activity: Activity? = null,
+) {
+    externalMainHost.onActivityDetached(displayId, activity)
 }
 
 fun DisplayOrchestrator.verifyExternalGameStillActive(onStillActive: () -> Unit) {
@@ -662,16 +674,27 @@ internal class ExternalMainHost(
     private var activePresentation: ExternalMainPresentation? = null
     private var factory: ((Activity, Display) -> ExternalMainPresentation)? = null
     private var activeActivityDisplayId: Int? = null
+    private var activeActivityRef: WeakReference<Activity>? = null
     private var lastLaunchAttemptMs: Long = 0L
 
     fun registerFactory(factory: (Activity, Display) -> ExternalMainPresentation) {
         this.factory = factory
     }
 
-    fun isShowing(): Boolean = activePresentation?.isShowing == true
+    fun clearFactory() {
+        factory = null
+    }
 
-    fun onActivityAttached(displayId: Int) {
+    fun isShowing(): Boolean =
+        activePresentation?.isShowing == true ||
+            activeActivityRef?.get()?.let { !it.isFinishing && !it.isDestroyed } == true
+
+    fun onActivityAttached(
+        displayId: Int,
+        activity: Activity? = null,
+    ) {
         activeActivityDisplayId = displayId
+        activeActivityRef = activity?.let { WeakReference(it) }
         dismissPresentationOnly()
         sessionBus.updateState {
             if (it.isExternalMainActivityShowing && !it.isExternalMainPresentationShowing) {
@@ -685,7 +708,13 @@ internal class ExternalMainHost(
         }
     }
 
-    fun onActivityDetached(displayId: Int) {
+    fun onActivityDetached(
+        displayId: Int,
+        activity: Activity? = null,
+    ) {
+        if (activity == null || activeActivityRef?.get() === activity) {
+            activeActivityRef = null
+        }
         if (activeActivityDisplayId == displayId) {
             activeActivityDisplayId = null
         }
@@ -695,11 +724,15 @@ internal class ExternalMainHost(
     }
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val activity = activeActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+        if (activity != null) return activity.dispatchKeyEvent(event)
         val presentation = activePresentation?.takeIf { it.isShowing } ?: return false
         return presentation.dispatchForwardedKeyEvent(event)
     }
 
     fun dispatchMotionEvent(event: MotionEvent): Boolean {
+        val activity = activeActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+        if (activity != null) return activity.dispatchGenericMotionEvent(event)
         val presentation = activePresentation?.takeIf { it.isShowing } ?: return false
         return presentation.dispatchForwardedMotionEvent(event)
     }
@@ -815,6 +848,7 @@ internal class ExternalMainHost(
         runCatching { activePresentation?.dismiss() }
         activePresentation = null
         activeActivityDisplayId = null
+        activeActivityRef = null
         sessionBus.updateState {
             if (!it.isExternalMainPresentationShowing && !it.isExternalMainActivityShowing) {
                 it

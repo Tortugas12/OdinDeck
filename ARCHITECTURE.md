@@ -1,6 +1,6 @@
-# OdinDeck Architecture & Invariants (`rev_41` / `v1.6.0` on `feat/companion-media-gpu-drivers`)
+# OdinDeck Architecture & Invariants (`rev_43` / `v1.6.1+` on `audit/release_audit_1`)
 
-`OdinDeck` (`dev.odindeck.launcher`, debug ID `dev.odindeck.launcher.debug`) is a modular, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, modern Android handhelds, and **Android phones in portrait or landscape**. The workspace is organized into three Gradle modules—`:app` (main launcher), `:plugin-api` (MIT AIDL/JSON IPC contract), and `:viture-beast-plugin` (MIT-clean companion plugin APK)—plus the Windows **Playnite Bridge (`v0.8.0`, `net462`)** companion plugin, backed by Room `version = 2` (`MIGRATION_1_2`), Preferences DataStore, least-privilege SAF storage, Coil 3 caching, `WorkManager` (`HiltWorkerFactory`), and GitHub Actions CI release signing.
+`OdinDeck` (`dev.odindeck.launcher`, debug ID `dev.odindeck.launcher.debug`) is a modular, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, modern Android handhelds, and **Android phones in portrait or landscape**. The workspace is organized into three Gradle modules—`:app` (main launcher), `:plugin-api` (MIT AIDL/JSON IPC contract), and `:viture-beast-plugin` (MIT-clean companion plugin APK)—plus the Windows **Playnite Bridge (`v0.8.0`, `net462`)** companion plugin, backed by Room `version = 3` (`MIGRATION_1_2`, `MIGRATION_2_3`, zero destructive fallback), Preferences DataStore, least-privilege SAF storage, Shizuku `UserService` AIDL (`uid=2000`), Coil 3 caching, `WorkManager` (`HiltWorkerFactory`), and GitHub Actions CI release signing.
 
 ---
 
@@ -9,6 +9,11 @@
 - **System-Driven Orientation & Quick Console Rotation (`AndroidManifest.xml`, `DeviceQuickControlHelper.kt`, `DeviceQuickControlIntents.kt`):**
   - `MainActivity` uses `android:screenOrientation="user"` (with `configChanges` covering `orientation|screenSize|screenLayout|smallestScreenSize` for zero-recreation rotation); `ExternalMainActivity` stays locked to `sensorLandscape` for external monitors, TVs, and XR glasses.
   - `DeviceQuickControlHelper` exposes a zero-root 3-way **System Rotation** toggle (`Auto` / `Landscape` / `Portrait`) writing `Settings.System.ACCELEROMETER_ROTATION` and `USER_ROTATION` with natural-orientation detection (`isNaturalLandscape`).
+- **Display 0 Always-Focusable & External Input Forwarding (`MainActivity.kt`, `ExternalMainActivity.kt`, `DisplayOrchestrator.kt`):**
+  - `MainActivity` **never** sets `FLAG_NOT_FOCUSABLE` or `decorView.isFocusable = false` on Display 0 (preventing 5-second `InputDispatcher` ANRs on dual-screen/XR touch). Instead, stray Display 0 gamepad events during `isInGameOnExternalDisplay` refocus the external game and consume the event, while events during external browsing forward directly to `ExternalMainActivity` (via `WeakReference`) or `ExternalMainPresentation`.
+- **Presentation Lifecycle & Hot-Plug Cleanup (`ExternalMainPresentation.kt`, `SecondaryDisplayActivity.kt`, `DisplayOrchestrator.kt`, `ExternalPluginBridge.kt`):**
+  - `Presentation.onStop()` dispatches only `ON_PAUSE` + `ON_STOP`; `ON_DESTROY` and `composeView = null` execute once inside `dismiss()` / `onDetachedFromWindow()`.
+  - `DisplayOrchestrator.detachHostActivity()` clears both presentation factories and `ExternalMainHost`'s `WeakReference<Activity>`; `ExternalPluginBridge.unbind(pkg)` removes `callbacks[pkg]` before unregistering.
 - **Adaptive Compact Portrait Breakpoint (`ConsoleScreenChrome.kt`):**
   - `isCompactPortraitWidth(screenWidthDp, screenHeightDp)` (`width < 600 && height > width`) drives portrait adaptations across `ConsoleHudBar`, `HomeScreen`, `LibraryFilterBar`, `GameDetailScreen`, `SettingsScreen`, and `resolveEffectiveGridColumns`.
 - **Guided Live-Status Onboarding (`OnboardingWizard.kt`, `OdinDeckSecondaryStages.kt`):**
@@ -38,22 +43,23 @@
 - **Touch-Only Companion Surfaces (`CompanionMediaTab.kt`, `CompanionMiniPlayerStrip.kt`):**
   - `cardLabelsFor(hasXrBeast)` orders `IN_GAME` tabs as `[VITURE Beast?, Artwork, Media, Telemetry, RA, Controls]`, keeping **VITURE Beast Controls** at Page 0 whenever XR glasses are connected; `CompanionSessionBus.updateActiveCardIndex` derives its ceiling dynamically from `cardLabelsFor(hasXrBeast).lastIndex`.
   - Persistent mini-player strip renders across all non-Media tabs in `IN_GAME` and `BROWSING`, collapses via 1-tap chevron to a slim floating pill, and opens the `Media` tab (`IN_GAME`) or an inline quick sheet (`BROWSING`).
-  - Zero `FocusRequester`s, custom `pointerInput` drag scrubber (no Material 3 `Slider` focus traps), and `.focusProperties { canFocus = false }` on every node.
+  - Zero `FocusRequester`s, custom `pointerInput` drag scrubber wrapped in `rememberUpdatedState` (no Material 3 `Slider` focus traps or stale track closures), and `.focusProperties { canFocus = false }` on every node.
   - Notification Access prompt includes a secondary **App Info (Restricted Settings)** helper for sideloaded Android 13–15 APKs while keeping pinned music app launchers (`CompanionAppLauncher`) functional.
 
 ---
 
-## 3. GPU Driver Manager (`data/drivers/`, `ui/GpuDriverViewModel.kt`, `ui/drivers/`)
+## 3. Data Persistence, Shizuku `UserService` & GPU Driver Manager (`data/db/`, `core/storage/`, `data/drivers/`)
 
-- **Hardware Detection & Manifest Matching (`GpuHardwareDetector.kt`, `GpuDriverManifestMatcher.kt`):**
+- **Room `version = 3` Data Safety & Composite Indices (`OdinDeckDatabase.kt`, `DatabaseModule.kt`, `Entities.kt`):**
+  - `DatabaseModule` uses explicit migrations (`MIGRATION_1_2`, `MIGRATION_2_3`) with **zero** `fallbackToDestructiveMigration`. Every schema change must ship an explicit `Migration` and exported KSP schema JSON (`schemas/.../N.json`).
+  - `GameEntity` maintains composite indices for `(isHidden, sortTitle)`, `(platformId, sortTitle)`, `(platformId, isInstalled)`, `(isHidden, isFavorite, sortTitle)`, `(isHidden, lastPlayedAt)`, and `(raGameId)` alongside single-column indices.
+- **Shizuku `UserService` AIDL (`IShizukuFileService.aidl`, `ShizukuFileUserService.kt`, `ShizukuFileServiceClient.kt`, `SaveStorageAdapter.kt`):**
+  - `ShizukuAdapter` delegates `/Android/data/` I/O (`exists`, `lastModified`, `readBytes`, `writeBytesAtomically`, `deleteRecursively`) to `@Keep` `ShizukuFileUserService` bound in Shizuku's `uid=2000` process via `Shizuku.bindUserService`.
+  - Uses `ParcelFileDescriptor` streaming across Binder (never raw `byte[]`) so multi-megabyte GPU driver `.so` files and emulator saves never hit Binder's 1 MB `TransactionTooLargeException` limit.
+- **GPU Driver Manager (`GpuHardwareDetector.kt`, `GpuDriverManifestMatcher.kt`, `GpuDriverFeedRepository.kt`, `GpuDriverUpdateWorker.kt`, `GpuDriverInstaller.kt`):**
   - Inspects runtime Vulkan/EGL renderer strings to classify `adreno_8xx` (Odin 3 Pro), `adreno_7xx` (AYN Thor Pro), `adreno_6xx`, `mali`, or `unknown`.
-  - Evaluates GitHub releases against bundled `assets/gpu_driver_manifest.json` plus an ETag-cached remote manifest (`docs/gpu_driver_manifest.json` on `Tortugas12/OdinDeck` `main`, with optional custom URL override), tagging matches `RECOMMENDED`, `COMPATIBLE`, `UNTAGGED`, or `INCOMPATIBLE` (opt-in toggle for untagged/experimental).
-- **ETag Release Feeds & WorkManager (`GpuDriverFeedRepository.kt`, `GpuDriverUpdateWorker.kt`):**
-  - Pre-configured with 4 feeds (`K11MCH1/AdrenoToolsDrivers`, `MrPurple666/purple-turnip`, `Weab-chan/freedreno_turnip-CI`, `StevenMXZ/freedreno_turnip-CI`) plus custom `owner/repo` feeds; sends `If-None-Match` ETags so `304 Not Modified` responses consume zero GitHub rate-limit quota.
-  - `@HiltWorker` `GpuDriverUpdateWorker` runs on configurable cadence (`Off` / `Daily` [default] / `Weekly`) over Wi-Fi, posting a grouped notification only for new `RECOMMENDED`/`COMPATIBLE` releases deep-linking to `TabDestination.GpuDriverManager`.
-- **Elevated Auto-Install & Rootless SAF Fallback (`GpuDriverInstaller.kt`):**
-  - Uses existing `ShizukuAdapter` / `libsu` `Shell.cmd` for multi-target auto-install into detected Switch (`Eden`, `Sudachi`, `Citron`, `Yuzu`), `Dolphin`, `Azahar/Lime3DS`, `Vita3K`, and `Cemu`, while preserving a rollback copy in SAF `Drivers/`.
-  - On unrooted devices without Shizuku, automatically saves `.zip` packages to SAF `Drivers/` and presents a 1-tap emulator handoff `ConsoleAlertDialog` (Plane 5). Supports local history tracking, 1-tap rollback/re-install, per-emulator uninstall / SAF delete, and 1-tap **Prune Old** (keep latest 3 per feed).
+  - Pre-configured with 4 ETag GitHub Release feeds plus custom `owner/repo` feeds; `@HiltWorker` `GpuDriverUpdateWorker` runs on configurable cadence (`Off` / `Daily` / `Weekly`).
+  - Auto-installs via Root (`libsu`) or Shizuku `UserService`, and **automatically falls back to SAF `Drivers/`** (`DriverInstallResult.SafFallbackRequired`) whenever neither privilege is active **or** a direct Shizuku write fails.
 
 ---
 
@@ -67,10 +73,5 @@
 
 ## 5. Banned Anti-Patterns & CI Release Policy
 
-- **Banned Anti-Patterns:** Zero root-level collection of `allGames`/`heroUrl`/`libraryScrapeProgress`/`focusedGame` in `OdinDeckAppHost.kt`; zero duplicated focus trees for stereo left/right eyes; zero hardcoded `sensorLandscape` on `MainActivity`; zero hardcoded 1080p root `input swipe` PC trackpad shells; zero raw Material 3 `AlertDialog` outside `ConsoleDialog.kt`; zero `FocusRequester` or focusable `Slider` inside companion touch-only surfaces; zero leaked `.focusProperties` without `.focusGroup()`; zero `detekt`/`ktlint` suppressions (`maxIssues: 0`); zero new methods added to `LauncherViewModel.kt` (at detekt's 25-function ceiling—use dedicated ViewModels).
+- **Banned Anti-Patterns:** Zero `.fallbackToDestructiveMigration(...)` in `DatabaseModule.kt`; zero `FLAG_NOT_FOCUSABLE` on `MainActivity` Display 0; zero `Lifecycle.Event.ON_DESTROY` inside `Presentation.onStop()`; zero raw `java.io.File` I/O on `/Android/data/` inside `ShizukuAdapter` or raw `byte[]` over Shizuku AIDL Binder; zero root-level collection of `allGames`/`heroUrl`/`libraryScrapeProgress`/`focusedGame` in `OdinDeckAppHost.kt`; zero duplicated focus trees for stereo left/right eyes; zero hardcoded `sensorLandscape` on `MainActivity`; zero raw Material 3 `AlertDialog` outside `ConsoleDialog.kt`; zero `FocusRequester` or focusable `Slider` inside companion touch-only surfaces; zero leaked `.focusProperties` without `.focusGroup()`; zero `detekt`/`ktlint` suppressions (`maxIssues: 0`); zero new methods added to `LauncherViewModel.kt`, `GpuDriverInstaller.kt`, or `SaveStorageAdapter.kt` (at detekt's 25-function ceiling).
 - **Playnite Bridge Rule:** Whenever `playnite-bridge/` is modified, rebuild in Release mode and update `releases/playnite-bridge/` and `releases/OdinDeckPlayniteBridge-v<version>.pext`.
-
-## `rev_42` (`v1.6.1`) Invariants & Additions
-- **Single-Screen Quick Console Media:** `shouldShowQuickConsoleMediaStrip(snapshot, enabled)` always renders when `prefs.showQuickConsoleMediaStrip` is `true` (showing `Grant Access` + `App Info` when ungranted, `Resume` + pinned app when idle, and transport controls when active). `MainActivity.onResume()` calls `companionRuntime.mediaController.refreshSessions()`.
-- **GPU Driver Download-Only, Validation & Worker:** `GpuDriverInstaller` validates `.zip` archives (`meta.json` or `.so`, rejecting zip-slip entries), extracts direct-inject targets into `<driverSlug>/` (respecting `useExternalStorageRoot` for Azahar/Vita3K), supports explicit `downloadToDriversFolder()` to SAF `gpuDriverSafTreeUri` on both rooted and unrooted devices, records SAF exports in `gpuDriverHistoryJson`, and uses Root/Shizuku for `/Android/data/` uninstalls. `GpuDriverUpdateWorker` uses `CHANNEL_GPU_DRIVERS`, deduplicates via `gpuDriverNotifiedReleaseIdsJson`, schedules on app start and cadence change, and deep-links via `MainActivity.EXTRA_OPEN_GPU_DRIVERS`.
-- **Collapsible Emulator Categories (`EmulatorConsoleGroups.kt`):** `Settings → Emulators` groups all 33 `emulators.json` entries into collapsible console categories (collapsed by default, showing `X / Y installed`). `SettingsViewModel` (28 functions) and `ThemePack.kt` (21 functions) add zero new functions.

@@ -126,7 +126,7 @@ class ExternalMainActivity : ComponentActivity() {
         val hostedDisplayId = currentDisplayId()
         launcherViewModel.bindCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
-        companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId)
+        companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId, this)
 
         lifecycleScope.launch {
             themePackRepository.observePreferences().collect { prefs ->
@@ -202,7 +202,7 @@ class ExternalMainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         companionRuntime.sessionBus.releaseCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
-        companionRuntime.orchestrator.onExternalMainActivityDetached(currentDisplayId())
+        companionRuntime.orchestrator.onExternalMainActivityDetached(currentDisplayId(), this)
         super.onDestroy()
     }
 

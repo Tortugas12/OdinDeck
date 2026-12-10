@@ -24,3 +24,8 @@
 -dontwarn com.google.errorprone.annotations.CheckReturnValue
 -dontwarn com.google.errorprone.annotations.Immutable
 -dontwarn com.google.errorprone.annotations.RestrictedApi
+
+# Keep Shizuku UserService instantiated via reflection in uid=2000 remote process
+-keep class dev.odindeck.launcher.core.storage.ShizukuFileUserService { *; }
+-keep interface dev.odindeck.launcher.core.storage.IShizukuFileService { *; }
+-keep class dev.odindeck.launcher.core.storage.IShizukuFileService$** { *; }

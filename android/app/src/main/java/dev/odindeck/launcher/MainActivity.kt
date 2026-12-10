@@ -329,20 +329,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyExternalGameTouchOnlyWindowMode(touchOnly: Boolean) {
+        // Keep Display 0 window focusable at all times to prevent 5s InputDispatcher ANRs;
+        // stray Display 0 gamepad events are routed or consumed in dispatchKeyEvent/dispatchGenericMotionEvent.
+        window.clearFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+        )
+        window.decorView.isFocusable = true
+        window.decorView.isFocusableInTouchMode = true
         if (touchOnly) {
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
-            )
-            window.decorView.isFocusable = false
-            window.decorView.isFocusableInTouchMode = false
-        } else {
-            window.clearFlags(
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
-            )
-            window.decorView.isFocusable = true
-            window.decorView.isFocusableInTouchMode = true
+            window.decorView.clearFocus()
         }
     }
 
@@ -432,6 +428,18 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (snapshot.isInGameOnExternalDisplay) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                companionRuntime.companionAppLauncher.refocusActiveMainDisplay()
+            }
+            return true
+        }
+        if (companionRuntime.orchestrator.hasActiveExternalMainPresentation() &&
+            companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)
+        ) {
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
             focusRecoveryEvents.tryEmit(Unit)
         }
@@ -466,6 +474,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (snapshot.isInGameOnExternalDisplay) {
+            if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                companionRuntime.companionAppLauncher.refocusActiveMainDisplay()
+                return true
+            }
+        }
         if (ev.action == MotionEvent.ACTION_MOVE &&
             (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
             isAnalogStickDeflected(

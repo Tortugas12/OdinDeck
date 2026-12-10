@@ -293,11 +293,14 @@ class ExternalPluginBridge
 
         private fun unbind(pkg: String) {
             val entry = connections.remove(pkg) ?: return
+            val callback = synchronized(callbacks) { callbacks.remove(pkg) }
             runCatching {
-                entry.binder
-                    ?.asBinder()
-                    ?.takeIf { it.isBinderAlive }
-                    ?.let { entry.binder?.unregisterCallback(callbackFor(pkg)) }
+                if (callback != null) {
+                    entry.binder
+                        ?.asBinder()
+                        ?.takeIf { it.isBinderAlive }
+                        ?.let { entry.binder?.unregisterCallback(callback) }
+                }
             }.onFailure { Log.w(TAG, "unregisterCallback failed for $pkg", it) }
             runCatching { context.unbindService(entry.connection) }
                 .onFailure { Log.w(TAG, "unbindService failed for $pkg", it) }

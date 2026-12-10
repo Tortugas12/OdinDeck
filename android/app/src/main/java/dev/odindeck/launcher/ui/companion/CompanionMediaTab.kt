@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -394,6 +395,7 @@ internal fun TouchDragProgressBar(
     onFractionChange: (Float) -> Unit,
 ) {
     var widthPx by remember { mutableStateOf(1f) }
+    val currentOnFractionChange by rememberUpdatedState(onFractionChange)
     Box(
         modifier =
             Modifier
@@ -403,12 +405,12 @@ internal fun TouchDragProgressBar(
                 .onSizeChanged { widthPx = it.width.coerceAtLeast(1).toFloat() }
                 .pointerInput(enabled, widthPx) {
                     if (!enabled) return@pointerInput
-                    detectTapGestures { offset -> onFractionChange((offset.x / widthPx).coerceIn(0f, 1f)) }
+                    detectTapGestures { offset -> currentOnFractionChange((offset.x / widthPx).coerceIn(0f, 1f)) }
                 }.pointerInput(enabled, widthPx) {
                     if (!enabled) return@pointerInput
                     detectHorizontalDragGestures { change, _ ->
                         change.consume()
-                        onFractionChange((change.position.x / widthPx).coerceIn(0f, 1f))
+                        currentOnFractionChange((change.position.x / widthPx).coerceIn(0f, 1f))
                     }
                 },
         contentAlignment = Alignment.CenterStart,
