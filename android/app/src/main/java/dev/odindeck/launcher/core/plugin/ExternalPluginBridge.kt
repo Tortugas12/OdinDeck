@@ -188,7 +188,14 @@ class ExternalPluginBridge
             return resolved.mapNotNull { info ->
                 val service = info.serviceInfo ?: return@mapNotNull null
                 val pkg = service.packageName
-                val existing = _plugins.value.firstOrNull { it.packageName == pkg }
+                if (!isTrustedPluginPackage(pm, context.packageName, pkg)) {
+                    Log.w(TAG, "Skipping untrusted plugin package $pkg")
+                    return@mapNotNull null
+                }
+                val existing =
+                    _plugins.value.firstOrNull {
+                        pluginComponentKey(it.packageName, it.serviceClassName) == pluginComponentKey(pkg, service.name)
+                    }
                 val versionName =
                     runCatching { pm.getPackageInfo(pkg, 0).versionName.orEmpty() }.getOrDefault("")
                 val placeholder =

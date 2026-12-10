@@ -277,7 +277,14 @@ private fun QuickDrawerSinglePane(
     val showPcStreaming = showWakePc || showUsbAnywhere
     val showDisplays = showHandheldToggle || showCompanionBlackout
     val showMedia = ui.mediaController != null && shouldShowQuickConsoleMediaStrip(mediaSnapshot, ui.showMediaStrip)
-    val sections = resolveQuickConsoleSections(effectiveScrape.isRunning, showPcStreaming, showDisplays, showMedia)
+    val sections =
+        resolveQuickConsoleSections(
+            isScraping = effectiveScrape.isRunning,
+            showPcStreaming = showPcStreaming,
+            showDisplays = showDisplays,
+            showMedia = showMedia,
+            showXrControls = connectedXr != null,
+        )
 
     val contentScrollState = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
@@ -374,6 +381,16 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 callbacks = callbacks,
             )
+        QuickConsoleSection.XR_CONTROLS ->
+            connectedXr?.let { xrUi ->
+                QuickConsoleXrSection(
+                    ui = xrUi,
+                    onCommand = callbacks.onXrCommand,
+                    onToggleUltraWide = callbacks.onToggleUltraWide,
+                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
+                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
+                )
+            }
         QuickConsoleSection.MEDIA_NOW_PLAYING ->
             QuickConsoleMediaStrip(
                 snapshot = mediaSnapshot,

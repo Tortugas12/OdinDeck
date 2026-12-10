@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using Playnite.SDK;
 using Playnite.SDK.Data;
 
@@ -18,7 +20,9 @@ namespace OdinDeckPlayniteBridge
 
         public PairingSessionManager()
         {
-            Regenerate();
+            currentCode = string.Empty;
+            expiresAtUtc = DateTime.MinValue;
+            failedAttempts = 0;
         }
 
         public string CurrentCode
@@ -37,6 +41,10 @@ namespace OdinDeckPlayniteBridge
             get
             {
                 var raw = CurrentCode;
+                if (string.IsNullOrEmpty(raw))
+                {
+                    return "Closed (click Pair)";
+                }
                 return raw.Length == 6 ? $"{raw.Substring(0, 3)}-{raw.Substring(3, 3)}" : raw;
             }
         }
@@ -67,6 +75,10 @@ namespace OdinDeckPlayniteBridge
         {
             lock (syncLock)
             {
+                if (string.IsNullOrEmpty(currentCode))
+                {
+                    return new BridgeActionResult(false, "Pairing is closed. Click Pair New Device in Playnite settings.");
+                }
                 if (failedAttempts >= MaxFailedAttempts)
                 {
                     return new BridgeActionResult(false, "Too many failed pairing attempts. Generate a new code in Playnite.");
@@ -83,6 +95,8 @@ namespace OdinDeckPlayniteBridge
                     return new BridgeActionResult(false, "Invalid 6-digit pairing code.");
                 }
 
+                currentCode = string.Empty;
+                expiresAtUtc = DateTime.MinValue;
                 failedAttempts = 0;
                 return new BridgeActionResult(true, "Paired successfully.");
             }
@@ -119,11 +133,14 @@ namespace OdinDeckPlayniteBridge
 
     public class BridgeSettings : ObservableObject
     {
+        private const string DpapiPrefix = "dpapi:";
+
         private int port = 47995;
-        private string sharedLanToken = GenerateToken();
+        private string sharedLanToken = string.Empty;
+        private string protectedSharedLanToken = string.Empty;
         private bool allowRemoteInstall = true;
         private bool allowRemoteLaunch = true;
-        private bool allowRemoteInput = true;
+        private bool allowRemoteInput = false;
         private string steamBigPictureAppUuid = string.Empty;
 
         public int Port
@@ -132,10 +149,37 @@ namespace OdinDeckPlayniteBridge
             set => SetValue(ref port, value);
         }
 
+        [DontSerialize]
         public string SharedLanToken
         {
             get => sharedLanToken;
-            set => SetValue(ref sharedLanToken, value);
+            set
+            {
+                var normalized = value ?? string.Empty;
+                if (!string.Equals(sharedLanToken, normalized, StringComparison.Ordinal))
+                {
+                    SetValue(ref sharedLanToken, normalized);
+                    protectedSharedLanToken = ProtectToken(normalized);
+                }
+            }
+        }
+
+        public string ProtectedSharedLanToken
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(protectedSharedLanToken) && !string.IsNullOrEmpty(sharedLanToken))
+                {
+                    protectedSharedLanToken = ProtectToken(sharedLanToken);
+                }
+                return protectedSharedLanToken;
+            }
+            set
+            {
+                protectedSharedLanToken = value ?? string.Empty;
+                var unprotected = UnprotectToken(protectedSharedLanToken);
+                SetValue(ref sharedLanToken, unprotected);
+            }
         }
 
         public bool AllowRemoteInstall
@@ -162,6 +206,39 @@ namespace OdinDeckPlayniteBridge
             set => SetValue(ref steamBigPictureAppUuid, value);
         }
 
+        public static string ProtectToken(string plainToken)
+        {
+            if (string.IsNullOrWhiteSpace(plainToken))
+            {
+                return string.Empty;
+            }
+            var bytes = Encoding.UTF8.GetBytes(plainToken);
+            var protectedBytes = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
+            return DpapiPrefix + Convert.ToBase64String(protectedBytes);
+        }
+
+        public static string UnprotectToken(string storedToken)
+        {
+            if (string.IsNullOrWhiteSpace(storedToken))
+            {
+                return string.Empty;
+            }
+            if (storedToken.StartsWith(DpapiPrefix, StringComparison.Ordinal))
+            {
+                try
+                {
+                    var cipherBytes = Convert.FromBase64String(storedToken.Substring(DpapiPrefix.Length));
+                    var plainBytes = ProtectedData.Unprotect(cipherBytes, null, DataProtectionScope.CurrentUser);
+                    return Encoding.UTF8.GetString(plainBytes);
+                }
+                catch
+                {
+                    return string.Empty;
+                }
+            }
+            return storedToken;
+        }
+
         public static string GenerateToken()
         {
             var bytes = new byte[24];
@@ -174,6 +251,11 @@ namespace OdinDeckPlayniteBridge
                 .Replace("/", "")
                 .Replace("=", "");
         }
+    }
+
+    internal sealed class LegacyBridgeSettings
+    {
+        public string SharedLanToken { get; set; }
     }
 
     public class BridgeSettingsViewModel : ObservableObject, ISettings
@@ -237,10 +319,36 @@ namespace OdinDeckPlayniteBridge
             Settings = saved ?? new BridgeSettings();
             if (string.IsNullOrWhiteSpace(Settings.SharedLanToken))
             {
-                Settings.SharedLanToken = BridgeSettings.GenerateToken();
+                var legacyToken = TryReadLegacyPlaintextToken(plugin.GetPluginUserDataPath());
+                Settings.SharedLanToken = !string.IsNullOrWhiteSpace(legacyToken)
+                    ? legacyToken
+                    : BridgeSettings.GenerateToken();
                 plugin.SavePluginSettings(Settings);
             }
             RefreshPairingAndNetworkInfo(regenerateCode: false);
+        }
+
+        private static string TryReadLegacyPlaintextToken(string userDataPath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(userDataPath))
+                {
+                    return null;
+                }
+                var configPath = Path.Combine(userDataPath, "config.json");
+                if (!File.Exists(configPath))
+                {
+                    return null;
+                }
+                var json = File.ReadAllText(configPath, Encoding.UTF8);
+                var legacy = Serialization.FromJson<LegacyBridgeSettings>(json);
+                return legacy?.SharedLanToken;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public void RefreshPairingAndNetworkInfo(bool regenerateCode)
@@ -250,8 +358,10 @@ namespace OdinDeckPlayniteBridge
                 plugin.RegeneratePairingCode();
             }
             PairingCodeDisplay = plugin.GetFormattedPairingCode();
-            var localExpiry = plugin.GetPairingExpiryUtc().ToLocalTime();
-            PairingCodeExpiryText = $"Valid until {localExpiry:HH:mm:ss} (10 min window)";
+            var expiryUtc = plugin.GetPairingExpiryUtc();
+            PairingCodeExpiryText = expiryUtc <= DateTime.UtcNow
+                ? "Pairing closed — click Generate New Code to open a 10 min window"
+                : $"Valid until {expiryUtc.ToLocalTime():HH:mm:ss} (10 min window)";
 
             var net = LanDiscoveryResponder.DetectLocalNetworkInfo();
             DetectedLanIp = string.IsNullOrWhiteSpace(net.LanIp) ? "(not detected)" : net.LanIp;
@@ -262,7 +372,7 @@ namespace OdinDeckPlayniteBridge
         public void BeginEdit()
         {
             editingClone = Serialization.GetClone(Settings);
-            RefreshPairingAndNetworkInfo(regenerateCode: true);
+            RefreshPairingAndNetworkInfo(regenerateCode: false);
         }
 
         public void CancelEdit()

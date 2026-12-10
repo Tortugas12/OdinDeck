@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import kotlin.math.roundToInt
 
 private val XmbCardBg = Color(0xFF141A26)
@@ -64,10 +65,11 @@ fun XrSpatialXmbStage(
     var focusedIndex by remember(state.anchor?.title ?: "all_games") { mutableIntStateOf(0) }
     val safeIndex = focusedIndex.coerceIn(0, (state.games.size - 1).coerceAtLeast(0))
     val focusedGame = state.games.getOrNull(safeIndex)
+    val focusRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val focusRequester = remember { FocusRequester() }
     var entered by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(Unit, focusRestoreEpoch) {
         entered = true
         runCatching { focusRequester.requestFocus() }
     }

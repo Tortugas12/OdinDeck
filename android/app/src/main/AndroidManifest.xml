@@ -29,6 +29,11 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <permission
+        android:name="dev.odindeck.permission.BIND_PLUGIN_HOST"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="dev.odindeck.permission.BIND_PLUGIN_HOST" />
+
     <queries>
         <intent>
             <action android:name="dev.odindeck.PLUGIN" />

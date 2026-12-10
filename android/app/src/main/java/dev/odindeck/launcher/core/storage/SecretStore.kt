@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,44 +46,73 @@ class EncryptedSecretStore
     constructor(
         @param:ApplicationContext private val context: Context,
     ) : SecretStore {
-        @Suppress("DEPRECATION")
-        private val prefs: SharedPreferences by lazy {
-            runCatching {
-                val masterKey =
-                    MasterKey
-                        .Builder(context)
-                        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                        .build()
-                EncryptedSharedPreferences.create(
-                    context,
-                    "odindeck_secure_prefs",
-                    masterKey,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
-            }.getOrElse {
-                context.getSharedPreferences("odindeck_secure_fallback", Context.MODE_PRIVATE)
-            }
+        private val inMemoryFallback = ConcurrentHashMap<String, String>()
+
+        private val prefs: SharedPreferences? by lazy {
+            runCatching { context.deleteSharedPreferences("${SECURE_PREFS_PREFIX}_fallback") }
+            runCatching { createEncryptedPrefs() }
+                .recoverCatching {
+                    runCatching { context.deleteSharedPreferences(SECURE_PREFS_NAME) }
+                    createEncryptedPrefs()
+                }.getOrNull()
         }
 
-        override fun get(key: String): String? = prefs.getString(key, null)
+        @Suppress("DEPRECATION")
+        private fun createEncryptedPrefs(): SharedPreferences {
+            val masterKey =
+                MasterKey
+                    .Builder(context)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+            return EncryptedSharedPreferences.create(
+                context,
+                SECURE_PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }
+
+        override fun get(key: String): String? = prefs?.getString(key, null) ?: inMemoryFallback[key]
 
         override fun put(
             key: String,
             value: String?,
         ) {
-            prefs
-                .edit()
-                .apply {
-                    if (value == null) remove(key) else putString(key, value)
-                }.apply()
+            val target = prefs
+            if (target != null) {
+                target
+                    .edit()
+                    .apply {
+                        if (value == null) remove(key) else putString(key, value)
+                    }.apply()
+            } else if (value == null) {
+                inMemoryFallback.remove(key)
+            } else {
+                inMemoryFallback[key] = value
+            }
         }
 
         override fun remove(key: String) {
-            prefs.edit().remove(key).apply()
+            val target = prefs
+            if (target != null) {
+                target.edit().remove(key).apply()
+            } else {
+                inMemoryFallback.remove(key)
+            }
         }
 
         override fun clearAll() {
-            prefs.edit().clear().apply()
+            val target = prefs
+            if (target != null) {
+                target.edit().clear().apply()
+            } else {
+                inMemoryFallback.clear()
+            }
+        }
+
+        private companion object {
+            const val SECURE_PREFS_PREFIX = "odindeck_secure"
+            const val SECURE_PREFS_NAME = "${SECURE_PREFS_PREFIX}_prefs"
         }
     }

@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
@@ -269,6 +271,57 @@ internal fun shouldFinishCompanionHost(
             (state.mode == CompanionMode.IN_GAME && state.activeCompanionDisplayId != null)
     }
 
+internal fun resolveCompanionTelemetryIntervalMs(
+    mode: CompanionMode,
+    activeCardLabel: String?,
+): Long? =
+    when {
+        mode != CompanionMode.IN_GAME -> null
+        activeCardLabel.equals("Telemetry", ignoreCase = true) -> 1_000L
+        activeCardLabel.equals("Artwork", ignoreCase = true) -> 5_000L
+        else -> null
+    }
+
+@Composable
+private fun CompanionTelemetryPollingEffect(
+    state: CompanionDisplayState,
+    prefs: LauncherPreferences,
+    telemetryReader: DeviceTelemetryReader,
+    retroArchUdpClient: RetroArchUdpClient,
+    onTelemetry: (DeviceTelemetrySnapshot) -> Unit,
+    onRetroArchStatus: (RetroArchStatus) -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val hasXrBeast = state.xrState?.isConnected == true
+    val activeCardLabel =
+        if (state.mode == CompanionMode.IN_GAME) {
+            val labels = cardLabelsFor(hasXrBeast)
+            labels.getOrNull(state.activeCardIndex.coerceIn(0, labels.lastIndex))
+        } else {
+            null
+        }
+    LaunchedEffect(
+        lifecycleOwner,
+        state.mode,
+        activeCardLabel,
+        state.isRetroArchSession,
+        state.retroArchPort,
+        prefs.allowRootSaves,
+        prefs.allowShizukuSaves,
+    ) {
+        val intervalMs = resolveCompanionTelemetryIntervalMs(state.mode, activeCardLabel) ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                onTelemetry(telemetryReader.readSnapshot(prefs.allowRootSaves, prefs.allowShizukuSaves))
+                if (state.isRetroArchSession) {
+                    onRetroArchStatus(retroArchUdpClient.queryStatus(state.retroArchPort))
+                }
+                delay(intervalMs)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 internal fun CompanionScreenHost(
@@ -321,22 +374,14 @@ internal fun CompanionScreenHost(
         }
     }
 
-    LaunchedEffect(
-        state.mode,
-        state.isRetroArchSession,
-        state.retroArchPort,
-        prefs.allowRootSaves,
-        prefs.allowShizukuSaves,
-    ) {
-        if (state.mode != CompanionMode.IN_GAME && state.mode != CompanionMode.BROWSING) return@LaunchedEffect
-        while (true) {
-            telemetry = telemetryReader.readSnapshot(prefs.allowRootSaves, prefs.allowShizukuSaves)
-            if (state.mode == CompanionMode.IN_GAME && state.isRetroArchSession) {
-                retroArchStatus = retroArchUdpClient.queryStatus(state.retroArchPort)
-            }
-            delay(1_000L)
-        }
-    }
+    CompanionTelemetryPollingEffect(
+        state = state,
+        prefs = prefs,
+        telemetryReader = telemetryReader,
+        retroArchUdpClient = retroArchUdpClient,
+        onTelemetry = { telemetry = it },
+        onRetroArchStatus = { retroArchStatus = it },
+    )
 
     OdinDeckTheme(themePack = themePack) {
         val dispatchCommand: (CompanionCommand) -> Unit = { cmd ->

@@ -57,6 +57,7 @@ import kotlin.math.roundToInt
 internal enum class QuickConsoleSection {
     ACTIVE_SCRAPE,
     QUICK_TOGGLES,
+    XR_CONTROLS,
     MEDIA_NOW_PLAYING,
     PC_STREAMING,
     DISPLAYS,

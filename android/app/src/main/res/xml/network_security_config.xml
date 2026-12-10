@@ -1,10 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Allow cleartext HTTP for self-hosted LAN RomM & Playnite Bridge servers -->
+    <!-- Allow cleartext HTTP for self-hosted LAN RomM & Playnite Bridge servers; trust system CAs only -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
         </trust-anchors>
     </base-config>
+
+    <!-- Enforce HTTPS + system CAs only for all public internet APIs -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">api.github.com</domain>
+        <domain includeSubdomains="false">github.com</domain>
+        <domain includeSubdomains="false">objects.githubusercontent.com</domain>
+        <domain includeSubdomains="false">release-assets.githubusercontent.com</domain>
+        <domain includeSubdomains="false">raw.githubusercontent.com</domain>
+        <domain includeSubdomains="false">retroachievements.org</domain>
+        <domain includeSubdomains="false">media.retroachievements.org</domain>
+        <domain includeSubdomains="false">www.steamgriddb.com</domain>
+        <domain includeSubdomains="false">cdn2.steamgriddb.com</domain>
+        <domain includeSubdomains="false">api.screenscraper.fr</domain>
+        <domain includeSubdomains="false">neoclone.screenscraper.fr</domain>
+        <domain includeSubdomains="false">api.igdb.com</domain>
+        <domain includeSubdomains="false">id.twitch.tv</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

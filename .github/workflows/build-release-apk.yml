@@ -2,7 +2,7 @@ name: Build & Sign OdinDeck APK
 
 on:
   push:
-    branches: [main, "feature/**", "perf/**", "ux/**", "feat/**"]
+    branches: ['main', 'feat/**', 'fix/**', 'audit/**', 'chore/**']
     paths-ignore:
       - "**/*.md"
       - "docs/**"
@@ -64,12 +64,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_B64" | base64 --decode > release-keystore.jks
-          cat <<EOF > keystore.properties
-          storeFile=release-keystore.jks
-          storePassword=${STORE_PASSWORD}
-          keyAlias=${KEY_ALIAS}
-          keyPassword=${KEY_PASSWORD}
-          EOF
+          printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
 
       - name: Build signed Release APKs
         if: steps.signing.outputs.available == 'true'

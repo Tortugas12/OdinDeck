@@ -19,6 +19,7 @@ import dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence
 import dev.odindeck.launcher.data.drivers.GpuDriverUpdateWorker
 import dev.odindeck.launcher.data.drivers.GpuHardwareDetector
 import dev.odindeck.launcher.data.drivers.GpuHardwareInfo
+import dev.odindeck.launcher.data.drivers.resolveSafeChildFile
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -203,7 +204,7 @@ class GpuDriverViewModel
         fun downloadOnly(release: GpuDriverRelease) {
             viewModelScope.launch {
                 mutableState.update { it.copy(busyReleaseId = release.id, statusMessage = null) }
-                val destZip = File(context.cacheDir, "gpu_driver_dl/${release.assetName}")
+                val destZip = resolveSafeChildFile(File(context.cacheDir, "gpu_driver_dl"), release.assetName)
                 val zipFile =
                     feedRepository.downloadDriverZip(release, destZip).getOrElse { err ->
                         mutableState.update {
@@ -242,7 +243,7 @@ class GpuDriverViewModel
                 mutableState.update {
                     it.copy(pendingTargetPickerRelease = null, busyReleaseId = release.id, statusMessage = null)
                 }
-                val destZip = File(context.cacheDir, "gpu_driver_dl/${release.assetName}")
+                val destZip = resolveSafeChildFile(File(context.cacheDir, "gpu_driver_dl"), release.assetName)
                 val downloadResult = feedRepository.downloadDriverZip(release, destZip)
                 val zipFile =
                     downloadResult.getOrElse { err ->

@@ -189,6 +189,14 @@ namespace OdinDeckPlayniteBridge
                     client.ReceiveTimeout = 5000;
                     client.SendTimeout = 5000;
 
+                    var remoteIp = (client.Client?.RemoteEndPoint as IPEndPoint)?.Address;
+                    if (!IsAllowedClientIp(remoteIp))
+                    {
+                        Logger.Warn($"Rejected connection from non-LAN/Tailscale client {remoteIp}");
+                        await WriteJsonAsync(stream, 403, "{\"error\":\"Forbidden\"}").ConfigureAwait(false);
+                        return;
+                    }
+
                     var request = await ReadHttpRequestAsync(stream).ConfigureAwait(false);
                     if (request == null)
                     {
@@ -202,7 +210,14 @@ namespace OdinDeckPlayniteBridge
 
                     var settings = settingsProvider();
 
-                    // Unauthenticated 6-digit pairing endpoint (rate-limited + time-limited)
+                    if (IsBrowserCsrfOrRebindingRequest(request.Headers, settings.Port))
+                    {
+                        Logger.Warn($"Rejected potential CSRF/DNS-rebinding request from {remoteIp}");
+                        await WriteJsonAsync(stream, 403, "{\"error\":\"Forbidden\"}").ConfigureAwait(false);
+                        return;
+                    }
+
+                    // Unauthenticated 6-digit pairing endpoint (rate-limited + time-limited + single-use)
                     if (request.Method == "POST" && string.Equals(request.Path, "/api/v1/pair", StringComparison.OrdinalIgnoreCase))
                     {
                         await HandlePairRequestAsync(stream, request.Body, settings).ConfigureAwait(false);
@@ -525,6 +540,139 @@ namespace OdinDeckPlayniteBridge
             }
 
             await WriteJsonAsync(stream, 404, "{\"error\":\"Not Found\"}").ConfigureAwait(false);
+        }
+
+        internal static bool IsAllowedClientIp(IPAddress address)
+        {
+            if (address == null)
+            {
+                return false;
+            }
+            if (address.IsIPv4MappedToIPv6)
+            {
+                address = address.MapToIPv4();
+            }
+            if (IPAddress.IsLoopback(address))
+            {
+                return true;
+            }
+
+            if (address.AddressFamily == AddressFamily.InterNetwork)
+            {
+                var b = address.GetAddressBytes();
+                if (b.Length != 4)
+                {
+                    return false;
+                }
+                if (b[0] == 10)
+                {
+                    return true;
+                }
+                if (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                {
+                    return true;
+                }
+                if (b[0] == 192 && b[1] == 168)
+                {
+                    return true;
+                }
+                if (b[0] == 169 && b[1] == 254)
+                {
+                    return true;
+                }
+                if (b[0] == 100 && b[1] >= 64 && b[1] <= 127)
+                {
+                    return true;
+                }
+                return false;
+            }
+
+            if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                var b = address.GetAddressBytes();
+                return b.Length == 16 &&
+                       b[0] == 0xfd &&
+                       b[1] == 0x7a &&
+                       b[2] == 0x11 &&
+                       b[3] == 0x5c &&
+                       b[4] == 0xa1 &&
+                       b[5] == 0xe0;
+            }
+
+            return false;
+        }
+
+        internal static bool IsBrowserCsrfOrRebindingRequest(IDictionary<string, string> headers, int expectedPort)
+        {
+            if (headers == null)
+            {
+                return true;
+            }
+            if (headers.ContainsKey("Origin"))
+            {
+                return true;
+            }
+            if (!headers.TryGetValue("Host", out var rawHost) || string.IsNullOrWhiteSpace(rawHost))
+            {
+                return true;
+            }
+
+            var hostValue = rawHost.Trim();
+            string hostPart;
+            int? portPart = null;
+
+            if (hostValue.StartsWith("[", StringComparison.Ordinal))
+            {
+                var closeBracket = hostValue.IndexOf(']');
+                if (closeBracket <= 1)
+                {
+                    return true;
+                }
+                hostPart = hostValue.Substring(1, closeBracket - 1);
+                if (closeBracket + 1 < hostValue.Length)
+                {
+                    if (hostValue[closeBracket + 1] != ':' ||
+                        !int.TryParse(hostValue.Substring(closeBracket + 2), out var parsedPort))
+                    {
+                        return true;
+                    }
+                    portPart = parsedPort;
+                }
+            }
+            else
+            {
+                var colonIndex = hostValue.IndexOf(':');
+                if (colonIndex >= 0)
+                {
+                    hostPart = hostValue.Substring(0, colonIndex);
+                    if (!int.TryParse(hostValue.Substring(colonIndex + 1), out var parsedPort))
+                    {
+                        return true;
+                    }
+                    portPart = parsedPort;
+                }
+                else
+                {
+                    hostPart = hostValue;
+                }
+            }
+
+            if (portPart.HasValue && expectedPort > 0 && portPart.Value != expectedPort)
+            {
+                return true;
+            }
+
+            if (string.Equals(hostPart, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!hostPart.Contains(".") && !hostPart.Contains(":"))
+            {
+                return true;
+            }
+
+            return !IPAddress.TryParse(hostPart, out _);
         }
 
         private static bool IsAuthorized(IDictionary<string, string> headers, string expectedToken)

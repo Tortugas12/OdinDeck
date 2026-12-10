@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
 import dev.odindeck.launcher.core.plugin.ExternalPluginStatus
+import dev.odindeck.launcher.core.plugin.pluginComponentKey
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
@@ -61,7 +62,10 @@ internal fun LazyListScope.externalPluginsSettingsItems(
             )
         }
     } else {
-        itemsIndexed(externalPlugins, key = { _, plugin -> "external:${plugin.packageName}" }) { _, plugin ->
+        itemsIndexed(
+            externalPlugins,
+            key = { _, plugin -> "external:${pluginComponentKey(plugin.packageName, plugin.serviceClassName)}" },
+        ) { _, plugin ->
             ExternalPluginCard(
                 plugin = plugin,
                 enabled = prefs.isExternalPluginEnabled(plugin.manifest.id),

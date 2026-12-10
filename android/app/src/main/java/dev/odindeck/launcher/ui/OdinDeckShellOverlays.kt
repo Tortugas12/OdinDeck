@@ -35,6 +35,7 @@ import dev.odindeck.launcher.ui.components.QuickActionsModal
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
 import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
 import dev.odindeck.launcher.ui.search.GlobalSearchOverlay
+import dev.odindeck.launcher.ui.systems.SystemIconActionDialog
 
 @Composable
 internal fun ShellOverlays(
@@ -196,6 +197,46 @@ private fun HostDialogOverlays(
             onDismiss = onDismissModal,
         )
     }
+    state.modalState.editingPlatform?.let { target ->
+        HostSystemIconActionDialog(target, prefs, deps, onDismissModal)
+    }
+}
+
+@Composable
+private fun HostSystemIconActionDialog(
+    target: dev.odindeck.launcher.core.model.PlatformItem,
+    prefs: LauncherPreferences,
+    deps: HostDeps,
+    onDismissModal: () -> Unit,
+) {
+    val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+    val liveTarget = platforms.firstOrNull { it.id == target.id } ?: target
+    SystemIconActionDialog(
+        platform = liveTarget,
+        onToggleFavorite = {
+            onDismissModal()
+            deps.launcherViewModel.togglePlatformFavorite(liveTarget)
+        },
+        onPickCustom = {
+            onDismissModal()
+            deps.onPickSystemIcon(liveTarget.id, liveTarget.fsSlug.ifBlank { liveTarget.slug })
+        },
+        onScrapeArtwork = {
+            onDismissModal()
+            deps.launcherViewModel.dispatchScrape(
+                ScrapeCommand.Platform(
+                    liveTarget.fsSlug.ifBlank { liveTarget.slug },
+                    liveTarget.name,
+                    prefs.enabledScraperIds,
+                ),
+            )
+        },
+        onResetDefault = {
+            onDismissModal()
+            deps.launcherViewModel.resetCustomSystemIcon(liveTarget)
+        },
+        onDismiss = onDismissModal,
+    )
 }
 
 @Composable
