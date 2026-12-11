@@ -144,6 +144,9 @@ class GpuDriverInstaller
 
         suspend fun rollbackRecord(record: GpuDriverInstallRecord): Boolean =
             withContext(Dispatchers.IO) {
+                if (record.installedPath.contains("/Android/data/") && !isSafeDriverTargetPath(record.installedPath)) {
+                    return@withContext false
+                }
                 val rollbackPath = record.rollbackZipPath ?: return@withContext false
                 val rollbackFile = File(rollbackPath)
                 if (!rollbackFile.exists() || !validateDriverZip(rollbackFile)) return@withContext false

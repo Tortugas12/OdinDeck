@@ -31,6 +31,7 @@ class OdinDeckApp :
             Configuration
                 .Builder()
                 .setWorkerFactory(workerFactory)
+                .setJobSchedulerJobIdRange(1000, 20000)
                 .build()
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

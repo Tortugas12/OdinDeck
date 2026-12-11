@@ -75,11 +75,11 @@ jobs:
 
       - name: Build signed Release APKs
         if: steps.signing.outputs.available == 'true'
-        run: ./gradlew :app:assembleRelease :viture-beast-plugin:assembleRelease
+        run: ./gradlew :app:assembleRelease :viture-beast-plugin:assembleRelease ${VITURE_SDK_DIR:+-PvitureSdkDir=$VITURE_SDK_DIR}
 
       - name: Build Debug and unsigned Release APKs (verify R8 when secrets absent)
         if: steps.signing.outputs.available != 'true'
-        run: ./gradlew :app:assembleDebug :viture-beast-plugin:assembleDebug :app:assembleRelease :viture-beast-plugin:assembleRelease
+        run: ./gradlew :app:assembleDebug :viture-beast-plugin:assembleDebug :app:assembleRelease :viture-beast-plugin:assembleRelease ${VITURE_SDK_DIR:+-PvitureSdkDir=$VITURE_SDK_DIR}
 
       - name: Clean up temporary keystore files
         if: always()

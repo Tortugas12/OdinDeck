@@ -203,7 +203,7 @@ private fun TabStrip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
         ) {
             visibleTabs.forEach { tab ->
                 val selected = tab == activeTab

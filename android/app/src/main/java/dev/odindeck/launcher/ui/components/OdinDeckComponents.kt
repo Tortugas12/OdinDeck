@@ -714,7 +714,7 @@ fun GamepadHintBar(
         ) {
             if (layout.leftPinned.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     layout.leftPinned.forEach { hint ->
@@ -738,7 +738,7 @@ fun GamepadHintBar(
             }
             if (layout.rightPinned.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     layout.rightPinned.forEach { hint ->
@@ -784,6 +784,8 @@ private fun GamepadHintItem(
                 text = hint.label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
                 modifier =
                     Modifier
                         .heightIn(min = 32.dp)
@@ -818,6 +820,8 @@ private fun GamepadHintItem(
                 text = hint.label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -848,6 +852,8 @@ private fun GamepadKeycapBadge(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
         )
     }

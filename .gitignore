@@ -1,5 +1,8 @@
 # Local audit artifacts
 test_artifacts/
+audit_output/
+audit_evidence/
+*.pdb
 
 # Gradle & Build outputs
 .gradle/

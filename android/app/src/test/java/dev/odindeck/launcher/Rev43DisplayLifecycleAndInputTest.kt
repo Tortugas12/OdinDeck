@@ -163,5 +163,28 @@ class Rev43DisplayLifecycleAndInputTest {
             addFlagsNotFocusableRegex.containsMatchIn(source),
             "MainActivity.kt must never add FLAG_NOT_FOCUSABLE on Display 0",
         )
+        assertFalse(
+            source.contains("window.decorView.clearFocus()"),
+            "MainActivity.kt must never clear decorView focus on Display 0 (prevents 5s InputDispatcher ANR)",
+        )
+        val onWindowFocusBody =
+            Regex("""override fun onWindowFocusChanged\(hasFocus: Boolean\)\s*\{.*?\n\s{4}\}""", RegexOption.DOT_MATCHES_ALL)
+                .find(source)
+                ?.value
+                .orEmpty()
+        assertTrue(onWindowFocusBody.isNotEmpty(), "onWindowFocusChanged should exist in MainActivity.kt")
+        assertFalse(
+            onWindowFocusBody.contains("refocusActiveMainDisplay()"),
+            "onWindowFocusChanged must not call refocusActiveMainDisplay() to avoid focus ping-pong ANRs",
+        )
+    }
+
+    @Test
+    fun externalRefocusThrottleRejectsRepeatsAndRapidBursts() {
+        assertFalse(shouldThrottleExternalRefocus(nowMs = 1_000L, lastRefocusMs = 0L, repeatCount = 0))
+        assertTrue(shouldThrottleExternalRefocus(nowMs = 1_200L, lastRefocusMs = 1_000L, repeatCount = 0))
+        assertTrue(shouldThrottleExternalRefocus(nowMs = 1_499L, lastRefocusMs = 1_000L, repeatCount = 0))
+        assertFalse(shouldThrottleExternalRefocus(nowMs = 1_500L, lastRefocusMs = 1_000L, repeatCount = 0))
+        assertTrue(shouldThrottleExternalRefocus(nowMs = 5_000L, lastRefocusMs = 1_000L, repeatCount = 1))
     }
 }

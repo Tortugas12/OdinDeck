@@ -10,9 +10,11 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,7 +54,7 @@ class GpuDriverFeedRepository
                         .first()
                         .gpuDriverManifestUrlOverride
                         ?.trim()
-                if (!overrideUrl.isNullOrBlank()) {
+                if (!overrideUrl.isNullOrBlank() && isAllowedDriverUrl(overrideUrl)) {
                     val etagMap = readEtagCache().toMutableMap()
                     val entry = etagMap[MANIFEST_CACHE_KEY]
                     val remote = fetchManifestWithEtag(overrideUrl, entry, etagMap)
@@ -99,9 +101,13 @@ class GpuDriverFeedRepository
         suspend fun downloadDriverZip(
             release: GpuDriverRelease,
             destFile: File,
+            allowLoopbackHttp: Boolean = false,
         ): Result<File> =
             withContext(Dispatchers.IO) {
                 runCatching {
+                    if (!isAllowedDriverUrl(release.downloadUrl, allowLoopbackHttp)) {
+                        throw SecurityException("Refusing non-HTTPS driver download URL: ${release.downloadUrl}")
+                    }
                     destFile.parentFile?.mkdirs()
                     val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
                     val request = Request.Builder().url(release.downloadUrl).build()
@@ -110,6 +116,14 @@ class GpuDriverFeedRepository
                         val body = checkNotNull(response.body) { "Empty response body for ${release.assetName}" }
                         body.byteStream().use { input ->
                             tmpFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    }
+                    val expectedSha = release.sha256?.trim()?.takeIf { it.isNotEmpty() }
+                    if (expectedSha != null) {
+                        val actualSha = computeFileSha256(tmpFile)
+                        if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                            tmpFile.delete()
+                            throw SecurityException("SHA-256 mismatch for ${release.assetName}")
                         }
                     }
                     if (destFile.exists()) destFile.delete()
@@ -123,6 +137,9 @@ class GpuDriverFeedRepository
             baseUrl: String,
             etagMap: MutableMap<String, GpuDriverEtagEntry>,
         ): SingleFeedOutcome {
+            if (!isValidOwnerRepo(feed.ownerRepo)) {
+                return SingleFeedOutcome(emptyList(), fromCache = false, rateLimited = false)
+            }
             val cleanBase = baseUrl.trimEnd('/')
             val url = "$cleanBase/repos/${feed.ownerRepo}/releases?per_page=15"
             val existing = etagMap[feed.id]
@@ -284,5 +301,33 @@ class GpuDriverFeedRepository
             private const val HTTP_NOT_MODIFIED = 304
             private const val HTTP_FORBIDDEN = 403
             private const val HTTP_TOO_MANY_REQUESTS = 429
+            private const val SHA_BUFFER_SIZE = 8192
+            private val OWNER_REPO_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+            fun isValidOwnerRepo(ownerRepo: String): Boolean = OWNER_REPO_REGEX.matches(ownerRepo.trim())
+
+            fun isAllowedDriverUrl(
+                url: String,
+                allowLoopbackHttp: Boolean = false,
+            ): Boolean {
+                val parsed = url.trim().toHttpUrlOrNull() ?: return false
+                if (parsed.scheme.equals("https", ignoreCase = true)) return true
+                return allowLoopbackHttp &&
+                    parsed.scheme.equals("http", ignoreCase = true) &&
+                    (parsed.host == "127.0.0.1" || parsed.host.equals("localhost", ignoreCase = true))
+            }
+
+            fun computeFileSha256(file: File): String {
+                val digest = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(SHA_BUFFER_SIZE)
+                file.inputStream().use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        digest.update(buffer, 0, read)
+                    }
+                }
+                return digest.digest().joinToString("") { "%02x".format(it) }
+            }
         }
     }

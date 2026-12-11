@@ -42,7 +42,7 @@ fun MultiTargetEmulatorPickerDialog(
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     var selectedIds by remember(release.id, installedTargets) {
-        mutableStateOf(installedTargets.mapTo(mutableSetOf()) { it.id })
+        mutableStateOf(installedTargets.map { it.id }.toSet())
     }
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
@@ -78,9 +78,9 @@ fun MultiTargetEmulatorPickerDialog(
                                 onCheckedChange = { isChecked ->
                                     selectedIds =
                                         if (isChecked) {
-                                            (selectedIds + target.id).toMutableSet()
+                                            selectedIds + target.id
                                         } else {
-                                            (selectedIds - target.id).toMutableSet()
+                                            selectedIds - target.id
                                         }
                                 },
                             )

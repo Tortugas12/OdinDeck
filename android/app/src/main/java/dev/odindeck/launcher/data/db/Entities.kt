@@ -220,7 +220,7 @@ data class ServerConfigEntity(
     val port: Int = 0,
     val username: String = "",
     val macAddress: String = "",
-    val trustSelfSignedCerts: Boolean = true,
+    val trustSelfSignedCerts: Boolean = false,
     val deviceId: String = "",
     val extraJson: String = "{}",
     val isEnabled: Boolean = false,

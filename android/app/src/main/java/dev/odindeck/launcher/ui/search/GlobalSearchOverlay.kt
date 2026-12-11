@@ -48,6 +48,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
@@ -137,7 +138,17 @@ internal fun GlobalSearchOverlay(
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .onFocusChanged { panelHasFocus = it.hasFocus }
-                    .focusProperties {
+                    .onPreviewKeyEvent { keyEvent ->
+                        val ch = if (isEditingSearch) null else extractPrintableChar(keyEvent.nativeKeyEvent)
+                        if (ch != null) {
+                            query += ch
+                            onEditingSearchChange(true)
+                            inputFocusRequester.requestFocus()
+                            true
+                        } else {
+                            false
+                        }
+                    }.focusProperties {
                         canFocus = false
                         onExit = { cancelFocusChange() }
                     }.focusGroup(),
@@ -326,6 +337,14 @@ private fun resolveResultPresentation(item: GlobalSearchResult): Pair<ImageVecto
         is GlobalSearchResult.StreamingResult -> Icons.Rounded.CloudQueue to "STREAM"
         is GlobalSearchResult.SettingsResult -> Icons.Rounded.Settings to "SETTINGS"
     }
+
+private fun extractPrintableChar(native: android.view.KeyEvent): Char? {
+    if (native.action != android.view.KeyEvent.ACTION_DOWN) return null
+    if (native.isCtrlPressed || native.isAltPressed || native.isMetaPressed) return null
+    val ch = native.unicodeChar
+    if (ch == 0 || Character.isISOControl(ch)) return null
+    return ch.toChar()
+}
 
 private const val GLOBAL_SEARCH_FIELD_KEY = "global_search"
 private const val SEARCH_DEBOUNCE_MS = 100L

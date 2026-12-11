@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.data.emulator
 
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -30,6 +31,8 @@ enum class RomArgType {
     GAMENATIVE_SHORTCUT,
     DROIDDECK_SHORTCUT,
 }
+
+private val URI_GRANT_ROM_ARG_TYPES = setOf(RomArgType.DATA_URI, RomArgType.EXTRA_URI, RomArgType.RETROARCH)
 
 data class PcShortcutSpec(
     val source: String = "STEAM",
@@ -333,12 +336,10 @@ class EmulatorIntentBuilder
                     } else {
                         intent.data = contentUri
                     }
-                    context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 RomArgType.EXTRA_URI -> {
                     val key = resolved.effectiveExtraKey ?: "AutoStartFile"
                     intent.putExtra(key, contentUri.toString())
-                    context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 RomArgType.EXTRA_PATH -> {
                     intent.putExtra(resolved.effectiveExtraKey ?: "ROM", resolvePosixPathFromSafUri(romPath))
@@ -352,7 +353,6 @@ class EmulatorIntentBuilder
                     intent.putExtra("LIBRETRO", "/data/data/$pkg/cores/${core}_libretro_android.so")
                     intent.putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg")
                     intent.putExtra("QUITFOCUS", "")
-                    context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 RomArgType.TITLE_ID -> applyTitleIdExtra(intent, resolved, romPath, contentUri, titleId)
                 RomArgType.VITA_START_PARAMS -> {
@@ -364,6 +364,12 @@ class EmulatorIntentBuilder
                 RomArgType.GAMENATIVE_SHORTCUT,
                 RomArgType.DROIDDECK_SHORTCUT,
                 -> Unit
+            }
+            if (resolved.effectiveRomArgType in URI_GRANT_ROM_ARG_TYPES) {
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (intent.clipData == null) {
+                    intent.clipData = ClipData.newRawUri(null, contentUri)
+                }
             }
         }
 

@@ -11,6 +11,7 @@ import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.AbstractComposeView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -91,6 +93,7 @@ class ExternalMainActivity : ComponentActivity() {
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var autoRouteEnabled: Boolean = true
+    private var hostedDisplayId: Int = Display.DEFAULT_DISPLAY
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
     private val pickRomFolderLauncher =
@@ -135,7 +138,7 @@ class ExternalMainActivity : ComponentActivity() {
         configureImmersiveEdgeToEdge(this)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
-        val hostedDisplayId = currentDisplayId()
+        hostedDisplayId = currentDisplayId()
         launcherViewModel.bindCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId, this)
@@ -231,8 +234,16 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        pendingSystemIconTarget = null
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         companionRuntime.sessionBus.releaseCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
-        companionRuntime.orchestrator.onExternalMainActivityDetached(currentDisplayId(), this)
+        companionRuntime.orchestrator.onExternalMainActivityDetached(hostedDisplayId, this)
+        findViewById<ViewGroup>(android.R.id.content)?.let { contentRoot ->
+            for (i in 0 until contentRoot.childCount) {
+                (contentRoot.getChildAt(i) as? AbstractComposeView)?.disposeComposition()
+            }
+            contentRoot.removeAllViews()
+        }
         super.onDestroy()
     }
 

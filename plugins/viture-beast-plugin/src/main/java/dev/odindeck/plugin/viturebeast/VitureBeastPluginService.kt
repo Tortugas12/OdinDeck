@@ -164,6 +164,7 @@ class VitureBeastPluginService : Service() {
             XrCommandDto.SET_IMU_TELEMETRY_ENABLED ->
                 command.boolValue?.let { enabled ->
                     imuTelemetryGate.setEnabled(enabled)
+                    hardware.refreshImuPolling()
                     true
                 } ?: false
             XrCommandDto.RECENTER_DOF -> {
@@ -223,6 +224,7 @@ class VitureBeastPluginService : Service() {
                 next
             }
         if (!updated.enabled) adapter?.setElectrochromicTransparent(false)
+        adapter?.refreshImuPolling()
     }
 
     private fun onLifecycleEvent(event: PluginLifecycleEventDto) {
@@ -283,6 +285,7 @@ class VitureBeastPluginService : Service() {
                 requireSameSignatureCaller()
                 callback?.let { callbacks.unregister(it) }
                 imuTelemetryGate.onCallbackCountChanged(callbacks.registeredCallbackCount)
+                adapter?.refreshImuPolling()
             }
 
             override fun executeCommandJson(commandJson: String?): String {
