@@ -76,8 +76,10 @@ import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
 
@@ -210,11 +212,11 @@ private fun QuickDrawerShellContent(
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val context = LocalContext.current
-    var deviceState by remember { mutableStateOf(DeviceQuickControlHelper.readState(context)) }
+    var deviceState by remember { mutableStateOf(DeviceQuickControlState()) }
     var aynState by remember { mutableStateOf(AynHardwareState()) }
     LaunchedEffect(ui.allowRootHardware) {
-        deviceState = DeviceQuickControlHelper.readState(context)
-        aynState = AynHardwareController.readState(ui.allowRootHardware)
+        deviceState = withContext(Dispatchers.IO) { DeviceQuickControlHelper.readState(context) }
+        aynState = withContext(Dispatchers.IO) { AynHardwareController.readState(ui.allowRootHardware) }
     }
 
     val deviceActions =

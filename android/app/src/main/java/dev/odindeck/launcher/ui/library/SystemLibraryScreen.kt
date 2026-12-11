@@ -331,7 +331,7 @@ private fun LibraryGamesGrid(
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         modifier = Modifier.fillMaxSize(),
     ) {
-        itemsIndexed(games, key = { _, g -> g.id }) { index, game ->
+        itemsIndexed(games, key = { _, g -> g.id }, contentType = { _, _ -> "game_tile" }) { index, game ->
             SquareGameTile(
                 game = game,
                 onClick = { onOpenGame(game) },
@@ -395,7 +395,7 @@ private fun LibrarySingleRowCarousel(
             contentPadding = ConsoleScreenChrome.RowContentPadding,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            rowItemsIndexed(games, key = { _, g -> g.id }) { index, game ->
+            rowItemsIndexed(games, key = { _, g -> g.id }, contentType = { _, _ -> "game_tile" }) { index, game ->
                 SquareGameTile(
                     game = game,
                     onClick = { onOpenGame(game) },

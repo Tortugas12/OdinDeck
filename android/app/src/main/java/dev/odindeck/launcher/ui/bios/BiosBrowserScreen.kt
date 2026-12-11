@@ -126,14 +126,14 @@ fun BiosBrowserScreen(
                 contentPadding = ConsoleScreenChrome.RowContentPadding,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item {
+                item(key = "all_systems", contentType = "platform_chip") {
                     ConsoleFilterChip(
                         selected = selectedPlatform == null,
                         onClick = { actions.onSelectPlatform(null) },
                         label = { Text("All Systems (${items.size})") },
                     )
                 }
-                items(platforms) { plat ->
+                items(platforms, key = { it }, contentType = { "platform_chip" }) { plat ->
                     ConsoleFilterChip(
                         selected = selectedPlatform == plat,
                         onClick = { actions.onSelectPlatform(plat) },
@@ -256,7 +256,7 @@ private fun BiosContentList(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
+                itemsIndexed(filtered, key = { _, item -> item.id }, contentType = { _, _ -> "bios_row" }) { index, item ->
                     BiosFileRow(
                         item = item,
                         isDownloading = item.id in downloadingIds,

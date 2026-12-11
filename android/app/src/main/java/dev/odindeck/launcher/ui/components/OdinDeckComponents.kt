@@ -41,14 +41,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -180,22 +182,21 @@ fun SquareGameTile(
     val pack = LocalThemePack.current
     val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    LaunchedEffect(isFocused) {
-        if (isFocused) onFocused()
-    }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.055f else 1.0f,
-        animationSpec = OdinDeckMotion.focusScaleSpring,
-        label = "tile_scale",
-    )
-    val elevation by animateDpAsState(
-        targetValue = if (isFocused) 16.dp else 3.dp,
-        animationSpec = OdinDeckMotion.focusElevationSpring,
-        label = "tile_elev",
-    )
+    var isFocused by remember { mutableStateOf(false) }
+    val scaleState =
+        animateFloatAsState(
+            targetValue = if (isFocused) 1.055f else 1.0f,
+            animationSpec = OdinDeckMotion.focusScaleSpring,
+            label = "tile_scale",
+        )
+    val elevationState =
+        animateDpAsState(
+            targetValue = if (isFocused) 16.dp else 3.dp,
+            animationSpec = OdinDeckMotion.focusElevationSpring,
+            label = "tile_elev",
+        )
     val cornerRadius = pack.cardCornerRadiusDp.dp
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val colorFilter =
         remember(visual.saturation) {
             if (visual.saturation < 1f) {
@@ -209,8 +210,14 @@ fun SquareGameTile(
         modifier =
             modifier
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scaleState.value
+                    scaleY = scaleState.value
+                }.onFocusChanged { focusState ->
+                    val focused = focusState.isFocused
+                    if (focused != isFocused) {
+                        isFocused = focused
+                        if (focused) onFocused()
+                    }
                 }.consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
@@ -218,39 +225,15 @@ fun SquareGameTile(
                     focusRequester = focusRequester,
                 ),
     ) {
-        Surface(
+        SquareTileArtwork(
+            game = game,
+            visual = visual,
+            colorFilter = colorFilter,
             shape = shape,
-            tonalElevation = elevation,
-            shadowElevation = elevation,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .consoleFocusRing(
-                        isFocused = isFocused,
-                        cornerRadius = cornerRadius,
-                        primaryColor = MaterialTheme.colorScheme.primary,
-                        secondaryColor = MaterialTheme.colorScheme.secondary,
-                    ),
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val cover = game.effectiveCover
-                if (!cover.isNullOrBlank()) {
-                    AsyncImage(
-                        model = cover,
-                        contentDescription = game.title,
-                        contentScale = ContentScale.Crop,
-                        colorFilter = colorFilter,
-                        modifier = Modifier.fillMaxSize().alpha(visual.alpha),
-                    )
-                } else {
-                    PlaceholderCoverArt(game = game, alpha = visual.alpha)
-                }
-
-                TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
-            }
-        }
+            cornerRadius = cornerRadius,
+            isFocused = isFocused,
+            elevationState = elevationState,
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             text = game.title,
@@ -260,6 +243,54 @@ fun SquareGameTile(
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun SquareTileArtwork(
+    game: GameItem,
+    visual: TileVisualState,
+    colorFilter: ColorFilter?,
+    shape: RoundedCornerShape,
+    cornerRadius: androidx.compose.ui.unit.Dp,
+    isFocused: Boolean,
+    elevationState: androidx.compose.runtime.State<androidx.compose.ui.unit.Dp>,
+) {
+    Surface(
+        shape = shape,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .graphicsLayer {
+                    shadowElevation = elevationState.value.toPx()
+                    this.shape = shape
+                    clip = false
+                }.consoleFocusRing(
+                    isFocused = isFocused,
+                    cornerRadius = cornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val cover = game.effectiveCover
+            if (!cover.isNullOrBlank()) {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = colorFilter,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = visual.alpha },
+                )
+            } else {
+                PlaceholderCoverArt(game = game, alpha = visual.alpha)
+            }
+            TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
+        }
     }
 }
 
@@ -279,7 +310,7 @@ private fun PlaceholderCoverArt(
                             MaterialTheme.colorScheme.surface,
                         ),
                     ),
-                ).alpha(alpha)
+                ).graphicsLayer { this.alpha = alpha }
                 .padding(12.dp),
         contentAlignment = Alignment.Center,
     ) {

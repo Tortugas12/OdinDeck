@@ -37,7 +37,17 @@ internal fun isSafeDriverTargetPath(
 ): Boolean {
     if (path.isBlank() || path.contains("..")) return false
     if (path.any { it.code < 0x20 || it.code == 0x7F || it in SHELL_METACHARS }) return false
-    val canonical = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+    val canonical =
+        runCatching { File(path).canonicalPath }
+            .getOrNull()
+            ?.replace('\\', '/')
+            ?.let { normalized ->
+                if (path.startsWith("/") && normalized.drop(1).startsWith(":/")) {
+                    normalized.substring(2)
+                } else {
+                    normalized
+                }
+            } ?: return false
     return allowedRoots.any { root -> canonical.startsWith(root) }
 }
 
@@ -104,18 +114,23 @@ private fun streamEntryBounded(
     extracted: List<Pair<String, File>>,
 ): Long {
     var totalBytes = initialTotalBytes
+    var exceededLimit = false
     outFile.outputStream().use { out ->
-        while (true) {
-            val read = zis.read(buffer)
-            if (read == -1) break
+        var read = zis.read(buffer)
+        while (read != -1 && !exceededLimit) {
             totalBytes += read
             if (totalBytes > maxTotalBytes) {
-                outFile.delete()
-                cleanupExtracted(extracted)
-                error("Driver zip exceeds 150 MB safety limit")
+                exceededLimit = true
+            } else {
+                out.write(buffer, 0, read)
+                read = zis.read(buffer)
             }
-            out.write(buffer, 0, read)
         }
+    }
+    if (exceededLimit) {
+        outFile.delete()
+        cleanupExtracted(extracted)
+        error("Driver zip exceeds 150 MB safety limit")
     }
     return totalBytes
 }

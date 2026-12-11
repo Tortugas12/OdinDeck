@@ -40,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +78,8 @@ import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val APPS_DRAWER_KEY = "drawer:APPS"
 
@@ -426,13 +430,19 @@ fun AppIconBadge(
     modifier: Modifier = Modifier,
     clipShape: Shape = RoundedCornerShape(percent = 26),
 ) {
-    val bitmap =
-        remember(icon) {
-            icon?.let { runCatching { it.toBitmap(width = 128, height = 128).asImageBitmap() }.getOrNull() }
+    val bitmap by
+        produceState<ImageBitmap?>(initialValue = null, key1 = icon) {
+            value =
+                icon?.let { drawable ->
+                    withContext(Dispatchers.Default) {
+                        runCatching { drawable.toBitmap(width = 128, height = 128).asImageBitmap() }.getOrNull()
+                    }
+                }
         }
-    if (bitmap != null) {
+    val resolvedBitmap = bitmap
+    if (resolvedBitmap != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = resolvedBitmap,
             contentDescription = label,
             modifier = modifier.size(size).clip(clipShape),
         )

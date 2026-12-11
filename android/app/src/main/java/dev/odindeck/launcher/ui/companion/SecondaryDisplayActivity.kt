@@ -55,6 +55,7 @@ import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
+import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
@@ -72,6 +73,7 @@ import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -396,6 +398,7 @@ internal fun CompanionScreenHost(
             telemetry = telemetry,
             retroArchStatus = retroArchStatus,
             achievements = achievements,
+            focusedGameFlow = sessionBus.focusedGame,
             isAppDrawerOpen = isAppDrawerOpen,
             installedApps = installedApps,
             recentAppPackages = prefs.recentCompanionAppPackages,
@@ -421,6 +424,7 @@ internal fun CompanionRootScreen(
     achievements: List<RetroAchievementEntity>,
     onPageChanged: (Int) -> Unit,
     onCommand: (CompanionCommand) -> Unit,
+    focusedGameFlow: StateFlow<GameItem?>? = null,
     isAppDrawerOpen: Boolean = false,
     installedApps: List<InstalledAppItem> = emptyList(),
     recentAppPackages: List<String> = emptyList(),
@@ -450,15 +454,18 @@ internal fun CompanionRootScreen(
                     reason = state.yieldReason ?: "Yielded for dual-screen emulator",
                     onWakeOverride = { onCommand(CompanionCommand.WakeFromYield) },
                 )
-            CompanionMode.BROWSING ->
+            CompanionMode.BROWSING -> {
+                val focusedGame = focusedGameFlow?.collectAsStateWithLifecycle()?.value
                 CompanionBrowsingHost(
                     state = state,
+                    focusedGame = focusedGame,
                     onCommand = onCommand,
                     onOpenAppDrawer = onOpenAppDrawer,
                     mediaSnapshot = mediaSnapshot,
                     mediaController = mediaController,
                     installedApps = installedApps,
                 )
+            }
             CompanionMode.IN_GAME ->
                 CompanionInGameDeck(
                     state = state,

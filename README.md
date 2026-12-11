@@ -99,6 +99,11 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 
+### What's New in `rev_46` (Wave 3 120 Hz Frame Pacing & Main-Thread Offload)
+- **Zero Recomposition Fan-Out on D-Pad Focus (`PERF-01`):** Decoupled `CompanionSessionBus.focusedGame` into its own `StateFlow<GameItem?>` and narrowed `HandheldExternalScreenOverlay`, `ExternalMainActivity`, `HostDialogOverlays`, and `HostQuickDrawerOverlay` subscriptions so hidden overlays never recompose during grid scrolling.
+- **Draw-Phase Tile Animations & Lazy Slot Reuse (`PERF-02`, `PERF-04`):** Shifted `SquareGameTile` elevation/scale transitions into `Modifier.graphicsLayer`, replaced per-tile `LaunchedEffect(isFocused)` with `onFocusChanged`, added `contentType` across Lazy screens (plus missing `key` in `BiosBrowserScreen`), and removed `@Immutable` from `XrSpatialXmbState` to eliminate $O(N)$ equality scans.
+- **Main-Thread I/O Offload (`PERF-05`):** Moved EGL PBuffer detection, `EmulatorRegistry` PackageManager lookups, `DeviceQuickControlHelper.readState()`, `UsbAnywhereClient` probes, and `AdaptiveIconDrawable` rasterization off `Dispatchers.Main`, and added 100 ms debounced `Dispatchers.Default` execution to `GlobalSearchOverlay`.
+
 ### What's New in `rev_45` (Wave 2 Companion/XR Unification, R8 Shrinking & Maven Mirror)
 - **Unified Companion Deck & Live Inspector Sync (`BUG-05`, `BUG-06`):** Wired `mediaController` into `HandheldExternalScreenOverlay` so the media mini-player works on XR/external overlays, removed duplicate `[Apps][Dim][Off]` bars inside `CompanionBrowsingXrDeck`, fixed `HomeScreen` wiping `CompanionSessionBus.focusedGame` on focus, added `pickDriversFolderLauncher` to `ExternalMainActivity`, and gated Frame-1 Home empty state behind `hasLoadedInitialLibrary`.
 - **Physical 3D Exit Sync & Simulator Hardening (`BUG-08`):** Reconciled `XrSessionController` 3D SBS state against `isExternalDisplaySbsWide` (sending `SET_3D_SBS(false)` when hardware exits 3D to 2D) and updated `scripts/xr-sim.ps1` to fail explicitly on `KO:` emulator output.

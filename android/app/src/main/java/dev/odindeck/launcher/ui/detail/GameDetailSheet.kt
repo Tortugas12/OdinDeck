@@ -108,14 +108,14 @@ fun GameDetailScreen(
         contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
+        item(key = "detail_header", contentType = "detail_header") {
             ConsoleTabHeader(
                 title = game.title,
                 subtitle = "${game.platformSlug.uppercase()} • ${game.sourceType.name.replace('_', ' ')}",
                 onBack = actions.onBack,
             )
         }
-        item {
+        item(key = "detail_hero", contentType = "detail_hero") {
             GameDetailHeroSection(
                 game = game,
                 is3dSbsCapable = is3dSbsCapable,
@@ -124,7 +124,7 @@ fun GameDetailScreen(
             )
         }
         if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
-            item(key = "emulator_selector") {
+            item(key = "emulator_selector", contentType = "emulator_selector") {
                 EmulatorSelectorCard(
                     state = emulatorState,
                     onClick = { showEmulatorPicker = true },
@@ -132,17 +132,21 @@ fun GameDetailScreen(
             }
         }
         if (artworkCandidates.isNotEmpty()) {
-            item { ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork) }
+            item(key = "artwork_picker", contentType = "artwork_picker") {
+                ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork)
+            }
         }
         if (showRetroAchievements && achievements.isNotEmpty()) {
-            item {
+            item(key = "ra_header", contentType = "section_header") {
                 Text(
                     text = "RetroAchievements (${game.raEarnedCount}/${game.raTotalCount})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
             }
-            items(achievements.take(20), key = { it.key }) { ach -> AchievementRow(ach) }
+            items(achievements.take(20), key = { it.key }, contentType = { "achievement_row" }) { ach ->
+                AchievementRow(ach)
+            }
         }
     }
 
@@ -349,7 +353,7 @@ private fun ArtworkPickerRow(
             contentPadding = ConsoleScreenChrome.RowContentPadding,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(candidates, key = { "${it.source}:${it.url}" }) { candidate ->
+            items(candidates, key = { "${it.source}:${it.url}" }, contentType = { "artwork_candidate" }) { candidate ->
                 val interactionSource = remember { MutableInteractionSource() }
                 val focused by interactionSource.collectIsFocusedAsState()
                 val tileWidth = if (candidate.kind == ArtworkKind.HERO_BANNER) 196.dp else 112.dp
@@ -606,7 +610,7 @@ private fun SelectEmulatorDialog(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "system_default") {
+                item(key = "system_default", contentType = "emulator_option") {
                     EmulatorOptionRow(
                         title = "Use System Default",
                         subtitle = "Auto ($defaultName)",
@@ -617,7 +621,7 @@ private fun SelectEmulatorDialog(
                     )
                 }
                 if (state.compatibleEmulators.isNotEmpty()) {
-                    item(key = "hdr_compatible") {
+                    item(key = "hdr_compatible", contentType = "section_header") {
                         Text(
                             text = "Compatible Emulators",
                             style = MaterialTheme.typography.labelMedium,
@@ -626,7 +630,7 @@ private fun SelectEmulatorDialog(
                             modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    items(state.compatibleEmulators, key = { "compat_${it.spec.id}" }) { emu ->
+                    items(state.compatibleEmulators, key = { "compat_${it.spec.id}" }, contentType = { "emulator_option" }) { emu ->
                         EmulatorOptionRow(
                             title = emu.spec.displayName,
                             subtitle = emu.installedPackage ?: "Package not found",
@@ -637,7 +641,7 @@ private fun SelectEmulatorDialog(
                     }
                 }
                 if (state.otherInstalledEmulators.isNotEmpty()) {
-                    item(key = "hdr_other") {
+                    item(key = "hdr_other", contentType = "section_header") {
                         Text(
                             text = "Other Installed Emulators",
                             style = MaterialTheme.typography.labelMedium,
@@ -646,7 +650,7 @@ private fun SelectEmulatorDialog(
                             modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    items(state.otherInstalledEmulators, key = { "other_${it.spec.id}" }) { emu ->
+                    items(state.otherInstalledEmulators, key = { "other_${it.spec.id}" }, contentType = { "emulator_option" }) { emu ->
                         EmulatorOptionRow(
                             title = emu.spec.displayName,
                             subtitle = emu.installedPackage.orEmpty(),

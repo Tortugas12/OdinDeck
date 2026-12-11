@@ -611,19 +611,21 @@ class SettingsViewModel
             platformSlug: String,
             gameId: String,
         ): kotlinx.coroutines.flow.Flow<GameEmulatorUiState> =
-            emulatorRegistry.observeOverrides().map {
-                val active = emulatorRegistry.resolveForGame(platformSlug, gameId)
-                val gameOverride = emulatorRegistry.getGameOverride(gameId)
-                val compatible = emulatorRegistry.getCandidateEmulatorsForPlatform(platformSlug)
-                val defaultEmu = compatible.firstOrNull { it.isInstalled } ?: compatible.firstOrNull()
-                GameEmulatorUiState(
-                    activeEmulator = active,
-                    defaultEmulator = defaultEmu,
-                    isGameOverride = gameOverride != null,
-                    compatibleEmulators = compatible,
-                    otherInstalledEmulators = emulatorRegistry.getOtherInstalledEmulators(platformSlug),
-                )
-            }
+            emulatorRegistry
+                .observeOverrides()
+                .map {
+                    val active = emulatorRegistry.resolveForGame(platformSlug, gameId)
+                    val gameOverride = emulatorRegistry.getGameOverride(gameId)
+                    val compatible = emulatorRegistry.getCandidateEmulatorsForPlatform(platformSlug)
+                    val defaultEmu = compatible.firstOrNull { it.isInstalled } ?: compatible.firstOrNull()
+                    GameEmulatorUiState(
+                        activeEmulator = active,
+                        defaultEmulator = defaultEmu,
+                        isGameOverride = gameOverride != null,
+                        compatibleEmulators = compatible,
+                        otherInstalledEmulators = emulatorRegistry.getOtherInstalledEmulators(platformSlug),
+                    )
+                }.flowOn(Dispatchers.IO)
 
         fun updateGameEmulatorOverride(
             game: dev.odindeck.launcher.core.model.GameItem,

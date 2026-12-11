@@ -110,9 +110,9 @@ fun StatsDashboardScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item(key = "stats_summary") { StatsSummaryGrid(snapshot) }
+            item(key = "stats_summary", contentType = "stats_summary") { StatsSummaryGrid(snapshot) }
             snapshot.nextAchievementTarget?.let { target ->
-                item(key = "stats_next_ra") {
+                item(key = "stats_next_ra", contentType = "stats_next_ra") {
                     NextAchievementChaseCard(
                         target = target,
                         focusRequester = primaryFocus,
@@ -120,16 +120,18 @@ fun StatsDashboardScreen(
                     )
                 }
             }
-            item(key = "stats_completion_pills") { StatsCompletionBreakdownRow(snapshot) }
+            item(key = "stats_completion_pills", contentType = "stats_completion_pills") {
+                StatsCompletionBreakdownRow(snapshot)
+            }
             if (snapshot.systemPlaytime.isNotEmpty()) {
-                item(key = "stats_playtime_header") {
+                item(key = "stats_playtime_header", contentType = "section_header") {
                     Text(
                         text = "Playtime by System",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                items(snapshot.systemPlaytime, key = { it.canonicalSlug }) { entry ->
+                items(snapshot.systemPlaytime, key = { it.canonicalSlug }, contentType = { "stat_row" }) { entry ->
                     SystemPlaytimeBarRow(entry = entry, maxSeconds = maxPlaytime)
                 }
             }

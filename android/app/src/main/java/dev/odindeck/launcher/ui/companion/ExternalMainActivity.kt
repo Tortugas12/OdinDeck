@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -46,6 +47,8 @@ import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -155,15 +158,27 @@ class ExternalMainActivity : ComponentActivity() {
             }
         }
 
+        val sessionBus = companionRuntime.sessionBus
+        val initialSbsSlice =
+            sessionBus.state.value.let {
+                Triple(it.isSession3dSbsActive, it.isExternalDisplaySbsWide, it.xrSbsUiDepthStep)
+            }
+
         setContent {
-            val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
+            val sbsSlice by
+                remember(sessionBus) {
+                    sessionBus.state
+                        .map { Triple(it.isSession3dSbsActive, it.isExternalDisplaySbsWide, it.xrSbsUiDepthStep) }
+                        .distinctUntilChanged()
+                }.collectAsStateWithLifecycle(initialValue = initialSbsSlice)
+            val (is3dSbsActive, isExternalDisplaySbsWide, xrSbsUiDepthStep) = sbsSlice
             SbsStereoViewport(
                 active =
                     resolveSbsViewportActive(
-                        is3dSbsActive = companionState.isSession3dSbsActive,
-                        isExternalDisplaySbsWide = companionState.isExternalDisplaySbsWide,
+                        is3dSbsActive = is3dSbsActive,
+                        isExternalDisplaySbsWide = isExternalDisplaySbsWide,
                     ),
-                depthStep = companionState.xrSbsUiDepthStep,
+                depthStep = xrSbsUiDepthStep,
             ) {
                 OdinDeckAppHost(
                     gamepadActions = gamepadActions,

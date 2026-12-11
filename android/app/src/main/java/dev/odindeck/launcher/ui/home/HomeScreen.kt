@@ -202,7 +202,7 @@ private fun HomeScreenList(
             ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "hero_overview_row") {
+        item(key = "hero_overview_row", contentType = "hero_overview") {
             HomeHeroOverviewRow(
                 activeSpotlight = activeSpotlight,
                 combinedStats = combinedStats,
@@ -216,7 +216,7 @@ private fun HomeScreenList(
                 },
             )
         }
-        item(key = "favorites_section") {
+        item(key = "favorites_section", contentType = "favorites_section") {
             FavoritesHubSection(
                 favoriteGames = favoriteGames,
                 favoritePlatforms = favoritePlatforms,
@@ -230,7 +230,7 @@ private fun HomeScreenList(
             )
         }
         if (recentGames.size > 1) {
-            item(key = "continue_playing") {
+            item(key = "continue_playing", contentType = "continue_playing") {
                 ContinuePlayingSection(
                     recentGames = recentGames,
                     restoredFocusId = restoredTargetId,
@@ -241,7 +241,7 @@ private fun HomeScreenList(
                 )
             }
         }
-        item(key = "collections_shelf") {
+        item(key = "collections_shelf", contentType = "collections_shelf") {
             HomeCollectionsShelf(
                 collections = collections,
                 onSelectCollection = actions.onSelectCollection,
@@ -369,7 +369,7 @@ private fun ContinuePlayingSection(
             contentPadding = ConsoleScreenChrome.RowContentPadding,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(recentGames, key = { it.id }) { game ->
+            items(recentGames, key = { it.id }, contentType = { "game_tile" }) { game ->
                 SquareGameTile(
                     game = game,
                     onClick = { onOpenGame(game) },
@@ -648,7 +648,7 @@ private fun FavoritesHubSection(
                     contentPadding = ConsoleScreenChrome.RowContentPadding,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(favoriteGames, key = { it.id }) { game ->
+                    items(favoriteGames, key = { it.id }, contentType = { "game_tile" }) { game ->
                         SquareGameTile(
                             game = game,
                             onClick = { actions.onOpenGame(game) },
@@ -665,7 +665,7 @@ private fun FavoritesHubSection(
                     contentPadding = ConsoleScreenChrome.RowContentPadding,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(favoritePlatforms, key = { it.id }) { platform ->
+                    items(favoritePlatforms, key = { it.id }, contentType = { "system_chip" }) { platform ->
                         FavoriteSystemChip(
                             platform = platform,
                             onClick = { actions.onOpenPlatform(platform) },
@@ -680,7 +680,7 @@ private fun FavoritesHubSection(
                     contentPadding = ConsoleScreenChrome.RowContentPadding,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(pinnedApps, key = { it.packageName }) { app ->
+                    items(pinnedApps, key = { it.packageName }, contentType = { "pinned_app_chip" }) { app ->
                         PinnedAppChip(
                             app = app,
                             onClick = { actions.onLaunchApp(app.packageName) },
@@ -1000,7 +1000,7 @@ private fun HomeCollectionsShelf(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(SmartCollectionType.entries, key = { it.id }) { smart ->
+            items(SmartCollectionType.entries, key = { it.id }, contentType = { "smart_collection_chip" }) { smart ->
                 ConsoleFilterChip(
                     selected = false,
                     onClick = { onSelectCollection(smart.id) },
@@ -1008,7 +1008,7 @@ private fun HomeCollectionsShelf(
                     label = { Text(smart.label) },
                 )
             }
-            items(collections, key = { it.id }) { col ->
+            items(collections, key = { it.id }, contentType = { "collection_chip" }) { col ->
                 ConsoleFilterChip(
                     selected = false,
                     onClick = { onSelectCollection(col.id) },

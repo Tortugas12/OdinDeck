@@ -23,6 +23,8 @@ import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private const val BLACKOUT_AUTO_SLEEP_MS = 30_000L
 
@@ -42,10 +44,18 @@ internal fun HandheldExternalScreenOverlay(
     installedAppsRepository: InstalledAppsRepository? = null,
     mediaController: CompanionMediaController? = null,
 ) {
-    val state by sessionBus.state.collectAsStateWithLifecycle()
-    if (!state.isHandheldExternalOverlayActive) return
-    val modeOverride = if (state.isInGameOnExternalDisplay) CompanionMode.IN_GAME else CompanionMode.BROWSING
-    var temporarilyAwake by remember(state.handheldExternalMode, state.isHandheldExternalOverlayActive) {
+    val overlaySlice by
+        remember(sessionBus) {
+            sessionBus.state
+                .map { Triple(it.isHandheldExternalOverlayActive, it.isInGameOnExternalDisplay, it.handheldExternalMode) }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(
+            initialValue = Triple(false, false, HandheldExternalMode.COMPANION_DECK),
+        )
+    val (isOverlayActive, isInGameExternal, handheldExternalMode) = overlaySlice
+    if (!isOverlayActive) return
+    val modeOverride = if (isInGameExternal) CompanionMode.IN_GAME else CompanionMode.BROWSING
+    var temporarilyAwake by remember(handheldExternalMode, isOverlayActive) {
         mutableStateOf(false)
     }
     var wakeTick by remember { mutableIntStateOf(0) }
@@ -55,7 +65,7 @@ internal fun HandheldExternalScreenOverlay(
             temporarilyAwake = false
         }
     }
-    if (state.handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT && !temporarilyAwake) {
+    if (handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT && !temporarilyAwake) {
         CompanionBlackoutSurface(
             onTapToWake = {
                 temporarilyAwake = true

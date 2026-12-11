@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.display.HandheldExternalMode
 import dev.odindeck.launcher.core.display.XrLaunchPolicy
 import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -36,6 +37,9 @@ import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
 import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
 import dev.odindeck.launcher.ui.search.GlobalSearchOverlay
 import dev.odindeck.launcher.ui.systems.SystemIconActionDialog
+import dev.odindeck.plugin.XrDeviceStateDto
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun ShellOverlays(
@@ -133,9 +137,6 @@ private fun HostDialogOverlays(
     onUpdateModal: (HostModalState) -> Unit,
     onDismissModal: () -> Unit,
 ) {
-    val companionState by
-        deps.launcherViewModel.companionRuntime.sessionBus.state
-            .collectAsStateWithLifecycle()
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
     val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
     pending3dGame?.let { target ->
@@ -150,6 +151,13 @@ private fun HostDialogOverlays(
         )
     }
     state.modalState.quickActionsGame?.let { target ->
+        val sessionBus = deps.launcherViewModel.companionRuntime.sessionBus
+        val isXrConnected by
+            remember(sessionBus) {
+                sessionBus.state
+                    .map { it.xrState?.isConnected == true }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = false)
         val liveGame by
             remember(target.id) { deps.launcherViewModel.observeGame(target.id) }
                 .collectAsStateWithLifecycle(initialValue = target)
@@ -160,7 +168,7 @@ private fun HostDialogOverlays(
                 QuickActionsCallbacks(
                     onLaunchOrDownload = { g -> deps.launchOrDownload(g) },
                     onLaunchIn3dSbs =
-                        if (companionState.xrState?.isConnected == true) {
+                        if (isXrConnected) {
                             { g -> deps.launchOrDownload(g, launchIn3dSbs = true) }
                         } else {
                             null
@@ -247,7 +255,14 @@ private fun BoxScope.HostAppDrawerOverlay(
     onUpdateModal: (HostModalState) -> Unit,
     onFocusApp: (InstalledAppItem?) -> Unit,
 ) {
-    val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
+    val apps =
+        if (state.modalState.showAppDrawer) {
+            deps.settingsViewModel.installedApps
+                .collectAsStateWithLifecycle()
+                .value
+        } else {
+            emptyList()
+        }
     AppDrawerOverlay(
         visible = state.modalState.showAppDrawer,
         isActiveDrawer = isActiveDrawer,
@@ -276,6 +291,14 @@ private fun BoxScope.HostAppDrawerOverlay(
     )
 }
 
+private data class QuickDrawerCompanionSlice(
+    val hasCompanionDisplay: Boolean = false,
+    val isCompanionBlackedOut: Boolean = false,
+    val hasExternalDisplay: Boolean = false,
+    val handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
+    val connectedXrState: XrDeviceStateDto? = null,
+)
+
 @Composable
 private fun BoxScope.HostQuickDrawerOverlay(
     state: ShellUiState,
@@ -288,20 +311,37 @@ private fun BoxScope.HostQuickDrawerOverlay(
 ) {
     val quickActions = remember(prefs.enabledPluginIds) { PluginRegistry.resolveQuickActions(prefs.enabledPluginIds) }
     val companionRuntime = deps.launcherViewModel.companionRuntime
-    val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
+    val companionSlice =
+        if (state.modalState.showQuickDrawer) {
+            val sessionBus = companionRuntime.sessionBus
+            remember(sessionBus) {
+                sessionBus.state
+                    .map { bus ->
+                        QuickDrawerCompanionSlice(
+                            hasCompanionDisplay = bus.activeCompanionDisplayId != null,
+                            isCompanionBlackedOut = bus.isBlackedOut,
+                            hasExternalDisplay = bus.activeExternalDisplayId != null,
+                            handheldExternalMode = bus.handheldExternalMode,
+                            connectedXrState = bus.xrState?.takeIf { it.isConnected },
+                        )
+                    }.distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = QuickDrawerCompanionSlice()).value
+        } else {
+            QuickDrawerCompanionSlice()
+        }
     QuickConsoleDrawer(
         visible = state.modalState.showQuickDrawer,
         isActiveDrawer = isActiveDrawer,
-        hasCompanionDisplay = companionState.activeCompanionDisplayId != null,
-        isCompanionBlackedOut = companionState.isBlackedOut,
-        hasExternalDisplay = companionState.activeExternalDisplayId != null,
-        handheldExternalMode = companionState.handheldExternalMode,
+        hasCompanionDisplay = companionSlice.hasCompanionDisplay,
+        isCompanionBlackedOut = companionSlice.isCompanionBlackedOut,
+        hasExternalDisplay = companionSlice.hasExternalDisplay,
+        handheldExternalMode = companionSlice.handheldExternalMode,
         xrUi =
-            companionState.xrState?.takeIf { it.isConnected }?.let {
+            companionSlice.connectedXrState?.let {
                 QuickConsoleXrUiState(
                     xrState = it,
                     ultraWideEnabled = prefs.xrUltraWideModeEnabled,
-                    handheldMode = companionState.handheldExternalMode,
+                    handheldMode = companionSlice.handheldExternalMode,
                     glanceDownEnabled = prefs.xrGlanceDownEnabled,
                     sbsDepthStep = prefs.xrSbsUiDepthStep,
                 )

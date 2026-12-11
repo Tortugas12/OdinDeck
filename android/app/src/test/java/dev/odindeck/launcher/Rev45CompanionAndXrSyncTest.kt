@@ -69,7 +69,7 @@ class Rev45CompanionAndXrSyncTest {
         bus.updateFocusedGame(game)
         bus.updateState { it.copy(isDimmed = true, activeExternalDisplayId = 2) }
 
-        assertEquals(game, bus.state.value.focusedGame)
+        assertEquals(game, bus.focusedGame.value)
         assertTrue(bus.state.value.isDimmed)
         assertEquals(2, bus.state.value.activeExternalDisplayId)
     }

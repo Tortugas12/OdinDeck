@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,6 +61,9 @@ import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun GlobalSearchOverlay(
@@ -79,9 +83,20 @@ internal fun GlobalSearchOverlay(
             GlobalSearchEngine.defaultSettingsTargets(PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds))
         }
     var query by rememberSaveable { mutableStateOf("") }
-    val results =
-        remember(query, games, apps, streamingServices, settingsTargets) {
-            GlobalSearchEngine.search(query, games, apps, streamingServices, settingsTargets)
+    val results by
+        produceState(
+            initialValue = emptyList<GlobalSearchResult>(),
+            query,
+            games,
+            apps,
+            streamingServices,
+            settingsTargets,
+        ) {
+            if (query.isNotBlank()) delay(SEARCH_DEBOUNCE_MS)
+            value =
+                withContext(Dispatchers.Default) {
+                    GlobalSearchEngine.search(query, games, apps, streamingServices, settingsTargets)
+                }
         }
     val inputFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
@@ -228,7 +243,11 @@ private fun GlobalSearchPanelContent(
                 contentPadding = PaddingValues(bottom = 4.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
             ) {
-                items(results, key = { it.stableKey }) { item ->
+                items(
+                    items = results,
+                    key = { it.stableKey },
+                    contentType = { it::class.simpleName },
+                ) { item ->
                     GlobalSearchResultRow(item = item, onClick = { onSelectResult(item) })
                 }
             }
@@ -299,3 +318,4 @@ private fun resolveResultPresentation(item: GlobalSearchResult): Pair<ImageVecto
     }
 
 private const val GLOBAL_SEARCH_FIELD_KEY = "global_search"
+private const val SEARCH_DEBOUNCE_MS = 100L
