@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +63,7 @@ import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -147,7 +150,6 @@ internal fun GlobalSearchOverlay(
                 onQueryChange = { query = it },
                 onEditingSearchChange = onEditingSearchChange,
                 onSelectResult = onSelectResult,
-                onDismiss = onDismiss,
             )
         }
     }
@@ -183,7 +185,6 @@ private fun GlobalSearchPanelContent(
     onQueryChange: (String) -> Unit,
     onEditingSearchChange: (Boolean) -> Unit,
     onSelectResult: (GlobalSearchResult) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
         Row(
@@ -202,7 +203,19 @@ private fun GlobalSearchPanelContent(
                 trailingIcon =
                     if (query.isNotEmpty()) {
                         {
-                            IconButton(onClick = { onQueryChange("") }) {
+                            val clearInteraction = remember { MutableInteractionSource() }
+                            val clearFocused by clearInteraction.collectIsFocusedAsState()
+                            IconButton(
+                                onClick = { onQueryChange("") },
+                                interactionSource = clearInteraction,
+                                modifier =
+                                    Modifier.consoleFocusRing(
+                                        isFocused = clearFocused,
+                                        cornerRadius = 12.dp,
+                                        primaryColor = MaterialTheme.colorScheme.primary,
+                                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                                    ),
+                            ) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                             }
                         }
@@ -217,9 +230,6 @@ private fun GlobalSearchPanelContent(
                 focusRequester = inputFocusRequester,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close search")
-            }
         }
         Spacer(Modifier.height(10.dp))
         Text(

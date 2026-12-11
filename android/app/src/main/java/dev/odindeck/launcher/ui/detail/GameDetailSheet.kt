@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.ui.detail
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +89,7 @@ fun GameDetailScreen(
     emulatorState: GameEmulatorUiState? = null,
     showRetroAchievements: Boolean = true,
     is3dSbsCapable: Boolean = false,
+    isXrConnected: Boolean = false,
     actions: GameDetailActions,
     modifier: Modifier = Modifier,
 ) {
@@ -119,6 +121,7 @@ fun GameDetailScreen(
             GameDetailHeroSection(
                 game = game,
                 is3dSbsCapable = is3dSbsCapable,
+                isXrConnected = isXrConnected,
                 primaryFocusRequester = primaryFocus,
                 actions = actions,
             )
@@ -171,6 +174,7 @@ fun GameDetailScreen(
 private fun GameDetailHeroSection(
     game: GameItem,
     is3dSbsCapable: Boolean,
+    isXrConnected: Boolean,
     primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
 ) {
@@ -186,6 +190,7 @@ private fun GameDetailHeroSection(
             GameDetailMetadataColumn(
                 game = game,
                 is3dSbsCapable = is3dSbsCapable,
+                isXrConnected = isXrConnected,
                 primaryFocusRequester = primaryFocusRequester,
                 actions = actions,
                 modifier = Modifier.fillMaxWidth(),
@@ -197,6 +202,7 @@ private fun GameDetailHeroSection(
             GameDetailMetadataColumn(
                 game = game,
                 is3dSbsCapable = is3dSbsCapable,
+                isXrConnected = isXrConnected,
                 primaryFocusRequester = primaryFocusRequester,
                 actions = actions,
                 modifier = Modifier.weight(1f),
@@ -222,6 +228,7 @@ private fun GameDetailCoverArt(game: GameItem) {
 private fun GameDetailMetadataColumn(
     game: GameItem,
     is3dSbsCapable: Boolean,
+    isXrConnected: Boolean,
     primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
     modifier: Modifier = Modifier,
@@ -234,6 +241,7 @@ private fun GameDetailMetadataColumn(
         GameDetailActionRow(
             game = game,
             is3dSbsCapable = is3dSbsCapable,
+            isXrConnected = isXrConnected,
             primaryFocusRequester = primaryFocusRequester,
             actions = actions,
         )
@@ -262,10 +270,12 @@ private fun GameDetailMetadataColumn(
 private fun GameDetailActionRow(
     game: GameItem,
     is3dSbsCapable: Boolean,
+    isXrConnected: Boolean,
     primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
 ) {
     FlowRow(
+        modifier = Modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -333,6 +343,11 @@ private fun GameDetailActionRow(
         }
         ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
             Text(if (game.isHidden) "Unhide" else "Hide")
+        }
+        if (isXrConnected) {
+            ConsoleTonalButton(onClick = actions.onLaunchIn3dSbs) {
+                Text("Launch in 3D SBS")
+            }
         }
         ConsoleOutlinedButton(onClick = actions.onToggle3dSbsCapable) {
             Text(if (is3dSbsCapable) "3D SBS Capable: On" else "3D SBS Capable: Off")

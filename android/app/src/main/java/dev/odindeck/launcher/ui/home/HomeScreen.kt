@@ -505,13 +505,14 @@ private fun ConsoleStatsBar(
     syncFocusRequester: FocusRequester?,
     onSyncFocused: () -> Unit,
 ) {
+    val isCompactPortrait = rememberIsCompactPortrait()
     val playtimeText =
         if (stats.totalPlaytimeSeconds > 0L) {
             ParsingUtils.formatPlaytime(stats.totalPlaytimeSeconds)
         } else {
             "0m"
         }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 8.dp else 10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -520,7 +521,7 @@ private fun ConsoleStatsBar(
             SectionTitle("Library Overview")
             OverviewHeaderActions(
                 isSyncing = isSyncing,
-                compactSyncLabel = false,
+                compactSyncLabel = isCompactPortrait,
                 onOpenStats = onOpenStats,
                 onSyncNow = onSyncNow,
                 statsFocusRequester = statsFocusRequester,
@@ -529,39 +530,100 @@ private fun ConsoleStatsBar(
                 onSyncFocused = onSyncFocused,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StatTile(
-                label = "Total Playtime",
-                value = playtimeText,
-                icon = Icons.Rounded.Schedule,
-                accent = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "Installed Games",
-                value = stats.installedCount.toString(),
-                icon = Icons.Rounded.DownloadDone,
-                accent = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "Total Library",
-                value = stats.totalGamesCount.toString(),
-                icon = Icons.Rounded.SportsEsports,
-                accent = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "Favorites",
-                value = stats.totalFavoritesCount.toString(),
-                icon = Icons.Rounded.Favorite,
-                accent = FavoriteHeartColor,
-                modifier = Modifier.weight(1f),
-            )
+        if (isCompactPortrait) {
+            CompactStatsTwoByTwoGrid(stats = stats, playtimeText = playtimeText)
+        } else {
+            LandscapeStatsFourColumnRow(stats = stats, playtimeText = playtimeText)
         }
+    }
+}
+
+@Composable
+private fun CompactStatsTwoByTwoGrid(
+    stats: HomeLibraryStats,
+    playtimeText: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatTile(
+            label = "Total Playtime",
+            value = playtimeText,
+            icon = Icons.Rounded.Schedule,
+            accent = MaterialTheme.colorScheme.primary,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Installed",
+            value = stats.installedCount.toString(),
+            icon = Icons.Rounded.DownloadDone,
+            accent = MaterialTheme.colorScheme.secondary,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatTile(
+            label = "Total Library",
+            value = stats.totalGamesCount.toString(),
+            icon = Icons.Rounded.SportsEsports,
+            accent = MaterialTheme.colorScheme.tertiary,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Favorites",
+            value = stats.totalFavoritesCount.toString(),
+            icon = Icons.Rounded.Favorite,
+            accent = FavoriteHeartColor,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun LandscapeStatsFourColumnRow(
+    stats: HomeLibraryStats,
+    playtimeText: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        StatTile(
+            label = "Total Playtime",
+            value = playtimeText,
+            icon = Icons.Rounded.Schedule,
+            accent = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Installed Games",
+            value = stats.installedCount.toString(),
+            icon = Icons.Rounded.DownloadDone,
+            accent = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Total Library",
+            value = stats.totalGamesCount.toString(),
+            icon = Icons.Rounded.SportsEsports,
+            accent = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Favorites",
+            value = stats.totalFavoritesCount.toString(),
+            icon = Icons.Rounded.Favorite,
+            accent = FavoriteHeartColor,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -963,7 +1025,7 @@ private fun OverviewHeaderActions(
         ) {
             Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Stats", maxLines = 1)
+            Text("Stats", maxLines = 1, softWrap = false)
         }
         ConsoleTonalButton(
             onClick = onSyncNow,
@@ -980,6 +1042,7 @@ private fun OverviewHeaderActions(
                         else -> "Sync Libraries"
                     },
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }

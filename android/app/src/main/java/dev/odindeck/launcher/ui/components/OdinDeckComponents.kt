@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,11 +59,13 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -117,6 +120,9 @@ fun resolveTileVisualState(isInstalled: Boolean): TileVisualState =
         TileVisualState(saturation = 0f, alpha = 0.48f, showCloudBadge = true)
     }
 
+private const val HERO_BLUR_DECODE_WIDTH = 480
+private const val HERO_BLUR_DECODE_HEIGHT = 270
+
 @Composable
 fun HeroBackdrop(
     heroUrlFlow: StateFlow<String?>,
@@ -140,8 +146,17 @@ fun HeroBackdrop(
             label = "hero_crossfade",
         ) { url ->
             if (!url.isNullOrBlank()) {
+                val context = LocalContext.current
+                val request =
+                    remember(url, context) {
+                        ImageRequest
+                            .Builder(context)
+                            .data(url)
+                            .size(HERO_BLUR_DECODE_WIDTH, HERO_BLUR_DECODE_HEIGHT)
+                            .build()
+                    }
                 AsyncImage(
-                    model = url,
+                    model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier =
@@ -344,11 +359,35 @@ private fun TileOverlayBadges(
     showCloudBadge: Boolean,
 ) {
     Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        TileTopStartBadges(game = game, modifier = Modifier.align(Alignment.TopStart))
+        TileTopEndBadges(
+            game = game,
+            showCloudBadge = showCloudBadge,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+        TileBottomOverlayRow(
+            game = game,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun TileTopEndBadges(
+    game: GameItem,
+    showCloudBadge: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         if (showCloudBadge) {
             Surface(
                 shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.72f),
-                modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
+                modifier = Modifier.size(28.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -360,53 +399,72 @@ private fun TileOverlayBadges(
                 }
             }
         }
-        TileTopStartBadges(game = game, modifier = Modifier.align(Alignment.TopStart))
-        if (game.playtimeSeconds > 0L) {
+        if (LocalShowSystemBadgeOnTiles.current && game.platformSlug.isNotBlank()) {
+            SystemMiniBadge(
+                slug = game.platformSlug,
+                isInstalled = game.isInstalled,
+                iconPack = dev.odindeck.launcher.ui.input.LocalSystemIconPack.current,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TileBottomOverlayRow(
+    game: GameItem,
+    modifier: Modifier = Modifier,
+) {
+    val hasPlaytime = game.playtimeSeconds > 0L
+    val hasRa = LocalShowRetroAchievements.current && game.raTotalCount > 0
+    if (!hasPlaytime && !hasRa) return
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (hasPlaytime) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = Color.Black.copy(alpha = 0.74f),
-                modifier = Modifier.align(Alignment.BottomStart),
+                modifier = Modifier.weight(1f, fill = false),
             ) {
                 Text(
                     text = ParsingUtils.formatPlaytime(game.playtimeSeconds),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
+        } else {
+            Spacer(Modifier.width(0.dp))
         }
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (LocalShowSystemBadgeOnTiles.current && game.platformSlug.isNotBlank()) {
-                SystemMiniBadge(
-                    slug = game.platformSlug,
-                    isInstalled = game.isInstalled,
-                    iconPack = dev.odindeck.launcher.ui.input.LocalSystemIconPack.current,
-                )
-            }
-            if (LocalShowRetroAchievements.current && game.raTotalCount > 0) {
-                Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.7f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = "RetroAchievements",
-                            tint = Color(0xFFFFD54F),
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        Text(
-                            text = "${game.raEarnedCount}/${game.raTotalCount}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                        )
-                    }
+        if (hasRa) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.7f),
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "RetroAchievements",
+                        tint = Color(0xFFFFD54F),
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = "${game.raEarnedCount}/${game.raTotalCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -668,6 +726,7 @@ fun GamepadHintBar(
                 modifier =
                     Modifier
                         .weight(1f)
+                        .clipToBounds()
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -134,6 +134,7 @@ class PlayniteBridgeClient {
     private val apolloClient: ApolloAdminClient
     private val tailscaleManager: TailscaleManager?
     private val themeRepository: ThemePackRepository?
+    private val cachedSession = CachedBridgeSession()
 
     @Inject
     constructor(
@@ -216,6 +217,7 @@ class PlayniteBridgeClient {
                 updatedAt = System.currentTimeMillis(),
             ),
         )
+        cachedSession.invalidate()
     }
 
     fun getTailscaleHost(config: ServerConfigEntity?): String {
@@ -357,48 +359,34 @@ class PlayniteBridgeClient {
     suspend fun sendMouseMove(
         dx: Int,
         dy: Int,
-    ): Result<PlayniteActionResponse> {
-        val (candidates, token) =
-            resolveCandidatesAndToken(null)
-                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
-        return executeAcrossCandidates(candidates) { baseUrl ->
-            val resp = createApi(baseUrl).sendMouseMove("Bearer $token", PlayniteMouseMoveRequest(dx, dy))
-            if (resp.isSuccessful && resp.body() != null) {
-                resp.body()!!
-            } else {
-                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-            }
+    ): Result<PlayniteActionResponse> =
+        cachedSession.executeInput(
+            resolveFresh = { resolveCandidatesAndToken(null) },
+            createApi = ::createApi,
+            executeAcross = ::executeAcrossCandidates,
+        ) { api, bearer ->
+            api.sendMouseMove(bearer, PlayniteMouseMoveRequest(dx, dy))
         }
-    }
 
     suspend fun sendMouseClick(rightClick: Boolean): Result<PlayniteActionResponse> {
-        val (candidates, token) =
-            resolveCandidatesAndToken(null)
-                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
         val button = if (rightClick) "right" else "left"
-        return executeAcrossCandidates(candidates) { baseUrl ->
-            val resp = createApi(baseUrl).sendMouseClick("Bearer $token", PlayniteMouseClickRequest(button))
-            if (resp.isSuccessful && resp.body() != null) {
-                resp.body()!!
-            } else {
-                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-            }
+        return cachedSession.executeInput(
+            resolveFresh = { resolveCandidatesAndToken(null) },
+            createApi = ::createApi,
+            executeAcross = ::executeAcrossCandidates,
+        ) { api, bearer ->
+            api.sendMouseClick(bearer, PlayniteMouseClickRequest(button))
         }
     }
 
-    suspend fun sendHotkey(hotkeyName: String): Result<PlayniteActionResponse> {
-        val (candidates, token) =
-            resolveCandidatesAndToken(null)
-                ?: return Result.failure(IllegalStateException("Playnite Bridge not configured."))
-        return executeAcrossCandidates(candidates) { baseUrl ->
-            val resp = createApi(baseUrl).sendHotkey("Bearer $token", PlayniteHotkeyRequest(hotkeyName))
-            if (resp.isSuccessful && resp.body() != null) {
-                resp.body()!!
-            } else {
-                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
-            }
+    suspend fun sendHotkey(hotkeyName: String): Result<PlayniteActionResponse> =
+        cachedSession.executeInput(
+            resolveFresh = { resolveCandidatesAndToken(null) },
+            createApi = ::createApi,
+            executeAcross = ::executeAcrossCandidates,
+        ) { api, bearer ->
+            api.sendHotkey(bearer, PlayniteHotkeyRequest(hotkeyName))
         }
-    }
 
     fun mapPlayniteGame(
         dto: PlayniteGameDto,

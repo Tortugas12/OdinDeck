@@ -40,6 +40,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
@@ -74,9 +75,11 @@ import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -113,12 +116,24 @@ class SecondaryDisplayActivity : ComponentActivity() {
         configureImmersiveEdgeToEdge(this)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
         )
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
+
+        lifecycleScope.launch {
+            sessionBus.state
+                .map { it.mode == CompanionMode.IN_GAME }
+                .distinctUntilChanged()
+                .collect { keepOn ->
+                    if (keepOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+        }
 
         setContent {
             CompanionScreenHost(
@@ -193,8 +208,7 @@ class SecondaryDisplayPresentation(
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         window?.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
         )
         window?.decorView?.apply {
             isFocusable = false
@@ -205,6 +219,14 @@ class SecondaryDisplayPresentation(
                 setViewTreeLifecycleOwner(this@SecondaryDisplayPresentation)
                 setViewTreeSavedStateRegistryOwner(this@SecondaryDisplayPresentation)
                 setContent {
+                    val state by sessionBus.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(state.mode) {
+                        if (state.mode == CompanionMode.IN_GAME) {
+                            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
                     CompanionScreenHost(
                         sessionBus = sessionBus,
                         themePackRepository = themePackRepository,

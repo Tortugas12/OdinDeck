@@ -205,8 +205,8 @@ class CompanionReturnOverlayController
             description: String,
         ): ImageView =
             ImageView(uiContext).apply {
-                val sizePx = dp(uiContext, 34)
-                val padPx = dp(uiContext, 7)
+                val sizePx = dp(uiContext, 48)
+                val padPx = dp(uiContext, 14)
                 layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
                 setPadding(padPx, padPx, padPx, padPx)
                 scaleType = ImageView.ScaleType.FIT_CENTER

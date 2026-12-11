@@ -358,8 +358,14 @@ internal fun buildHostSettingsActions(
         onPickBiosFolder = deps.onPickBiosFolder,
         onPickThemesFolder = deps.onPickThemesFolder,
         onScanLocalRoms = { launcherVm.syncAllLibraries(localOnly = true) },
-        onOpenBiosManager = { onUpdateNav(ConsoleNavReducer.openBiosBrowser(navState)) },
-        onOpenGpuDriverManager = { onUpdateNav(ConsoleNavReducer.openGpuDriverManager(navState)) },
+        onOpenBiosManager = {
+            onUpdateNav(ConsoleNavReducer.openBiosBrowser(navState, returnToSettingsSection = navState.settingsSection))
+        },
+        onOpenGpuDriverManager = {
+            onUpdateNav(
+                ConsoleNavReducer.openGpuDriverManager(navState, returnToSettingsSection = navState.settingsSection),
+            )
+        },
         onTogglePlugin = settingsVm::togglePlugin,
         onResetPluginsToDefault = settingsVm::resetPluginsToDefault,
         onToggleExternalPlugin = { pluginId, enabled ->

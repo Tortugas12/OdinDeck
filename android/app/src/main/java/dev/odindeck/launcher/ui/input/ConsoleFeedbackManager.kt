@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
+import java.util.EnumMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -111,51 +112,70 @@ class ConsoleFeedbackManager
 
         private val playGeneration = AtomicLong(0L)
         private val trackLock = Any()
-        private var activeTrack: AudioTrack? = null
+        private val staticTracks = EnumMap<ConsoleSound, AudioTrack>(ConsoleSound::class.java)
+        private var activeSound: ConsoleSound? = null
 
         private fun playToneAsync(sound: ConsoleSound) {
-            val samples = toneCache[sound] ?: return
             val ticket = playGeneration.incrementAndGet()
             audioExecutor.execute {
                 if (playGeneration.get() != ticket) return@execute
                 runCatching {
-                    val minBuf =
-                        AudioTrack
-                            .getMinBufferSize(
-                                SAMPLE_RATE,
-                                AudioFormat.CHANNEL_OUT_MONO,
-                                AudioFormat.ENCODING_PCM_16BIT,
-                            ).coerceAtLeast(samples.size * 2)
-                    val track =
-                        AudioTrack
-                            .Builder()
-                            .setAudioAttributes(
-                                AudioAttributes
-                                    .Builder()
-                                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                    .build(),
-                            ).setAudioFormat(
-                                AudioFormat
-                                    .Builder()
-                                    .setSampleRate(SAMPLE_RATE)
-                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                    .build(),
-                            ).setBufferSizeInBytes(minBuf)
-                            .setTransferMode(AudioTrack.MODE_STATIC)
-                            .build()
-                    track.write(samples, 0, samples.size)
                     synchronized(trackLock) {
-                        activeTrack?.runCatching {
-                            stop()
-                            release()
+                        val track = getOrCreateStaticTrackLocked(sound) ?: return@execute
+                        activeSound?.let { prev ->
+                            if (prev != sound) {
+                                staticTracks[prev]
+                                    ?.takeIf { it.playState == AudioTrack.PLAYSTATE_PLAYING }
+                                    ?.runCatching { stop() }
+                            }
                         }
-                        activeTrack = track
+                        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                            track.stop()
+                        }
+                        track.reloadStaticData()
+                        track.play()
+                        activeSound = sound
                     }
-                    track.play()
                 }
             }
+        }
+
+        private fun getOrCreateStaticTrackLocked(sound: ConsoleSound): AudioTrack? {
+            staticTracks[sound]?.let { return it }
+            val samples = toneCache[sound] ?: return null
+            val minBuf =
+                AudioTrack
+                    .getMinBufferSize(
+                        SAMPLE_RATE,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    ).coerceAtLeast(samples.size * 2)
+            val track =
+                AudioTrack
+                    .Builder()
+                    .setAudioAttributes(
+                        AudioAttributes
+                            .Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    ).setAudioFormat(
+                        AudioFormat
+                            .Builder()
+                            .setSampleRate(SAMPLE_RATE)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    ).setBufferSizeInBytes(minBuf)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                track.runCatching { release() }
+                return null
+            }
+            track.write(samples, 0, samples.size)
+            staticTracks[sound] = track
+            return track
         }
 
         private fun synthesizeTone(

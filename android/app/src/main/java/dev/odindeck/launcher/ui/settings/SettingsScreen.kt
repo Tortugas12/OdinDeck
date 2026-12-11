@@ -44,7 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +64,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
@@ -271,11 +271,11 @@ fun SettingsScreen(
                 ?: SettingsCategory.STORAGE
         }
     val isXrSectionMounted = selectedCategory == SettingsCategory.XR_DISPLAY
-    DisposableEffect(isXrSectionMounted, actions.onSetImuTelemetryEnabled) {
+    LifecycleResumeEffect(isXrSectionMounted, actions.onSetImuTelemetryEnabled) {
         if (isXrSectionMounted) {
             actions.onSetImuTelemetryEnabled(true)
         }
-        onDispose {
+        onPauseOrDispose {
             if (isXrSectionMounted) {
                 actions.onSetImuTelemetryEnabled(false)
             }

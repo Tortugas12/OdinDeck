@@ -211,9 +211,12 @@ private fun AppDrawerHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val showHiddenInteraction = remember { MutableInteractionSource() }
+            val showHiddenFocused by showHiddenInteraction.collectIsFocusedAsState()
             FilterChip(
                 selected = showHidden,
                 onClick = onToggleShowHidden,
+                interactionSource = showHiddenInteraction,
                 label = { Text(if (showHidden) "Showing Hidden" else "Show Hidden") },
                 leadingIcon = {
                     Icon(
@@ -222,7 +225,13 @@ private fun AppDrawerHeader(
                         modifier = Modifier.size(16.dp),
                     )
                 },
-                modifier = Modifier.focusProperties { canFocus = false },
+                modifier =
+                    Modifier.consoleFocusRing(
+                        isFocused = showHiddenFocused,
+                        cornerRadius = 8.dp,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
             )
             IconButton(
                 onClick = onClose,

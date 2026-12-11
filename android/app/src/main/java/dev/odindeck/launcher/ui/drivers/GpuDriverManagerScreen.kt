@@ -1,8 +1,11 @@
 package dev.odindeck.launcher.ui.drivers
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.drivers.DriverCompatibility
@@ -59,6 +63,8 @@ fun GpuDriverManagerScreen(
             )
         }
 
+    val largeFontScale = LocalDensity.current.fontScale > 1.1f
+
     Column(
         modifier =
             modifier
@@ -66,27 +72,7 @@ fun GpuDriverManagerScreen(
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
-        ConsoleTabHeader(
-            title = "GPU Driver Manager",
-            subtitle = "Vulkan / AdrenoTools releases • ETag cached",
-            onBack = actions.onBack,
-            trailingContent = {
-                ConsoleOutlinedButton(onClick = actions.onPickDriversFolder) {
-                    Text("Drivers Folder")
-                }
-                ConsoleOutlinedButton(onClick = actions.onOpenFeedsEditor) {
-                    Text("GitHub Feeds")
-                }
-                ConsoleOutlinedButton(onClick = actions.onPruneOld) {
-                    Text("Prune Old")
-                }
-                ConsoleHeaderIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh Drivers",
-                    onClick = actions.onRefresh,
-                )
-            },
-        )
+        DriverHeaderSection(actions = actions, largeFontScale = largeFontScale)
         Spacer(Modifier.height(10.dp))
         GpuDetectionBanner(state.hardware, state.hasPrivilegedAccess, state.rateLimited)
         Spacer(Modifier.height(10.dp))
@@ -134,6 +120,51 @@ fun GpuDriverManagerScreen(
             onSelectUpdateCadence = actions.onSelectUpdateCadence,
             onDismiss = actions.onDismissFeedsEditor,
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DriverHeaderSection(
+    actions: GpuDriverActions,
+    largeFontScale: Boolean,
+) {
+    ConsoleTabHeader(
+        title = "GPU Driver Manager",
+        subtitle = "Vulkan / AdrenoTools releases • ETag cached",
+        onBack = actions.onBack,
+        trailingContent = {
+            if (!largeFontScale) {
+                DriverSecondaryActionButtons(actions)
+            }
+            ConsoleHeaderIconButton(
+                icon = Icons.Rounded.Refresh,
+                contentDescription = "Refresh Drivers",
+                onClick = actions.onRefresh,
+            )
+        },
+    )
+    if (largeFontScale) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DriverSecondaryActionButtons(actions)
+        }
+    }
+}
+
+@Composable
+private fun DriverSecondaryActionButtons(actions: GpuDriverActions) {
+    ConsoleOutlinedButton(onClick = actions.onPickDriversFolder) {
+        Text("Drivers Folder")
+    }
+    ConsoleOutlinedButton(onClick = actions.onOpenFeedsEditor) {
+        Text("GitHub Feeds")
+    }
+    ConsoleOutlinedButton(onClick = actions.onPruneOld) {
+        Text("Prune Old")
     }
 }
 
@@ -185,6 +216,7 @@ private fun DriverFilterBar(
     actions: GpuDriverActions,
 ) {
     LazyRow(
+        modifier = Modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 2.dp),
     ) {

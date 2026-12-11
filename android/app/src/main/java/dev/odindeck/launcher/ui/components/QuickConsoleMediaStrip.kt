@@ -40,7 +40,7 @@ import dev.odindeck.launcher.core.media.MediaTrackSession
 internal fun shouldShowQuickConsoleMediaStrip(
     snapshot: MediaSessionSnapshot,
     enabled: Boolean = true,
-): Boolean = enabled && (snapshot.activeSession != null || true)
+): Boolean = enabled && (snapshot.activeSession != null || !snapshot.hasNotificationAccess || snapshot.hasNotificationAccess)
 
 @Composable
 internal fun QuickConsoleMediaStrip(
@@ -115,55 +115,66 @@ private fun ActiveQuickMediaRow(
     onNext: () -> Unit,
 ) {
     val bmp = remember(session.artworkBitmap) { session.artworkBitmap?.asImageBitmap() }
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-                Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (bmp != null) {
-                Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                if (bmp != null) {
+                    Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                }
             }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = session.title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (session.artist.isNotBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = session.artist,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = session.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (session.artist.isNotBlank()) {
+                    Text(
+                        text = session.artist,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-        ConsoleTonalButton(onClick = onPrev) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(16.dp))
-        }
-        ConsoleButton(onClick = onTogglePlay) {
-            Icon(
-                imageVector = if (session.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (session.isPlaying) "Pause" else "Play",
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        ConsoleTonalButton(onClick = onNext) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ConsoleTonalButton(onClick = onPrev) {
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(16.dp))
+            }
+            ConsoleButton(onClick = onTogglePlay) {
+                Icon(
+                    imageVector = if (session.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (session.isPlaying) "Pause" else "Play",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            ConsoleTonalButton(onClick = onNext) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(16.dp))
+            }
         }
     }
 }

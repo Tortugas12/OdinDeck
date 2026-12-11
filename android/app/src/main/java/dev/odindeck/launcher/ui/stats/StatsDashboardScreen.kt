@@ -1,6 +1,8 @@
 package dev.odindeck.launcher.ui.stats
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +51,8 @@ import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.motion.consoleClickable
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 
 internal fun formatStatsDashboardSubtitle(
@@ -70,6 +75,7 @@ fun StatsDashboardScreen(
     onSyncNow: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSystem: (String) -> Unit = {},
 ) {
     val primaryFocus = remember { FocusRequester() }
     if (snapshot.nextAchievementTarget != null) {
@@ -132,7 +138,11 @@ fun StatsDashboardScreen(
                     )
                 }
                 items(snapshot.systemPlaytime, key = { it.canonicalSlug }, contentType = { "stat_row" }) { entry ->
-                    SystemPlaytimeBarRow(entry = entry, maxSeconds = maxPlaytime)
+                    SystemPlaytimeBarRow(
+                        entry = entry,
+                        maxSeconds = maxPlaytime,
+                        onClick = { onOpenSystem(entry.canonicalSlug) },
+                    )
                 }
             }
         }
@@ -286,12 +296,26 @@ private fun BreakdownPill(
 private fun SystemPlaytimeBarRow(
     entry: SystemPlaytimeEntry,
     maxSeconds: Long,
+    onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
     val fraction = (entry.playtimeSeconds.toFloat() / maxSeconds.coerceAtLeast(1L).toFloat()).coerceIn(0.04f, 1f)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = 12.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).consoleClickable(
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),

@@ -4,6 +4,8 @@ test_artifacts/
 # Gradle & Build outputs
 .gradle/
 .kotlin/
+.cxx/
+**/.cxx/
 build/
 **/build/
 !gradle/wrapper/gradle-wrapper.jar

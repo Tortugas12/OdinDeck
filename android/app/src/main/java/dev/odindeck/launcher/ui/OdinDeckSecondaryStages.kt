@@ -33,6 +33,8 @@ import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.settings.SettingsScreen
 import dev.odindeck.launcher.ui.stats.StatsDashboardScreen
 import dev.odindeck.launcher.ui.streaming.StreamingScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Immutable
 internal data class HostSideEffectCallbacks(
@@ -198,6 +200,13 @@ internal fun GameDetailStage(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val artworkCandidates by deps.launcherViewModel.artworkCandidates.collectAsStateWithLifecycle()
     game?.let { current ->
+        val sessionBus = deps.launcherViewModel.companionRuntime.sessionBus
+        val isXrConnected by
+            remember(sessionBus) {
+                sessionBus.state
+                    .map { it.xrState?.isConnected == true }
+                    .distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = false)
         val emulatorState by
             remember(current.platformSlug, current.id) {
                 deps.settingsViewModel.observeGameEmulatorState(current.platformSlug, current.id)
@@ -209,6 +218,7 @@ internal fun GameDetailStage(
             emulatorState = emulatorState,
             showRetroAchievements = prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
             is3dSbsCapable = XrLaunchPolicy.isGame3dCapable(current.platformSlug, current.id, prefs.sbs3dGameIds),
+            isXrConnected = isXrConnected,
             actions =
                 GameDetailActions(
                     onPrimaryAction = { deps.launchOrDownload(current) },
@@ -220,6 +230,7 @@ internal fun GameDetailStage(
                         deps.launcherViewModel.companionRuntime.xrSession
                             .toggleGame3dCapable(current.id)
                     },
+                    onLaunchIn3dSbs = { deps.launchOrDownload(current, launchIn3dSbs = true) },
                     onToggleFavorite = { deps.launcherViewModel.updateGameFlag(current, toggleFavorite = true) },
                     onToggleHidden = { deps.launcherViewModel.updateGameFlag(current, toggleHidden = true) },
                     onSearchArtwork = {
@@ -257,10 +268,17 @@ internal fun StatsDashboardStage(
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val snapshot by deps.launcherViewModel.statsSnapshot.collectAsStateWithLifecycle()
+    val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     StatsDashboardScreen(
         snapshot = snapshot,
         onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        onOpenSystem = { slug ->
+            val match = platforms.firstOrNull { it.slug == slug || it.fsSlug == slug }
+            if (match != null) {
+                onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, match.id))
+            }
+        },
         onBack = onBack,
     )
 }

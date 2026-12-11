@@ -19,6 +19,13 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
+/** Returns true only when 50 ms IMU polling is needed for Anchor glance-down or live telemetry. */
+internal fun shouldPollImu(
+    threeDofMode: Xr3DofMode,
+    glanceDownEnabled: Boolean,
+    imuTelemetryEnabled: Boolean,
+): Boolean = (threeDofMode == Xr3DofMode.ANCHOR && glanceDownEnabled) || imuTelemetryEnabled
+
 /**
  * Hardware adapter backed by VITURE XR Glasses SDK v2.4.x via [VitureNativeBridge] when present,
  * delegating authoritative state tracking and zero-SDK fallback to [UsbStateFallbackAdapter].
@@ -26,6 +33,8 @@ import kotlin.math.roundToInt
 class NativeVitureSdkAdapter(
     private val context: Context,
     private val fallback: UsbStateFallbackAdapter = UsbStateFallbackAdapter(context),
+    private val isGlanceDownEnabled: () -> Boolean = { true },
+    private val isImuTelemetryEnabled: () -> Boolean = { false },
 ) : VitureHardwareAdapter by fallback {
     private val lock = Any()
     private val executor = Executors.newSingleThreadScheduledExecutor()
@@ -266,6 +275,15 @@ class NativeVitureSdkAdapter(
             executor.scheduleWithFixedDelay(
                 {
                     if (!nativeSessionOpen) return@scheduleWithFixedDelay
+                    if (
+                        !shouldPollImu(
+                            threeDofMode = fallback.currentState().threeDofMode,
+                            glanceDownEnabled = isGlanceDownEnabled(),
+                            imuTelemetryEnabled = isImuTelemetryEnabled(),
+                        )
+                    ) {
+                        return@scheduleWithFixedDelay
+                    }
                     drainHardwareStateEvents()
                     if (VitureNativeBridge.nativeHasPitchSample()) {
                         val axes = runCatching { VitureNativeBridge.nativeGetLatestImuAxes() }.getOrNull()

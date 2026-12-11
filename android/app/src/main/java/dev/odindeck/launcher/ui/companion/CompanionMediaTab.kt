@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -446,6 +447,7 @@ internal fun TouchCircleIconButton(
         contentAlignment = Alignment.Center,
         modifier =
             Modifier
+                .minimumInteractiveComponentSize()
                 .size(if (highlighted) 42.dp else 36.dp)
                 .clip(CircleShape)
                 .background(if (highlighted) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f))
@@ -472,6 +474,7 @@ private fun TouchPillButton(
         color = if (primary) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.10f),
         modifier =
             Modifier
+                .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(999.dp))
                 .focusProperties { canFocus = false }
                 .pointerInput(label, onClick) { detectTapGestures { onClick() } },

@@ -63,7 +63,12 @@ class VitureBeastPluginService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val hardware = NativeVitureSdkAdapter(applicationContext)
+        val hardware =
+            NativeVitureSdkAdapter(
+                context = applicationContext,
+                isGlanceDownEnabled = { synchronized(lock) { glanceConfig.enabled } },
+                isImuTelemetryEnabled = { imuTelemetryGate.isEnabled },
+            )
         hardware.onStateChanged = ::broadcastState
         hardware.onHardwareDofChanged = { mode -> syncAnchorMode(hardware, mode) }
         hardware.setImuListener(::onImuSample)

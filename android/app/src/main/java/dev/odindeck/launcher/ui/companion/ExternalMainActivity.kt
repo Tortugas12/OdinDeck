@@ -133,7 +133,6 @@ class ExternalMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureImmersiveEdgeToEdge(this)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
         val hostedDisplayId = currentDisplayId()
@@ -152,6 +151,11 @@ class ExternalMainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             companionRuntime.sessionBus.state.collect { state ->
+                if (state.isInGameOnExternalDisplay) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
                 if (shouldFinishExternalMainActivity(state, hostedDisplayId, autoRouteEnabled)) {
                     finishSafely()
                 }

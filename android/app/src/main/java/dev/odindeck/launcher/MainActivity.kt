@@ -196,7 +196,6 @@ class MainActivity : ComponentActivity() {
         configureImmersiveEdgeToEdge(this)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
-        ensureNotificationPermission()
         companionRuntime.externalPluginBridge.start()
         companionRuntime.orchestrator.attachHostActivity(this)
         registerPresentationFactories()
@@ -210,8 +209,13 @@ class MainActivity : ComponentActivity() {
             runCatching { GpuDriverUpdateWorker.schedule(applicationContext, cadence) }
         }
         lifecycleScope.launch {
+            var notificationPrompted = false
             themePackRepository.observePreferences().collect { prefs ->
                 swapNintendoButtons = prefs.swapNintendoButtons
+                if (prefs.onboardingCompleted && !notificationPrompted) {
+                    notificationPrompted = true
+                    ensureNotificationPermission()
+                }
             }
         }
         lifecycleScope.launch {

@@ -1,50 +1,36 @@
-# OdinDeck Architecture & Invariants (`rev_46` / `v1.6.1+` on `audit/release-audit-1`)
+# OdinDeck Architecture & Invariants (`rev_47` / `v1.6.1+` on `audit/release-audit-1`)
 
-`OdinDeck` (`dev.odindeck.launcher`, debug ID `dev.odindeck.launcher.debug`) is a modular, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, modern Android handhelds, and **Android phones in portrait or landscape**. The workspace is organized into three Gradle modules—`:app` (main launcher), `:plugin-api` (MIT AIDL/JSON IPC contract), and `:viture-beast-plugin` (MIT-clean companion plugin APK)—plus the Windows **Playnite Bridge (`net462`)** companion plugin, backed by Room `version = 3` (`MIGRATION_1_2`, `MIGRATION_2_3`, zero destructive fallback), Preferences DataStore, `EncryptedSharedPreferences` (fail-closed, zero plaintext fallback), least-privilege SAF storage, Shizuku `UserService` AIDL (`uid=2000`), Coil 3 caching, `WorkManager` (`HiltWorkerFactory`), full R8 shrinking, Google Maven Central mirror in `settings.gradle.kts`, and standardized GitHub Actions CI (`main`, `feat/**`, `fix/**`, `audit/**`, `chore/**`).
-
----
-
-## 1. Navigation, XR Spatial 3D Focus & Multi-Display Invariants
-
-- **System-Driven Orientation & Quick Console Rotation (`AndroidManifest.xml`, `DeviceQuickControlHelper.kt`):**
-  - `MainActivity` uses `android:screenOrientation="user"` (with `configChanges` covering `orientation|screenSize|screenLayout|smallestScreenSize` for zero-recreation rotation); `ExternalMainActivity` stays locked to `sensorLandscape`.
-- **Display 0 Always-Focusable & External Input Forwarding (`MainActivity.kt`, `ExternalMainActivity.kt`, `DisplayOrchestrator.kt`):**
-  - `MainActivity` **never** sets `FLAG_NOT_FOCUSABLE` or `decorView.isFocusable = false` on Display 0. Stray Display 0 gamepad events during `isInGameOnExternalDisplay` refocus the external game and consume the event; events during external browsing forward directly to `ExternalMainActivity` (via `WeakReference`) or `ExternalMainPresentation`.
-- **Presentation Lifecycle & Hot-Plug Cleanup (`ExternalMainPresentation.kt`, `SecondaryDisplayActivity.kt`, `DisplayOrchestrator.kt`, `ExternalPluginBridge.kt`):**
-  - `Presentation.onStop()` dispatches only `ON_PAUSE` + `ON_STOP`; `ON_DESTROY` and `composeView = null` execute once inside `dismiss()` / `onDetachedFromWindow()`.
-  - `DisplayOrchestrator.detachHostActivity()` clears both presentation factories and `ExternalMainHost`'s `WeakReference<Activity>`; `ExternalPluginBridge.unbind(pkg)` removes `callbacks[pkg]` before unregistering.
-- **Unified Companion Deck, Live Inspector Sync & SAF Drivers Picker (`HandheldExternalScreenOverlay.kt`, `CompanionBrowsingXrPager.kt`, `CompanionBrowsingInspector.kt`, `ExternalMainActivity.kt`, `HomeScreen.kt`):**
-  - `MainActivity` forwards `companionRuntime.mediaController` into `HandheldExternalScreenOverlay`; `CompanionBrowsingInspector` accepts `showStandaloneChrome = false` inside `CompanionBrowsingXrDeck`.
-  - `CompanionSessionBus.focusedGame` is an independent `StateFlow<GameItem?>` (decoupled from `CompanionDisplayState`) so D-pad focus changes never recompose hidden overlays or root display hosts.
-  - `HomeScreen` publishes `activeSpotlight` without wiping `focusedGame` and gates empty-state UI behind `LauncherViewModel.hasLoadedInitialLibrary`; `ExternalMainActivity` wires `pickDriversFolderLauncher`.
-- **XR Spatial 3D Focus, Plane 5 Modals & Physical 3D Exit Sync (`XrSpatialCarouselStage.kt`, `XrSpatialXmbStage.kt`, `OdinDeckShellOverlays.kt`, `QuickConsoleDrawer.kt`, `XrSessionController.kt`):**
-  - Both spatial stages observe `LocalStageFocusRestoreEpoch.current`; `SystemIconActionDialog` is hoisted to Plane 5; `QuickConsoleSection.XR_CONTROLS` mounts when XR is connected; `XrSessionController` reconciles `isSession3dSbsActive` against `isExternalDisplaySbsWide` and sends `SET_3D_SBS(false)` on physical 3D->2D exits.
-- **Companion Battery & Telemetry Gate (`SecondaryDisplayActivity.kt`):**
-  - `DeviceTelemetryReader` polling is strictly gated on `repeatOnLifecycle(Lifecycle.State.RESUMED)` and `mode == CompanionMode.IN_GAME` (`1_000 ms` on `Telemetry` tab, `5_000 ms` on `Artwork` tab, `0 Hz` in `BROWSING`/`BLACKOUT`/`YIELDED`/`DISCONNECTED`).
+`OdinDeck` (`dev.odindeck.launcher`, debug ID `dev.odindeck.launcher.debug`) is a modular, gamepad-native Android Home Launcher targeting the **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, modern Android handhelds, and **Android phones in portrait or landscape**. The workspace is organized into three Gradle modules—`:app` (main launcher), `:plugin-api` (MIT AIDL/JSON IPC contract), and `:viture-beast-plugin` (MIT-clean companion plugin APK)—plus the Windows **Playnite Bridge (`net462`)** companion plugin, backed by Room `version = 3` (`MIGRATION_1_2`, `MIGRATION_2_3`, zero destructive fallback), Preferences DataStore, `EncryptedSharedPreferences` (fail-closed, zero plaintext fallback), least-privilege SAF storage, Shizuku `UserService` AIDL (`uid=2000`), Coil 3 (`48 MB` capped cache), `WorkManager` (`HiltWorkerFactory`), full R8 shrinking, Google Maven Central mirror in `settings.gradle.kts`, and standardized GitHub Actions CI (`main`, `feat/**`, `fix/**`, `audit/**`, `chore/**`).
 
 ---
 
-## 2. 120 Hz Frame Pacing & Main-Thread Offload Invariants (`PERF-01` – `PERF-05`)
+## 1. Navigation, Gamepad, Touch Ergonomics & Multi-Display Invariants
 
-- **Isolated Focus Stream & Narrow Overlay Slices (`CompanionSessionBus.kt`, `OdinDeckShellOverlays.kt`, `HandheldExternalScreenOverlay.kt`, `ExternalMainActivity.kt`):** `focusedGame` lives in its own `StateFlow<GameItem?>`, and overlay hosts collect narrowed `.map { ... }.distinctUntilChanged()` slices (skipping collection while hidden).
-- **Draw-Phase Tile Animations (`OdinDeckComponents.kt`):** `SquareGameTile` reads `animateFloatAsState` / `animateDpAsState` strictly inside `Modifier.graphicsLayer { ... }` (zero Composition-phase elevation reads) and uses `Modifier.onFocusChanged` instead of per-tile `LaunchedEffect(isFocused)`.
-- **Lazy Slot Reuse & XMB Equality (`HomeScreen.kt`, `SystemLibraryScreen.kt`, `BiosBrowserScreen.kt`, `GameDetailScreen.kt`, `GlobalSearchOverlay.kt`, `StatsDashboardScreen.kt`, `XrSpatialModels.kt`):** Every mixed Lazy layout specifies `contentType` (and `key` on `BiosBrowserScreen` platform chips); `XrSpatialXmbState` omits `@Immutable` to avoid $O(N)$ 1,000-game structural `equals()` checks.
-- **Zero Main-Thread Blocking I/O (`GpuDriverViewModel.kt`, `SettingsViewModel.kt`, `UsbAnywhereClient.kt`, `QuickConsoleDrawer.kt`, `GlobalSearchOverlay.kt`, `AndroidAppsScreen.kt`):** EGL PBuffer detection, `EmulatorRegistry` PackageManager lookups, `DeviceQuickControlHelper.readState()`, and `UsbAnywhereClient` probes run off `Dispatchers.Main`; `GlobalSearchEngine.search` is 100 ms debounced on `Dispatchers.Default`; `AppIconBadge` rasterizes `AdaptiveIconDrawable` asynchronously on `Dispatchers.Default`.
-
----
-
-## 3. Security Invariants (`SEC-01` – `SEC-06`)
-
-- **Signature-Verified External Plugins (`VitureBeastPluginService.kt`, `ViturePluginSecurity.kt`, `ExternalPluginBridge.kt`, `ExternalPluginSecurity.kt`, `SettingsPluginsSection.kt`):** Signature-level `dev.odindeck.permission.BIND_PLUGIN_HOST`, runtime `checkSignatures` on every AIDL method and host bind, and `ComponentName`-keyed plugin cards.
-- **TLS, SecretStore, Scoped `FileProvider` & GPU Driver Guards (`RomDownloadEngine.kt`, `network_security_config.xml`, `SecretStore.kt`, `file_paths.xml`, `GpuDriverSecurity.kt`):** Strict TLS by default, system-CA-only public APIs, fail-closed `EncryptedSharedPreferences` (zero plaintext fallback), `roms/`-scoped `FileProvider`, filename sanitization, and 150 MB streaming zip-bomb caps.
-- **Windows Playnite Bridge Hardening (`playnite-bridge/`):** Private LAN/Tailscale firewall scope, RFC1918/Tailscale IP filtering, CSRF/DNS-rebinding guards, manual single-use 6-digit pairing, `AllowRemoteInput = false` default, and Windows DPAPI token encryption.
+- **Display 0 Always-Focusable & Hot-Plug Cleanup (`MainActivity.kt`, `ExternalMainActivity.kt`, `DisplayOrchestrator.kt`, `ExternalMainPresentation.kt`, `SecondaryDisplayActivity.kt`):**
+  - `MainActivity` never sets `FLAG_NOT_FOCUSABLE` on Display 0; `Presentation.onStop()` fires only `ON_PAUSE` + `ON_STOP` (`ON_DESTROY` runs once in `dismiss()` / `onDetachedFromWindow()`).
+  - `FLAG_KEEP_SCREEN_ON` on `ExternalMainActivity` and `SecondaryDisplayActivity` is applied strictly during active `IN_GAME` sessions (never idling in `BROWSING`/`BLACKOUT`).
+- **Unified Companion Deck & Isolated Focus Stream (`CompanionSessionBus.kt`, `HandheldExternalScreenOverlay.kt`, `CompanionBrowsingXrPager.kt`, `CompanionBrowsingInspector.kt`):**
+  - `CompanionSessionBus.focusedGame` is an independent `StateFlow<GameItem?>` (decoupled from `CompanionDisplayState`); `HandheldExternalScreenOverlay` forwards `mediaController`; `CompanionBrowsingInspector` uses `showStandaloneChrome = false` inside `CompanionBrowsingXrDeck`; `HomeScreen` gates Frame-1 empty state behind `hasLoadedInitialLibrary`.
+- **XR Spatial 3D Focus, Zero-Alloc Stereo & Physical 3D Exit Sync (`XrSpatialCarouselStage.kt`, `XrSpatialXmbStage.kt`, `SbsDepthPlanes.kt`, `SbsStereoViewport.kt`, `XrSessionController.kt`):**
+  - `Modifier.sbsDepthPlane` uses `ModifierNodeElement` + `DrawModifierNode` with reusable fixed-size plane buckets (zero `ArrayList` allocations/frame) and `Box` + `fillMaxWidth(0.5f)` (zero `BoxWithConstraints` subcomposition).
+  - `XrSessionController` reconciles `isSession3dSbsActive` against `isExternalDisplaySbsWide` and sends `SET_3D_SBS(false)` on physical 3D->2D exits.
+- **Gamepad Completeness, Layout & 48dp Touch Floor (`UX-04` – `UX-12`):**
+  - Hardware keyboard typing auto-activates `ConsoleTextField` in `GlobalSearchOverlay`; all modals (`GpuDriverDialogs`, `SelectEmulatorDialog`) bind `.consoleDialogKeys`; `ConsoleNavState.returnToSettingsSection` preserves Settings back-stack; `SystemIconBadge` anchors at `Alignment.TopEnd` on `SquareGameTile`; compact HUD/Quick Console/Companion controls enforce `Modifier.minimumInteractiveComponentSize()` (`48dp`); Portrait `StreamingScreen` uses `FlowRow` and `ConsoleStatsBar` switches to a 2×2 grid.
 
 ---
 
-## 4. Data Persistence, Shizuku `UserService`, R8 & CI Policy
+## 2. 120 Hz Frame Pacing, Battery & Main-Thread Offload Invariants (`PERF-01` – `PERF-06`, `BAT-01` – `BAT-04`)
 
-- **Room `version = 3` (`OdinDeckDatabase.kt`, `DatabaseModule.kt`, `Entities.kt`):** Explicit migrations (`MIGRATION_1_2`, `MIGRATION_2_3`), zero destructive fallback, 6 composite/missing `games` indices.
-- **Shizuku `UserService` AIDL (`IShizukuFileService.aidl`, `ShizukuFileUserService.kt`, `ShizukuFileServiceClient.kt`):** Remote `uid=2000` worker with `ParcelFileDescriptor` streaming and automatic SAF `Drivers/` fallback.
-- **R8 Full-Mode Shrinking & Native JNI Hardening (`proguard-rules.pro`, `GpuDriverModels.kt`, `CMakeLists.txt`):** Zero blanket `data.**` keep rules; `@Serializable` on `GpuFamily`; explicit `ListSerializer` / `MapSerializer` calls; `VitureNativeBridge` & `VitureNativeWearBridge` kept; `-fstack-protector-strong`, `-Wl,-z,relro`, `-Wl,-z,now` in `viture_beast_jni`.
-- **Banned Anti-Patterns & Gradle Mirror:** Zero `focusedGame` inside `CompanionDisplayState`; zero `animateDpAsState` Composition reads in `SquareGameTile`; zero synchronous EGL/PM/search/icon rasterization on `Dispatchers.Main`; zero `--refresh-dependencies` on Maven `HTTP 429`; keep Google's official Maven Central mirror (`https://maven-central.storage-download.googleapis.com/maven2/`) before `mavenCentral()` in `settings.gradle.kts`; zero `detekt`/`ktlint` suppressions (`maxIssues: 0`); zero new methods on `LauncherViewModel.kt`, `SettingsViewModel.kt`, `GpuDriverInstaller.kt`, `SaveStorageAdapter.kt`, or `VitureBeastPluginService.kt`.
-- **Standardized Branches & CI (`.github/workflows/build-release-apk.yml`):** Use only `main`, `feat/<slug>`, `fix/<slug>`, `audit/<slug>`, or `chore/<slug>`; CI verifies `assembleRelease` on every push/PR with `if: always()` keystore cleanup.
+- **Compose Recomposition & Draw-Phase Discipline:** `SquareGameTile` reads `animateFloatAsState`/`animateDpAsState` strictly inside `Modifier.graphicsLayer { ... }` and uses `Modifier.onFocusChanged`; Lazy lists specify `contentType` (and `key` on `BiosBrowserScreen`); `XrSpatialXmbState` omits `@Immutable`.
+- **Zero Main-Thread Blocking I/O:** EGL PBuffer detection (`GpuDriverViewModel`), `EmulatorRegistry` PackageManager queries (`SettingsViewModel`), `DeviceQuickControlHelper.readState()` (`QuickConsoleDrawer`), `UsbAnywhereClient` probes, and `AdaptiveIconDrawable` rasterization (`AppIconBadge`) run off `Dispatchers.Main`; `GlobalSearchEngine.search` is 100 ms debounced on `Dispatchers.Default`; `PlatformCanonicalizer` uses static pre-compiled regexes.
+- **Battery, IMU & Memory Discipline:**
+  - Companion `DeviceTelemetryReader` polls only in `RESUMED` + `IN_GAME` (`0 Hz` in `BROWSING`); `SettingsScreen` uses `LifecycleResumeEffect`; `NativeVitureSdkAdapter` pauses 50 ms IMU polling when `0DoF` + telemetry gate are off (`shouldPollImu == false`).
+  - `PlayniteBridgeClient` caches the resolved `PlayniteBridgeApi` + Bearer header with HTTP keep-alive for 42 Hz trackpad drags; Coil memory cache is capped at `48 MB`; `HeroBackdrop` downsamples to `480×270` before blur; `ConsoleFeedbackManager` reuses `MODE_STATIC` `AudioTrack` buffers.
+
+---
+
+## 3. Security, Persistence, R8 & CI Invariants (`SEC-01` – `SEC-06`, `R8-01` – `R8-02`)
+
+- **Security:** Signature-level `dev.odindeck.permission.BIND_PLUGIN_HOST` + runtime `checkSignatures` on plugin IPC; strict TLS by default + system-CA-only public APIs; fail-closed `EncryptedSharedPreferences` (zero plaintext fallback); `roms/`-scoped `FileProvider`; GPU driver filename sanitization & 150 MB zip-bomb cap; Windows Playnite Bridge Private LAN/Tailscale firewall, CSRF/DNS-rebinding guards, manual single-use 6-digit pairing, `AllowRemoteInput = false`, and DPAPI token encryption.
+- **Persistence & R8:** Room `version = 3` (`MIGRATION_1_2`, `MIGRATION_2_3`, 6 composite indices, zero destructive fallback); Shizuku `UserService` AIDL (`uid=2000`) with `ParcelFileDescriptor` streaming + SAF fallback; zero blanket `data.**` ProGuard rule; `@Serializable` on `GpuFamily`; `VitureNativeBridge` & `VitureNativeWearBridge` kept; hardened `viture_beast_jni` CMake flags (`-fstack-protector-strong`, `-Wl,-z,relro`, `-Wl,-z,now`).
+- **Gradle Mirror & CI:** Google official Maven Central mirror (`https://maven-central.storage-download.googleapis.com/maven2/`) precedes `mavenCentral()` in `settings.gradle.kts` (never pass `--refresh-dependencies` on HTTP 429); standardized branches (`main`, `feat/**`, `fix/**`, `audit/**`, `chore/**`); CI verifies `assembleRelease` on every push/PR with `if: always()` keystore cleanup; `detekt maxIssues: 0` with zero new methods on `LauncherViewModel`, `SettingsViewModel`, `NativeVitureSdkAdapter`, or `PlayniteBridgeClient`.
