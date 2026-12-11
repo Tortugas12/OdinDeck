@@ -11,6 +11,7 @@ import dev.odindeck.launcher.data.db.EmulatorOverrideDao
 import dev.odindeck.launcher.data.db.EmulatorOverrideEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.net.URLDecoder
@@ -199,7 +200,7 @@ class EmulatorRegistryRepository
             fun parseSpecs(
                 rawJson: String,
                 json: Json,
-            ): List<EmulatorSpec> = json.decodeFromString<List<EmulatorSpec>>(rawJson)
+            ): List<EmulatorSpec> = json.decodeFromString(ListSerializer(EmulatorSpec.serializer()), rawJson)
         }
     }
 

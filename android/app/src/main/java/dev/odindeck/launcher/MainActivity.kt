@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity() {
                     telemetryReader = telemetryReader,
                     retroArchUdpClient = companionRuntime.retroArchUdpClient,
                     installedAppsRepository = installedAppsRepository,
+                    mediaController = companionRuntime.mediaController,
                 )
             }
         }

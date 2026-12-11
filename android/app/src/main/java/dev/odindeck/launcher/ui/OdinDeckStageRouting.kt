@@ -206,12 +206,14 @@ private fun HomeStage(
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
+    val hasLoadedInitialLibrary by deps.launcherViewModel.hasLoadedInitialLibrary.collectAsStateWithLifecycle()
     HomeScreen(
         recentGames = recentGames,
         favoriteGames = favoriteGames,
         installedApps = apps,
         homeStats = homeStats,
         isSyncing = isSyncing,
+        hasLoadedInitialLibrary = hasLoadedInitialLibrary,
         collections = collections,
         favoritePlatforms = favoritePlatforms,
         actions =

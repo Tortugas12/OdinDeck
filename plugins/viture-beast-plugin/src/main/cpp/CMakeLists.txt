@@ -14,5 +14,6 @@ set_target_properties(glasses PROPERTIES
 
 add_library(viture_beast_jni SHARED viture_beast_jni.cpp)
 target_include_directories(viture_beast_jni PRIVATE "${VITURE_INCLUDE_DIR}")
-target_link_options(viture_beast_jni PRIVATE "-Wl,-z,max-page-size=16384")
+target_compile_options(viture_beast_jni PRIVATE "-fstack-protector-strong")
+target_link_options(viture_beast_jni PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,relro" "-Wl,-z,now")
 target_link_libraries(viture_beast_jni glasses android log)

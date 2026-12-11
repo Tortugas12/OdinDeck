@@ -119,22 +119,29 @@ fun HomeScreen(
     isSyncing: Boolean,
     actions: HomeActions,
     modifier: Modifier = Modifier,
+    hasLoadedInitialLibrary: Boolean = true,
     collections: List<GameCollection> = emptyList(),
     favoritePlatforms: List<PlatformItem> = emptyList(),
 ) {
+    if (!hasLoadedInitialLibrary && recentGames.isEmpty() && favoriteGames.isEmpty()) {
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
     val visibleApps = remember(installedApps) { InstalledAppsRepository.filterApps(installedApps, null) }
     val pinnedApps = remember(visibleApps) { visibleApps.filter { it.isPinned } }
     val combinedStats = remember(homeStats, pinnedApps.size) { homeStats.copy(pinnedAppsCount = pinnedApps.size) }
 
     val focusMemory = LocalFocusMemoryStore.current
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
-    val listState = rememberRestoredHomeListState(focusMemory)
-    val coroutineScope = rememberCoroutineScope()
     var spotlightGameId by remember { mutableStateOf<String?>(null) }
     val activeSpotlight =
         remember(spotlightGameId, recentGames, favoriteGames) {
             resolveSpotlightGame(spotlightGameId, recentGames, favoriteGames)
         }
+    LaunchedEffect(activeSpotlight?.id) {
+        val spotlight = activeSpotlight ?: return@LaunchedEffect
+        actions.onFocusGame(spotlight)
+    }
     val savedFocusId = remember(stageRestoreEpoch) { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
     val hasSpotlight = activeSpotlight != null
     val restoredTargetId =
@@ -144,12 +151,46 @@ fun HomeScreen(
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = HOME_SCREEN_KEY to hasSpotlight, enabled = restoredTargetId != null)
 
-    val handleGameFocused: (String, GameItem) -> Unit = { focusKey, game ->
-        focusMemory.recordFocus(HOME_SCREEN_KEY, focusKey)
-        spotlightGameId = game.id
-        actions.onFocusGame(game)
-        actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
-    }
+    HomeScreenList(
+        activeSpotlight = activeSpotlight,
+        combinedStats = combinedStats,
+        isSyncing = isSyncing,
+        recentGames = recentGames,
+        favoriteGames = favoriteGames,
+        pinnedApps = pinnedApps,
+        restoredTargetId = restoredTargetId,
+        initialFocus = initialFocus,
+        actions = actions,
+        onFocusGame = { focusKey, game ->
+            focusMemory.recordFocus(HOME_SCREEN_KEY, focusKey)
+            spotlightGameId = game.id
+            actions.onFocusGame(game)
+        },
+        modifier = modifier,
+        collections = collections,
+        favoritePlatforms = favoritePlatforms,
+    )
+}
+
+@Composable
+private fun HomeScreenList(
+    activeSpotlight: GameItem?,
+    combinedStats: HomeLibraryStats,
+    isSyncing: Boolean,
+    recentGames: List<GameItem>,
+    favoriteGames: List<GameItem>,
+    pinnedApps: List<InstalledAppItem>,
+    restoredTargetId: String?,
+    initialFocus: FocusRequester,
+    actions: HomeActions,
+    onFocusGame: (String, GameItem) -> Unit,
+    modifier: Modifier = Modifier,
+    collections: List<GameCollection> = emptyList(),
+    favoritePlatforms: List<PlatformItem> = emptyList(),
+) {
+    val focusMemory = LocalFocusMemoryStore.current
+    val listState = rememberRestoredHomeListState(focusMemory)
+    val coroutineScope = rememberCoroutineScope()
 
     LazyColumn(
         state = listState,
@@ -183,7 +224,7 @@ fun HomeScreen(
                 restoredFocusId = restoredTargetId,
                 initialFocusRequester = initialFocus,
                 actions = actions,
-                onFocusGame = { g -> handleGameFocused("fav:${g.id}", g) },
+                onFocusGame = { g -> onFocusGame("fav:${g.id}", g) },
                 onFocusPlatform = { p -> focusMemory.recordFocus(HOME_SCREEN_KEY, "fav_sys:${p.id}") },
                 onFocusApp = { app -> focusMemory.recordFocus(HOME_SCREEN_KEY, "app:${app.packageName}") },
             )
@@ -196,7 +237,7 @@ fun HomeScreen(
                     initialFocus = initialFocus,
                     onOpenGame = actions.onOpenGame,
                     onOpenQuickActions = actions.onOpenQuickActions,
-                    onFocusGame = { game -> handleGameFocused("recent:${game.id}", game) },
+                    onFocusGame = { game -> onFocusGame("recent:${game.id}", game) },
                 )
             }
         }

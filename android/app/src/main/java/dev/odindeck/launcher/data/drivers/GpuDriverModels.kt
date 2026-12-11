@@ -2,6 +2,7 @@ package dev.odindeck.launcher.data.drivers
 
 import kotlinx.serialization.Serializable
 
+@Serializable
 enum class GpuFamily(
     val id: String,
     val displayName: String,

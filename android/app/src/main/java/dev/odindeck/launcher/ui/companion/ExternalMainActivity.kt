@@ -110,6 +110,16 @@ class ExternalMainActivity : ComponentActivity() {
             }
         }
 
+    private val pickDriversFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                safHelper.persistTreePermission(uri)
+                settingsViewModel.updatePreferences {
+                    it.copy(gpuDriverSafTreeUri = uri.toString())
+                }
+            }
+        }
+
     private val pickSystemIconLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             val target = pendingSystemIconTarget ?: return@registerForActivityResult
@@ -169,6 +179,7 @@ class ExternalMainActivity : ComponentActivity() {
                     onPickRomFolder = { pickRomFolderLauncher.launch(null) },
                     onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
                     onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                    onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
                     onPickSystemIcon = { platformId, slug ->
                         pendingSystemIconTarget = platformId to slug
                         pickSystemIconLauncher.launch(arrayOf("image/*"))

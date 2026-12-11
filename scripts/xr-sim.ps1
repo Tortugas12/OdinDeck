@@ -79,35 +79,53 @@ function Show-ActiveDisplays {
     }
 }
 
+function Invoke-AdbEmu {
+    param(
+        [string]$AdbPath,
+        [string]$TargetSerial,
+        [string[]]$EmuArgs
+    )
+
+    $output = & $AdbPath -s $TargetSerial emu @EmuArgs 2>&1
+    $exitCode = $LASTEXITCODE
+    $text = ($output | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
+    if (-not [string]::IsNullOrWhiteSpace($text)) {
+        Write-Host $text
+    }
+    if ($exitCode -ne 0) {
+        exit $exitCode
+    }
+    if ($text -match '(?m)^KO:') {
+        Write-Error "adb emu command failed: $text"
+        exit 1
+    }
+}
+
 $adb = Resolve-Adb
 $target = Resolve-EmulatorSerial -AdbPath $adb -RequestedSerial $Serial
 
 switch ($Mode) {
     '2d' {
         Write-Host "Attaching simulated VITURE Beast (2D 1920x1200 @ ${Dpi}dpi) on $target (display $DisplayId)..."
-        & $adb -s $target emu multidisplay add $DisplayId 1920 1200 $Dpi 0
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'add', "$DisplayId", '1920', '1200', "$Dpi", '0')
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target
     }
     'sbs' {
         Write-Host "Attaching simulated VITURE Beast (3D SBS 3840x1080 @ ${Dpi}dpi) on $target (display $DisplayId)..."
-        & $adb -s $target emu multidisplay add $DisplayId 3840 1080 $Dpi 0
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'add', "$DisplayId", '3840', '1080', "$Dpi", '0')
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target
     }
     'sbs1200' {
         Write-Host "Attaching simulated VITURE Beast (3D SBS 3840x1200 @ ${Dpi}dpi) on $target (display $DisplayId)..."
-        & $adb -s $target emu multidisplay add $DisplayId 3840 1200 $Dpi 0
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'add', "$DisplayId", '3840', '1200', "$Dpi", '0')
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target
     }
     'off' {
         Write-Host "Detaching simulated XR display (display $DisplayId) on $target..."
-        & $adb -s $target emu multidisplay del $DisplayId
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'del', "$DisplayId")
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target
     }

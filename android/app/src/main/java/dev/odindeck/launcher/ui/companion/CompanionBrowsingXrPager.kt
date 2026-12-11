@@ -141,6 +141,7 @@ private fun CompanionBrowsingXrDeck(
                             isDimmed = state.isDimmed,
                             onCommand = onCommand,
                             onOpenAppDrawer = onOpenAppDrawer,
+                            showStandaloneChrome = false,
                         )
                 }
             }

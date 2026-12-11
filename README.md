@@ -99,6 +99,11 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 
+### What's New in `rev_45` (Wave 2 Companion/XR Unification, R8 Shrinking & Maven Mirror)
+- **Unified Companion Deck & Live Inspector Sync (`BUG-05`, `BUG-06`):** Wired `mediaController` into `HandheldExternalScreenOverlay` so the media mini-player works on XR/external overlays, removed duplicate `[Apps][Dim][Off]` bars inside `CompanionBrowsingXrDeck`, fixed `HomeScreen` wiping `CompanionSessionBus.focusedGame` on focus, added `pickDriversFolderLauncher` to `ExternalMainActivity`, and gated Frame-1 Home empty state behind `hasLoadedInitialLibrary`.
+- **Physical 3D Exit Sync & Simulator Hardening (`BUG-08`):** Reconciled `XrSessionController` 3D SBS state against `isExternalDisplaySbsWide` (sending `SET_3D_SBS(false)` when hardware exits 3D to 2D) and updated `scripts/xr-sim.ps1` to fail explicitly on `KO:` emulator output.
+- **R8 Full-Mode Shrinking, JNI Hardening & Maven Central Mirror (`R8-01`, `R8-02`):** Added `@Serializable` on `GpuFamily`, switched reified JSON calls to explicit serializers, removed the blanket `data.**` ProGuard keep rule, protected `VitureNativeWearBridge` + hardened `viture_beast_jni` CMake flags, verified `assembleRelease` on every CI push/PR with `if: always()` keystore cleanup, and added Google's official Maven Central mirror to `settings.gradle.kts`.
+
 ### What's New in `rev_44` (Wave 1 Security, XR 3D Focus & Companion Battery Hardening)
 - **Signature-Locked External Plugins:** Added `signature`-level `dev.odindeck.permission.BIND_PLUGIN_HOST` and runtime `checkSignatures` verification on both `VitureBeastPluginService` and `ExternalPluginBridge`, plus `ComponentName`-keyed plugin cards.
 - **Android Network, SecretStore, FileProvider & GPU Driver Hardening:** Enforced TLS validation by default in `RomDownloadEngine`, locked public API domains to HTTPS + system CAs in `network_security_config.xml`, removed plaintext `SecretStore` fallback, scoped `FileProvider` to `roms/`, and added filename sanitization + 150 MB streaming zip-bomb caps to GPU driver installs.
