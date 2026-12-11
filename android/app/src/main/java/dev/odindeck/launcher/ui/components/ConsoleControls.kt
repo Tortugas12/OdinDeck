@@ -429,18 +429,63 @@ fun ConsoleTextField(
                     },
         )
         if (overlayMounted) {
-            Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .focusProperties { canFocus = !isEditing || overlayMounted }
-                        .consoleClickable(
-                            interactionSource = containerInteraction,
-                            onClick = { if (!isEditing) onRequestEdit(fieldKey) },
-                            focusRequester = containerRequester,
-                        ),
+            ConsoleTextFieldOverlay(
+                fieldKey = fieldKey,
+                value = value,
+                isEditing = isEditing,
+                overlayMounted = overlayMounted,
+                containerInteraction = containerInteraction,
+                containerRequester = containerRequester,
+                onValueChange = onValueChange,
+                onRequestEdit = onRequestEdit,
+                modifier = Modifier.matchParentSize(),
             )
         }
+    }
+}
+
+@Composable
+private fun ConsoleTextFieldOverlay(
+    fieldKey: String,
+    value: String,
+    isEditing: Boolean,
+    overlayMounted: Boolean,
+    containerInteraction: MutableInteractionSource,
+    containerRequester: FocusRequester,
+    onValueChange: (String) -> Unit,
+    onRequestEdit: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .focusProperties { canFocus = !isEditing || overlayMounted }
+                .onPreviewKeyEvent { keyEvent ->
+                    val ch = if (!isEditing) extractPrintableChar(keyEvent.nativeKeyEvent) else null
+                    if (ch != null) {
+                        onValueChange(value + ch)
+                        onRequestEdit(fieldKey)
+                        true
+                    } else {
+                        false
+                    }
+                }.consoleClickable(
+                    interactionSource = containerInteraction,
+                    onClick = { if (!isEditing) onRequestEdit(fieldKey) },
+                    focusRequester = containerRequester,
+                ),
+    )
+}
+
+private fun extractPrintableChar(native: KeyEvent): Char? {
+    val isPrintableDown =
+        native.action == KeyEvent.ACTION_DOWN &&
+            native.unicodeChar != 0 &&
+            !Character.isISOControl(native.unicodeChar)
+    return if (isPrintableDown && !native.isCtrlPressed && !native.isAltPressed) {
+        native.unicodeChar.toChar()
+    } else {
+        null
     }
 }
 

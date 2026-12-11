@@ -38,7 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
@@ -53,6 +56,7 @@ import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
+import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
@@ -70,9 +74,12 @@ import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.theme.OdinDeckTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -109,12 +116,24 @@ class SecondaryDisplayActivity : ComponentActivity() {
         configureImmersiveEdgeToEdge(this)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
         )
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
+
+        lifecycleScope.launch {
+            sessionBus.state
+                .map { it.mode == CompanionMode.IN_GAME }
+                .distinctUntilChanged()
+                .collect { keepOn ->
+                    if (keepOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+        }
 
         setContent {
             CompanionScreenHost(
@@ -189,8 +208,7 @@ class SecondaryDisplayPresentation(
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         window?.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
         )
         window?.decorView?.apply {
             isFocusable = false
@@ -201,6 +219,14 @@ class SecondaryDisplayPresentation(
                 setViewTreeLifecycleOwner(this@SecondaryDisplayPresentation)
                 setViewTreeSavedStateRegistryOwner(this@SecondaryDisplayPresentation)
                 setContent {
+                    val state by sessionBus.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(state.mode) {
+                        if (state.mode == CompanionMode.IN_GAME) {
+                            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
                     CompanionScreenHost(
                         sessionBus = sessionBus,
                         themePackRepository = themePackRepository,
@@ -217,17 +243,40 @@ class SecondaryDisplayPresentation(
         setContentView(composeView)
     }
 
+    private var isDestroyed = false
+
     override fun onStart() {
         super.onStart()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        if (!isDestroyed) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
     }
 
     override fun onStop() {
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        if (!isDestroyed) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
         super.onStop()
+    }
+
+    override fun dismiss() {
+        markDestroyedOnce()
+        super.dismiss()
+    }
+
+    override fun onDetachedFromWindow() {
+        markDestroyedOnce()
+        super.onDetachedFromWindow()
+    }
+
+    private fun markDestroyedOnce() {
+        if (isDestroyed) return
+        isDestroyed = true
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        }
     }
 }
 
@@ -245,6 +294,57 @@ internal fun shouldFinishCompanionHost(
             state.mode == CompanionMode.YIELDED ||
             (state.mode == CompanionMode.IN_GAME && state.activeCompanionDisplayId != null)
     }
+
+internal fun resolveCompanionTelemetryIntervalMs(
+    mode: CompanionMode,
+    activeCardLabel: String?,
+): Long? =
+    when {
+        mode != CompanionMode.IN_GAME -> null
+        activeCardLabel.equals("Telemetry", ignoreCase = true) -> 1_000L
+        activeCardLabel.equals("Artwork", ignoreCase = true) -> 5_000L
+        else -> null
+    }
+
+@Composable
+private fun CompanionTelemetryPollingEffect(
+    state: CompanionDisplayState,
+    prefs: LauncherPreferences,
+    telemetryReader: DeviceTelemetryReader,
+    retroArchUdpClient: RetroArchUdpClient,
+    onTelemetry: (DeviceTelemetrySnapshot) -> Unit,
+    onRetroArchStatus: (RetroArchStatus) -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val hasXrBeast = state.xrState?.isConnected == true
+    val activeCardLabel =
+        if (state.mode == CompanionMode.IN_GAME) {
+            val labels = cardLabelsFor(hasXrBeast)
+            labels.getOrNull(state.activeCardIndex.coerceIn(0, labels.lastIndex))
+        } else {
+            null
+        }
+    LaunchedEffect(
+        lifecycleOwner,
+        state.mode,
+        activeCardLabel,
+        state.isRetroArchSession,
+        state.retroArchPort,
+        prefs.allowRootSaves,
+        prefs.allowShizukuSaves,
+    ) {
+        val intervalMs = resolveCompanionTelemetryIntervalMs(state.mode, activeCardLabel) ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                onTelemetry(telemetryReader.readSnapshot(prefs.allowRootSaves, prefs.allowShizukuSaves))
+                if (state.isRetroArchSession) {
+                    onRetroArchStatus(retroArchUdpClient.queryStatus(state.retroArchPort))
+                }
+                delay(intervalMs)
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
@@ -298,22 +398,14 @@ internal fun CompanionScreenHost(
         }
     }
 
-    LaunchedEffect(
-        state.mode,
-        state.isRetroArchSession,
-        state.retroArchPort,
-        prefs.allowRootSaves,
-        prefs.allowShizukuSaves,
-    ) {
-        if (state.mode != CompanionMode.IN_GAME && state.mode != CompanionMode.BROWSING) return@LaunchedEffect
-        while (true) {
-            telemetry = telemetryReader.readSnapshot(prefs.allowRootSaves, prefs.allowShizukuSaves)
-            if (state.mode == CompanionMode.IN_GAME && state.isRetroArchSession) {
-                retroArchStatus = retroArchUdpClient.queryStatus(state.retroArchPort)
-            }
-            delay(1_000L)
-        }
-    }
+    CompanionTelemetryPollingEffect(
+        state = state,
+        prefs = prefs,
+        telemetryReader = telemetryReader,
+        retroArchUdpClient = retroArchUdpClient,
+        onTelemetry = { telemetry = it },
+        onRetroArchStatus = { retroArchStatus = it },
+    )
 
     OdinDeckTheme(themePack = themePack) {
         val dispatchCommand: (CompanionCommand) -> Unit = { cmd ->
@@ -328,6 +420,7 @@ internal fun CompanionScreenHost(
             telemetry = telemetry,
             retroArchStatus = retroArchStatus,
             achievements = achievements,
+            focusedGameFlow = sessionBus.focusedGame,
             isAppDrawerOpen = isAppDrawerOpen,
             installedApps = installedApps,
             recentAppPackages = prefs.recentCompanionAppPackages,
@@ -353,6 +446,7 @@ internal fun CompanionRootScreen(
     achievements: List<RetroAchievementEntity>,
     onPageChanged: (Int) -> Unit,
     onCommand: (CompanionCommand) -> Unit,
+    focusedGameFlow: StateFlow<GameItem?>? = null,
     isAppDrawerOpen: Boolean = false,
     installedApps: List<InstalledAppItem> = emptyList(),
     recentAppPackages: List<String> = emptyList(),
@@ -382,15 +476,18 @@ internal fun CompanionRootScreen(
                     reason = state.yieldReason ?: "Yielded for dual-screen emulator",
                     onWakeOverride = { onCommand(CompanionCommand.WakeFromYield) },
                 )
-            CompanionMode.BROWSING ->
+            CompanionMode.BROWSING -> {
+                val focusedGame = focusedGameFlow?.collectAsStateWithLifecycle()?.value
                 CompanionBrowsingHost(
                     state = state,
+                    focusedGame = focusedGame,
                     onCommand = onCommand,
                     onOpenAppDrawer = onOpenAppDrawer,
                     mediaSnapshot = mediaSnapshot,
                     mediaController = mediaController,
                     installedApps = installedApps,
                 )
+            }
             CompanionMode.IN_GAME ->
                 CompanionInGameDeck(
                     state = state,

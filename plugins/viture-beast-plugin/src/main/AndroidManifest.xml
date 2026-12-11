@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <permission
+        android:name="dev.odindeck.permission.BIND_PLUGIN_HOST"
+        android:protectionLevel="signature" />
+
     <uses-feature
         android:name="android.hardware.usb.host"
         android:required="false" />
@@ -24,7 +28,8 @@
 
         <service
             android:name=".VitureBeastPluginService"
-            android:exported="true">
+            android:exported="true"
+            android:permission="dev.odindeck.permission.BIND_PLUGIN_HOST">
             <intent-filter>
                 <action android:name="dev.odindeck.PLUGIN" />
             </intent-filter>

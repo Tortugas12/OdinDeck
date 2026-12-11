@@ -50,7 +50,8 @@ data class DownloadProgress(
 
 @Singleton
 class RomDownloadEngine {
-    private val httpClient: OkHttpClient
+    private val standardHttpClient: OkHttpClient
+    private val lanHttpClient: OkHttpClient
     private val downloadTaskDao: DownloadTaskDao
     private val gameDao: GameDao
     private val platformDao: PlatformDao
@@ -64,7 +65,8 @@ class RomDownloadEngine {
 
     @Inject
     constructor(
-        @Named("lan") httpClient: OkHttpClient,
+        standardHttpClient: OkHttpClient,
+        @Named("lan") lanHttpClient: OkHttpClient,
         downloadTaskDao: DownloadTaskDao,
         gameDao: GameDao,
         platformDao: PlatformDao,
@@ -76,7 +78,8 @@ class RomDownloadEngine {
         authManager: RommAuthManager,
         serverConfigDao: ServerConfigDao,
     ) {
-        this.httpClient = httpClient
+        this.standardHttpClient = standardHttpClient
+        this.lanHttpClient = lanHttpClient
         this.downloadTaskDao = downloadTaskDao
         this.gameDao = gameDao
         this.platformDao = platformDao
@@ -100,7 +103,8 @@ class RomDownloadEngine {
         safHelper: SafDirectoryHelper,
         themeRepository: ThemePackRepository,
     ) {
-        this.httpClient = httpClient
+        this.standardHttpClient = httpClient
+        this.lanHttpClient = httpClient
         this.downloadTaskDao = downloadTaskDao
         this.gameDao = gameDao
         this.platformDao = platformDao
@@ -295,6 +299,11 @@ class RomDownloadEngine {
         if (lastError != null) throw lastError else error("No download URL candidates available.")
     }
 
+    private suspend fun resolveHttpClient(): OkHttpClient {
+        val trustSelfSigned = serverConfigDao?.getByKey(RommAuthManager.CONFIG_KEY_ROMM)?.trustSelfSignedCerts == true
+        return if (trustSelfSigned) lanHttpClient else standardHttpClient
+    }
+
     private suspend fun streamDirectToSafDocument(
         task: DownloadTaskEntity,
         url: String,
@@ -304,7 +313,7 @@ class RomDownloadEngine {
         onProgressNotification: (DownloadProgress) -> Unit,
     ): Long {
         val request = buildDownloadRequest(url, task.etag, existingOffset, authHeader)
-        httpClient.newCall(request).execute().use { response ->
+        resolveHttpClient().newCall(request).execute().use { response ->
             if (!response.isSuccessful && response.code != 206) {
                 error(ErrorUnwrapper.mapHttpCode(response.code).message)
             }
@@ -444,7 +453,7 @@ class RomDownloadEngine {
         var offset = if (partFile.exists()) partFile.length() else 0L
         val request = buildDownloadRequest(url, task.etag, offset, authHeader)
 
-        httpClient.newCall(request).execute().use { response ->
+        resolveHttpClient().newCall(request).execute().use { response ->
             if (!response.isSuccessful && response.code != 206) {
                 error(ErrorUnwrapper.mapHttpCode(response.code).message)
             }

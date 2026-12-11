@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,6 +56,7 @@ import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
@@ -98,10 +98,7 @@ fun BiosBrowserScreen(
             onBack = actions.onBack,
             trailingContent = {
                 if (biosFolderDisplayName.isNotBlank()) {
-                    FilledTonalButton(
-                        onClick = actions.onPickBiosFolder,
-                        modifier = Modifier.focusProperties { canFocus = false },
-                    ) {
+                    ConsoleTonalButton(onClick = actions.onPickBiosFolder) {
                         Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("BIOS Folder")
@@ -126,14 +123,14 @@ fun BiosBrowserScreen(
                 contentPadding = ConsoleScreenChrome.RowContentPadding,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item {
+                item(key = "all_systems", contentType = "platform_chip") {
                     ConsoleFilterChip(
                         selected = selectedPlatform == null,
                         onClick = { actions.onSelectPlatform(null) },
                         label = { Text("All Systems (${items.size})") },
                     )
                 }
-                items(platforms) { plat ->
+                items(platforms, key = { it }, contentType = { "platform_chip" }) { plat ->
                     ConsoleFilterChip(
                         selected = selectedPlatform == plat,
                         onClick = { actions.onSelectPlatform(plat) },
@@ -256,7 +253,7 @@ private fun BiosContentList(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
+                itemsIndexed(filtered, key = { _, item -> item.id }, contentType = { _, _ -> "bios_row" }) { index, item ->
                     BiosFileRow(
                         item = item,
                         isDownloading = item.id in downloadingIds,

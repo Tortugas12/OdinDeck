@@ -2,7 +2,7 @@ name: Build & Sign OdinDeck APK
 
 on:
   push:
-    branches: [main, "feature/**", "perf/**", "ux/**", "feat/**"]
+    branches: ['main', 'feat/**', 'fix/**', 'audit/**', 'chore/**']
     paths-ignore:
       - "**/*.md"
       - "docs/**"
@@ -64,20 +64,26 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_B64" | base64 --decode > release-keystore.jks
-          cat <<EOF > keystore.properties
-          storeFile=release-keystore.jks
-          storePassword=${STORE_PASSWORD}
-          keyAlias=${KEY_ALIAS}
-          keyPassword=${KEY_PASSWORD}
-          EOF
+          printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+
+      - name: Check VITURE SDK availability
+        run: |
+          if [ -z "${VITURE_SDK_DIR:-}" ]; then
+            echo "::warning::VITURE_SDK_DIR is unset; building without proprietary VITURE native SDK."
+          fi
 
       - name: Build signed Release APKs
         if: steps.signing.outputs.available == 'true'
-        run: ./gradlew :app:assembleRelease :viture-beast-plugin:assembleRelease
+        run: ./gradlew :app:assembleRelease :viture-beast-plugin:assembleRelease ${VITURE_SDK_DIR:+-PvitureSdkDir=$VITURE_SDK_DIR}
 
-      - name: Build Debug APKs (fallback when secrets absent)
+      - name: Build Debug and unsigned Release APKs (verify R8 when secrets absent)
         if: steps.signing.outputs.available != 'true'
-        run: ./gradlew :app:assembleDebug :viture-beast-plugin:assembleDebug
+        run: ./gradlew :app:assembleDebug :viture-beast-plugin:assembleDebug :app:assembleRelease :viture-beast-plugin:assembleRelease ${VITURE_SDK_DIR:+-PvitureSdkDir=$VITURE_SDK_DIR}
+
+      - name: Clean up temporary keystore files
+        if: always()
+        run: rm -f release-keystore.jks keystore.properties
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4

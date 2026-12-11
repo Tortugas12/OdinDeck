@@ -188,7 +188,14 @@ class ExternalPluginBridge
             return resolved.mapNotNull { info ->
                 val service = info.serviceInfo ?: return@mapNotNull null
                 val pkg = service.packageName
-                val existing = _plugins.value.firstOrNull { it.packageName == pkg }
+                if (!isTrustedPluginPackage(pm, context.packageName, pkg)) {
+                    Log.w(TAG, "Skipping untrusted plugin package $pkg")
+                    return@mapNotNull null
+                }
+                val existing =
+                    _plugins.value.firstOrNull {
+                        pluginComponentKey(it.packageName, it.serviceClassName) == pluginComponentKey(pkg, service.name)
+                    }
                 val versionName =
                     runCatching { pm.getPackageInfo(pkg, 0).versionName.orEmpty() }.getOrDefault("")
                 val placeholder =
@@ -293,11 +300,14 @@ class ExternalPluginBridge
 
         private fun unbind(pkg: String) {
             val entry = connections.remove(pkg) ?: return
+            val callback = synchronized(callbacks) { callbacks.remove(pkg) }
             runCatching {
-                entry.binder
-                    ?.asBinder()
-                    ?.takeIf { it.isBinderAlive }
-                    ?.let { entry.binder?.unregisterCallback(callbackFor(pkg)) }
+                if (callback != null) {
+                    entry.binder
+                        ?.asBinder()
+                        ?.takeIf { it.isBinderAlive }
+                        ?.let { entry.binder?.unregisterCallback(callback) }
+                }
             }.onFailure { Log.w(TAG, "unregisterCallback failed for $pkg", it) }
             runCatching { context.unbindService(entry.connection) }
                 .onFailure { Log.w(TAG, "unbindService failed for $pkg", it) }

@@ -34,6 +34,7 @@ import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
+import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import kotlinx.coroutines.launch
 
@@ -50,6 +51,7 @@ internal fun CompanionBrowsingHost(
     onCommand: (CompanionCommand) -> Unit,
     onOpenAppDrawer: () -> Unit,
     modifier: Modifier = Modifier,
+    focusedGame: GameItem? = null,
     mediaSnapshot: MediaSessionSnapshot = MediaSessionSnapshot(),
     mediaController: CompanionMediaController? = null,
     installedApps: List<InstalledAppItem> = emptyList(),
@@ -62,7 +64,7 @@ internal fun CompanionBrowsingHost(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (!hasXrBeast) {
                     CompanionBrowsingInspector(
-                        game = state.focusedGame,
+                        game = focusedGame,
                         isDimmed = state.isDimmed,
                         onCommand = onCommand,
                         onOpenAppDrawer = onOpenAppDrawer,
@@ -70,6 +72,7 @@ internal fun CompanionBrowsingHost(
                 } else {
                     CompanionBrowsingXrDeck(
                         state = state,
+                        focusedGame = focusedGame,
                         onCommand = onCommand,
                         onOpenAppDrawer = onOpenAppDrawer,
                     )
@@ -105,6 +108,7 @@ internal fun CompanionBrowsingHost(
 @Composable
 private fun CompanionBrowsingXrDeck(
     state: CompanionDisplayState,
+    focusedGame: GameItem? = null,
     onCommand: (CompanionCommand) -> Unit,
     onOpenAppDrawer: () -> Unit,
 ) {
@@ -137,10 +141,11 @@ private fun CompanionBrowsingXrDeck(
                     0 -> VitureBeastInGameCard(state = state, onCommand = onCommand)
                     else ->
                         CompanionBrowsingInspector(
-                            game = state.focusedGame,
+                            game = focusedGame,
                             isDimmed = state.isDimmed,
                             onCommand = onCommand,
                             onOpenAppDrawer = onOpenAppDrawer,
+                            showStandaloneChrome = false,
                         )
                 }
             }

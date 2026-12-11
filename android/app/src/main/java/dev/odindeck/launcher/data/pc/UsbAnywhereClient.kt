@@ -47,9 +47,12 @@ class UsbAnywhereClient
     ) {
         fun findInstalledPackage(): String? {
             val installed =
-                runCatching {
-                    context.packageManager.getInstalledApplications(0).map { it.packageName }
-                }.getOrDefault(emptyList())
+                PREFERRED_PACKAGES.filter { pkg ->
+                    runCatching {
+                        context.packageManager.getPackageInfo(pkg, 0)
+                        true
+                    }.getOrDefault(false)
+                }
             return selectBestInstalledPackage(installed)
         }
 

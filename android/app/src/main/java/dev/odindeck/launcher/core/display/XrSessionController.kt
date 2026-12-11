@@ -58,6 +58,17 @@ internal fun resolveSbsExitRestoreTarget(
     return target.takeIf { isExternalDisplaySbsWide != target || pluginReportedSbsActive != target }
 }
 
+internal fun reconcileSession3dSbsActive(
+    plugin3dSbsActive: Boolean,
+    hasExternalDisplay: Boolean,
+    isExternalDisplaySbsWide: Boolean,
+): Boolean =
+    if (hasExternalDisplay) {
+        plugin3dSbsActive && isExternalDisplaySbsWide
+    } else {
+        plugin3dSbsActive
+    }
+
 /**
  * Coordinates XR glasses sessions: 2D-default / 3D SBS launch decisions, auto-revert to 2D on return,
  * Quick Console XR commands, and handheld external-screen mode persistence.
@@ -88,7 +99,17 @@ class XrSessionController
             stateJob =
                 scope.launch {
                     bridge.xrState.collect { state ->
-                        sessionBus.updateState { it.copy(xrState = state, isSession3dSbsActive = state?.is3dSbsActive == true) }
+                        sessionBus.updateState { current ->
+                            current.copy(
+                                xrState = state,
+                                isSession3dSbsActive =
+                                    reconcileSession3dSbsActive(
+                                        plugin3dSbsActive = state?.is3dSbsActive == true,
+                                        hasExternalDisplay = current.activeExternalDisplayId != null,
+                                        isExternalDisplaySbsWide = current.isExternalDisplaySbsWide,
+                                    ),
+                            )
+                        }
                     }
                 }
             glanceJob =
@@ -154,6 +175,9 @@ class XrSessionController
                             if (!xrConnected || !hasExternal || hasActiveGame) return@collect
                             if (sessionBus.state.value.isSession3dSbsActive != isSbsWide) {
                                 sessionBus.updateState { it.copy(isSession3dSbsActive = isSbsWide) }
+                            }
+                            if (!isSbsWide && bridge.xrState.value?.is3dSbsActive == true) {
+                                bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
                             }
                         }
                 }

@@ -30,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import kotlin.math.roundToInt
 internal enum class QuickConsoleSection {
     ACTIVE_SCRAPE,
     QUICK_TOGGLES,
+    XR_CONTROLS,
     MEDIA_NOW_PLAYING,
     PC_STREAMING,
     DISPLAYS,
@@ -403,7 +405,7 @@ private fun SliderStepButton(
         color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
         modifier =
-            Modifier.size(28.dp).onFocusChanged {
+            Modifier.minimumInteractiveComponentSize().size(28.dp).onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused?.invoke()
             },

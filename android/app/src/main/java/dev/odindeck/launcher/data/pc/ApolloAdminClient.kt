@@ -147,6 +147,7 @@ class ApolloAdminClient {
         steamBigPictureUuid: String = "",
         playniteFullscreenUuid: String = "",
         tailscaleHost: String = "",
+        trustSelfSignedCerts: Boolean = false,
     ) {
         if (password.isNotBlank()) {
             secretStore.put(SecretStore.KEY_APOLLO_PASSWORD, password)
@@ -177,7 +178,7 @@ class ApolloAdminClient {
                 port = port,
                 username = username.trim(),
                 macAddress = macAddress.trim(),
-                trustSelfSignedCerts = true,
+                trustSelfSignedCerts = trustSelfSignedCerts,
                 extraJson = extra,
                 isEnabled = trimmedHost.isNotBlank() || trimmedTsHost.isNotBlank(),
                 updatedAt = System.currentTimeMillis(),

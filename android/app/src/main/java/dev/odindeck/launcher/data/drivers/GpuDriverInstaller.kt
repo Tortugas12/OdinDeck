@@ -9,6 +9,7 @@ import com.topjohnwu.superuser.Shell
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.storage.RootLibsuAdapter
 import dev.odindeck.launcher.core.storage.ShizukuAdapter
+import dev.odindeck.launcher.core.storage.deleteRecursively
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -61,19 +62,26 @@ class GpuDriverInstaller
                 val useRoot = rootAdapter.isAvailable()
                 val useShizuku = !useRoot && shizukuAdapter.isAvailable()
 
-                if (shouldUseSafFallback(useRoot, useShizuku)) {
+                val directResult =
+                    if (shouldUseSafFallback(useRoot, useShizuku)) {
+                        null
+                    } else {
+                        installToPrivilegedTargets(release, downloadedZip, targets, useRoot)
+                    }
+
+                if (directResult != null && (directResult !is DriverInstallResult.Failure || useRoot)) {
+                    directResult
+                } else {
                     val exportedPath =
                         exportToSafOrDownloads(downloadedZip, release.assetName, prefs.gpuDriverSafTreeUri)
                             ?: return@withContext DriverInstallResult.Failure("Failed to export driver zip to Drivers/")
                     recordSafExport(release, exportedPath)
-                    return@withContext DriverInstallResult.SafFallbackRequired(
+                    DriverInstallResult.SafFallbackRequired(
                         safFileName = release.assetName,
                         safUri = prefs.gpuDriverSafTreeUri,
                         targetEmulator = targets.firstOrNull(),
                     )
                 }
-
-                installToPrivilegedTargets(release, downloadedZip, targets, useRoot)
             }
 
         suspend fun downloadToDriversFolder(
@@ -106,10 +114,20 @@ class GpuDriverInstaller
                                 DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(record.installedPath))
                             }.getOrDefault(false)
                         record.installedPath.contains("/Android/data/") && rootAdapter.isAvailable() ->
-                            runCatching {
-                                val escaped = record.installedPath.replace("'", "'\\''")
-                                Shell.cmd("rm -rf '$escaped'").exec().isSuccess
-                            }.getOrDefault(false)
+                            if (isSafeDriverTargetPath(record.installedPath)) {
+                                runCatching {
+                                    val escaped = record.installedPath.replace("'", "'\\''")
+                                    Shell.cmd("rm -rf '$escaped'").exec().isSuccess
+                                }.getOrDefault(false)
+                            } else {
+                                false
+                            }
+                        record.installedPath.contains("/Android/data/") && shizukuAdapter.isAvailable() ->
+                            if (isSafeDriverTargetPath(record.installedPath)) {
+                                shizukuAdapter.deleteRecursively(record.installedPath)
+                            } else {
+                                false
+                            }
                         else ->
                             runCatching {
                                 val direct = File(record.installedPath)
@@ -126,6 +144,9 @@ class GpuDriverInstaller
 
         suspend fun rollbackRecord(record: GpuDriverInstallRecord): Boolean =
             withContext(Dispatchers.IO) {
+                if (record.installedPath.contains("/Android/data/") && !isSafeDriverTargetPath(record.installedPath)) {
+                    return@withContext false
+                }
                 val rollbackPath = record.rollbackZipPath ?: return@withContext false
                 val rollbackFile = File(rollbackPath)
                 if (!rollbackFile.exists() || !validateDriverZip(rollbackFile)) return@withContext false
@@ -296,7 +317,7 @@ class GpuDriverInstaller
             return runCatching {
                 val fallbackDir = context.getExternalFilesDir("Drivers") ?: File(context.filesDir, "Drivers")
                 fallbackDir.mkdirs()
-                val outFile = File(fallbackDir, assetName)
+                val outFile = resolveSafeChildFile(fallbackDir, assetName)
                 sourceZip.copyTo(outFile, overwrite = true)
                 outFile.absolutePath
             }.getOrNull()
@@ -307,9 +328,10 @@ class GpuDriverInstaller
             bytes: ByteArray,
         ): File? =
             runCatching {
-                val dir = File(context.filesDir, "$DRIVER_CACHE_DIR/${release.feedId}")
+                val cacheRoot = File(context.filesDir, DRIVER_CACHE_DIR)
+                val dir = resolveSafeChildFile(cacheRoot, release.feedId)
                 dir.mkdirs()
-                val out = File(dir, release.assetName)
+                val out = resolveSafeChildFile(dir, release.assetName)
                 out.writeBytes(bytes)
                 out
             }.getOrNull()
@@ -392,23 +414,6 @@ class GpuDriverInstaller
             private fun extractZipToDir(
                 zipFile: File,
                 destDir: File,
-            ): List<Pair<String, File>> {
-                val extracted = mutableListOf<Pair<String, File>>()
-                ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
-                    var entry = zis.nextEntry
-                    while (entry != null) {
-                        val normalized = entry.name.replace('\\', '/').trimStart('/')
-                        if (!entry.isDirectory && !normalized.contains("..") && normalized.isNotBlank()) {
-                            val outFile = File(destDir, normalized)
-                            outFile.parentFile?.mkdirs()
-                            outFile.writeBytes(zis.readBytes())
-                            extracted += normalized to outFile
-                        }
-                        zis.closeEntry()
-                        entry = zis.nextEntry
-                    }
-                }
-                return extracted
-            }
+            ): List<Pair<String, File>> = extractZipBounded(zipFile, destDir)
         }
     }

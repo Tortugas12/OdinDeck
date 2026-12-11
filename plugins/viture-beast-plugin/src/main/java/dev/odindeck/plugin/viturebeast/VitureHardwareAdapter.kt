@@ -40,6 +40,9 @@ interface VitureHardwareAdapter {
 
     fun setImuListener(listener: ((XrLiveImuSample) -> Unit)?)
 
+    /** Re-evaluates IMU polling task scheduling when glance-down or telemetry gates change. */
+    fun refreshImuPolling() = Unit
+
     fun currentState(): XrDeviceStateDto
 
     /** Invoked whenever connection or device state changes outside of an explicit command. */
@@ -58,6 +61,9 @@ internal fun decodeHardwareWearStatus(rawStatus: Int): Pair<Boolean, Boolean> =
         1 -> true to true
         else -> false to true
     }
+
+/** Hardware events (DoF button, dimming button, wear sensor) drain whenever the native session is open. */
+internal fun shouldPollHardwareEvents(nativeSessionOpen: Boolean): Boolean = nativeSessionOpen
 
 /** Tracks connection via [UsbManager] and keeps a coherent XR state without any proprietary SDK. */
 class UsbStateFallbackAdapter(

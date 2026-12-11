@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -202,7 +203,7 @@ private fun TabStrip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
         ) {
             visibleTabs.forEach { tab ->
                 val selected = tab == activeTab
@@ -229,7 +230,7 @@ private fun TabStrip(
                                 },
                             ).focusProperties { canFocus = false }
                             .pointerInput(tab) { detectTapGestures { onSelectTab(tab) } }
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                            .padding(horizontal = if (isCompactPortrait) 4.dp else 6.dp, vertical = 5.dp),
                 ) {
                     Text(
                         text = tab.label,
@@ -237,6 +238,7 @@ private fun TabStrip(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = textColor,
                         maxLines = 1,
+                        softWrap = false,
                     )
                     if (selected) {
                         Spacer(Modifier.height(2.dp))
@@ -272,6 +274,7 @@ private fun HudShoulderChip(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier =
             Modifier
+                .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(6.dp))
                 .focusProperties { canFocus = false }
                 .pointerInput(label, onClick) { detectTapGestures { onClick() } },
@@ -316,13 +319,14 @@ private fun SystemStatusCluster(
             activeDownloadCount = status.activeDownloadCount,
             scrapeProgress = status.scrapeProgress,
             scrapeProgressFlow = status.scrapeProgressFlow,
+            compact = isCompactPortrait,
         )
         HudMediaNowPlayingPill(
             mediaStateFlow = status.mediaStateFlow,
             onOpenQuickDrawer = onOpenQuickDrawer,
         )
         if (status.tailscaleConnected) {
-            TailscaleHudBadge()
+            TailscaleHudBadge(compact = isCompactPortrait)
         }
         if (!isCompactPortrait) {
             Icon(
@@ -391,6 +395,7 @@ private fun HudMediaNowPlayingPill(
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
         modifier =
             Modifier
+                .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(999.dp))
                 .focusProperties { canFocus = false }
                 .pointerInput(onOpenQuickDrawer) { detectTapGestures { onOpenQuickDrawer() } },
@@ -422,6 +427,7 @@ private fun HudActivityBadge(
     activeDownloadCount: Int,
     scrapeProgress: LibraryScrapeProgress,
     scrapeProgressFlow: StateFlow<LibraryScrapeProgress>?,
+    compact: Boolean = false,
 ) {
     val effectiveScrape =
         scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: scrapeProgress
@@ -438,22 +444,26 @@ private fun HudActivityBadge(
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
                     imageVector = activityIcon,
-                    contentDescription = null,
+                    contentDescription = activityLabel,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(14.dp),
                 )
-                Text(
-                    text = activityLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+                if (!compact) {
+                    Text(
+                        text = activityLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
@@ -469,6 +479,7 @@ private fun HudTouchIconButton(
         contentAlignment = Alignment.Center,
         modifier =
             Modifier
+                .minimumInteractiveComponentSize()
                 .size(30.dp)
                 .clip(CircleShape)
                 .focusProperties { canFocus = false }
@@ -484,7 +495,7 @@ private fun HudTouchIconButton(
 }
 
 @Composable
-private fun TailscaleHudBadge() {
+private fun TailscaleHudBadge(compact: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = Color(0xFF34D399).copy(alpha = 0.16f),
@@ -500,12 +511,16 @@ private fun TailscaleHudBadge() {
                 tint = Color(0xFF34D399),
                 modifier = Modifier.size(12.dp),
             )
-            Text(
-                text = "TS",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF34D399),
-            )
+            if (!compact) {
+                Text(
+                    text = "TS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF34D399),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

@@ -37,10 +37,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -394,6 +396,7 @@ internal fun TouchDragProgressBar(
     onFractionChange: (Float) -> Unit,
 ) {
     var widthPx by remember { mutableStateOf(1f) }
+    val currentOnFractionChange by rememberUpdatedState(onFractionChange)
     Box(
         modifier =
             Modifier
@@ -403,12 +406,12 @@ internal fun TouchDragProgressBar(
                 .onSizeChanged { widthPx = it.width.coerceAtLeast(1).toFloat() }
                 .pointerInput(enabled, widthPx) {
                     if (!enabled) return@pointerInput
-                    detectTapGestures { offset -> onFractionChange((offset.x / widthPx).coerceIn(0f, 1f)) }
+                    detectTapGestures { offset -> currentOnFractionChange((offset.x / widthPx).coerceIn(0f, 1f)) }
                 }.pointerInput(enabled, widthPx) {
                     if (!enabled) return@pointerInput
                     detectHorizontalDragGestures { change, _ ->
                         change.consume()
-                        onFractionChange((change.position.x / widthPx).coerceIn(0f, 1f))
+                        currentOnFractionChange((change.position.x / widthPx).coerceIn(0f, 1f))
                     }
                 },
         contentAlignment = Alignment.CenterStart,
@@ -444,6 +447,7 @@ internal fun TouchCircleIconButton(
         contentAlignment = Alignment.Center,
         modifier =
             Modifier
+                .minimumInteractiveComponentSize()
                 .size(if (highlighted) 42.dp else 36.dp)
                 .clip(CircleShape)
                 .background(if (highlighted) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f))
@@ -470,6 +474,7 @@ private fun TouchPillButton(
         color = if (primary) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.10f),
         modifier =
             Modifier
+                .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(999.dp))
                 .focusProperties { canFocus = false }
                 .pointerInput(label, onClick) { detectTapGestures { onClick() } },

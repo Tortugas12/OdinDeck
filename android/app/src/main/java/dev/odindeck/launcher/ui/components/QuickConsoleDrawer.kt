@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,8 +77,10 @@ import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
 
@@ -210,11 +213,11 @@ private fun QuickDrawerShellContent(
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     val context = LocalContext.current
-    var deviceState by remember { mutableStateOf(DeviceQuickControlHelper.readState(context)) }
+    var deviceState by remember { mutableStateOf(DeviceQuickControlState()) }
     var aynState by remember { mutableStateOf(AynHardwareState()) }
     LaunchedEffect(ui.allowRootHardware) {
-        deviceState = DeviceQuickControlHelper.readState(context)
-        aynState = AynHardwareController.readState(ui.allowRootHardware)
+        deviceState = withContext(Dispatchers.IO) { DeviceQuickControlHelper.readState(context) }
+        aynState = withContext(Dispatchers.IO) { AynHardwareController.readState(ui.allowRootHardware) }
     }
 
     val deviceActions =
@@ -277,7 +280,14 @@ private fun QuickDrawerSinglePane(
     val showPcStreaming = showWakePc || showUsbAnywhere
     val showDisplays = showHandheldToggle || showCompanionBlackout
     val showMedia = ui.mediaController != null && shouldShowQuickConsoleMediaStrip(mediaSnapshot, ui.showMediaStrip)
-    val sections = resolveQuickConsoleSections(effectiveScrape.isRunning, showPcStreaming, showDisplays, showMedia)
+    val sections =
+        resolveQuickConsoleSections(
+            isScraping = effectiveScrape.isRunning,
+            showPcStreaming = showPcStreaming,
+            showDisplays = showDisplays,
+            showMedia = showMedia,
+            showXrControls = connectedXr != null,
+        )
 
     val contentScrollState = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
@@ -374,6 +384,16 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 callbacks = callbacks,
             )
+        QuickConsoleSection.XR_CONTROLS ->
+            connectedXr?.let { xrUi ->
+                QuickConsoleXrSection(
+                    ui = xrUi,
+                    onCommand = callbacks.onXrCommand,
+                    onToggleUltraWide = callbacks.onToggleUltraWide,
+                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
+                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
+                )
+            }
         QuickConsoleSection.MEDIA_NOW_PLAYING ->
             QuickConsoleMediaStrip(
                 snapshot = mediaSnapshot,
@@ -552,7 +572,7 @@ private fun FooterIconButton(
         shape = RoundedCornerShape(10.dp),
         color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.size(36.dp).onFocusChanged { focused = it.isFocused },
+        modifier = Modifier.minimumInteractiveComponentSize().size(36.dp).onFocusChanged { focused = it.isFocused },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

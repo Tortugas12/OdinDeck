@@ -19,6 +19,13 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
+/** Returns true only when 50 ms IMU polling is needed for Anchor glance-down or live telemetry. */
+internal fun shouldPollImu(
+    threeDofMode: Xr3DofMode,
+    glanceDownEnabled: Boolean,
+    imuTelemetryEnabled: Boolean,
+): Boolean = (threeDofMode == Xr3DofMode.ANCHOR && glanceDownEnabled) || imuTelemetryEnabled
+
 /**
  * Hardware adapter backed by VITURE XR Glasses SDK v2.4.x via [VitureNativeBridge] when present,
  * delegating authoritative state tracking and zero-SDK fallback to [UsbStateFallbackAdapter].
@@ -26,6 +33,8 @@ import kotlin.math.roundToInt
 class NativeVitureSdkAdapter(
     private val context: Context,
     private val fallback: UsbStateFallbackAdapter = UsbStateFallbackAdapter(context),
+    private val isGlanceDownEnabled: () -> Boolean = { true },
+    private val isImuTelemetryEnabled: () -> Boolean = { false },
 ) : VitureHardwareAdapter by fallback {
     private val lock = Any()
     private val executor = Executors.newSingleThreadScheduledExecutor()
@@ -41,6 +50,7 @@ class NativeVitureSdkAdapter(
     private var clientOnStateChanged: (() -> Unit)? = null
 
     private var imuPollTask: ScheduledFuture<*>? = null
+    private var hardwareEventPollTask: ScheduledFuture<*>? = null
     private var permissionReceiverRegistered = false
 
     private val permissionReceiver =
@@ -108,6 +118,11 @@ class NativeVitureSdkAdapter(
     override fun set3DofMode(mode: Xr3DofMode) {
         fallback.set3DofMode(mode)
         syncDisplayStateAsync()
+        refreshImuPolling()
+    }
+
+    override fun refreshImuPolling() {
+        runCatching { executor.execute { synchronized(lock) { syncImuPollingLocked() } } }
     }
 
     override fun setAspectMode(mode: XrDisplayAspectMode) {
@@ -208,7 +223,12 @@ class NativeVitureSdkAdapter(
 
     private fun openNativeSessionLocked() {
         val manager = context.getSystemService(UsbManager::class.java) ?: return
-        val device = findBeastUsbDevice(manager) ?: return
+        val device =
+            runCatching {
+                manager.deviceList.values.firstOrNull {
+                    it.vendorId == VITURE_VENDOR_ID && it.productId in VITURE_PRODUCT_IDS
+                }
+            }.getOrNull() ?: return
         if (!manager.hasPermission(device)) {
             backingStatus = "VITURE_SDK_NO_USB_PERM"
             requestUsbPermission(manager, device)
@@ -237,7 +257,19 @@ class NativeVitureSdkAdapter(
             }
             val rawWear = runCatching { VitureNativeWearBridge.nativeGetWearStatus() }.getOrDefault(-1)
             fallback.syncWearStatusFromHardware(rawWear)
-            startImuPollingLocked()
+            hardwareEventPollTask?.cancel(false)
+            hardwareEventPollTask =
+                executor.scheduleWithFixedDelay(
+                    {
+                        if (shouldPollHardwareEvents(nativeSessionOpen)) {
+                            drainHardwareStateEvents()
+                        }
+                    },
+                    HARDWARE_EVENT_POLL_MS,
+                    HARDWARE_EVENT_POLL_MS,
+                    TimeUnit.MILLISECONDS,
+                )
+            syncImuPollingLocked()
             clientOnStateChanged?.invoke()
         } else {
             backingStatus = "VITURE_SDK_OPEN_FAILED"
@@ -250,6 +282,8 @@ class NativeVitureSdkAdapter(
         synchronized(lock) {
             imuPollTask?.cancel(false)
             imuPollTask = null
+            hardwareEventPollTask?.cancel(false)
+            hardwareEventPollTask = null
             if (nativeSessionOpen && VitureNativeBridge.isAvailable) {
                 runCatching { VitureNativeBridge.nativeClose() }
             }
@@ -260,13 +294,24 @@ class NativeVitureSdkAdapter(
         }
     }
 
-    private fun startImuPollingLocked() {
-        imuPollTask?.cancel(false)
+    private fun syncImuPollingLocked() {
+        val active =
+            nativeSessionOpen &&
+                shouldPollImu(
+                    threeDofMode = fallback.currentState().threeDofMode,
+                    glanceDownEnabled = isGlanceDownEnabled(),
+                    imuTelemetryEnabled = isImuTelemetryEnabled(),
+                )
+        if (!active) {
+            imuPollTask?.cancel(false)
+            imuPollTask = null
+            return
+        }
+        if (imuPollTask != null && imuPollTask?.isCancelled == false) return
         imuPollTask =
             executor.scheduleWithFixedDelay(
                 {
                     if (!nativeSessionOpen) return@scheduleWithFixedDelay
-                    drainHardwareStateEvents()
                     if (VitureNativeBridge.nativeHasPitchSample()) {
                         val axes = runCatching { VitureNativeBridge.nativeGetLatestImuAxes() }.getOrNull()
                         if (axes != null && axes.size >= AXIS_ARRAY_SIZE) {
@@ -292,6 +337,7 @@ class NativeVitureSdkAdapter(
         val hwDof = runCatching { VitureNativeBridge.nativeConsumeHardwareDof() }.getOrDefault(-1)
         VitureBeastProtocolMapper.decodeNativeDof(hwDof)?.let { mode ->
             fallback.set3DofMode(mode)
+            synchronized(lock) { syncImuPollingLocked() }
             fallback.onHardwareDofChanged?.invoke(mode)
             clientOnStateChanged?.invoke()
         }
@@ -305,13 +351,6 @@ class NativeVitureSdkAdapter(
             clientOnStateChanged?.invoke()
         }
     }
-
-    private fun findBeastUsbDevice(manager: UsbManager): UsbDevice? =
-        runCatching {
-            manager.deviceList.values.firstOrNull {
-                it.vendorId == VITURE_VENDOR_ID && it.productId in VITURE_PRODUCT_IDS
-            }
-        }.getOrNull()
 
     private fun requestUsbPermission(
         manager: UsbManager,
@@ -348,6 +387,7 @@ class NativeVitureSdkAdapter(
     private companion object {
         const val ACTION_USB_PERMISSION = "dev.odindeck.plugin.viturebeast.USB_PERMISSION"
         const val IMU_POLL_MS = 50L
+        const val HARDWARE_EVENT_POLL_MS = 250L
         const val DIMMING_MAX = 8
         const val DIMMING_MAX_FLOAT = 8f
         const val AXIS_ARRAY_SIZE = 4

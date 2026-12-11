@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CollectionEntity::class,
         CollectionGameCrossRef::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class OdinDeckDatabase : RoomDatabase() {
@@ -65,6 +65,31 @@ abstract class OdinDeckDatabase : RoomDatabase() {
                     )
                     db.execSQL(
                         "CREATE INDEX IF NOT EXISTS `index_collection_games_gameId` ON `collection_games` (`gameId`)",
+                    )
+                }
+            }
+
+        val MIGRATION_2_3: Migration =
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_games_isHidden_sortTitle` ON `games` (`isHidden`, `sortTitle`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_games_platformId_sortTitle` ON `games` (`platformId`, `sortTitle`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_games_platformId_isInstalled` ON `games` (`platformId`, `isInstalled`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_games_isHidden_isFavorite_sortTitle` " +
+                            "ON `games` (`isHidden`, `isFavorite`, `sortTitle`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_games_isHidden_lastPlayedAt` ON `games` (`isHidden`, `lastPlayedAt`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_games_raGameId` ON `games` (`raGameId`)",
                     )
                 }
             }

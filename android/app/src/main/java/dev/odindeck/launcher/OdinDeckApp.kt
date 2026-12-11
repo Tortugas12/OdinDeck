@@ -3,6 +3,7 @@ package dev.odindeck.launcher
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -30,6 +31,7 @@ class OdinDeckApp :
             Configuration
                 .Builder()
                 .setWorkerFactory(workerFactory)
+                .setJobSchedulerJobIdRange(1000, 20000)
                 .build()
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -38,7 +40,7 @@ class OdinDeckApp :
             .memoryCache {
                 MemoryCache
                     .Builder()
-                    .maxSizePercent(context, 0.25)
+                    .maxSizeBytes(COIL_MEMORY_CACHE_BYTES)
                     .build()
             }.diskCache {
                 DiskCache
@@ -89,7 +91,12 @@ class OdinDeckApp :
 
     companion object {
         const val CHANNEL_GPU_DRIVERS = "odindeck_gpu_drivers"
+        private const val COIL_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
         private const val COIL_DISK_CACHE_BYTES = 150L * 1024L * 1024L
+
+        fun clearImageMemoryCache(context: Context) {
+            SingletonImageLoader.get(context).memoryCache?.clear()
+        }
 
         init {
             Shell.enableVerboseLogging = BuildConfig.DEBUG

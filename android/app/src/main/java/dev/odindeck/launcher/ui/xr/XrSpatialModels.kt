@@ -88,7 +88,6 @@ data class XrSpatialXmbAnchor(
     val customIconPath: String? = null,
 )
 
-@Immutable
 data class XrSpatialXmbState(
     val anchor: XrSpatialXmbAnchor? = null,
     val games: List<GameItem>,

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <external-path name="external_storage" path="." />
-    <external-files-path name="external_files" path="." />
-    <files-path name="internal_files" path="." />
-    <cache-path name="cache_files" path="." />
+    <external-path name="external_roms" path="ROMs/" />
+    <external-files-path name="external_app_roms" path="roms/" />
+    <files-path name="internal_roms" path="roms/" />
+    <cache-path name="cache_share" path="share/" />
 </paths>

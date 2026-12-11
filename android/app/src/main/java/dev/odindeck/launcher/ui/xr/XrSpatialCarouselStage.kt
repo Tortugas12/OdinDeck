@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import kotlin.math.roundToInt
 
@@ -55,10 +56,11 @@ fun XrSpatialCarouselStage(
     actions: XrSpatialCarouselActions,
     modifier: Modifier = Modifier,
 ) {
+    val focusRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val focusRequester = remember { FocusRequester() }
     val safeIndex = state.focusedIndex.coerceIn(0, (state.items.size - 1).coerceAtLeast(0))
     val focusedItem = state.items.getOrNull(safeIndex)
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(Unit, focusRestoreEpoch) { runCatching { focusRequester.requestFocus() } }
 
     Box(
         modifier =

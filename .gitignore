@@ -1,9 +1,14 @@
 # Local audit artifacts
 test_artifacts/
+audit_output/
+audit_evidence/
+*.pdb
 
 # Gradle & Build outputs
 .gradle/
 .kotlin/
+.cxx/
+**/.cxx/
 build/
 **/build/
 !gradle/wrapper/gradle-wrapper.jar

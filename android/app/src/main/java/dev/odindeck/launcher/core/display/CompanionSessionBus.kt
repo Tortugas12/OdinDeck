@@ -39,7 +39,6 @@ enum class PcHotkey(
 @Immutable
 data class CompanionDisplayState(
     val mode: CompanionMode = CompanionMode.DISCONNECTED,
-    val focusedGame: GameItem? = null,
     val activeGame: GameItem? = null,
     val activeEmulatorPackage: String? = null,
     val isPcStreamingSession: Boolean = false,
@@ -148,6 +147,9 @@ class CompanionSessionBus
         private val mutableState = MutableStateFlow(CompanionDisplayState())
         val state: StateFlow<CompanionDisplayState> = mutableState.asStateFlow()
 
+        private val mutableFocusedGame = MutableStateFlow<GameItem?>(null)
+        val focusedGame: StateFlow<GameItem?> = mutableFocusedGame.asStateFlow()
+
         private val mutableCommands = MutableSharedFlow<CompanionCommand>(extraBufferCapacity = 16)
         val commands: SharedFlow<CompanionCommand> = mutableCommands.asSharedFlow()
 
@@ -168,8 +170,8 @@ class CompanionSessionBus
         }
 
         fun updateFocusedGame(game: GameItem?) {
-            mutableState.update { current ->
-                if (current.focusedGame == game) current else current.copy(focusedGame = game)
+            if (mutableFocusedGame.value != game) {
+                mutableFocusedGame.value = game
             }
         }
 

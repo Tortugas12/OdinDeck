@@ -31,7 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.BuildConfig
@@ -426,18 +428,27 @@ private fun EmulatorStatusRow(
     item: ResolvedEmulator,
     focusRequester: FocusRequester?,
 ) {
+    val context = LocalContext.current
+    val launchPackage = item.effectivePackage?.takeIf { item.isInstalled }
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    Box(
-        modifier =
+    val rowModifier =
+        if (launchPackage != null) {
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
                     interactionSource = interactionSource,
-                    onClick = {},
+                    onClick = {
+                        context.packageManager.getLaunchIntentForPackage(launchPackage)?.let { intent ->
+                            context.startActivity(intent)
+                        }
+                    },
                     focusRequester = focusRequester,
-                ),
-    ) {
+                )
+        } else {
+            Modifier.fillMaxWidth().focusProperties { canFocus = false }
+        }
+    Box(modifier = rowModifier) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,

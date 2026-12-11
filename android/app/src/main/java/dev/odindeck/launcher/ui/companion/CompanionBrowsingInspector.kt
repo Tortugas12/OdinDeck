@@ -58,6 +58,7 @@ fun CompanionBrowsingInspector(
     onCommand: (CompanionCommand) -> Unit,
     modifier: Modifier = Modifier,
     onOpenAppDrawer: () -> Unit = {},
+    showStandaloneChrome: Boolean = true,
 ) {
     Surface(
         color = Color.Black,
@@ -69,6 +70,7 @@ fun CompanionBrowsingInspector(
                 isDimmed = isDimmed,
                 onCommand = onCommand,
                 onOpenAppDrawer = onOpenAppDrawer,
+                showStandaloneChrome = showStandaloneChrome,
             )
         } else {
             CompanionPopulatedInspector(
@@ -76,6 +78,7 @@ fun CompanionBrowsingInspector(
                 isDimmed = isDimmed,
                 onCommand = onCommand,
                 onOpenAppDrawer = onOpenAppDrawer,
+                showStandaloneChrome = showStandaloneChrome,
             )
         }
     }
@@ -86,22 +89,25 @@ private fun CompanionEmptyInspector(
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
     onOpenAppDrawer: () -> Unit = {},
+    showStandaloneChrome: Boolean = true,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(18.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = if (showStandaloneChrome) Arrangement.SpaceBetween else Arrangement.Center,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "${BrandConfig.appName} Companion",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+        if (showStandaloneChrome) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${BrandConfig.appName} Companion",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+            }
         }
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -125,11 +131,13 @@ private fun CompanionEmptyInspector(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            CompanionAppsButton(onClick = onOpenAppDrawer)
+        if (showStandaloneChrome) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                CompanionAppsButton(onClick = onOpenAppDrawer)
+            }
         }
     }
 }
@@ -140,6 +148,7 @@ private fun CompanionPopulatedInspector(
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
     onOpenAppDrawer: () -> Unit = {},
+    showStandaloneChrome: Boolean = true,
 ) {
     val (platformName, platformAbbr) = PlatformCanonicalizer.displayNameAndAbbreviation(game.platformSlug)
     Column(
@@ -152,12 +161,14 @@ private fun CompanionPopulatedInspector(
             platformAbbr = platformAbbr,
             isDimmed = isDimmed,
             onCommand = onCommand,
+            showStandaloneChrome = showStandaloneChrome,
         )
         BrowsingRaAndSynopsis(game = game, modifier = Modifier.weight(1f))
         BrowsingActionRow(
             game = game,
             onCommand = onCommand,
             onOpenAppDrawer = onOpenAppDrawer,
+            showStandaloneChrome = showStandaloneChrome,
         )
     }
 }
@@ -169,6 +180,7 @@ private fun BrowsingHeroHeader(
     platformAbbr: String,
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
+    showStandaloneChrome: Boolean = true,
 ) {
     Box(
         modifier =
@@ -197,8 +209,10 @@ private fun BrowsingHeroHeader(
                         ),
                     ),
         )
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
-            CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+        if (showStandaloneChrome) {
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
+                CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+            }
         }
         Column(
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
@@ -286,6 +300,7 @@ private fun BrowsingActionRow(
     game: GameItem,
     onCommand: (CompanionCommand) -> Unit,
     onOpenAppDrawer: () -> Unit = {},
+    showStandaloneChrome: Boolean = true,
 ) {
     val canLaunchDirectly = game.isInstalled || game.sourceType == SourceType.PLAYNITE_PC
     Row(
@@ -329,7 +344,9 @@ private fun BrowsingActionRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        CompanionAppsButton(onClick = onOpenAppDrawer)
+        if (showStandaloneChrome) {
+            CompanionAppsButton(onClick = onOpenAppDrawer)
+        }
     }
 }
 

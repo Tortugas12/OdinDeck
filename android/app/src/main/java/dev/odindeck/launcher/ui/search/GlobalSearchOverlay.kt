@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,6 +48,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +64,10 @@ import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun GlobalSearchOverlay(
@@ -79,9 +87,20 @@ internal fun GlobalSearchOverlay(
             GlobalSearchEngine.defaultSettingsTargets(PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds))
         }
     var query by rememberSaveable { mutableStateOf("") }
-    val results =
-        remember(query, games, apps, streamingServices, settingsTargets) {
-            GlobalSearchEngine.search(query, games, apps, streamingServices, settingsTargets)
+    val results by
+        produceState(
+            initialValue = emptyList<GlobalSearchResult>(),
+            query,
+            games,
+            apps,
+            streamingServices,
+            settingsTargets,
+        ) {
+            if (query.isNotBlank()) delay(SEARCH_DEBOUNCE_MS)
+            value =
+                withContext(Dispatchers.Default) {
+                    GlobalSearchEngine.search(query, games, apps, streamingServices, settingsTargets)
+                }
         }
     val inputFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
@@ -119,7 +138,17 @@ internal fun GlobalSearchOverlay(
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .onFocusChanged { panelHasFocus = it.hasFocus }
-                    .focusProperties {
+                    .onPreviewKeyEvent { keyEvent ->
+                        val ch = if (isEditingSearch) null else extractPrintableChar(keyEvent.nativeKeyEvent)
+                        if (ch != null) {
+                            query += ch
+                            onEditingSearchChange(true)
+                            inputFocusRequester.requestFocus()
+                            true
+                        } else {
+                            false
+                        }
+                    }.focusProperties {
                         canFocus = false
                         onExit = { cancelFocusChange() }
                     }.focusGroup(),
@@ -132,7 +161,6 @@ internal fun GlobalSearchOverlay(
                 onQueryChange = { query = it },
                 onEditingSearchChange = onEditingSearchChange,
                 onSelectResult = onSelectResult,
-                onDismiss = onDismiss,
             )
         }
     }
@@ -168,7 +196,6 @@ private fun GlobalSearchPanelContent(
     onQueryChange: (String) -> Unit,
     onEditingSearchChange: (Boolean) -> Unit,
     onSelectResult: (GlobalSearchResult) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
         Row(
@@ -187,7 +214,19 @@ private fun GlobalSearchPanelContent(
                 trailingIcon =
                     if (query.isNotEmpty()) {
                         {
-                            IconButton(onClick = { onQueryChange("") }) {
+                            val clearInteraction = remember { MutableInteractionSource() }
+                            val clearFocused by clearInteraction.collectIsFocusedAsState()
+                            IconButton(
+                                onClick = { onQueryChange("") },
+                                interactionSource = clearInteraction,
+                                modifier =
+                                    Modifier.consoleFocusRing(
+                                        isFocused = clearFocused,
+                                        cornerRadius = 12.dp,
+                                        primaryColor = MaterialTheme.colorScheme.primary,
+                                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                                    ),
+                            ) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                             }
                         }
@@ -202,9 +241,6 @@ private fun GlobalSearchPanelContent(
                 focusRequester = inputFocusRequester,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close search")
-            }
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -228,7 +264,11 @@ private fun GlobalSearchPanelContent(
                 contentPadding = PaddingValues(bottom = 4.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
             ) {
-                items(results, key = { it.stableKey }) { item ->
+                items(
+                    items = results,
+                    key = { it.stableKey },
+                    contentType = { it::class.simpleName },
+                ) { item ->
                     GlobalSearchResultRow(item = item, onClick = { onSelectResult(item) })
                 }
             }
@@ -298,4 +338,13 @@ private fun resolveResultPresentation(item: GlobalSearchResult): Pair<ImageVecto
         is GlobalSearchResult.SettingsResult -> Icons.Rounded.Settings to "SETTINGS"
     }
 
+private fun extractPrintableChar(native: android.view.KeyEvent): Char? {
+    if (native.action != android.view.KeyEvent.ACTION_DOWN) return null
+    if (native.isCtrlPressed || native.isAltPressed || native.isMetaPressed) return null
+    val ch = native.unicodeChar
+    if (ch == 0 || Character.isISOControl(ch)) return null
+    return ch.toChar()
+}
+
 private const val GLOBAL_SEARCH_FIELD_KEY = "global_search"
+private const val SEARCH_DEBOUNCE_MS = 100L

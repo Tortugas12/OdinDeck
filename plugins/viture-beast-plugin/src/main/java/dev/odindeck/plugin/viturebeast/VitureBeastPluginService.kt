@@ -63,7 +63,12 @@ class VitureBeastPluginService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val hardware = NativeVitureSdkAdapter(applicationContext)
+        val hardware =
+            NativeVitureSdkAdapter(
+                context = applicationContext,
+                isGlanceDownEnabled = { synchronized(lock) { glanceConfig.enabled } },
+                isImuTelemetryEnabled = { imuTelemetryGate.isEnabled },
+            )
         hardware.onStateChanged = ::broadcastState
         hardware.onHardwareDofChanged = { mode -> syncAnchorMode(hardware, mode) }
         hardware.setImuListener(::onImuSample)
@@ -159,6 +164,7 @@ class VitureBeastPluginService : Service() {
             XrCommandDto.SET_IMU_TELEMETRY_ENABLED ->
                 command.boolValue?.let { enabled ->
                     imuTelemetryGate.setEnabled(enabled)
+                    hardware.refreshImuPolling()
                     true
                 } ?: false
             XrCommandDto.RECENTER_DOF -> {
@@ -218,6 +224,7 @@ class VitureBeastPluginService : Service() {
                 next
             }
         if (!updated.enabled) adapter?.setElectrochromicTransparent(false)
+        adapter?.refreshImuPolling()
     }
 
     private fun onLifecycleEvent(event: PluginLifecycleEventDto) {
@@ -258,22 +265,31 @@ class VitureBeastPluginService : Service() {
 
     private val binder =
         object : IOdinDeckPlugin.Stub() {
-            override fun getProtocolVersion(): Int = ExternalPluginProtocol.PROTOCOL_VERSION
+            override fun getProtocolVersion(): Int {
+                requireSameSignatureCaller()
+                return ExternalPluginProtocol.PROTOCOL_VERSION
+            }
 
-            override fun getManifestJson(): String =
-                ExternalPluginJson.json.encodeToString(ExternalPluginManifestDto.serializer(), manifest())
+            override fun getManifestJson(): String {
+                requireSameSignatureCaller()
+                return ExternalPluginJson.json.encodeToString(ExternalPluginManifestDto.serializer(), manifest())
+            }
 
             override fun registerCallback(callback: IOdinDeckPluginCallback?) {
+                requireSameSignatureCaller()
                 callback?.let { callbacks.register(it) }
                 broadcastState()
             }
 
             override fun unregisterCallback(callback: IOdinDeckPluginCallback?) {
+                requireSameSignatureCaller()
                 callback?.let { callbacks.unregister(it) }
                 imuTelemetryGate.onCallbackCountChanged(callbacks.registeredCallbackCount)
+                adapter?.refreshImuPolling()
             }
 
             override fun executeCommandJson(commandJson: String?): String {
+                requireSameSignatureCaller()
                 val result =
                     runCatching {
                         executeCommand(
@@ -284,6 +300,7 @@ class VitureBeastPluginService : Service() {
             }
 
             override fun onLifecycleEventJson(eventJson: String?) {
+                requireSameSignatureCaller()
                 runCatching {
                     ExternalPluginJson.json.decodeFromString(PluginLifecycleEventDto.serializer(), eventJson.orEmpty())
                 }.getOrNull()?.let(::onLifecycleEvent)

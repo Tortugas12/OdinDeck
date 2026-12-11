@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -119,22 +121,29 @@ fun HomeScreen(
     isSyncing: Boolean,
     actions: HomeActions,
     modifier: Modifier = Modifier,
+    hasLoadedInitialLibrary: Boolean = true,
     collections: List<GameCollection> = emptyList(),
     favoritePlatforms: List<PlatformItem> = emptyList(),
 ) {
+    if (!hasLoadedInitialLibrary && recentGames.isEmpty() && favoriteGames.isEmpty()) {
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
     val visibleApps = remember(installedApps) { InstalledAppsRepository.filterApps(installedApps, null) }
     val pinnedApps = remember(visibleApps) { visibleApps.filter { it.isPinned } }
     val combinedStats = remember(homeStats, pinnedApps.size) { homeStats.copy(pinnedAppsCount = pinnedApps.size) }
 
     val focusMemory = LocalFocusMemoryStore.current
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
-    val listState = rememberRestoredHomeListState(focusMemory)
-    val coroutineScope = rememberCoroutineScope()
     var spotlightGameId by remember { mutableStateOf<String?>(null) }
     val activeSpotlight =
         remember(spotlightGameId, recentGames, favoriteGames) {
             resolveSpotlightGame(spotlightGameId, recentGames, favoriteGames)
         }
+    LaunchedEffect(activeSpotlight?.id) {
+        val spotlight = activeSpotlight ?: return@LaunchedEffect
+        actions.onFocusGame(spotlight)
+    }
     val savedFocusId = remember(stageRestoreEpoch) { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
     val hasSpotlight = activeSpotlight != null
     val restoredTargetId =
@@ -144,12 +153,46 @@ fun HomeScreen(
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = HOME_SCREEN_KEY to hasSpotlight, enabled = restoredTargetId != null)
 
-    val handleGameFocused: (String, GameItem) -> Unit = { focusKey, game ->
-        focusMemory.recordFocus(HOME_SCREEN_KEY, focusKey)
-        spotlightGameId = game.id
-        actions.onFocusGame(game)
-        actions.onFocusHero(game.effectiveHero ?: game.effectiveCover)
-    }
+    HomeScreenList(
+        activeSpotlight = activeSpotlight,
+        combinedStats = combinedStats,
+        isSyncing = isSyncing,
+        recentGames = recentGames,
+        favoriteGames = favoriteGames,
+        pinnedApps = pinnedApps,
+        restoredTargetId = restoredTargetId,
+        initialFocus = initialFocus,
+        actions = actions,
+        onFocusGame = { focusKey, game ->
+            focusMemory.recordFocus(HOME_SCREEN_KEY, focusKey)
+            spotlightGameId = game.id
+            actions.onFocusGame(game)
+        },
+        modifier = modifier,
+        collections = collections,
+        favoritePlatforms = favoritePlatforms,
+    )
+}
+
+@Composable
+private fun HomeScreenList(
+    activeSpotlight: GameItem?,
+    combinedStats: HomeLibraryStats,
+    isSyncing: Boolean,
+    recentGames: List<GameItem>,
+    favoriteGames: List<GameItem>,
+    pinnedApps: List<InstalledAppItem>,
+    restoredTargetId: String?,
+    initialFocus: FocusRequester,
+    actions: HomeActions,
+    onFocusGame: (String, GameItem) -> Unit,
+    modifier: Modifier = Modifier,
+    collections: List<GameCollection> = emptyList(),
+    favoritePlatforms: List<PlatformItem> = emptyList(),
+) {
+    val focusMemory = LocalFocusMemoryStore.current
+    val listState = rememberRestoredHomeListState(focusMemory)
+    val coroutineScope = rememberCoroutineScope()
 
     LazyColumn(
         state = listState,
@@ -161,7 +204,7 @@ fun HomeScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "hero_overview_row") {
+        item(key = "hero_overview_row", contentType = "hero_overview") {
             HomeHeroOverviewRow(
                 activeSpotlight = activeSpotlight,
                 combinedStats = combinedStats,
@@ -175,7 +218,7 @@ fun HomeScreen(
                 },
             )
         }
-        item(key = "favorites_section") {
+        item(key = "favorites_section", contentType = "favorites_section") {
             FavoritesHubSection(
                 favoriteGames = favoriteGames,
                 favoritePlatforms = favoritePlatforms,
@@ -183,24 +226,24 @@ fun HomeScreen(
                 restoredFocusId = restoredTargetId,
                 initialFocusRequester = initialFocus,
                 actions = actions,
-                onFocusGame = { g -> handleGameFocused("fav:${g.id}", g) },
+                onFocusGame = { g -> onFocusGame("fav:${g.id}", g) },
                 onFocusPlatform = { p -> focusMemory.recordFocus(HOME_SCREEN_KEY, "fav_sys:${p.id}") },
                 onFocusApp = { app -> focusMemory.recordFocus(HOME_SCREEN_KEY, "app:${app.packageName}") },
             )
         }
         if (recentGames.size > 1) {
-            item(key = "continue_playing") {
+            item(key = "continue_playing", contentType = "continue_playing") {
                 ContinuePlayingSection(
                     recentGames = recentGames,
                     restoredFocusId = restoredTargetId,
                     initialFocus = initialFocus,
                     onOpenGame = actions.onOpenGame,
                     onOpenQuickActions = actions.onOpenQuickActions,
-                    onFocusGame = { game -> handleGameFocused("recent:${game.id}", game) },
+                    onFocusGame = { game -> onFocusGame("recent:${game.id}", game) },
                 )
             }
         }
-        item(key = "collections_shelf") {
+        item(key = "collections_shelf", contentType = "collections_shelf") {
             HomeCollectionsShelf(
                 collections = collections,
                 onSelectCollection = actions.onSelectCollection,
@@ -328,7 +371,7 @@ private fun ContinuePlayingSection(
             contentPadding = ConsoleScreenChrome.RowContentPadding,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(recentGames, key = { it.id }) { game ->
+            items(recentGames, key = { it.id }, contentType = { "game_tile" }) { game ->
                 SquareGameTile(
                     game = game,
                     onClick = { onOpenGame(game) },
@@ -391,10 +434,11 @@ private fun CompactLibraryOverviewPanel(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             SectionTitle("Library Overview")
             OverviewHeaderActions(
@@ -464,22 +508,24 @@ private fun ConsoleStatsBar(
     syncFocusRequester: FocusRequester?,
     onSyncFocused: () -> Unit,
 ) {
+    val isCompactPortrait = rememberIsCompactPortrait()
     val playtimeText =
         if (stats.totalPlaytimeSeconds > 0L) {
             ParsingUtils.formatPlaytime(stats.totalPlaytimeSeconds)
         } else {
             "0m"
         }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
+    Column(verticalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 8.dp else 10.dp)) {
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             SectionTitle("Library Overview")
             OverviewHeaderActions(
                 isSyncing = isSyncing,
-                compactSyncLabel = false,
+                compactSyncLabel = isCompactPortrait,
                 onOpenStats = onOpenStats,
                 onSyncNow = onSyncNow,
                 statsFocusRequester = statsFocusRequester,
@@ -488,39 +534,100 @@ private fun ConsoleStatsBar(
                 onSyncFocused = onSyncFocused,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StatTile(
-                label = "Total Playtime",
-                value = playtimeText,
-                icon = Icons.Rounded.Schedule,
-                accent = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "Installed Games",
-                value = stats.installedCount.toString(),
-                icon = Icons.Rounded.DownloadDone,
-                accent = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "Total Library",
-                value = stats.totalGamesCount.toString(),
-                icon = Icons.Rounded.SportsEsports,
-                accent = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "Favorites",
-                value = stats.totalFavoritesCount.toString(),
-                icon = Icons.Rounded.Favorite,
-                accent = FavoriteHeartColor,
-                modifier = Modifier.weight(1f),
-            )
+        if (isCompactPortrait) {
+            CompactStatsTwoByTwoGrid(stats = stats, playtimeText = playtimeText)
+        } else {
+            LandscapeStatsFourColumnRow(stats = stats, playtimeText = playtimeText)
         }
+    }
+}
+
+@Composable
+private fun CompactStatsTwoByTwoGrid(
+    stats: HomeLibraryStats,
+    playtimeText: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatTile(
+            label = "Total Playtime",
+            value = playtimeText,
+            icon = Icons.Rounded.Schedule,
+            accent = MaterialTheme.colorScheme.primary,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Installed",
+            value = stats.installedCount.toString(),
+            icon = Icons.Rounded.DownloadDone,
+            accent = MaterialTheme.colorScheme.secondary,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatTile(
+            label = "Total Library",
+            value = stats.totalGamesCount.toString(),
+            icon = Icons.Rounded.SportsEsports,
+            accent = MaterialTheme.colorScheme.tertiary,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Favorites",
+            value = stats.totalFavoritesCount.toString(),
+            icon = Icons.Rounded.Favorite,
+            accent = FavoriteHeartColor,
+            compact = true,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun LandscapeStatsFourColumnRow(
+    stats: HomeLibraryStats,
+    playtimeText: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        StatTile(
+            label = "Total Playtime",
+            value = playtimeText,
+            icon = Icons.Rounded.Schedule,
+            accent = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Installed Games",
+            value = stats.installedCount.toString(),
+            icon = Icons.Rounded.DownloadDone,
+            accent = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Total Library",
+            value = stats.totalGamesCount.toString(),
+            icon = Icons.Rounded.SportsEsports,
+            accent = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "Favorites",
+            value = stats.totalFavoritesCount.toString(),
+            icon = Icons.Rounded.Favorite,
+            accent = FavoriteHeartColor,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -607,7 +714,7 @@ private fun FavoritesHubSection(
                     contentPadding = ConsoleScreenChrome.RowContentPadding,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(favoriteGames, key = { it.id }) { game ->
+                    items(favoriteGames, key = { it.id }, contentType = { "game_tile" }) { game ->
                         SquareGameTile(
                             game = game,
                             onClick = { actions.onOpenGame(game) },
@@ -624,7 +731,7 @@ private fun FavoritesHubSection(
                     contentPadding = ConsoleScreenChrome.RowContentPadding,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(favoritePlatforms, key = { it.id }) { platform ->
+                    items(favoritePlatforms, key = { it.id }, contentType = { "system_chip" }) { platform ->
                         FavoriteSystemChip(
                             platform = platform,
                             onClick = { actions.onOpenPlatform(platform) },
@@ -639,7 +746,7 @@ private fun FavoritesHubSection(
                     contentPadding = ConsoleScreenChrome.RowContentPadding,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(pinnedApps, key = { it.packageName }) { app ->
+                    items(pinnedApps, key = { it.packageName }, contentType = { "pinned_app_chip" }) { app ->
                         PinnedAppChip(
                             app = app,
                             onClick = { actions.onLaunchApp(app.packageName) },
@@ -922,7 +1029,7 @@ private fun OverviewHeaderActions(
         ) {
             Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Stats", maxLines = 1)
+            Text("Stats", maxLines = 1, softWrap = false)
         }
         ConsoleTonalButton(
             onClick = onSyncNow,
@@ -939,6 +1046,7 @@ private fun OverviewHeaderActions(
                         else -> "Sync Libraries"
                     },
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -959,7 +1067,7 @@ private fun HomeCollectionsShelf(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(SmartCollectionType.entries, key = { it.id }) { smart ->
+            items(SmartCollectionType.entries, key = { it.id }, contentType = { "smart_collection_chip" }) { smart ->
                 ConsoleFilterChip(
                     selected = false,
                     onClick = { onSelectCollection(smart.id) },
@@ -967,7 +1075,7 @@ private fun HomeCollectionsShelf(
                     label = { Text(smart.label) },
                 )
             }
-            items(collections, key = { it.id }) { col ->
+            items(collections, key = { it.id }, contentType = { "collection_chip" }) { col ->
                 ConsoleFilterChip(
                     selected = false,
                     onClick = { onSelectCollection(col.id) },

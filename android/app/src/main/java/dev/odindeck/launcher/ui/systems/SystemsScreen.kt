@@ -148,27 +148,29 @@ fun SystemsScreen(
         }
     }
 
-    activeEditingPlatform?.let { target ->
-        SystemIconActionDialog(
-            platform = target,
-            onToggleFavorite = {
-                closeEdit()
-                onToggleFavoritePlatform(target)
-            },
-            onPickCustom = {
-                closeEdit()
-                onPickSystemIcon(target)
-            },
-            onScrapeArtwork = {
-                closeEdit()
-                onScrapeSystemArtwork(target)
-            },
-            onResetDefault = {
-                closeEdit()
-                onResetSystemIcon(target)
-            },
-            onDismiss = closeEdit,
-        )
+    if (onRequestEditPlatform == null) {
+        activeEditingPlatform?.let { target ->
+            SystemIconActionDialog(
+                platform = target,
+                onToggleFavorite = {
+                    closeEdit()
+                    onToggleFavoritePlatform(target)
+                },
+                onPickCustom = {
+                    closeEdit()
+                    onPickSystemIcon(target)
+                },
+                onScrapeArtwork = {
+                    closeEdit()
+                    onScrapeSystemArtwork(target)
+                },
+                onResetDefault = {
+                    closeEdit()
+                    onResetSystemIcon(target)
+                },
+                onDismiss = closeEdit,
+            )
+        }
     }
 }
 
@@ -279,7 +281,7 @@ private fun SystemsSingleRowCarousel(
 }
 
 @Composable
-private fun SystemIconActionDialog(
+internal fun SystemIconActionDialog(
     platform: PlatformItem,
     onToggleFavorite: () -> Unit,
     onPickCustom: () -> Unit,

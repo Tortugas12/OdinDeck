@@ -17,12 +17,23 @@ import androidx.compose.ui.window.DialogProperties
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 
+internal fun formatSbsResolutionLabel(
+    widthPx: Int,
+    heightPx: Int,
+): String =
+    if (widthPx > 0 && heightPx > 0) {
+        "$widthPx×$heightPx"
+    } else {
+        "3840×1200"
+    }
+
 /** Pre-launch 2D (default) vs 3D SBS chooser shown when XR glasses are connected and the game is 3D-capable. */
 @Composable
 fun Launch3dModeDialog(
     game: GameItem,
     onLaunch: (use3dSbs: Boolean, rememberChoice: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    sbsResolutionLabel: String = "3840×1200",
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester(game.id)
@@ -50,7 +61,7 @@ fun Launch3dModeDialog(
                     onClick = { onLaunch(true, rememberChoice) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Launch in 3D SBS (3840×1080)")
+                    Text("Launch in 3D SBS ($sbsResolutionLabel)")
                 }
                 ConsoleToggleRow(
                     label = "Remember choice for this game",

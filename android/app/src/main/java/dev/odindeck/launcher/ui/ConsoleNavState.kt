@@ -50,6 +50,7 @@ data class ConsoleNavState(
     val tabStacks: Map<ConsoleTab, List<TabDestination>> = defaultTabStacks(),
     val showFilterBar: Boolean = false,
     val settingsSection: String? = null,
+    val returnToSettingsSection: String? = null,
     val lastTransitionForward: Boolean = true,
 ) {
     val currentTabStack: List<TabDestination>
@@ -291,7 +292,10 @@ object ConsoleNavReducer {
         )
     }
 
-    fun openBiosBrowser(state: ConsoleNavState): ConsoleNavState {
+    fun openBiosBrowser(
+        state: ConsoleNavState,
+        returnToSettingsSection: String? = null,
+    ): ConsoleNavState {
         val existing = state.currentTabStack
         val target = TabDestination.BiosBrowser
         val updatedStack = if (existing.lastOrNull() == target) existing else existing + target
@@ -299,11 +303,15 @@ object ConsoleNavReducer {
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),
             showFilterBar = false,
             settingsSection = null,
+            returnToSettingsSection = returnToSettingsSection,
             lastTransitionForward = true,
         )
     }
 
-    fun openGpuDriverManager(state: ConsoleNavState): ConsoleNavState {
+    fun openGpuDriverManager(
+        state: ConsoleNavState,
+        returnToSettingsSection: String? = null,
+    ): ConsoleNavState {
         val existing = state.currentTabStack
         val target = TabDestination.GpuDriverManager
         val updatedStack = if (existing.lastOrNull() == target) existing else existing + target
@@ -311,6 +319,7 @@ object ConsoleNavReducer {
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),
             showFilterBar = false,
             settingsSection = null,
+            returnToSettingsSection = returnToSettingsSection,
             lastTransitionForward = true,
         )
     }
@@ -323,6 +332,7 @@ object ConsoleNavReducer {
             settingsSection =
                 dev.odindeck.launcher.ui.settings.SettingsFocusReducer
                     .normalizeCategory(section),
+            returnToSettingsSection = null,
             showFilterBar = false,
             lastTransitionForward = true,
         )
@@ -381,10 +391,19 @@ object ConsoleNavReducer {
                     BackEffect.CLOSED_SETTINGS,
                 )
             state.currentTabStack.size > 1 -> {
+                val leaving = state.currentTabStack.lastOrNull()
                 val popped = state.currentTabStack.dropLast(1)
+                val restoreSettings =
+                    if (leaving == TabDestination.BiosBrowser || leaving == TabDestination.GpuDriverManager) {
+                        state.returnToSettingsSection
+                    } else {
+                        null
+                    }
                 BackResult(
                     state.copy(
                         tabStacks = state.tabStacks + (state.activeTab to popped),
+                        settingsSection = restoreSettings,
+                        returnToSettingsSection = if (restoreSettings != null) null else state.returnToSettingsSection,
                         lastTransitionForward = false,
                     ),
                     BackEffect.POPPED_SUBSCREEN,

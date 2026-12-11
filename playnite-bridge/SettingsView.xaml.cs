@@ -34,8 +34,8 @@ namespace OdinDeckPlayniteBridge
                 var udpPort = LanDiscoveryResponder.DiscoveryPort;
                 var psCommand =
                     $"Remove-NetFirewallRule -DisplayName 'OdinDeck Playnite Bridge*' -ErrorAction SilentlyContinue; " +
-                    $"New-NetFirewallRule -DisplayName 'OdinDeck Playnite Bridge (TCP)' -Direction Inbound -Protocol TCP -LocalPort {tcpPort} -Action Allow -Profile Any | Out-Null; " +
-                    $"New-NetFirewallRule -DisplayName 'OdinDeck Playnite Bridge Discovery (UDP)' -Direction Inbound -Protocol UDP -LocalPort {udpPort} -Action Allow -Profile Any | Out-Null";
+                    $"New-NetFirewallRule -DisplayName 'OdinDeck Playnite Bridge (TCP)' -Direction Inbound -Protocol TCP -LocalPort {tcpPort} -Action Allow -Profile Private -RemoteAddress LocalSubnet,100.64.0.0/10 | Out-Null; " +
+                    $"New-NetFirewallRule -DisplayName 'OdinDeck Playnite Bridge Discovery (UDP)' -Direction Inbound -Protocol UDP -LocalPort {udpPort} -Action Allow -Profile Private -RemoteAddress LocalSubnet,100.64.0.0/10 | Out-Null";
 
                 var psi = new ProcessStartInfo
                 {
@@ -50,7 +50,7 @@ namespace OdinDeckPlayniteBridge
                 proc?.WaitForExit(15000);
                 if (proc != null && proc.ExitCode == 0)
                 {
-                    viewModel.FirewallStatusText = $"Firewall rules added for TCP {tcpPort} & UDP {udpPort} (Profile: Any).";
+                    viewModel.FirewallStatusText = $"Firewall rules added for TCP {tcpPort} & UDP {udpPort} (Profile: Private, LAN & Tailscale only).";
                 }
                 else
                 {

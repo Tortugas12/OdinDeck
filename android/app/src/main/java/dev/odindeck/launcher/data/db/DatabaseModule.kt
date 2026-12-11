@@ -33,9 +33,10 @@ object DatabaseModule {
                 context,
                 OdinDeckDatabase::class.java,
                 "odindeck.db",
-            ).addMigrations(OdinDeckDatabase.MIGRATION_1_2)
-            .fallbackToDestructiveMigration(dropAllTables = true)
-            .build()
+            ).addMigrations(
+                OdinDeckDatabase.MIGRATION_1_2,
+                OdinDeckDatabase.MIGRATION_2_3,
+            ).build()
 
     @Provides
     fun providePlatformDao(db: OdinDeckDatabase): PlatformDao = db.platformDao()

@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,6 +56,7 @@ class InstalledAppsRepository
         private val pinnedKey = stringSetPreferencesKey("pinned_packages")
         private val hiddenKey = stringSetPreferencesKey("hidden_packages")
         private val categoryOverridesKey = stringPreferencesKey("category_overrides_json")
+        private val stringMapSerializer = MapSerializer(String.serializer(), String.serializer())
 
         fun observePinnedPackages(): Flow<Set<String>> = context.appsDataStore.data.map { prefs -> prefs[pinnedKey] ?: emptySet() }
 
@@ -91,7 +93,7 @@ class InstalledAppsRepository
                 val map = decodeCategoryOverrides(prefs[categoryOverridesKey]).toMutableMap()
                 map[packageName] = category
                 val rawMap = map.mapValues { it.value.name }
-                prefs[categoryOverridesKey] = json.encodeToString(rawMap)
+                prefs[categoryOverridesKey] = json.encodeToString(stringMapSerializer, rawMap)
             }
         }
 
@@ -150,7 +152,7 @@ class InstalledAppsRepository
             if (raw.isNullOrBlank()) return emptyMap()
             return runCatching {
                 json
-                    .decodeFromString<Map<String, String>>(raw)
+                    .decodeFromString(stringMapSerializer, raw)
                     .mapNotNull { (pkg, catName) ->
                         runCatching { AppCategory.valueOf(catName) }.getOrNull()?.let { pkg to it }
                     }.toMap()

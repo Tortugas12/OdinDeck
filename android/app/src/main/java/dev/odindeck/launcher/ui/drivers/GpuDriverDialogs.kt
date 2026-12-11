@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,7 +27,10 @@ import dev.odindeck.launcher.data.drivers.GpuDriverRelease
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.consoleDialogKeys
+import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 
 @Composable
 fun MultiTargetEmulatorPickerDialog(
@@ -39,11 +40,13 @@ fun MultiTargetEmulatorPickerDialog(
     onConfirm: (List<EmulatorDriverTarget>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val swapNintendo = LocalSwapNintendoButtons.current
     var selectedIds by remember(release.id, installedTargets) {
-        mutableStateOf(installedTargets.mapTo(mutableSetOf()) { it.id })
+        mutableStateOf(installedTargets.map { it.id }.toSet())
     }
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         title = { Text("Install ${release.tagName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,30 +72,18 @@ fun MultiTargetEmulatorPickerDialog(
                     ) {
                         items(installedTargets, key = { it.id }) { target ->
                             val checked = target.id in selectedIds
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = { isChecked ->
-                                        selectedIds =
-                                            if (isChecked) {
-                                                (selectedIds + target.id).toMutableSet()
-                                            } else {
-                                                (selectedIds - target.id).toMutableSet()
-                                            }
-                                    },
-                                )
-                                Column(modifier = Modifier.padding(start = 6.dp)) {
-                                    Text(target.displayName, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        target.relativeDriverDir,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            ConsoleToggleRow(
+                                label = "${target.displayName} (${target.relativeDriverDir})",
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selectedIds =
+                                        if (isChecked) {
+                                            selectedIds + target.id
+                                        } else {
+                                            selectedIds - target.id
+                                        }
+                                },
+                            )
                         }
                     }
                 }
@@ -122,9 +113,11 @@ fun SafDriversHandoffDialog(
     onLaunchEmulator: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val swapNintendo = LocalSwapNintendoButtons.current
     val targetPkg = handoff.targetEmulator?.packageNames?.firstOrNull()
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         title = { Text("Saved to Drivers/") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,9 +172,11 @@ fun GpuDriverFeedsDialog(
     onSelectUpdateCadence: (dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    val swapNintendo = LocalSwapNintendoButtons.current
     var customRepo by remember { mutableStateOf("") }
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         title = { Text("GitHub Driver Feeds & Updates") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,7 +185,7 @@ fun GpuDriverFeedsDialog(
                     onSelectUpdateCadence = onSelectUpdateCadence,
                 )
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 200.dp),
+                    modifier = Modifier.weight(1f, fill = false).heightIn(max = 220.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(feeds, key = { it.id }) { feed ->
@@ -199,23 +194,12 @@ fun GpuDriverFeedsDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
+                            ConsoleToggleRow(
+                                label = "${feed.displayName} (${feed.ownerRepo})",
+                                checked = feed.enabled,
                                 modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = feed.enabled,
-                                    onCheckedChange = { onToggleFeed(feed.id) },
-                                )
-                                Column {
-                                    Text(feed.displayName, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        feed.ownerRepo,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                                onCheckedChange = { onToggleFeed(feed.id) },
+                            )
                             if (!feed.isBuiltIn) {
                                 ConsoleOutlinedButton(onClick = { onRemoveFeed(feed.id) }) {
                                     Text("Remove")

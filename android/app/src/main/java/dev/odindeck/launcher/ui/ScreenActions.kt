@@ -95,6 +95,7 @@ data class GameDetailActions(
     val onSelectEmulator: (ResolvedEmulator) -> Unit = {},
     val onResetEmulatorToDefault: () -> Unit = {},
     val onToggle3dSbsCapable: () -> Unit = {},
+    val onLaunchIn3dSbs: () -> Unit = {},
     val onBack: () -> Unit,
 )
 

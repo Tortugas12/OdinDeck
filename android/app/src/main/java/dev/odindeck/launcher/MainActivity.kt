@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.InputDevice
@@ -105,6 +106,7 @@ class MainActivity : ComponentActivity() {
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private val openGpuDriverEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
+    private var lastExternalRefocusMs: Long = 0L
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
     private val notificationPermissionLauncher =
@@ -196,7 +198,6 @@ class MainActivity : ComponentActivity() {
         configureImmersiveEdgeToEdge(this)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
-        ensureNotificationPermission()
         companionRuntime.externalPluginBridge.start()
         companionRuntime.orchestrator.attachHostActivity(this)
         registerPresentationFactories()
@@ -210,8 +211,13 @@ class MainActivity : ComponentActivity() {
             runCatching { GpuDriverUpdateWorker.schedule(applicationContext, cadence) }
         }
         lifecycleScope.launch {
+            var notificationPrompted = false
             themePackRepository.observePreferences().collect { prefs ->
                 swapNintendoButtons = prefs.swapNintendoButtons
+                if (prefs.onboardingCompleted && !notificationPrompted) {
+                    notificationPrompted = true
+                    ensureNotificationPermission()
+                }
             }
         }
         lifecycleScope.launch {
@@ -219,7 +225,7 @@ class MainActivity : ComponentActivity() {
                 .map { it.isInGameOnExternalDisplay || it.isExternalMainActivityShowing }
                 .distinctUntilChanged()
                 .collect { externalOwnsFocus ->
-                    applyExternalGameTouchOnlyWindowMode(externalOwnsFocus)
+                    applyExternalGameTouchOnlyWindowMode()
                     if (!externalOwnsFocus) {
                         focusRecoveryEvents.tryEmit(Unit)
                     }
@@ -243,6 +249,7 @@ class MainActivity : ComponentActivity() {
                     telemetryReader = telemetryReader,
                     retroArchUdpClient = companionRuntime.retroArchUdpClient,
                     installedAppsRepository = installedAppsRepository,
+                    mediaController = companionRuntime.mediaController,
                 )
             }
         }
@@ -317,32 +324,32 @@ class MainActivity : ComponentActivity() {
                 isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId)
             ) {
                 companionRuntime.orchestrator.endExternalDisplaySession()
-                applyExternalGameTouchOnlyWindowMode(false)
+                applyExternalGameTouchOnlyWindowMode()
                 focusRecoveryEvents.tryEmit(Unit)
             } else if (snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing) {
-                applyExternalGameTouchOnlyWindowMode(true)
-                companionRuntime.companionAppLauncher.refocusActiveMainDisplay()
+                applyExternalGameTouchOnlyWindowMode()
             } else {
                 focusRecoveryEvents.tryEmit(Unit)
             }
         }
     }
 
-    private fun applyExternalGameTouchOnlyWindowMode(touchOnly: Boolean) {
-        if (touchOnly) {
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
-            )
-            window.decorView.isFocusable = false
-            window.decorView.isFocusableInTouchMode = false
-        } else {
-            window.clearFlags(
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
-            )
-            window.decorView.isFocusable = true
-            window.decorView.isFocusableInTouchMode = true
+    private fun applyExternalGameTouchOnlyWindowMode() {
+        // Keep Display 0 window focusable at all times to prevent 5s InputDispatcher ANRs;
+        // stray Display 0 gamepad events are routed or consumed in dispatchKeyEvent/dispatchGenericMotionEvent.
+        window.clearFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+        )
+        window.decorView.isFocusable = true
+        window.decorView.isFocusableInTouchMode = true
+    }
+
+    private fun maybeRefocusExternalDisplay(repeatCount: Int = 0) {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!shouldThrottleExternalRefocus(nowMs, lastExternalRefocusMs, repeatCount)) {
+            lastExternalRefocusMs = nowMs
+            companionRuntime.companionAppLauncher.refocusActiveMainDisplay()
         }
     }
 
@@ -432,6 +439,18 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (snapshot.isInGameOnExternalDisplay) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
+            }
+            return true
+        }
+        if (companionRuntime.orchestrator.hasActiveExternalMainPresentation() &&
+            companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)
+        ) {
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
             focusRecoveryEvents.tryEmit(Unit)
         }
@@ -466,6 +485,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (snapshot.isInGameOnExternalDisplay) {
+            if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                maybeRefocusExternalDisplay()
+                return true
+            }
+        }
         if (ev.action == MotionEvent.ACTION_MOVE &&
             (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
             isAnalogStickDeflected(
@@ -542,5 +568,14 @@ internal fun isHostActivityOnExternalDisplay(
     hostDisplayId: Int,
     externalDisplayId: Int?,
 ): Boolean = externalDisplayId != null && hostDisplayId == externalDisplayId
+
+internal const val EXTERNAL_REFOCUS_COOLDOWN_MS = 500L
+
+internal fun shouldThrottleExternalRefocus(
+    nowMs: Long,
+    lastRefocusMs: Long,
+    repeatCount: Int = 0,
+    cooldownMs: Long = EXTERNAL_REFOCUS_COOLDOWN_MS,
+): Boolean = repeatCount > 0 || (lastRefocusMs > 0L && (nowMs - lastRefocusMs) in 0 until cooldownMs)
 
 private const val NO_DISPLAY = -1

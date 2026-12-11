@@ -12,6 +12,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowInsetsCompat
@@ -52,7 +53,6 @@ class ExternalMainPresentation(
         super.onCreate(savedInstanceState)
         savedStateRegistryController.performRestore(savedInstanceState)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveFullscreen()
         val view =
             ComposeView(context).apply {
@@ -69,6 +69,13 @@ class ExternalMainPresentation(
                     ) {
                         if (sessionBus != null) {
                             val companionState by sessionBus.state.collectAsStateWithLifecycle()
+                            LaunchedEffect(companionState.isInGameOnExternalDisplay) {
+                                if (companionState.isInGameOnExternalDisplay) {
+                                    window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                } else {
+                                    window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                }
+                            }
                             SbsStereoViewport(
                                 active =
                                     resolveSbsViewportActive(
@@ -89,19 +96,43 @@ class ExternalMainPresentation(
         setContentView(view)
     }
 
+    private var isDestroyed = false
+
     override fun onStart() {
         super.onStart()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        composeView?.requestFocus()
+        if (!isDestroyed) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            composeView?.requestFocus()
+        }
     }
 
     override fun onStop() {
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-        composeView = null
+        if (!isDestroyed) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
         super.onStop()
+    }
+
+    override fun dismiss() {
+        markDestroyedOnce()
+        super.dismiss()
+    }
+
+    override fun onDetachedFromWindow() {
+        markDestroyedOnce()
+        super.onDetachedFromWindow()
+    }
+
+    private fun markDestroyedOnce() {
+        if (isDestroyed) return
+        isDestroyed = true
+        window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        }
+        composeView = null
     }
 
     fun dispatchForwardedKeyEvent(event: KeyEvent): Boolean = composeView?.dispatchKeyEvent(event) == true

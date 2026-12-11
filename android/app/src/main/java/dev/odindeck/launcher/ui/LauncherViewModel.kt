@@ -187,6 +187,12 @@ class LauncherViewModel
             }.flowOn(Dispatchers.Default)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+        val hasLoadedInitialLibrary: StateFlow<Boolean> =
+            gameDao
+                .observeAllVisible()
+                .map { true }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
         val allGames: StateFlow<List<GameItem>> =
             combine(
                 gameDao.observeAllVisible(),

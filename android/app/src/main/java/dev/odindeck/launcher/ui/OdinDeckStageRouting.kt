@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
+import dev.odindeck.launcher.core.model.SmartCollectionType
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.home.HomeScreen
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
@@ -206,12 +207,14 @@ private fun HomeStage(
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
+    val hasLoadedInitialLibrary by deps.launcherViewModel.hasLoadedInitialLibrary.collectAsStateWithLifecycle()
     HomeScreen(
         recentGames = recentGames,
         favoriteGames = favoriteGames,
         installedApps = apps,
         homeStats = homeStats,
         isSyncing = isSyncing,
+        hasLoadedInitialLibrary = hasLoadedInitialLibrary,
         collections = collections,
         favoritePlatforms = favoritePlatforms,
         actions =
@@ -393,7 +396,8 @@ private fun SpatialHomeStage(
             XrHomeCategory.FAVORITES -> favoriteGames.map { XrCarouselItem.Game(it) }
             XrHomeCategory.PLATFORMS -> favoritePlatforms.map { XrCarouselItem.Platform(it) }
             XrHomeCategory.COLLECTIONS ->
-                collections.map { XrCarouselItem.Collection(it.id, it.name, it.gameIds.size) }
+                SmartCollectionType.entries.map { XrCarouselItem.Collection(it.id, it.label, 0) } +
+                    collections.map { XrCarouselItem.Collection(it.id, it.name, it.gameIds.size) }
         }
     val focusedItem = items.getOrNull(focusedIndex)
     val heroUrl = (focusedItem as? XrCarouselItem.Game)?.game?.effectiveHero

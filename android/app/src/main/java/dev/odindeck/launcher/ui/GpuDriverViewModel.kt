@@ -19,13 +19,17 @@ import dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence
 import dev.odindeck.launcher.data.drivers.GpuDriverUpdateWorker
 import dev.odindeck.launcher.data.drivers.GpuHardwareDetector
 import dev.odindeck.launcher.data.drivers.GpuHardwareInfo
+import dev.odindeck.launcher.data.drivers.resolveSafeChildFile
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -128,40 +132,55 @@ class GpuDriverViewModel
     ) : ViewModel() {
         private val mutableState = MutableStateFlow(GpuDriverUiState())
         val uiState: StateFlow<GpuDriverUiState> = mutableState.asStateFlow()
+        private var refreshJob: Job? = null
 
         init {
             refresh()
         }
 
         fun refresh() {
-            viewModelScope.launch {
-                mutableState.update { it.copy(isLoading = true, statusMessage = null) }
-                val prefs = prefsRepo.observePreferences().first()
-                val cadence =
-                    GpuDriverUpdateCadence.entries.firstOrNull {
-                        it.name.equals(prefs.gpuDriverUpdateCadence, ignoreCase = true)
-                    } ?: GpuDriverUpdateCadence.DAILY
-                val hardware = hardwareDetector.detect()
-                val feeds = feedRepository.getFeeds()
-                val history = installer.getInstallHistory()
-                val targets = installer.detectInstalledTargets()
-                val privileged = installer.hasPrivilegedAccess()
-                val fetched = feedRepository.fetchAllReleases(hardware)
-                mutableState.update {
-                    it.copy(
-                        hardware = hardware,
-                        feeds = feeds,
-                        installHistory = history,
-                        installedTargets = targets,
-                        hasPrivilegedAccess = privileged,
-                        safFolderConfigured = !prefs.gpuDriverSafTreeUri.isNullOrBlank(),
-                        updateCadence = cadence,
-                        releases = fetched.releases,
-                        rateLimited = fetched.rateLimited,
-                        isLoading = false,
-                    )
+            refreshJob?.cancel()
+            refreshJob =
+                viewModelScope.launch {
+                    mutableState.update { it.copy(isLoading = true, statusMessage = null) }
+                    val snapshot =
+                        withContext(Dispatchers.IO) {
+                            val hardware = hardwareDetector.detect()
+                            val feeds = feedRepository.getFeeds()
+                            val history = installer.getInstallHistory()
+                            val targets = installer.detectInstalledTargets()
+                            val privileged = installer.hasPrivilegedAccess()
+                            val fetched = feedRepository.fetchAllReleases(hardware)
+                            GpuDriverRefreshSnapshot(
+                                hardware = hardware,
+                                feeds = feeds,
+                                history = history,
+                                targets = targets,
+                                privileged = privileged,
+                                releases = fetched.releases,
+                                rateLimited = fetched.rateLimited,
+                            )
+                        }
+                    val prefs = prefsRepo.observePreferences().first()
+                    val cadence =
+                        GpuDriverUpdateCadence.entries.firstOrNull {
+                            it.name.equals(prefs.gpuDriverUpdateCadence, ignoreCase = true)
+                        } ?: GpuDriverUpdateCadence.DAILY
+                    mutableState.update {
+                        it.copy(
+                            hardware = snapshot.hardware,
+                            feeds = snapshot.feeds,
+                            installHistory = snapshot.history,
+                            installedTargets = snapshot.targets,
+                            hasPrivilegedAccess = snapshot.privileged,
+                            safFolderConfigured = !prefs.gpuDriverSafTreeUri.isNullOrBlank(),
+                            updateCadence = cadence,
+                            releases = snapshot.releases,
+                            rateLimited = snapshot.rateLimited,
+                            isLoading = false,
+                        )
+                    }
                 }
-            }
         }
 
         fun selectFilter(tab: DriverFilterTab) {
@@ -202,8 +221,9 @@ class GpuDriverViewModel
 
         fun downloadOnly(release: GpuDriverRelease) {
             viewModelScope.launch {
+                refreshJob?.join()
                 mutableState.update { it.copy(busyReleaseId = release.id, statusMessage = null) }
-                val destZip = File(context.cacheDir, "gpu_driver_dl/${release.assetName}")
+                val destZip = resolveSafeChildFile(File(context.cacheDir, "gpu_driver_dl"), release.assetName)
                 val zipFile =
                     feedRepository.downloadDriverZip(release, destZip).getOrElse { err ->
                         mutableState.update {
@@ -242,7 +262,7 @@ class GpuDriverViewModel
                 mutableState.update {
                     it.copy(pendingTargetPickerRelease = null, busyReleaseId = release.id, statusMessage = null)
                 }
-                val destZip = File(context.cacheDir, "gpu_driver_dl/${release.assetName}")
+                val destZip = resolveSafeChildFile(File(context.cacheDir, "gpu_driver_dl"), release.assetName)
                 val downloadResult = feedRepository.downloadDriverZip(release, destZip)
                 val zipFile =
                     downloadResult.getOrElse { err ->
@@ -361,3 +381,13 @@ class GpuDriverViewModel
             }
         }
     }
+
+private data class GpuDriverRefreshSnapshot(
+    val hardware: GpuHardwareInfo,
+    val feeds: List<GpuDriverFeed>,
+    val history: List<GpuDriverInstallRecord>,
+    val targets: List<EmulatorDriverTarget>,
+    val privileged: Boolean,
+    val releases: List<GpuDriverRelease>,
+    val rateLimited: Boolean,
+)

@@ -128,7 +128,9 @@ class RootLibsuAdapter
 @Singleton
 class ShizukuAdapter
     @Inject
-    constructor() : SaveStorageAdapter {
+    constructor(
+        internal val fileClient: ShizukuFileServiceClient,
+    ) : SaveStorageAdapter {
         override val tier: SaveAccessTier = SaveAccessTier.SHIZUKU
 
         override fun isAvailable(): Boolean =
@@ -148,30 +150,16 @@ class ShizukuAdapter
                 }
             }.getOrDefault(false)
 
-        override fun exists(path: String): Boolean = File(path).exists()
+        override fun exists(path: String): Boolean = if (!isAvailable()) false else fileClient.exists(path)
 
-        override fun lastModified(path: String): Long = File(path).lastModified()
+        override fun lastModified(path: String): Long = if (!isAvailable()) 0L else fileClient.lastModified(path)
 
-        override fun readBytes(path: String): ByteArray? =
-            runCatching {
-                if (!isAvailable()) return null
-                val file = File(path)
-                if (file.exists() && file.canRead()) file.readBytes() else null
-            }.getOrNull()
+        override fun readBytes(path: String): ByteArray? = if (!isAvailable()) null else fileClient.readBytes(path)
 
         override fun writeBytesAtomically(
             path: String,
             bytes: ByteArray,
-        ): Boolean =
-            runCatching {
-                if (!isAvailable()) return false
-                val target = File(path)
-                target.parentFile?.mkdirs()
-                val tmp = File(target.parentFile, "${target.name}.odindeck.tmp")
-                tmp.writeBytes(bytes)
-                if (target.exists()) target.delete()
-                tmp.renameTo(target)
-            }.getOrDefault(false)
+        ): Boolean = if (!isAvailable()) false else fileClient.writeBytesAtomically(path, bytes)
     }
 
 @Singleton

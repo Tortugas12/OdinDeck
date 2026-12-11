@@ -2,10 +2,9 @@ package dev.odindeck.launcher.ui.companion
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -82,12 +81,12 @@ fun SbsStereoViewport(
     val density = LocalDensity.current
     val halfPlaneDisparitiesPx =
         remember(depthStep, density) {
-            SbsDepthPlane.entries.map { plane ->
-                with(density) { (resolveSbsPlaneDisparityDp(plane, depthStep) / 2f).dp.toPx() }
+            val planes = SbsDepthPlane.entries
+            FloatArray(planes.size) { index ->
+                with(density) { (resolveSbsPlaneDisparityDp(planes[index], depthStep) / 2f).dp.toPx() }
             }
         }
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        val eyeWidth = maxWidth / 2
+    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         Box(
             modifier =
                 Modifier
@@ -98,6 +97,7 @@ fun SbsStereoViewport(
                         controller.isCompositingOuter = true
                         drawContent()
                         controller.isCompositingOuter = false
+                        controller.rebuildPlaneBuckets()
                         val halfW = size.width / 2f
                         drawStereoEye(
                             clipLeft = 0f,
@@ -122,7 +122,7 @@ fun SbsStereoViewport(
             Box(
                 modifier =
                     Modifier
-                        .width(eyeWidth)
+                        .fillMaxWidth(0.5f)
                         .fillMaxHeight()
                         .onGloballyPositioned { controller.viewportCoordinates = it }
                         .drawWithContent {
@@ -146,19 +146,23 @@ private fun DrawScope.drawStereoEye(
     clipRight: Float,
     eyeOffsetX: Float,
     disparitySign: Float,
-    halfPlaneDisparitiesPx: List<Float>,
+    halfPlaneDisparitiesPx: FloatArray,
     controller: SbsStereoLayerController,
     fallbackLayer: GraphicsLayer,
 ) {
+    val planes = SbsDepthPlane.entries
     clipRect(left = clipLeft, top = 0f, right = clipRight, bottom = size.height) {
-        SbsDepthPlane.entries.forEach { plane ->
-            val planeShift = disparitySign * halfPlaneDisparitiesPx[plane.ordinal]
+        for (p in 0 until planes.size) {
+            val plane = planes[p]
+            val planeShift = disparitySign * halfPlaneDisparitiesPx[p]
             if (plane == SbsDepthPlane.BACKGROUND_ROWS) {
                 translate(left = eyeOffsetX + planeShift) {
                     drawLayer(fallbackLayer)
                 }
             }
-            controller.entriesFor(plane).forEach { entry ->
+            val bucket = controller.bucketFor(plane)
+            for (i in 0 until bucket.size) {
+                val entry = bucket[i]
                 val offset = controller.resolveOffsetInViewport(entry.childCoordinates)
                 translate(
                     left = eyeOffsetX + planeShift + offset.x,

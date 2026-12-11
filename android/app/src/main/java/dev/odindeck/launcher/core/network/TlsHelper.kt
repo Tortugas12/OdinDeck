@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
@@ -37,7 +38,22 @@ object TlsHelper {
             }
         return builder
             .sslSocketFactory(sslContext.socketFactory, trustManager)
-            .hostnameVerifier(HostnameVerifier { _, _ -> true })
+            .hostnameVerifier(
+                HostnameVerifier { hostname, session ->
+                    isLanOrLocalHost(hostname) ||
+                        HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session)
+                },
+            )
+    }
+
+    /** Returns true only for loopback, `.local`, RFC1918 private IPv4, or Tailscale CGNAT IPv4 hosts. */
+    fun isLanOrLocalHost(host: String): Boolean {
+        val normalized = host.trim().trimStart('[').trimEnd(']')
+        if (normalized.isEmpty()) return false
+        return normalized.equals("localhost", ignoreCase = true) ||
+            normalized.endsWith(".local", ignoreCase = true) ||
+            isPrivateIpv4(normalized) ||
+            EndpointResolver.isTailscaleIpv4(normalized)
     }
 
     /**
@@ -52,12 +68,7 @@ object TlsHelper {
             return listOf(trimmed)
         }
         val hostPart = trimmed.substringBefore('/').substringBefore(':')
-        val isLanOrLocal =
-            hostPart.equals("localhost", ignoreCase = true) ||
-                hostPart.endsWith(".local", ignoreCase = true) ||
-                isPrivateIpv4(hostPart) ||
-                EndpointResolver.isTailscaleIpv4(hostPart)
-        return if (isLanOrLocal) {
+        return if (isLanOrLocalHost(hostPart)) {
             listOf("http://$trimmed", "https://$trimmed")
         } else {
             listOf("https://$trimmed", "http://$trimmed")

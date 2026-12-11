@@ -11,12 +11,15 @@ import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.AbstractComposeView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -46,6 +49,8 @@ import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -88,6 +93,7 @@ class ExternalMainActivity : ComponentActivity() {
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var autoRouteEnabled: Boolean = true
+    private var hostedDisplayId: Int = Display.DEFAULT_DISPLAY
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
     private val pickRomFolderLauncher =
@@ -110,6 +116,16 @@ class ExternalMainActivity : ComponentActivity() {
             }
         }
 
+    private val pickDriversFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                safHelper.persistTreePermission(uri)
+                settingsViewModel.updatePreferences {
+                    it.copy(gpuDriverSafTreeUri = uri.toString())
+                }
+            }
+        }
+
     private val pickSystemIconLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             val target = pendingSystemIconTarget ?: return@registerForActivityResult
@@ -120,13 +136,12 @@ class ExternalMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureImmersiveEdgeToEdge(this)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
-        val hostedDisplayId = currentDisplayId()
+        hostedDisplayId = currentDisplayId()
         launcherViewModel.bindCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
-        companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId)
+        companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId, this)
 
         lifecycleScope.launch {
             themePackRepository.observePreferences().collect { prefs ->
@@ -139,21 +154,38 @@ class ExternalMainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             companionRuntime.sessionBus.state.collect { state ->
+                if (state.isInGameOnExternalDisplay) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
                 if (shouldFinishExternalMainActivity(state, hostedDisplayId, autoRouteEnabled)) {
                     finishSafely()
                 }
             }
         }
 
+        val sessionBus = companionRuntime.sessionBus
+        val initialSbsSlice =
+            sessionBus.state.value.let {
+                Triple(it.isSession3dSbsActive, it.isExternalDisplaySbsWide, it.xrSbsUiDepthStep)
+            }
+
         setContent {
-            val companionState by companionRuntime.sessionBus.state.collectAsStateWithLifecycle()
+            val sbsSlice by
+                remember(sessionBus) {
+                    sessionBus.state
+                        .map { Triple(it.isSession3dSbsActive, it.isExternalDisplaySbsWide, it.xrSbsUiDepthStep) }
+                        .distinctUntilChanged()
+                }.collectAsStateWithLifecycle(initialValue = initialSbsSlice)
+            val (is3dSbsActive, isExternalDisplaySbsWide, xrSbsUiDepthStep) = sbsSlice
             SbsStereoViewport(
                 active =
                     resolveSbsViewportActive(
-                        is3dSbsActive = companionState.isSession3dSbsActive,
-                        isExternalDisplaySbsWide = companionState.isExternalDisplaySbsWide,
+                        is3dSbsActive = is3dSbsActive,
+                        isExternalDisplaySbsWide = isExternalDisplaySbsWide,
                     ),
-                depthStep = companionState.xrSbsUiDepthStep,
+                depthStep = xrSbsUiDepthStep,
             ) {
                 OdinDeckAppHost(
                     gamepadActions = gamepadActions,
@@ -169,6 +201,7 @@ class ExternalMainActivity : ComponentActivity() {
                     onPickRomFolder = { pickRomFolderLauncher.launch(null) },
                     onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
                     onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                    onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
                     onPickSystemIcon = { platformId, slug ->
                         pendingSystemIconTarget = platformId to slug
                         pickSystemIconLauncher.launch(arrayOf("image/*"))
@@ -201,8 +234,16 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        pendingSystemIconTarget = null
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         companionRuntime.sessionBus.releaseCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
-        companionRuntime.orchestrator.onExternalMainActivityDetached(currentDisplayId())
+        companionRuntime.orchestrator.onExternalMainActivityDetached(hostedDisplayId, this)
+        findViewById<ViewGroup>(android.R.id.content)?.let { contentRoot ->
+            for (i in 0 until contentRoot.childCount) {
+                (contentRoot.getChildAt(i) as? AbstractComposeView)?.disposeComposition()
+            }
+            contentRoot.removeAllViews()
+        }
         super.onDestroy()
     }
 

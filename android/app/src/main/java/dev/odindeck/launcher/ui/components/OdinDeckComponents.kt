@@ -41,14 +41,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -56,11 +59,13 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -115,6 +120,9 @@ fun resolveTileVisualState(isInstalled: Boolean): TileVisualState =
         TileVisualState(saturation = 0f, alpha = 0.48f, showCloudBadge = true)
     }
 
+private const val HERO_BLUR_DECODE_WIDTH = 480
+private const val HERO_BLUR_DECODE_HEIGHT = 270
+
 @Composable
 fun HeroBackdrop(
     heroUrlFlow: StateFlow<String?>,
@@ -138,8 +146,17 @@ fun HeroBackdrop(
             label = "hero_crossfade",
         ) { url ->
             if (!url.isNullOrBlank()) {
+                val context = LocalContext.current
+                val request =
+                    remember(url, context) {
+                        ImageRequest
+                            .Builder(context)
+                            .data(url)
+                            .size(HERO_BLUR_DECODE_WIDTH, HERO_BLUR_DECODE_HEIGHT)
+                            .build()
+                    }
                 AsyncImage(
-                    model = url,
+                    model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier =
@@ -180,22 +197,21 @@ fun SquareGameTile(
     val pack = LocalThemePack.current
     val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    LaunchedEffect(isFocused) {
-        if (isFocused) onFocused()
-    }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.055f else 1.0f,
-        animationSpec = OdinDeckMotion.focusScaleSpring,
-        label = "tile_scale",
-    )
-    val elevation by animateDpAsState(
-        targetValue = if (isFocused) 16.dp else 3.dp,
-        animationSpec = OdinDeckMotion.focusElevationSpring,
-        label = "tile_elev",
-    )
+    var isFocused by remember { mutableStateOf(false) }
+    val scaleState =
+        animateFloatAsState(
+            targetValue = if (isFocused) 1.055f else 1.0f,
+            animationSpec = OdinDeckMotion.focusScaleSpring,
+            label = "tile_scale",
+        )
+    val elevationState =
+        animateDpAsState(
+            targetValue = if (isFocused) 16.dp else 3.dp,
+            animationSpec = OdinDeckMotion.focusElevationSpring,
+            label = "tile_elev",
+        )
     val cornerRadius = pack.cardCornerRadiusDp.dp
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val colorFilter =
         remember(visual.saturation) {
             if (visual.saturation < 1f) {
@@ -209,8 +225,14 @@ fun SquareGameTile(
         modifier =
             modifier
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scaleState.value
+                    scaleY = scaleState.value
+                }.onFocusChanged { focusState ->
+                    val focused = focusState.isFocused
+                    if (focused != isFocused) {
+                        isFocused = focused
+                        if (focused) onFocused()
+                    }
                 }.consoleClickable(
                     interactionSource = interactionSource,
                     onClick = onClick,
@@ -218,39 +240,15 @@ fun SquareGameTile(
                     focusRequester = focusRequester,
                 ),
     ) {
-        Surface(
+        SquareTileArtwork(
+            game = game,
+            visual = visual,
+            colorFilter = colorFilter,
             shape = shape,
-            tonalElevation = elevation,
-            shadowElevation = elevation,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .consoleFocusRing(
-                        isFocused = isFocused,
-                        cornerRadius = cornerRadius,
-                        primaryColor = MaterialTheme.colorScheme.primary,
-                        secondaryColor = MaterialTheme.colorScheme.secondary,
-                    ),
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val cover = game.effectiveCover
-                if (!cover.isNullOrBlank()) {
-                    AsyncImage(
-                        model = cover,
-                        contentDescription = game.title,
-                        contentScale = ContentScale.Crop,
-                        colorFilter = colorFilter,
-                        modifier = Modifier.fillMaxSize().alpha(visual.alpha),
-                    )
-                } else {
-                    PlaceholderCoverArt(game = game, alpha = visual.alpha)
-                }
-
-                TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
-            }
-        }
+            cornerRadius = cornerRadius,
+            isFocused = isFocused,
+            elevationState = elevationState,
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             text = game.title,
@@ -260,6 +258,54 @@ fun SquareGameTile(
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun SquareTileArtwork(
+    game: GameItem,
+    visual: TileVisualState,
+    colorFilter: ColorFilter?,
+    shape: RoundedCornerShape,
+    cornerRadius: androidx.compose.ui.unit.Dp,
+    isFocused: Boolean,
+    elevationState: androidx.compose.runtime.State<androidx.compose.ui.unit.Dp>,
+) {
+    Surface(
+        shape = shape,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .graphicsLayer {
+                    shadowElevation = elevationState.value.toPx()
+                    this.shape = shape
+                    clip = false
+                }.consoleFocusRing(
+                    isFocused = isFocused,
+                    cornerRadius = cornerRadius,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val cover = game.effectiveCover
+            if (!cover.isNullOrBlank()) {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = colorFilter,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = visual.alpha },
+                )
+            } else {
+                PlaceholderCoverArt(game = game, alpha = visual.alpha)
+            }
+            TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
+        }
     }
 }
 
@@ -279,7 +325,7 @@ private fun PlaceholderCoverArt(
                             MaterialTheme.colorScheme.surface,
                         ),
                     ),
-                ).alpha(alpha)
+                ).graphicsLayer { this.alpha = alpha }
                 .padding(12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -313,11 +359,35 @@ private fun TileOverlayBadges(
     showCloudBadge: Boolean,
 ) {
     Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        TileTopStartBadges(game = game, modifier = Modifier.align(Alignment.TopStart))
+        TileTopEndBadges(
+            game = game,
+            showCloudBadge = showCloudBadge,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+        TileBottomOverlayRow(
+            game = game,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun TileTopEndBadges(
+    game: GameItem,
+    showCloudBadge: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         if (showCloudBadge) {
             Surface(
                 shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.72f),
-                modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
+                modifier = Modifier.size(28.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -329,53 +399,72 @@ private fun TileOverlayBadges(
                 }
             }
         }
-        TileTopStartBadges(game = game, modifier = Modifier.align(Alignment.TopStart))
-        if (game.playtimeSeconds > 0L) {
+        if (LocalShowSystemBadgeOnTiles.current && game.platformSlug.isNotBlank()) {
+            SystemMiniBadge(
+                slug = game.platformSlug,
+                isInstalled = game.isInstalled,
+                iconPack = dev.odindeck.launcher.ui.input.LocalSystemIconPack.current,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TileBottomOverlayRow(
+    game: GameItem,
+    modifier: Modifier = Modifier,
+) {
+    val hasPlaytime = game.playtimeSeconds > 0L
+    val hasRa = LocalShowRetroAchievements.current && game.raTotalCount > 0
+    if (!hasPlaytime && !hasRa) return
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (hasPlaytime) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = Color.Black.copy(alpha = 0.74f),
-                modifier = Modifier.align(Alignment.BottomStart),
+                modifier = Modifier.weight(1f, fill = false),
             ) {
                 Text(
                     text = ParsingUtils.formatPlaytime(game.playtimeSeconds),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
+        } else {
+            Spacer(Modifier.width(0.dp))
         }
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (LocalShowSystemBadgeOnTiles.current && game.platformSlug.isNotBlank()) {
-                SystemMiniBadge(
-                    slug = game.platformSlug,
-                    isInstalled = game.isInstalled,
-                    iconPack = dev.odindeck.launcher.ui.input.LocalSystemIconPack.current,
-                )
-            }
-            if (LocalShowRetroAchievements.current && game.raTotalCount > 0) {
-                Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.7f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = "RetroAchievements",
-                            tint = Color(0xFFFFD54F),
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        Text(
-                            text = "${game.raEarnedCount}/${game.raTotalCount}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                        )
-                    }
+        if (hasRa) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.7f),
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "RetroAchievements",
+                        tint = Color(0xFFFFD54F),
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = "${game.raEarnedCount}/${game.raTotalCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -625,7 +714,7 @@ fun GamepadHintBar(
         ) {
             if (layout.leftPinned.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     layout.leftPinned.forEach { hint ->
@@ -637,6 +726,7 @@ fun GamepadHintBar(
                 modifier =
                     Modifier
                         .weight(1f)
+                        .clipToBounds()
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -648,7 +738,7 @@ fun GamepadHintBar(
             }
             if (layout.rightPinned.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     layout.rightPinned.forEach { hint ->
@@ -694,6 +784,8 @@ private fun GamepadHintItem(
                 text = hint.label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
                 modifier =
                     Modifier
                         .heightIn(min = 32.dp)
@@ -728,6 +820,8 @@ private fun GamepadHintItem(
                 text = hint.label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -758,6 +852,8 @@ private fun GamepadKeycapBadge(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
         )
     }

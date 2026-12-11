@@ -7,6 +7,7 @@ package dev.odindeck.launcher.core.model
 object PlatformCanonicalizer {
     private const val CANONICAL_ID_PREFIX = "canonical_"
     private const val LOCAL_PREFIX = "local_"
+    private val SLUG_SEPARATOR_REGEX = Regex("""[\s_-]+""")
 
     private val SLUG_ALIASES: Map<String, String> =
         mapOf(
@@ -148,7 +149,7 @@ object PlatformCanonicalizer {
                 .lowercase()
                 .removePrefix(CANONICAL_ID_PREFIX)
                 .removePrefix(LOCAL_PREFIX)
-        val cleaned = trimmed.replace(Regex("""[\s_-]+"""), "")
+        val cleaned = trimmed.replace(SLUG_SEPARATOR_REGEX, "")
         return SLUG_ALIASES[cleaned] ?: trimmed
     }
 

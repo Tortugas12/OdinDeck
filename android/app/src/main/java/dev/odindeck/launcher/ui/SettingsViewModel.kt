@@ -49,7 +49,7 @@ data class RommConnectionUiState(
     val baseUrl: String = "",
     val tailscaleUrl: String = "",
     val username: String = "",
-    val trustSelfSigned: Boolean = true,
+    val trustSelfSigned: Boolean = false,
     val lastSyncAt: Long = 0L,
     val isChecking: Boolean = false,
     val statusError: String? = null,
@@ -175,7 +175,7 @@ class SettingsViewModel
                     baseUrl = config?.baseUrl.orEmpty(),
                     tailscaleUrl = tailscaleUrl,
                     username = config?.username.orEmpty(),
-                    trustSelfSigned = config?.trustSelfSignedCerts ?: true,
+                    trustSelfSigned = config?.trustSelfSignedCerts ?: false,
                     lastSyncAt = config?.lastSyncAt ?: 0L,
                     isChecking = isChecking,
                     statusError = error,
@@ -611,19 +611,21 @@ class SettingsViewModel
             platformSlug: String,
             gameId: String,
         ): kotlinx.coroutines.flow.Flow<GameEmulatorUiState> =
-            emulatorRegistry.observeOverrides().map {
-                val active = emulatorRegistry.resolveForGame(platformSlug, gameId)
-                val gameOverride = emulatorRegistry.getGameOverride(gameId)
-                val compatible = emulatorRegistry.getCandidateEmulatorsForPlatform(platformSlug)
-                val defaultEmu = compatible.firstOrNull { it.isInstalled } ?: compatible.firstOrNull()
-                GameEmulatorUiState(
-                    activeEmulator = active,
-                    defaultEmulator = defaultEmu,
-                    isGameOverride = gameOverride != null,
-                    compatibleEmulators = compatible,
-                    otherInstalledEmulators = emulatorRegistry.getOtherInstalledEmulators(platformSlug),
-                )
-            }
+            emulatorRegistry
+                .observeOverrides()
+                .map {
+                    val active = emulatorRegistry.resolveForGame(platformSlug, gameId)
+                    val gameOverride = emulatorRegistry.getGameOverride(gameId)
+                    val compatible = emulatorRegistry.getCandidateEmulatorsForPlatform(platformSlug)
+                    val defaultEmu = compatible.firstOrNull { it.isInstalled } ?: compatible.firstOrNull()
+                    GameEmulatorUiState(
+                        activeEmulator = active,
+                        defaultEmulator = defaultEmu,
+                        isGameOverride = gameOverride != null,
+                        compatibleEmulators = compatible,
+                        otherInstalledEmulators = emulatorRegistry.getOtherInstalledEmulators(platformSlug),
+                    )
+                }.flowOn(Dispatchers.IO)
 
         fun updateGameEmulatorOverride(
             game: dev.odindeck.launcher.core.model.GameItem,
