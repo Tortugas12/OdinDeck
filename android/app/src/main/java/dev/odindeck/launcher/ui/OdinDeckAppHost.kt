@@ -107,6 +107,7 @@ fun OdinDeckAppHost(
     launcherViewModel: LauncherViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     streamingServicesViewModel: StreamingServicesViewModel = hiltViewModel(),
+    jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel = hiltViewModel(),
 ) {
     val preferencesLoaded by settingsViewModel.preferencesLoaded.collectAsStateWithLifecycle()
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -132,6 +133,7 @@ fun OdinDeckAppHost(
             launcherViewModel = launcherViewModel,
             settingsViewModel = settingsViewModel,
             streamingServicesViewModel = streamingServicesViewModel,
+            jellyfinViewModel = jellyfinViewModel,
         )
     val couchModeActive by
         remember(launcherViewModel) {
@@ -164,6 +166,7 @@ private fun OdinDeckLoadedHost(
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
     val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
+    val (activePlaybackPlan, activePlaybackItem) = collectActiveJellyfinPlayback(deps.jellyfinViewModel)
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
     var navState by remember {
         val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds)
@@ -179,7 +182,12 @@ private fun OdinDeckLoadedHost(
     var recoveryCount by remember { mutableIntStateOf(0) }
     var overlayRecoveryCount by remember { mutableIntStateOf(0) }
     val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { fromPcStream = true }) }
-    val effectiveModalState = modalState.copy(hasPending3dDialog = pending3dGame != null, hasActiveConflict = activeConflict != null)
+    val effectiveModalState =
+        modalState.copy(
+            hasPending3dDialog = pending3dGame != null,
+            hasActiveConflict = activeConflict != null,
+            hasActiveMediaPlayer = activePlaybackPlan != null,
+        )
     val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, recoveryCount)
     val shellState = collectShellUiState(navState, prefs, effectiveModalState, settingsFocusState, filterEditingFieldKey, trackedDeps)
     LaunchedEffect(shellState.visibleTabs) {
@@ -234,9 +242,29 @@ private fun OdinDeckLoadedHost(
             LocalOverlayFocusRecoveryEpoch provides overlayRecoveryCount,
             LocalXrAnchorRecenter provides cb.onRecenterXrAnchor,
         ) {
-            OdinDeckShell(trackedDeps, shellState, prefs, cb, setters)
+            OdinDeckShell(trackedDeps, shellState, prefs, cb, setters, activePlaybackPlan, activePlaybackItem, gamepadActions)
         }
     }
+}
+
+@Composable
+private fun collectActiveJellyfinPlayback(
+    jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel?,
+): Pair<
+    dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan?,
+    dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
+> {
+    val plan =
+        jellyfinViewModel
+            ?.activePlaybackPlan
+            ?.collectAsStateWithLifecycle()
+            ?.value
+    val item =
+        jellyfinViewModel
+            ?.activePlaybackItem
+            ?.collectAsStateWithLifecycle()
+            ?.value
+    return plan to item
 }
 
 @Composable
@@ -260,6 +288,9 @@ private fun OdinDeckShell(
     prefs: LauncherPreferences,
     cb: HostSideEffectCallbacks,
     setters: HostStateSetters,
+    activePlaybackPlan: dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan?,
+    activePlaybackItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
+    gamepadActions: SharedFlow<GamepadAction>,
 ) {
     val navState = state.navState
     val spatial3dActive = resolveSpatial3dLayoutActive(LocalSbsStereoActive.current, prefs.xrSpatial3dLayoutEnabled)
@@ -335,6 +366,17 @@ private fun OdinDeckShell(
                 },
                 onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
             )
+            val jfVm = deps.jellyfinViewModel
+            if (activePlaybackPlan != null && jfVm != null) {
+                dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
+                    plan = activePlaybackPlan,
+                    item = activePlaybackItem,
+                    jellyfinViewModel = jfVm,
+                    gamepadActions = gamepadActions,
+                    onLaunchIntent = deps.onLaunchIntent,
+                    onDismiss = jfVm::clearPlayback,
+                )
+            }
         }
     }
 }

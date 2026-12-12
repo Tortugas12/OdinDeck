@@ -1,5 +1,7 @@
 package dev.odindeck.launcher.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -8,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -26,6 +29,10 @@ import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
+import dev.odindeck.launcher.ui.jellyfin.JellyfinLibraryUiState
+import dev.odindeck.launcher.ui.jellyfin.MediaItemDetailSheet
+import dev.odindeck.launcher.ui.jellyfin.MediaScreen
 import dev.odindeck.launcher.ui.onboarding.OnboardingChecklistStatus
 import dev.odindeck.launcher.ui.onboarding.OnboardingWizard
 import dev.odindeck.launcher.ui.onboarding.isDefaultHomeRoleHeld
@@ -260,6 +267,56 @@ internal fun GameDetailStage(
 }
 
 @Composable
+internal fun MediaStage(
+    navState: ConsoleNavState,
+    gridColumns: Int,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val jellyfinVm = deps.jellyfinViewModel
+    val connectionState by
+        jellyfinVm?.connectionState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(JellyfinConnectionUiState()) }
+    val libraryState by
+        jellyfinVm?.libraryState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(JellyfinLibraryUiState()) }
+    val selectedItem by
+        jellyfinVm?.selectedMediaItem?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(null) }
+    Box(modifier = Modifier.fillMaxSize()) {
+        MediaScreen(
+            connectionState = connectionState,
+            libraryState = libraryState,
+            gridColumns = gridColumns,
+            onSelectItem = { item -> jellyfinVm?.selectMediaItem(item) },
+            onRefresh = { jellyfinVm?.refreshLibrary() },
+            onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
+        )
+        selectedItem?.let { item ->
+            MediaItemDetailSheet(
+                item = item,
+                seasons = libraryState.seasons,
+                episodes = libraryState.episodes,
+                isLoadingSeries = libraryState.isLoading,
+                onPlay = { target, startOver ->
+                    if (prefs.jellyfinUseExternalPlayer) {
+                        jellyfinVm?.launchExternalPlayer(target, startOver, deps.onLaunchIntent)
+                    } else {
+                        jellyfinVm?.startPlayback(target, startOver)
+                    }
+                },
+                onOpenExternalPlayer = { target, startOver ->
+                    jellyfinVm?.launchExternalPlayer(target, startOver, deps.onLaunchIntent)
+                },
+                onTogglePlayed = { target -> jellyfinVm?.togglePlayed(target) },
+                onDismiss = { jellyfinVm?.selectMediaItem(null) },
+            )
+        }
+    }
+}
+
+@Composable
 internal fun StatsDashboardStage(
     navState: ConsoleNavState,
     deps: HostDeps,
@@ -311,6 +368,9 @@ internal fun SettingsStage(
     val externalPlugins by launcherVm.companionRuntime.externalPluginBridge.plugins
         .collectAsStateWithLifecycle()
     val storageDiagnostics by settingsVm.storageDiagnostics.collectAsStateWithLifecycle()
+    val jellyfinState by
+        deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle()
+            ?: remember { androidx.compose.runtime.mutableStateOf(JellyfinConnectionUiState()) }
     val scope = rememberCoroutineScope()
     SettingsScreen(
         prefs = prefs,
@@ -330,6 +390,7 @@ internal fun SettingsStage(
         externalPlugins = externalPlugins,
         xrState = companionState.xrState,
         liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
+        jellyfinState = jellyfinState,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,

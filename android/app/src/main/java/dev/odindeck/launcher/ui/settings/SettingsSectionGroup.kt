@@ -21,6 +21,7 @@ internal enum class SettingsSectionGroup(
                 SettingsCategory.ROMM,
                 SettingsCategory.PC_STREAMING,
                 SettingsCategory.STREAMING_SERVICES,
+                SettingsCategory.JELLYFIN,
                 SettingsCategory.TAILSCALE,
             ),
     ),

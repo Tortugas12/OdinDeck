@@ -3,6 +3,8 @@ package dev.odindeck.launcher.ui.search
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaType
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.ui.ConsoleNavState
 import java.util.Locale
@@ -43,6 +45,15 @@ sealed interface GlobalSearchResult {
     ) : GlobalSearchResult {
         override val stableKey: String get() = "stream:${service.spec.id}"
         override val displayTitle: String get() = service.spec.displayName
+        override val displaySubtitle: String get() = subtitle
+    }
+
+    data class MediaResult(
+        val item: JellyfinMediaItem,
+        val subtitle: String,
+    ) : GlobalSearchResult {
+        override val stableKey: String get() = "media:${item.id}"
+        override val displayTitle: String get() = item.title
         override val displaySubtitle: String get() = subtitle
     }
 
@@ -108,6 +119,12 @@ object GlobalSearchEngine {
                 listOf("streaming", "xbox", "playstation", "pxplay", "xbxplay", "geforce", "cloud"),
             ),
             SettingsSearchTarget(
+                ConsoleNavState.SECTION_JELLYFIN,
+                "Jellyfin Media",
+                "Settings · Server, Quick Connect & Playback",
+                listOf("jellyfin", "media", "movies", "tv", "shows", "quick connect", "stream"),
+            ),
+            SettingsSearchTarget(
                 ConsoleNavState.SECTION_TAILSCALE,
                 "Tailscale VPN",
                 "Settings · Remote Mesh VPN",
@@ -169,6 +186,7 @@ object GlobalSearchEngine {
         streamingServices: List<ResolvedStreamingService>,
         visibleSettingsSections: List<SettingsSearchTarget>,
         maxResults: Int = 24,
+        mediaItems: List<JellyfinMediaItem> = emptyList(),
     ): List<GlobalSearchResult> {
         if (maxResults <= 0) return emptyList()
         val normalized = query.trim().lowercase(Locale.US)
@@ -203,6 +221,7 @@ object GlobalSearchEngine {
                 scored += ScoredResult(GlobalSearchResult.StreamingResult(service, subtitle), score, if (service.isInstalled) 1L else 0L)
             }
         }
+        appendMediaMatches(mediaItems, normalized, scored)
         visibleSettingsSections.forEach { target ->
             val score = scoreCandidate(target.title, target.keywords + target.subtitle, normalized)
             if (score > 0) {
@@ -216,6 +235,40 @@ object GlobalSearchEngine {
                     .thenBy { it.result.displayTitle.lowercase(Locale.US) },
             ).take(maxResults)
             .map { it.result }
+    }
+
+    private fun appendMediaMatches(
+        mediaItems: List<JellyfinMediaItem>,
+        query: String,
+        scored: MutableList<ScoredResult>,
+    ) {
+        mediaItems.forEach { item ->
+            val subtitle = buildMediaSubtitle(item)
+            val secondary = listOfNotNull(item.seriesName, item.year?.toString(), subtitle) + item.genres
+            val score = scoreCandidate(item.title, secondary, query)
+            if (score > 0) {
+                scored += ScoredResult(GlobalSearchResult.MediaResult(item, subtitle), score, if (item.resumePositionMs > 0L) 1L else 0L)
+            }
+        }
+    }
+
+    private fun buildMediaSubtitle(item: JellyfinMediaItem): String {
+        val kind =
+            when (item.type) {
+                JellyfinMediaType.MOVIE -> "Movie"
+                JellyfinMediaType.SERIES -> "Series"
+                JellyfinMediaType.EPISODE -> "Episode"
+                JellyfinMediaType.SEASON -> "Season"
+                JellyfinMediaType.OTHER -> "Media"
+            }
+        val extra =
+            when {
+                item.seriesName != null && item.seasonNumber != null && item.episodeNumber != null ->
+                    "${item.seriesName} S${item.seasonNumber}E${item.episodeNumber}"
+                item.year != null -> item.year.toString()
+                else -> null
+            }
+        return if (extra != null) "$kind · $extra" else kind
     }
 
     private fun buildBlankResults(

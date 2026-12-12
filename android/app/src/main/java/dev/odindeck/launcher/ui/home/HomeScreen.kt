@@ -65,6 +65,7 @@ import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SmartCollectionType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.ui.HomeActions
 import dev.odindeck.launcher.ui.HomeLibraryStats
 import dev.odindeck.launcher.ui.apps.AppIconBadge
@@ -81,6 +82,7 @@ import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.jellyfin.MediaPosterCard
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
@@ -124,6 +126,7 @@ fun HomeScreen(
     hasLoadedInitialLibrary: Boolean = true,
     collections: List<GameCollection> = emptyList(),
     favoritePlatforms: List<PlatformItem> = emptyList(),
+    continueWatchingMedia: List<JellyfinMediaItem> = emptyList(),
 ) {
     if (!hasLoadedInitialLibrary && recentGames.isEmpty() && favoriteGames.isEmpty()) {
         Box(modifier = modifier.fillMaxSize())
@@ -171,6 +174,7 @@ fun HomeScreen(
         modifier = modifier,
         collections = collections,
         favoritePlatforms = favoritePlatforms,
+        continueWatchingMedia = continueWatchingMedia,
     )
 }
 
@@ -189,6 +193,7 @@ private fun HomeScreenList(
     modifier: Modifier = Modifier,
     collections: List<GameCollection> = emptyList(),
     favoritePlatforms: List<PlatformItem> = emptyList(),
+    continueWatchingMedia: List<JellyfinMediaItem> = emptyList(),
 ) {
     val focusMemory = LocalFocusMemoryStore.current
     val listState = rememberRestoredHomeListState(focusMemory)
@@ -240,6 +245,14 @@ private fun HomeScreenList(
                     onOpenGame = actions.onOpenGame,
                     onOpenQuickActions = actions.onOpenQuickActions,
                     onFocusGame = { game -> onFocusGame("recent:${game.id}", game) },
+                )
+            }
+        }
+        if (continueWatchingMedia.isNotEmpty()) {
+            item(key = "continue_watching_media", contentType = "continue_watching_media") {
+                ContinueWatchingMediaSection(
+                    items = continueWatchingMedia,
+                    onOpenMediaItem = actions.onOpenMediaItem,
                 )
             }
         }
@@ -379,6 +392,29 @@ private fun ContinuePlayingSection(
                     onFocused = { onFocusGame(game) },
                     focusRequester = if (restoredFocusId == "recent:${game.id}") initialFocus else null,
                     modifier = Modifier.width(138.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingMediaSection(
+    items: List<JellyfinMediaItem>,
+    onOpenMediaItem: (JellyfinMediaItem) -> Unit,
+) {
+    Column {
+        SectionTitle("Continue Watching")
+        Spacer(Modifier.height(10.dp))
+        LazyRow(
+            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(items, key = { "media:${it.id}" }, contentType = { "media_poster" }) { item ->
+                MediaPosterCard(
+                    item = item,
+                    onClick = { onOpenMediaItem(item) },
+                    modifier = Modifier.width(132.dp),
                 )
             }
         }

@@ -181,6 +181,15 @@ private fun TabRootStage(
                     onUpdateNav = onUpdateNav,
                 )
             }
+        ConsoleTab.MEDIA ->
+            SpatialGlassIfActive(spatial3dActive) {
+                MediaStage(
+                    navState = navState,
+                    gridColumns = state.effectiveGridColumns,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                )
+            }
         ConsoleTab.BIOS ->
             SpatialGlassIfActive(spatial3dActive) {
                 BiosStage(navState, deps, onUpdateNav, onBack)
@@ -208,6 +217,17 @@ private fun HomeStage(
     val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
     val hasLoadedInitialLibrary by deps.launcherViewModel.hasLoadedInitialLibrary.collectAsStateWithLifecycle()
+    val jellyfinLibState by
+        deps.jellyfinViewModel?.libraryState?.collectAsStateWithLifecycle()
+            ?: remember {
+                mutableStateOf(
+                    dev.odindeck.launcher.ui.jellyfin
+                        .JellyfinLibraryUiState(),
+                )
+            }
+    val showMediaCw =
+        dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds &&
+            prefs.jellyfinShowContinueWatchingOnHome
     HomeScreen(
         recentGames = recentGames,
         favoriteGames = favoriteGames,
@@ -217,6 +237,7 @@ private fun HomeStage(
         hasLoadedInitialLibrary = hasLoadedInitialLibrary,
         collections = collections,
         favoritePlatforms = favoritePlatforms,
+        continueWatchingMedia = if (showMediaCw) jellyfinLibState.continueWatching else emptyList(),
         actions =
             HomeActions(
                 onOpenPlatform = { p ->
@@ -239,6 +260,10 @@ private fun HomeStage(
                     val current = deps.launcherViewModel.filterState.value
                     deps.launcherViewModel.updateFilter(current.copy(collectionId = colId))
                     onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.ALL_GAMES))
+                },
+                onOpenMediaItem = { mediaItem ->
+                    deps.jellyfinViewModel?.selectMediaItem(mediaItem)
+                    onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))
                 },
                 onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
                 onWakePc = deps.launcherViewModel::wakePcHost,

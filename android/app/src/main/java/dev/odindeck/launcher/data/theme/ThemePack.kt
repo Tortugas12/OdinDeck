@@ -118,6 +118,8 @@ data class LauncherPreferences(
     val gpuDriverEtagCacheJson: String? = null,
     val gpuDriverHistoryJson: String? = null,
     val gpuDriverNotifiedReleaseIdsJson: String? = null,
+    val jellyfinShowContinueWatchingOnHome: Boolean = true,
+    val jellyfinUseExternalPlayer: Boolean = false,
 ) {
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
@@ -266,6 +268,8 @@ class ThemePackRepository {
     private val keyGpuDriverEtagCacheJson = stringPreferencesKey("gpu_driver_etag_cache_json")
     private val keyGpuDriverHistoryJson = stringPreferencesKey("gpu_driver_history_json")
     private val keyGpuDriverNotifiedReleaseIdsJson = stringPreferencesKey("gpu_driver_notified_release_ids_json")
+    private val keyJellyfinShowContinueWatchingOnHome = booleanPreferencesKey("jellyfin_show_continue_watching_home")
+    private val keyJellyfinUseExternalPlayer = booleanPreferencesKey("jellyfin_use_external_player")
 
     val builtinDark =
         ThemePack(
@@ -543,6 +547,8 @@ class ThemePackRepository {
         } else {
             p.remove(keyGpuDriverNotifiedReleaseIdsJson)
         }
+        p[keyJellyfinShowContinueWatchingOnHome] = updated.jellyfinShowContinueWatchingOnHome
+        p[keyJellyfinUseExternalPlayer] = updated.jellyfinUseExternalPlayer
     }
 
     private fun sanitizeHandheldMode(mode: String): String =
@@ -651,6 +657,8 @@ class ThemePackRepository {
             gpuDriverEtagCacheJson = p[keyGpuDriverEtagCacheJson],
             gpuDriverHistoryJson = p[keyGpuDriverHistoryJson],
             gpuDriverNotifiedReleaseIdsJson = p[keyGpuDriverNotifiedReleaseIdsJson],
+            jellyfinShowContinueWatchingOnHome = p.orDefault(keyJellyfinShowContinueWatchingOnHome, true),
+            jellyfinUseExternalPlayer = p.orDefault(keyJellyfinUseExternalPlayer, false),
         )
 
     private fun LauncherPreferences.withDualScreenPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =

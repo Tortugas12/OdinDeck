@@ -121,6 +121,21 @@ object PluginRegistry {
                 settingsSectionKey = ConsoleNavState.SECTION_DUAL_SCREEN,
                 badgeNote = "AYN Thor Pro & multi-display",
             ),
+            PluginManifest(
+                id = PluginId.JELLYFIN,
+                name = "Jellyfin Media",
+                summary = "Stream Movies and TV Shows from your self-hosted Jellyfin server with Quick Connect and Media3.",
+                category = "Streaming",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = false,
+                capabilities =
+                    setOf(
+                        PluginCapability.HUD_TAB,
+                        PluginCapability.SETTINGS_PAGE,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_JELLYFIN,
+                badgeNote = "Controls Media tab",
+            ),
         )
 
     fun resolveUpgradeDefaults(
@@ -146,6 +161,7 @@ object PluginRegistry {
         ConsoleTab.entries.filter { tab ->
             when (tab) {
                 ConsoleTab.STREAMING -> PluginId.STREAMING_HUB in enabledPluginIds
+                ConsoleTab.MEDIA -> PluginId.JELLYFIN in enabledPluginIds
                 ConsoleTab.BIOS -> false
                 ConsoleTab.HOME,
                 ConsoleTab.ALL_GAMES,
@@ -167,6 +183,7 @@ object PluginRegistry {
             ConsoleNavState.SECTION_ROMM -> PluginId.ROMM
             ConsoleNavState.SECTION_PC_STREAMING -> PluginId.PC_STREAMING
             ConsoleNavState.SECTION_STREAMING_SERVICES -> PluginId.STREAMING_HUB
+            ConsoleNavState.SECTION_JELLYFIN -> PluginId.JELLYFIN
             ConsoleNavState.SECTION_TAILSCALE -> PluginId.TAILSCALE
             ConsoleNavState.SECTION_RETROACHIEVEMENTS -> PluginId.RETROACHIEVEMENTS
             ConsoleNavState.SECTION_DUAL_SCREEN -> PluginId.DUAL_SCREEN_COMPANION

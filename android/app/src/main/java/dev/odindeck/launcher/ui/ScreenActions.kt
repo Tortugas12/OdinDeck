@@ -65,6 +65,7 @@ data class HomeActions(
     val onOpenSettings: () -> Unit,
     val onOpenStats: () -> Unit = {},
     val onSelectCollection: (String?) -> Unit = {},
+    val onOpenMediaItem: (dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem) -> Unit = {},
     val onSyncNow: () -> Unit,
     val onWakePc: () -> Unit,
 )
@@ -158,6 +159,11 @@ data class SettingsActions(
     val onRefreshDisplays: () -> Unit = {},
     val onTestRootAccess: () -> Unit = {},
     val onRequestShizukuPermission: () -> Unit = {},
+    val onConnectJellyfin: (url: String, username: String, password: String, trustSelfSigned: Boolean) -> Unit = { _, _, _, _ -> },
+    val onStartJellyfinQuickConnect: (url: String, trustSelfSigned: Boolean) -> Unit = { _, _ -> },
+    val onCancelJellyfinQuickConnect: () -> Unit = {},
+    val onTestJellyfin: () -> Unit = {},
+    val onDisconnectJellyfin: () -> Unit = {},
     val onBack: () -> Unit,
 )
 
@@ -179,6 +185,7 @@ enum class ConsoleTab(
     ALL_GAMES("All Games"),
     SYSTEMS("Systems"),
     STREAMING("Streaming"),
+    MEDIA("Media"),
     BIOS("BIOS"),
     DOWNLOADS("Downloads"),
 }
