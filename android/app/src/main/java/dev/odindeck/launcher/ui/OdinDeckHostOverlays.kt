@@ -55,6 +55,7 @@ internal data class HostDeps(
     val launcherViewModel: LauncherViewModel,
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
+    val jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel? = null,
 ) {
     fun launchOrDownload(
         game: GameItem,
@@ -140,6 +141,16 @@ internal fun resolveHintBarLayout(
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
                 contextual = listOf(GamepadHint("CONFIRM", "Launch")),
+                rightPinned = HintBarAnchors.globalRight,
+            )
+        navState.currentDestination == TabDestination.Root(ConsoleTab.MEDIA) ->
+            GamepadHintBarLayout(
+                leftPinned = listOf(HintBarAnchors.tabNav),
+                contextual =
+                    listOf(
+                        GamepadHint("CONFIRM", "Select"),
+                        GamepadHint("Y", "Search", GamepadAction.GLOBAL_SEARCH),
+                    ),
                 rightPinned = HintBarAnchors.globalRight,
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.BIOS) ->
@@ -382,6 +393,21 @@ internal fun buildHostSettingsActions(
             }
         },
         onRefreshDisplays = companion.orchestrator::refreshDisplays,
+        onConnectJellyfin = { url, user, pass, trust ->
+            deps.jellyfinViewModel?.connectWithPassword(url, user, pass, trust)
+        },
+        onStartJellyfinQuickConnect = { url, trust ->
+            deps.jellyfinViewModel?.startQuickConnect(url, trust)
+        },
+        onCancelJellyfinQuickConnect = {
+            deps.jellyfinViewModel?.cancelQuickConnect()
+        },
+        onTestJellyfin = {
+            deps.jellyfinViewModel?.testConnection()
+        },
+        onDisconnectJellyfin = {
+            deps.jellyfinViewModel?.disconnect()
+        },
         onBack = onBack,
     )
 }

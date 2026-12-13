@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Star
@@ -88,6 +89,7 @@ import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.plugin.XrDeviceStateDto
@@ -106,6 +108,7 @@ internal enum class SettingsCategory(
     ROMM("RomM Server", Icons.Rounded.Cloud, PluginId.ROMM),
     PC_STREAMING("PC Streaming", Icons.Rounded.Computer, PluginId.PC_STREAMING),
     STREAMING_SERVICES("Streaming Services", Icons.Rounded.LiveTv, PluginId.STREAMING_HUB),
+    JELLYFIN("Jellyfin Media", Icons.Rounded.Movie, PluginId.JELLYFIN),
     TAILSCALE("Tailscale VPN", Icons.Rounded.VpnKey, PluginId.TAILSCALE),
     RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star, PluginId.RETROACHIEVEMENTS),
     DUAL_SCREEN("Dual-Screen", Icons.Rounded.Splitscreen, PluginId.DUAL_SCREEN_COMPANION),
@@ -134,6 +137,7 @@ internal data class SettingsScreenData(
     val externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
     val xrState: XrDeviceStateDto? = null,
     val liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
+    val jellyfinState: JellyfinConnectionUiState = JellyfinConnectionUiState(),
 )
 
 internal class RommFormState(
@@ -187,12 +191,24 @@ internal class DualScreenFormState(
     var exclusionInput by mutableStateOf("")
 }
 
+internal class JellyfinFormState(
+    initialUrl: String,
+    initialUsername: String,
+    initialTrust: Boolean,
+) {
+    var url by mutableStateOf(initialUrl)
+    var username by mutableStateOf(initialUsername)
+    var password by mutableStateOf("")
+    var trustSelfSigned by mutableStateOf(initialTrust)
+}
+
 internal data class SettingsFormStates(
     val romm: RommFormState,
     val pcStreaming: PcStreamingFormState,
     val scraper: ScraperFormState,
     val ra: RaFormState,
     val dualScreen: DualScreenFormState,
+    val jellyfin: JellyfinFormState,
 )
 
 @Composable
@@ -217,8 +233,12 @@ private fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormSt
         }
     val raForm = remember(data.raState.raUsername) { RaFormState(data.raState.raUsername) }
     val dualScreenForm = remember(data.prefs.dualScreenRetroArchPort) { DualScreenFormState(data.prefs.dualScreenRetroArchPort) }
-    return remember(rommForm, pcForm, scraperForm, raForm, dualScreenForm) {
-        SettingsFormStates(rommForm, pcForm, scraperForm, raForm, dualScreenForm)
+    val jellyfinForm =
+        remember(data.jellyfinState.baseUrl, data.jellyfinState.username, data.jellyfinState.trustSelfSigned) {
+            JellyfinFormState(data.jellyfinState.baseUrl, data.jellyfinState.username, data.jellyfinState.trustSelfSigned)
+        }
+    return remember(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm) {
+        SettingsFormStates(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm)
     }
 }
 
@@ -241,6 +261,7 @@ fun SettingsScreen(
     externalPlugins: List<DiscoveredExternalPlugin> = emptyList(),
     xrState: XrDeviceStateDto? = null,
     liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
+    jellyfinState: JellyfinConnectionUiState = JellyfinConnectionUiState(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -302,6 +323,7 @@ fun SettingsScreen(
             externalPlugins = externalPlugins,
             xrState = xrState,
             liveImuFlow = liveImuFlow,
+            jellyfinState = jellyfinState,
         )
 
     SettingsScreenLayout(
@@ -535,6 +557,16 @@ private fun LazyListScope.settingsDetailItems(
             )
         SettingsCategory.STREAMING_SERVICES ->
             streamingServicesSettingsItems(data.prefs, data.streamingServices, detailFirstFocus, actions)
+        SettingsCategory.JELLYFIN ->
+            jellyfinSettingsItems(
+                prefs = data.prefs,
+                jellyfinState = data.jellyfinState,
+                form = forms.jellyfin,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
+            )
         SettingsCategory.TAILSCALE ->
             tailscaleSettingsItems(data.prefs, data.tailscaleStatus, detailFirstFocus, actions)
         SettingsCategory.RETROACHIEVEMENTS ->
@@ -546,6 +578,29 @@ private fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
+        else ->
+            settingsSystemDetailItems(
+                selectedCategory = selectedCategory,
+                data = data,
+                forms = forms,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                detailFirstFocus = detailFirstFocus,
+                actions = actions,
+            )
+    }
+}
+
+private fun LazyListScope.settingsSystemDetailItems(
+    selectedCategory: SettingsCategory,
+    data: SettingsScreenData,
+    forms: SettingsFormStates,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    detailFirstFocus: FocusRequester,
+    actions: SettingsActions,
+) {
+    when (selectedCategory) {
         SettingsCategory.DUAL_SCREEN ->
             dualScreenSettingsItems(
                 prefs = data.prefs,
@@ -579,6 +634,7 @@ private fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
+        else -> Unit
     }
 }
 
@@ -703,6 +759,7 @@ private fun resolveRailStatusDot(
         SettingsCategory.PC_STREAMING ->
             data.pcStreamingState.hostIp.isNotBlank() || data.pcStreamingState.tailscaleHost.isNotBlank()
         SettingsCategory.STREAMING_SERVICES -> true
+        SettingsCategory.JELLYFIN -> data.jellyfinState.isConnected
         SettingsCategory.TAILSCALE -> data.tailscaleStatus.isConnected
         SettingsCategory.SCRAPERS -> data.prefs.enabledScraperIds.isNotEmpty()
         SettingsCategory.RETROACHIEVEMENTS -> data.raState.isConfigured

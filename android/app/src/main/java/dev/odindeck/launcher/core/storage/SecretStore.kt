@@ -37,6 +37,9 @@ interface SecretStore {
         const val KEY_SS_DEV_PASSWORD = "screenscraper_dev_password"
         const val KEY_IGDB_CLIENT_ID = "igdb_client_id"
         const val KEY_IGDB_CLIENT_SECRET = "igdb_client_secret"
+        const val KEY_JELLYFIN_ACCESS_TOKEN = "jellyfin_access_token"
+        const val KEY_JELLYFIN_USER_ID = "jellyfin_user_id"
+        const val KEY_JELLYFIN_DEVICE_ID = "jellyfin_device_id"
     }
 }
 

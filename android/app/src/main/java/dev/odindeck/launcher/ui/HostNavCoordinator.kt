@@ -30,6 +30,7 @@ internal data class HostModalState(
     val isGlobalSearchEditing: Boolean = false,
     val hasPending3dDialog: Boolean = false,
     val hasActiveConflict: Boolean = false,
+    val hasActiveMediaPlayer: Boolean = false,
 ) {
     val hasBlockingDialog: Boolean
         get() =
@@ -37,7 +38,8 @@ internal data class HostModalState(
                 showManageCollections ||
                 showGlobalSearch ||
                 hasPending3dDialog ||
-                hasActiveConflict
+                hasActiveConflict ||
+                hasActiveMediaPlayer
 
     val hasDrawerOpen: Boolean get() = showAppDrawer || showQuickDrawer
     val hasAnyOpen: Boolean get() = hasBlockingDialog || hasDrawerOpen
@@ -213,7 +215,7 @@ internal object HostNavCoordinator {
         onConfirmFeedback: () -> Unit,
         onRecenterXrAnchor: () -> Unit = {},
     ) {
-        if (navState.showOnboarding) return
+        if (navState.showOnboarding || modalState.hasActiveMediaPlayer) return
         when (action) {
             GamepadAction.GO_HOME -> {
                 onConfirmFeedback()

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -56,14 +57,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.ConsoleNavReducer
 import dev.odindeck.launcher.ui.ConsoleNavState
+import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.jellyfin.JellyfinLibraryUiState
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -79,29 +83,8 @@ internal fun GlobalSearchOverlay(
     onUpdateNav: (ConsoleNavState) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val games by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
-    val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
-    val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
-    val settingsTargets =
-        remember(prefs.enabledPluginIds) {
-            GlobalSearchEngine.defaultSettingsTargets(PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds))
-        }
     var query by rememberSaveable { mutableStateOf("") }
-    val results by
-        produceState(
-            initialValue = emptyList<GlobalSearchResult>(),
-            query,
-            games,
-            apps,
-            streamingServices,
-            settingsTargets,
-        ) {
-            if (query.isNotBlank()) delay(SEARCH_DEBOUNCE_MS)
-            value =
-                withContext(Dispatchers.Default) {
-                    GlobalSearchEngine.search(query, games, apps, streamingServices, settingsTargets)
-                }
-        }
+    val results = rememberGlobalSearchResults(deps = deps, prefs = prefs, query = query)
     val inputFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
@@ -166,6 +149,56 @@ internal fun GlobalSearchOverlay(
     }
 }
 
+@Composable
+private fun rememberGlobalSearchResults(
+    deps: HostDeps,
+    prefs: LauncherPreferences,
+    query: String,
+): List<GlobalSearchResult> {
+    val games by deps.launcherViewModel.allGames.collectAsStateWithLifecycle()
+    val apps by deps.settingsViewModel.installedApps.collectAsStateWithLifecycle()
+    val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val jellyfinLibState by
+        deps.jellyfinViewModel?.libraryState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(JellyfinLibraryUiState()) }
+    val mediaItems =
+        remember(prefs.enabledPluginIds, jellyfinLibState) {
+            if (PluginId.JELLYFIN in prefs.enabledPluginIds) {
+                (jellyfinLibState.continueWatching + jellyfinLibState.movies + jellyfinLibState.tvShows).distinctBy { it.id }
+            } else {
+                emptyList()
+            }
+        }
+    val settingsTargets =
+        remember(prefs.enabledPluginIds) {
+            GlobalSearchEngine.defaultSettingsTargets(PluginRegistry.visibleSettingsSections(prefs.enabledPluginIds))
+        }
+    val results by
+        produceState(
+            initialValue = emptyList<GlobalSearchResult>(),
+            query,
+            games,
+            apps,
+            streamingServices,
+            mediaItems,
+            settingsTargets,
+        ) {
+            if (query.isNotBlank()) delay(SEARCH_DEBOUNCE_MS)
+            value =
+                withContext(Dispatchers.Default) {
+                    GlobalSearchEngine.search(
+                        query = query,
+                        games = games,
+                        apps = apps,
+                        streamingServices = streamingServices,
+                        visibleSettingsSections = settingsTargets,
+                        mediaItems = mediaItems,
+                    )
+                }
+        }
+    return results
+}
+
 private fun dispatchSearchSelection(
     selected: GlobalSearchResult,
     deps: HostDeps,
@@ -182,6 +215,10 @@ private fun dispatchSearchSelection(
                 onLaunchIntent = deps.onLaunchIntent,
                 onBanner = { msg, isError -> deps.launcherViewModel.postBanner(msg, isError) },
             )
+        is GlobalSearchResult.MediaResult -> {
+            deps.jellyfinViewModel?.selectMediaItem(selected.item)
+            onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))
+        }
         is GlobalSearchResult.SettingsResult ->
             onUpdateNav(ConsoleNavReducer.openSettings(navState, selected.target.sectionKey))
     }
@@ -335,6 +372,7 @@ private fun resolveResultPresentation(item: GlobalSearchResult): Pair<ImageVecto
         is GlobalSearchResult.GameResult -> Icons.Rounded.SportsEsports to "GAME"
         is GlobalSearchResult.AppResult -> Icons.Rounded.Apps to "APP"
         is GlobalSearchResult.StreamingResult -> Icons.Rounded.CloudQueue to "STREAM"
+        is GlobalSearchResult.MediaResult -> Icons.Rounded.Movie to "MEDIA"
         is GlobalSearchResult.SettingsResult -> Icons.Rounded.Settings to "SETTINGS"
     }
 

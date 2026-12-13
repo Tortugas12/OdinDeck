@@ -25,6 +25,7 @@ class ConsoleNavReducerTest {
                 ConsoleTab.ALL_GAMES,
                 ConsoleTab.SYSTEMS,
                 ConsoleTab.STREAMING,
+                ConsoleTab.MEDIA,
                 ConsoleTab.BIOS,
                 ConsoleTab.DOWNLOADS,
                 ConsoleTab.HOME,
@@ -108,8 +109,8 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `L1 and R1 cycle all 14 settings categories cleanly with wrap-around and legacy alias support`() {
-        assertEquals(14, ConsoleNavState.SETTINGS_SECTIONS.size)
+    fun `L1 and R1 cycle all 15 settings categories cleanly with wrap-around and legacy alias support`() {
+        assertEquals(15, ConsoleNavState.SETTINGS_SECTIONS.size)
         assertTrue(ConsoleNavState.SECTION_DUAL_SCREEN in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_XR_DISPLAY in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_ROOT_SHIZUKU in ConsoleNavState.SETTINGS_SECTIONS)

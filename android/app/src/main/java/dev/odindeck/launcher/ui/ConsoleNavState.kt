@@ -107,6 +107,7 @@ data class ConsoleNavState(
         const val SECTION_ROMM = "ROMM"
         const val SECTION_PC_STREAMING = "PC_STREAMING"
         const val SECTION_STREAMING_SERVICES = "STREAMING_SERVICES"
+        const val SECTION_JELLYFIN = "JELLYFIN"
         const val SECTION_TAILSCALE = "TAILSCALE"
         const val SECTION_RETROACHIEVEMENTS = "RETROACHIEVEMENTS"
         const val SECTION_DUAL_SCREEN = "DUAL_SCREEN"
@@ -125,6 +126,7 @@ data class ConsoleNavState(
                 SECTION_ROMM,
                 SECTION_PC_STREAMING,
                 SECTION_STREAMING_SERVICES,
+                SECTION_JELLYFIN,
                 SECTION_TAILSCALE,
                 SECTION_RETROACHIEVEMENTS,
                 SECTION_DUAL_SCREEN,

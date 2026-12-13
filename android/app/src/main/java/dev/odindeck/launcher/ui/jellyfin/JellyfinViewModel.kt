@@ -1,0 +1,427 @@
+package dev.odindeck.launcher.ui.jellyfin
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.data.db.ServerConfigEntity
+import dev.odindeck.launcher.data.jellyfin.JellyfinAuthManager
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaType
+import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
+import dev.odindeck.launcher.data.jellyfin.JellyfinRepository
+import dev.odindeck.launcher.data.jellyfin.JellyfinResult
+import dev.odindeck.launcher.data.jellyfin.JellyfinSession
+import dev.odindeck.launcher.data.theme.ThemePackRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@Immutable
+data class JellyfinConnectionUiState(
+    val isConnected: Boolean = false,
+    val baseUrl: String = "",
+    val username: String = "",
+    val serverName: String = "",
+    val trustSelfSigned: Boolean = false,
+    val isBusy: Boolean = false,
+    val quickConnectCode: String? = null,
+    val quickConnectSecret: String? = null,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null,
+)
+
+@Immutable
+data class JellyfinLibraryUiState(
+    val continueWatching: List<JellyfinMediaItem> = emptyList(),
+    val nextUp: List<JellyfinMediaItem> = emptyList(),
+    val movies: List<JellyfinMediaItem> = emptyList(),
+    val tvShows: List<JellyfinMediaItem> = emptyList(),
+    val selectedSeries: JellyfinMediaItem? = null,
+    val seasons: List<JellyfinMediaItem> = emptyList(),
+    val episodes: List<JellyfinMediaItem> = emptyList(),
+    val searchResults: List<JellyfinMediaItem> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val isUnauthorized: Boolean = false,
+)
+
+@HiltViewModel
+class JellyfinViewModel(
+    private val authManager: JellyfinAuthManager,
+    private val repository: JellyfinRepository,
+    private val themeRepository: ThemePackRepository,
+    private val ioDispatcher: CoroutineDispatcher,
+) : ViewModel() {
+    @Inject
+    constructor(
+        authManager: JellyfinAuthManager,
+        repository: JellyfinRepository,
+        themeRepository: ThemePackRepository,
+    ) : this(authManager, repository, themeRepository, Dispatchers.IO)
+
+    private val _connectionState = MutableStateFlow(JellyfinConnectionUiState())
+    val connectionState: StateFlow<JellyfinConnectionUiState> = _connectionState.asStateFlow()
+
+    private val _libraryState = MutableStateFlow(JellyfinLibraryUiState())
+    val libraryState: StateFlow<JellyfinLibraryUiState> = _libraryState.asStateFlow()
+
+    private val _activePlaybackPlan = MutableStateFlow<JellyfinPlaybackPlan?>(null)
+    val activePlaybackPlan: StateFlow<JellyfinPlaybackPlan?> = _activePlaybackPlan.asStateFlow()
+
+    private val _activePlaybackItem = MutableStateFlow<JellyfinMediaItem?>(null)
+    val activePlaybackItem: StateFlow<JellyfinMediaItem?> = _activePlaybackItem.asStateFlow()
+
+    private val _selectedMediaItem = MutableStateFlow<JellyfinMediaItem?>(null)
+    val selectedMediaItem: StateFlow<JellyfinMediaItem?> = _selectedMediaItem.asStateFlow()
+
+    private var quickConnectJob: Job? = null
+
+    init {
+        viewModelScope.launch(ioDispatcher) {
+            authManager.observeConfig().collect { config ->
+                syncConnectionFromConfig(config)
+            }
+        }
+    }
+
+    private fun syncConnectionFromConfig(config: ServerConfigEntity?) {
+        val extra = authManager.parseExtraConfig(config)
+        val hasToken = !authManager.getStoredToken().isNullOrBlank()
+        val hasUser = !authManager.getStoredUserId().isNullOrBlank() || extra.userId.isNotBlank()
+        val connected = config != null && config.isEnabled && config.baseUrl.isNotBlank() && hasToken && hasUser
+        _connectionState.update { current ->
+            current.copy(
+                isConnected = connected,
+                baseUrl = config?.baseUrl.orEmpty(),
+                username = config?.username.orEmpty(),
+                serverName = extra.serverName,
+                trustSelfSigned = config?.trustSelfSignedCerts ?: false,
+            )
+        }
+        if (connected && _libraryState.value.continueWatching.isEmpty() && _libraryState.value.movies.isEmpty()) {
+            refreshLibrary()
+        }
+    }
+
+    fun connectWithPassword(
+        rawUrl: String,
+        username: String,
+        password: String,
+        trustSelfSigned: Boolean = false,
+    ) {
+        if (rawUrl.isBlank() || username.isBlank()) {
+            _connectionState.update { it.copy(errorMessage = "Enter both server URL and username.") }
+            return
+        }
+        cancelQuickConnect()
+        viewModelScope.launch(ioDispatcher) {
+            _connectionState.update { it.copy(isBusy = true, errorMessage = null, statusMessage = "Probing server...") }
+            val probeInfo = authManager.probeServer(rawUrl, trustSelfSigned).getOrNull()
+            val resolvedUrl = probeInfo?.baseUrl ?: rawUrl.trim().trimEnd('/')
+            val serverName = probeInfo?.info?.serverName.orEmpty()
+            val authResult = authManager.authenticateByName(resolvedUrl, username, password, trustSelfSigned, serverName)
+            handleAuthResult(authResult)
+        }
+    }
+
+    fun startQuickConnect(
+        rawUrl: String,
+        trustSelfSigned: Boolean = false,
+    ) {
+        if (rawUrl.isBlank()) {
+            _connectionState.update { it.copy(errorMessage = "Enter your Jellyfin server URL first.") }
+            return
+        }
+        cancelQuickConnect()
+        quickConnectJob =
+            viewModelScope.launch(ioDispatcher) {
+                _connectionState.update { it.copy(isBusy = true, errorMessage = null, statusMessage = "Starting Quick Connect...") }
+                val probeInfo = authManager.probeServer(rawUrl, trustSelfSigned).getOrNull()
+                val resolvedUrl = probeInfo?.baseUrl ?: rawUrl.trim().trimEnd('/')
+                val serverName = probeInfo?.info?.serverName.orEmpty()
+                val init = authManager.initiateQuickConnect(resolvedUrl, trustSelfSigned)
+                init.onFailure { err ->
+                    _connectionState.update { it.copy(isBusy = false, errorMessage = ErrorUnwrapper.unwrap(err).message) }
+                    return@launch
+                }
+                val state = init.getOrThrow()
+                _connectionState.update {
+                    it.copy(
+                        isBusy = false,
+                        quickConnectCode = state.code,
+                        quickConnectSecret = state.secret,
+                        statusMessage = "Enter code ${state.code} in Jellyfin -> Quick Connect.",
+                    )
+                }
+                pollQuickConnectLoop(resolvedUrl, state.secret, trustSelfSigned, serverName)
+            }
+    }
+
+    private suspend fun pollQuickConnectLoop(
+        baseUrl: String,
+        secret: String,
+        trustSelfSigned: Boolean,
+        serverName: String,
+    ) {
+        repeat(QUICK_CONNECT_MAX_POLLS) {
+            delay(QUICK_CONNECT_POLL_MS)
+            val poll = authManager.pollQuickConnect(baseUrl, secret, trustSelfSigned).getOrNull()
+            if (poll?.authenticated == true) {
+                _connectionState.update { it.copy(isBusy = true, statusMessage = "Completing Quick Connect...") }
+                val auth = authManager.authenticateWithQuickConnect(baseUrl, secret, trustSelfSigned, serverName)
+                handleAuthResult(auth)
+                return
+            }
+        }
+        _connectionState.update {
+            it.copy(quickConnectCode = null, quickConnectSecret = null, statusMessage = "Quick Connect timed out. Try again.")
+        }
+    }
+
+    fun cancelQuickConnect() {
+        quickConnectJob?.cancel()
+        quickConnectJob = null
+        _connectionState.update { it.copy(quickConnectCode = null, quickConnectSecret = null) }
+    }
+
+    private suspend fun handleAuthResult(result: Result<JellyfinSession>) {
+        result
+            .onSuccess { session ->
+                enableJellyfinPlugin()
+                _connectionState.update {
+                    it.copy(
+                        isConnected = true,
+                        baseUrl = session.baseUrl,
+                        username = session.username,
+                        serverName = session.serverName,
+                        trustSelfSigned = session.trustSelfSignedCerts,
+                        isBusy = false,
+                        quickConnectCode = null,
+                        quickConnectSecret = null,
+                        errorMessage = null,
+                        statusMessage = "Connected to ${session.serverName.ifBlank { session.baseUrl }} as ${session.username}.",
+                    )
+                }
+                refreshLibraryInternal()
+            }.onFailure { err ->
+                _connectionState.update {
+                    it.copy(
+                        isBusy = false,
+                        quickConnectCode = null,
+                        quickConnectSecret = null,
+                        errorMessage = ErrorUnwrapper.unwrap(err).message,
+                    )
+                }
+            }
+    }
+
+    private suspend fun enableJellyfinPlugin() {
+        themeRepository.updatePreferences { prefs ->
+            prefs.copy(enabledPluginIds = prefs.enabledPluginIds + PluginId.JELLYFIN)
+        }
+    }
+
+    fun testConnection() {
+        viewModelScope.launch(ioDispatcher) {
+            _connectionState.update { it.copy(isBusy = true, errorMessage = null, statusMessage = "Testing connection...") }
+            when (val res = repository.getContinueWatching(limit = 1)) {
+                is JellyfinResult.Success ->
+                    _connectionState.update { it.copy(isBusy = false, statusMessage = "Connection OK — Jellyfin is reachable.") }
+                is JellyfinResult.Unauthorized ->
+                    _connectionState.update { it.copy(isBusy = false, errorMessage = res.message) }
+                is JellyfinResult.Error ->
+                    _connectionState.update { it.copy(isBusy = false, errorMessage = res.error.message) }
+                JellyfinResult.Unconfigured ->
+                    _connectionState.update { it.copy(isBusy = false, errorMessage = "Jellyfin server is not configured.") }
+            }
+        }
+    }
+
+    fun disconnect() {
+        cancelQuickConnect()
+        viewModelScope.launch(ioDispatcher) {
+            authManager.disconnect()
+            _libraryState.value = JellyfinLibraryUiState()
+            _activePlaybackPlan.value = null
+            _activePlaybackItem.value = null
+            _selectedMediaItem.value = null
+            _connectionState.value = JellyfinConnectionUiState(statusMessage = "Disconnected from Jellyfin.")
+        }
+    }
+
+    fun refreshLibrary() {
+        viewModelScope.launch(ioDispatcher) { refreshLibraryInternal() }
+    }
+
+    private suspend fun refreshLibraryInternal() {
+        _libraryState.update { it.copy(isLoading = true, errorMessage = null, isUnauthorized = false) }
+        val resumeRes = repository.getContinueWatching()
+        val nextUpRes = repository.getNextUp()
+        val moviesRes = repository.getMovies()
+        val showsRes = repository.getTvShows()
+        val firstFailure = listOf(resumeRes, nextUpRes, moviesRes, showsRes).firstOrNull { it !is JellyfinResult.Success }
+        _libraryState.update { state ->
+            state.copy(
+                continueWatching = (resumeRes as? JellyfinResult.Success)?.data ?: state.continueWatching,
+                nextUp = (nextUpRes as? JellyfinResult.Success)?.data ?: state.nextUp,
+                movies = (moviesRes as? JellyfinResult.Success)?.data ?: state.movies,
+                tvShows = (showsRes as? JellyfinResult.Success)?.data ?: state.tvShows,
+                isLoading = false,
+                isUnauthorized = firstFailure is JellyfinResult.Unauthorized,
+                errorMessage =
+                    when (firstFailure) {
+                        is JellyfinResult.Unauthorized -> firstFailure.message
+                        is JellyfinResult.Error -> firstFailure.error.message
+                        else -> null
+                    },
+            )
+        }
+    }
+
+    fun loadSeriesDetail(series: JellyfinMediaItem) {
+        viewModelScope.launch(ioDispatcher) {
+            _libraryState.update { it.copy(selectedSeries = series, isLoading = true, errorMessage = null) }
+            val seasonsRes = repository.getSeasons(series.id)
+            val episodesRes = repository.getEpisodes(series.id)
+            _libraryState.update { state ->
+                state.copy(
+                    seasons = (seasonsRes as? JellyfinResult.Success)?.data ?: emptyList(),
+                    episodes = (episodesRes as? JellyfinResult.Success)?.data ?: emptyList(),
+                    isLoading = false,
+                    errorMessage = (episodesRes as? JellyfinResult.Error)?.error?.message,
+                )
+            }
+        }
+    }
+
+    fun clearSeriesDetail() {
+        _libraryState.update { it.copy(selectedSeries = null, seasons = emptyList(), episodes = emptyList()) }
+    }
+
+    fun search(query: String) {
+        viewModelScope.launch(ioDispatcher) {
+            when (val res = repository.search(query)) {
+                is JellyfinResult.Success -> _libraryState.update { it.copy(searchResults = res.data) }
+                else -> Unit
+            }
+        }
+    }
+
+    fun startPlayback(
+        item: JellyfinMediaItem,
+        startOver: Boolean = false,
+    ) {
+        viewModelScope.launch(ioDispatcher) {
+            val resumeMs = if (startOver) 0L else item.resumePositionMs
+            when (val res = repository.resolvePlaybackPlan(item.id, resumeMs)) {
+                is JellyfinResult.Success -> {
+                    _activePlaybackItem.value = item
+                    _activePlaybackPlan.value = res.data
+                    val seriesId = item.seriesId
+                    if (item.type == JellyfinMediaType.EPISODE &&
+                        !seriesId.isNullOrBlank() &&
+                        _libraryState.value.episodes.none { it.id == item.id }
+                    ) {
+                        val eps = (repository.getEpisodes(seriesId) as? JellyfinResult.Success)?.data
+                        if (eps != null) _libraryState.update { it.copy(episodes = eps) }
+                    }
+                }
+                is JellyfinResult.Error -> _libraryState.update { it.copy(errorMessage = res.error.message) }
+                is JellyfinResult.Unauthorized -> _libraryState.update { it.copy(isUnauthorized = true, errorMessage = res.message) }
+                JellyfinResult.Unconfigured -> Unit
+            }
+        }
+    }
+
+    fun clearPlayback() {
+        _activePlaybackPlan.value = null
+        _activePlaybackItem.value = null
+    }
+
+    suspend fun buildPlayerOkHttpClient(): okhttp3.OkHttpClient? = repository.buildPlayerOkHttpClient()
+
+    fun reportPlaybackStart(
+        plan: JellyfinPlaybackPlan,
+        positionMs: Long,
+    ) {
+        viewModelScope.launch(ioDispatcher) { repository.reportPlaybackStart(plan, positionMs) }
+    }
+
+    fun reportPlaybackProgress(
+        plan: JellyfinPlaybackPlan,
+        positionMs: Long,
+        isPaused: Boolean,
+    ) {
+        viewModelScope.launch(ioDispatcher) { repository.reportPlaybackProgress(plan, positionMs, isPaused) }
+    }
+
+    fun reportPlaybackStopped(
+        plan: JellyfinPlaybackPlan,
+        positionMs: Long,
+    ) {
+        viewModelScope.launch(ioDispatcher) {
+            repository.reportPlaybackStopped(plan, positionMs)
+            refreshLibraryInternal()
+        }
+    }
+
+    fun togglePlayed(item: JellyfinMediaItem) {
+        viewModelScope.launch(ioDispatcher) {
+            if (repository.setPlayed(item.id, !item.isPlayed) is JellyfinResult.Success) {
+                refreshLibraryInternal()
+            }
+        }
+    }
+
+    fun selectMediaItem(item: JellyfinMediaItem?) {
+        _selectedMediaItem.value = item
+        if (item == null) {
+            clearSeriesDetail()
+        } else if (item.type == JellyfinMediaType.SERIES) {
+            loadSeriesDetail(item)
+        }
+    }
+
+    fun launchExternalPlayer(
+        item: JellyfinMediaItem,
+        startOver: Boolean = false,
+        onLaunchIntent: (Intent) -> Unit,
+    ) {
+        viewModelScope.launch(ioDispatcher) {
+            val resumeMs = if (startOver) 0L else item.resumePositionMs
+            when (val res = repository.resolvePlaybackPlan(item.id, resumeMs)) {
+                is JellyfinResult.Success -> onLaunchIntent(buildExternalPlayerIntent(res.data, item.title))
+                is JellyfinResult.Error -> _libraryState.update { it.copy(errorMessage = res.error.message) }
+                is JellyfinResult.Unauthorized -> _libraryState.update { it.copy(isUnauthorized = true, errorMessage = res.message) }
+                JellyfinResult.Unconfigured -> Unit
+            }
+        }
+    }
+
+    fun buildExternalPlayerIntent(
+        plan: JellyfinPlaybackPlan,
+        title: String,
+    ): Intent =
+        Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(plan.streamUrl), "video/*")
+            putExtra("title", title)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+    companion object {
+        private const val QUICK_CONNECT_POLL_MS = 2_000L
+        private const val QUICK_CONNECT_MAX_POLLS = 60
+    }
+}

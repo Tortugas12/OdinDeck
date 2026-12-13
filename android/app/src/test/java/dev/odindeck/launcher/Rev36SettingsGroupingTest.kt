@@ -12,9 +12,9 @@ import org.junit.Test
 
 class Rev36SettingsGroupingTest {
     @Test
-    fun `all 14 settings categories map to groups with zero duplicates and zero omissions`() {
+    fun `all 15 settings categories map to groups with zero duplicates and zero omissions`() {
         val groupedCategories = SettingsSectionGroup.entries.flatMap { it.categories }
-        assertEquals(14, SettingsCategory.entries.size)
+        assertEquals(15, SettingsCategory.entries.size)
         assertEquals(SettingsCategory.entries.size, groupedCategories.size)
         assertEquals(SettingsCategory.entries.toSet(), groupedCategories.toSet())
     }
@@ -27,8 +27,8 @@ class Rev36SettingsGroupingTest {
 
         assertEquals(5, headers.size)
         assertEquals(SettingsSectionGroup.entries, headers.map { it.group })
-        assertEquals(14, categories.size)
-        assertEquals(19, entries.size)
+        assertEquals(15, categories.size)
+        assertEquals(20, entries.size)
 
         assertTrue(categories.first().isFirst)
         assertFalse(categories.first().isLast)

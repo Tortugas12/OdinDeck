@@ -58,6 +58,7 @@ data class LauncherPreferences(
     val heroBlurDp: Float = 18f,
     val heroDimAlpha: Float = 0.72f,
     val swapNintendoButtons: Boolean = false,
+    val hideControlHintsWithGamepad: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val sfxEnabled: Boolean = true,
     val bgmEnabled: Boolean = false,
@@ -118,6 +119,8 @@ data class LauncherPreferences(
     val gpuDriverEtagCacheJson: String? = null,
     val gpuDriverHistoryJson: String? = null,
     val gpuDriverNotifiedReleaseIdsJson: String? = null,
+    val jellyfinShowContinueWatchingOnHome: Boolean = true,
+    val jellyfinUseExternalPlayer: Boolean = false,
 ) {
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
@@ -203,6 +206,7 @@ class ThemePackRepository {
     private val keyHeroBlur = floatPreferencesKey("hero_blur_dp")
     private val keyHeroDim = floatPreferencesKey("hero_dim_alpha")
     private val keySwapNintendo = booleanPreferencesKey("swap_nintendo_buttons")
+    private val keyHideControlHintsWithGamepad = booleanPreferencesKey("hide_control_hints_with_gamepad")
     private val keyHaptics = booleanPreferencesKey("haptics_enabled")
     private val keySfx = booleanPreferencesKey("sfx_enabled")
     private val keyBgm = booleanPreferencesKey("bgm_enabled")
@@ -266,6 +270,8 @@ class ThemePackRepository {
     private val keyGpuDriverEtagCacheJson = stringPreferencesKey("gpu_driver_etag_cache_json")
     private val keyGpuDriverHistoryJson = stringPreferencesKey("gpu_driver_history_json")
     private val keyGpuDriverNotifiedReleaseIdsJson = stringPreferencesKey("gpu_driver_notified_release_ids_json")
+    private val keyJellyfinShowContinueWatchingOnHome = booleanPreferencesKey("jellyfin_show_continue_watching_home")
+    private val keyJellyfinUseExternalPlayer = booleanPreferencesKey("jellyfin_use_external_player")
 
     val builtinDark =
         ThemePack(
@@ -426,6 +432,7 @@ class ThemePackRepository {
             p[keyHeroBlur] = updated.heroBlurDp
             p[keyHeroDim] = updated.heroDimAlpha
             p[keySwapNintendo] = updated.swapNintendoButtons
+            p[keyHideControlHintsWithGamepad] = updated.hideControlHintsWithGamepad
             p[keyHaptics] = updated.hapticsEnabled
             p[keySfx] = updated.sfxEnabled
             p[keyBgm] = updated.bgmEnabled
@@ -543,6 +550,8 @@ class ThemePackRepository {
         } else {
             p.remove(keyGpuDriverNotifiedReleaseIdsJson)
         }
+        p[keyJellyfinShowContinueWatchingOnHome] = updated.jellyfinShowContinueWatchingOnHome
+        p[keyJellyfinUseExternalPlayer] = updated.jellyfinUseExternalPlayer
     }
 
     private fun sanitizeHandheldMode(mode: String): String =
@@ -651,6 +660,8 @@ class ThemePackRepository {
             gpuDriverEtagCacheJson = p[keyGpuDriverEtagCacheJson],
             gpuDriverHistoryJson = p[keyGpuDriverHistoryJson],
             gpuDriverNotifiedReleaseIdsJson = p[keyGpuDriverNotifiedReleaseIdsJson],
+            jellyfinShowContinueWatchingOnHome = p.orDefault(keyJellyfinShowContinueWatchingOnHome, true),
+            jellyfinUseExternalPlayer = p.orDefault(keyJellyfinUseExternalPlayer, false),
         )
 
     private fun LauncherPreferences.withDualScreenPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
@@ -730,6 +741,7 @@ class ThemePackRepository {
             heroBlurDp = p.orDefault(keyHeroBlur, 18f),
             heroDimAlpha = p.orDefault(keyHeroDim, 0.72f),
             swapNintendoButtons = p.orDefault(keySwapNintendo, false),
+            hideControlHintsWithGamepad = p.orDefault(keyHideControlHintsWithGamepad, false),
             hapticsEnabled = p.orDefault(keyHaptics, true),
             sfxEnabled = p.orDefault(keySfx, true),
             bgmEnabled = p.orDefault(keyBgm, false),
