@@ -651,6 +651,14 @@ internal fun LazyListScope.systemSettingsItems(
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(swapNintendoButtons = v) } },
         )
     }
+    item(key = "sys_hide_control_hints") {
+        ConsoleToggleRow(
+            label = "Hide Bottom Control Hints When Gamepad Connected",
+            subtitle = "Hides the bottom button bar automatically while a physical controller is active; reappears for touch-only use.",
+            checked = prefs.hideControlHintsWithGamepad,
+            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
+        )
+    }
     item(key = "sys_startup_label") {
         Text(
             text = "Default Startup Tab",

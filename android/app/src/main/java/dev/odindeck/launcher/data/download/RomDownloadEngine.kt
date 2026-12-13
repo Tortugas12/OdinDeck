@@ -43,9 +43,101 @@ data class DownloadProgress(
     val bytesDownloaded: Long,
     val totalBytes: Long,
     val status: DownloadStatus,
+    val bytesPerSec: Long = 0L,
 ) {
     val fraction: Float
         get() = if (totalBytes > 0L) (bytesDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+@Immutable
+data class DownloadTelemetrySnapshot(
+    val currentBytesPerSec: Long = 0L,
+    val peakBytesPerSec: Long = 0L,
+    val sessionDownloadedBytes: Long = 0L,
+    val speedHistoryBytesPerSec: List<Long> = emptyList(),
+)
+
+internal class DownloadTelemetryTracker(
+    private val maxSamples: Int = 60,
+) {
+    private var windowStartMs: Long = 0L
+    private var windowBytes: Long = 0L
+    private var sessionBytes: Long = 0L
+    private var peakBytesPerSec: Long = 0L
+    private val history = ArrayDeque<Long>(maxSamples)
+
+    private val _snapshot = MutableStateFlow(DownloadTelemetrySnapshot())
+    val snapshot: StateFlow<DownloadTelemetrySnapshot> = _snapshot.asStateFlow()
+
+    @Synchronized
+    fun onBytesTransferred(
+        deltaBytes: Long,
+        nowMs: Long,
+    ): Long {
+        if (deltaBytes <= 0L) return _snapshot.value.currentBytesPerSec
+        sessionBytes += deltaBytes
+        if (windowStartMs == 0L) {
+            windowStartMs = nowMs
+        }
+        windowBytes += deltaBytes
+        val elapsedMs = nowMs - windowStartMs
+        return if (elapsedMs >= SAMPLE_WINDOW_MS) {
+            val speed = (windowBytes * 1_000L) / elapsedMs.coerceAtLeast(1L)
+            peakBytesPerSec = maxOf(peakBytesPerSec, speed)
+            if (history.size >= maxSamples) history.removeFirst()
+            history.addLast(speed)
+            windowStartMs = nowMs
+            windowBytes = 0L
+            _snapshot.value =
+                DownloadTelemetrySnapshot(
+                    currentBytesPerSec = speed,
+                    peakBytesPerSec = peakBytesPerSec,
+                    sessionDownloadedBytes = sessionBytes,
+                    speedHistoryBytesPerSec = history.toList(),
+                )
+            speed
+        } else {
+            val estimate =
+                if (elapsedMs >= MIN_ESTIMATE_WINDOW_MS) {
+                    (windowBytes * 1_000L) / elapsedMs
+                } else {
+                    _snapshot.value.currentBytesPerSec
+                }
+            peakBytesPerSec = maxOf(peakBytesPerSec, estimate)
+            _snapshot.value =
+                _snapshot.value.copy(
+                    currentBytesPerSec = estimate,
+                    peakBytesPerSec = peakBytesPerSec,
+                    sessionDownloadedBytes = sessionBytes,
+                )
+            estimate
+        }
+    }
+
+    @Synchronized
+    fun onDownloadIdle(nowMs: Long = 0L) {
+        if (windowBytes > 0L && windowStartMs > 0L && nowMs > windowStartMs) {
+            val elapsedMs = (nowMs - windowStartMs).coerceAtLeast(MIN_ESTIMATE_WINDOW_MS)
+            val finalSpeed = (windowBytes * 1_000L) / elapsedMs
+            peakBytesPerSec = maxOf(peakBytesPerSec, finalSpeed)
+            if (history.size >= maxSamples) history.removeFirst()
+            history.addLast(finalSpeed)
+        }
+        windowStartMs = 0L
+        windowBytes = 0L
+        _snapshot.value =
+            _snapshot.value.copy(
+                currentBytesPerSec = 0L,
+                peakBytesPerSec = peakBytesPerSec,
+                sessionDownloadedBytes = sessionBytes,
+                speedHistoryBytesPerSec = history.toList(),
+            )
+    }
+
+    companion object {
+        private const val SAMPLE_WINDOW_MS = 1_000L
+        private const val MIN_ESTIMATE_WINDOW_MS = 200L
+    }
 }
 
 @Singleton
@@ -126,6 +218,9 @@ class RomDownloadEngine {
     private val _liveProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     val liveProgress: StateFlow<Map<String, DownloadProgress>> = _liveProgress.asStateFlow()
 
+    private val telemetryTracker = DownloadTelemetryTracker()
+    val telemetry: StateFlow<DownloadTelemetrySnapshot> = telemetryTracker.snapshot
+
     suspend fun executeTask(
         task: DownloadTaskEntity,
         authHeader: String?,
@@ -138,10 +233,22 @@ class RomDownloadEngine {
         val isArchiveToExtract = task.extractArchive && archiveExtractor.isSupportedArchive(task.fileName)
         val candidateUrls = resolveCandidateDownloadUrls(task)
 
-        return if (baseRomTreeUriStr != null && !isArchiveToExtract) {
-            executeDirectToSaf(task, Uri.parse(baseRomTreeUriStr), candidateUrls, authHeader, onProgressNotification)
-        } else {
-            executeStagedTask(task, baseRomTreeUriStr, isArchiveToExtract, candidateUrls, authHeader, onProgressNotification)
+        return try {
+            if (baseRomTreeUriStr != null && !isArchiveToExtract) {
+                executeDirectToSaf(task, Uri.parse(baseRomTreeUriStr), candidateUrls, authHeader, onProgressNotification)
+            } else {
+                executeStagedTask(task, baseRomTreeUriStr, isArchiveToExtract, candidateUrls, authHeader, onProgressNotification)
+            }
+        } finally {
+            _liveProgress.update { current ->
+                val existing = current[task.taskId]
+                if (existing != null && existing.status == DownloadStatus.DOWNLOADING) {
+                    current - task.taskId
+                } else {
+                    current
+                }
+            }
+            resetTelemetryIfIdle(_liveProgress.value, telemetryTracker)
         }
     }
 
@@ -150,13 +257,38 @@ class RomDownloadEngine {
         cleanupStaging(File(task.partFilePath))
         downloadTaskDao.updateStatus(taskId, DownloadStatus.CANCELLED.name, null, System.currentTimeMillis())
         _liveProgress.update { it - taskId }
+        resetTelemetryIfIdle(_liveProgress.value, telemetryTracker)
+    }
+
+    suspend fun clearFinishedTasks(): Int {
+        val deleted = downloadTaskDao.clearFinished()
+        _liveProgress.update { current ->
+            current.filterValues {
+                it.status != DownloadStatus.COMPLETED &&
+                    it.status != DownloadStatus.FAILED &&
+                    it.status != DownloadStatus.CANCELLED
+            }
+        }
+        return deleted
+    }
+
+    suspend fun removeFinishedTask(taskId: String) {
+        val task = downloadTaskDao.getById(taskId) ?: return
+        val isFinished =
+            task.status == DownloadStatus.COMPLETED.name ||
+                task.status == DownloadStatus.FAILED.name ||
+                task.status == DownloadStatus.CANCELLED.name
+        if (!isFinished) return
+        downloadTaskDao.deleteById(taskId)
+        _liveProgress.update { it - taskId }
     }
 
     fun markPausedInLiveProgress(taskId: String) {
         _liveProgress.update { current ->
             val existing = current[taskId] ?: return@update current
-            current + (taskId to existing.copy(status = DownloadStatus.PAUSED))
+            current + (taskId to existing.copy(status = DownloadStatus.PAUSED, bytesPerSec = 0L))
         }
+        resetTelemetryIfIdle(_liveProgress.value, telemetryTracker)
     }
 
     private suspend fun executeDirectToSaf(
@@ -481,37 +613,6 @@ class RomDownloadEngine {
         return promotePartFile(partFile, targetFile)
     }
 
-    private fun buildDownloadRequest(
-        url: String,
-        etag: String?,
-        offset: Long,
-        authHeader: String?,
-    ): Request {
-        val builder = Request.Builder().url(url)
-        if (!authHeader.isNullOrBlank()) {
-            builder.header("Authorization", authHeader)
-        }
-        if (offset > 0L) {
-            builder.header("Range", "bytes=$offset-")
-            if (!etag.isNullOrBlank()) {
-                builder.header("If-Range", etag)
-            }
-        }
-        return builder.build()
-    }
-
-    private fun resolveTotalBytes(
-        isPartial: Boolean,
-        offset: Long,
-        contentLength: Long,
-        fallbackTotal: Long,
-    ): Long =
-        when {
-            isPartial && contentLength > 0L -> offset + contentLength
-            contentLength > 0L -> contentLength
-            else -> fallbackTotal
-        }
-
     private suspend fun streamToOutputStream(
         input: InputStream,
         output: OutputStream,
@@ -533,9 +634,10 @@ class RomDownloadEngine {
             bytesWritten += read
 
             val now = System.currentTimeMillis()
+            val bytesPerSec = telemetryTracker.onBytesTransferred(read.toLong(), now)
             if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
                 lastPersistTime = now
-                persistProgress(task, bytesWritten, totalBytes, etag, now, onProgressNotification)
+                persistProgress(task, bytesWritten, totalBytes, bytesPerSec, etag, now, onProgressNotification)
             }
         }
         output.flush()
@@ -565,9 +667,10 @@ class RomDownloadEngine {
                 bytesWritten += read
 
                 val now = System.currentTimeMillis()
+                val bytesPerSec = telemetryTracker.onBytesTransferred(read.toLong(), now)
                 if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
                     lastPersistTime = now
-                    persistProgress(task, bytesWritten, totalBytes, etag, now, onProgressNotification)
+                    persistProgress(task, bytesWritten, totalBytes, bytesPerSec, etag, now, onProgressNotification)
                 }
             }
         }
@@ -577,6 +680,7 @@ class RomDownloadEngine {
         task: DownloadTaskEntity,
         bytesWritten: Long,
         totalBytes: Long,
+        bytesPerSec: Long,
         etag: String?,
         now: Long,
         onProgressNotification: (DownloadProgress) -> Unit,
@@ -596,6 +700,7 @@ class RomDownloadEngine {
                 bytesDownloaded = bytesWritten,
                 totalBytes = totalBytes,
                 status = DownloadStatus.DOWNLOADING,
+                bytesPerSec = bytesPerSec,
             ),
             onProgressNotification,
         )
@@ -649,3 +754,43 @@ class RomDownloadEngine {
         private const val PROGRESS_INTERVAL_MS = 400L
     }
 }
+
+private fun resetTelemetryIfIdle(
+    liveProgress: Map<String, DownloadProgress>,
+    tracker: DownloadTelemetryTracker,
+) {
+    if (liveProgress.values.none { it.status == DownloadStatus.DOWNLOADING }) {
+        tracker.onDownloadIdle(System.currentTimeMillis())
+    }
+}
+
+private fun buildDownloadRequest(
+    url: String,
+    etag: String?,
+    offset: Long,
+    authHeader: String?,
+): Request {
+    val builder = Request.Builder().url(url)
+    if (!authHeader.isNullOrBlank()) {
+        builder.header("Authorization", authHeader)
+    }
+    if (offset > 0L) {
+        builder.header("Range", "bytes=$offset-")
+        if (!etag.isNullOrBlank()) {
+            builder.header("If-Range", etag)
+        }
+    }
+    return builder.build()
+}
+
+private fun resolveTotalBytes(
+    isPartial: Boolean,
+    offset: Long,
+    contentLength: Long,
+    fallbackTotal: Long,
+): Long =
+    when {
+        isPartial && contentLength > 0L -> offset + contentLength
+        contentLength > 0L -> contentLength
+        else -> fallbackTotal
+    }

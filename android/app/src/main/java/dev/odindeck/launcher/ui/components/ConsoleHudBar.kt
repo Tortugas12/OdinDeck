@@ -8,12 +8,15 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,10 +36,7 @@ import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
@@ -56,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
@@ -74,6 +74,7 @@ import dev.odindeck.launcher.ui.ConsoleTab
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
+import kotlin.math.abs
 
 internal fun resolveHudActivityLabel(
     isSyncing: Boolean,
@@ -89,13 +90,35 @@ internal fun resolveHudActivityLabel(
         else -> null
     }
 
+internal fun resolveCarouselTabSlots(
+    visibleTabs: List<ConsoleTab>,
+    activeTab: ConsoleTab,
+    maxVisible: Int,
+): List<ConsoleTab> {
+    if (visibleTabs.isEmpty()) return emptyList()
+    if (visibleTabs.size == 1) return visibleTabs
+    val activeIndex = visibleTabs.indexOf(activeTab).let { if (it >= 0) it else 0 }
+    if (visibleTabs.size == 2) {
+        return listOf(visibleTabs[activeIndex], visibleTabs[(activeIndex + 1) % 2])
+    }
+    val rawCount = minOf(visibleTabs.size, maxVisible.coerceAtLeast(1))
+    val slotCount = if (rawCount % 2 == 0) (rawCount - 1).coerceAtLeast(1) else rawCount
+    val half = slotCount / 2
+    val size = visibleTabs.size
+    return (-half..half).map { offset ->
+        val idx = ((activeIndex + offset) % size + size) % size
+        visibleTabs[idx]
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ConsoleHudBar(
     activeTab: ConsoleTab,
     isSyncing: Boolean,
     activeDownloadCount: Int,
     onSelectTab: (ConsoleTab) -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     visibleTabs: List<ConsoleTab> = PluginRegistry.visibleTabs(PluginId.DEFAULT_UPGRADE_ENABLED),
     tailscaleConnected: Boolean = false,
@@ -168,9 +191,7 @@ fun ConsoleHudBar(
                         clockText = clockText,
                     ),
                 isCompactPortrait = isCompactPortrait,
-                onOpenGlobalSearch = onOpenGlobalSearch,
                 onOpenQuickDrawer = onOpenQuickDrawer,
-                onOpenSettings = onOpenSettings,
             )
         }
     }
@@ -187,6 +208,7 @@ private fun TabStrip(
     onOpenAppDrawer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val maxVisible = if (isCompactPortrait) 3 else 5
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -200,66 +222,104 @@ private fun TabStrip(
         if (!isCompactPortrait) {
             HudShoulderChip(label = "L1", onClick = onPrevTab)
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-        ) {
-            visibleTabs.forEach { tab ->
-                val selected = tab == activeTab
-                val textColor by animateColorAsState(
-                    targetValue =
-                        if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    animationSpec = tween(180),
-                    label = "tab_text",
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                } else {
-                                    Color.Transparent
-                                },
-                            ).focusProperties { canFocus = false }
-                            .pointerInput(tab) { detectTapGestures { onSelectTab(tab) } }
-                            .padding(horizontal = if (isCompactPortrait) 4.dp else 6.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = textColor,
-                        maxLines = 1,
-                        softWrap = false,
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+            label = "hud_tab_carousel",
+            modifier = Modifier.weight(1f),
+        ) { currentActive ->
+            val slots = resolveCarouselTabSlots(visibleTabs, currentActive, maxVisible)
+            val centerIndex = if (slots.size == 2) 0 else slots.size / 2
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement =
+                    Arrangement.spacedBy(
+                        if (isCompactPortrait) 2.dp else 4.dp,
+                        Alignment.CenterHorizontally,
+                    ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                slots.forEachIndexed { index, tab ->
+                    val distance = abs(index - centerIndex)
+                    val selected = distance == 0
+                    val itemAlpha =
+                        when (distance) {
+                            0 -> 1f
+                            1 -> 0.80f
+                            else -> 0.48f
+                        }
+                    CarouselTabItem(
+                        tab = tab,
+                        selected = selected,
+                        itemAlpha = itemAlpha,
+                        isCompactPortrait = isCompactPortrait,
+                        onClick = { onSelectTab(tab) },
                     )
-                    if (selected) {
-                        Spacer(Modifier.height(2.dp))
-                        Box(
-                            modifier =
-                                Modifier
-                                    .width(22.dp)
-                                    .height(2.5.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
-                                        ),
-                                    ),
-                        )
-                    }
                 }
             }
         }
         if (!isCompactPortrait) {
             HudShoulderChip(label = "R1", onClick = onNextTab)
+        }
+    }
+}
+
+@Composable
+private fun CarouselTabItem(
+    tab: ConsoleTab,
+    selected: Boolean,
+    itemAlpha: Float,
+    isCompactPortrait: Boolean,
+    onClick: () -> Unit,
+) {
+    val textColor by animateColorAsState(
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        animationSpec = tween(180),
+        label = "tab_text",
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            Modifier
+                .alpha(itemAlpha)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (selected) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        Color.Transparent
+                    },
+                ).focusProperties { canFocus = false }
+                .pointerInput(tab) { detectTapGestures { onClick() } }
+                .padding(horizontal = if (isCompactPortrait) 6.dp else 8.dp, vertical = 5.dp),
+    ) {
+        Text(
+            text = tab.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (selected) {
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier =
+                    Modifier
+                        .width(22.dp)
+                        .height(2.5.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+                            ),
+                        ),
+            )
         }
     }
 }
@@ -306,9 +366,7 @@ private data class HudStatusInfo(
 private fun SystemStatusCluster(
     status: HudStatusInfo,
     isCompactPortrait: Boolean,
-    onOpenGlobalSearch: () -> Unit,
     onOpenQuickDrawer: () -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -365,21 +423,6 @@ private fun SystemStatusCluster(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        HudTouchIconButton(
-            icon = Icons.Rounded.Search,
-            contentDescription = "Search",
-            onClick = onOpenGlobalSearch,
-        )
-        HudTouchIconButton(
-            icon = Icons.Rounded.Tune,
-            contentDescription = "Quick Console",
-            onClick = onOpenQuickDrawer,
-        )
-        HudTouchIconButton(
-            icon = Icons.Rounded.Settings,
-            contentDescription = "Settings",
-            onClick = onOpenSettings,
-        )
     }
 }
 

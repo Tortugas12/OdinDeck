@@ -33,10 +33,10 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.download.DownloadProgress
+import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
-import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
@@ -45,6 +45,11 @@ import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 private const val DOWNLOADS_SCREEN_KEY = "tab:DOWNLOADS"
+
+private fun DownloadTaskEntity.isFinishedStatus(): Boolean =
+    status == DownloadStatus.COMPLETED.name ||
+        status == DownloadStatus.FAILED.name ||
+        status == DownloadStatus.CANCELLED.name
 
 @Composable
 fun DownloadQueueScreen(
@@ -55,8 +60,10 @@ fun DownloadQueueScreen(
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
     modifier: Modifier = Modifier,
+    telemetry: DownloadTelemetrySnapshot = DownloadTelemetrySnapshot(),
+    onClearFinished: () -> Unit = {},
+    onRemove: (String) -> Unit = {},
 ) {
-    val freeGb = freeStorageBytes / (1024.0 * 1024.0 * 1024.0)
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember { focusMemory.get(DOWNLOADS_SCREEN_KEY) }
     val listState =
@@ -77,6 +84,7 @@ fun DownloadQueueScreen(
     val targetIndex = remember(tasks, stageRestoreEpoch) { focusMemory.resolveTargetIndex(DOWNLOADS_SCREEN_KEY, tasks.map { it.taskId }) }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = tasks.isNotEmpty())
+    val hasFinishedTasks = remember(tasks) { tasks.any { it.isFinishedStatus() } }
 
     Column(
         modifier =
@@ -85,9 +93,11 @@ fun DownloadQueueScreen(
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
-        ConsoleTabHeader(
-            title = "Downloads",
-            subtitle = "Free Storage: %.1f GB".format(freeGb),
+        SteamDownloadStatsHeader(
+            telemetry = telemetry,
+            freeStorageBytes = freeStorageBytes,
+            hasFinishedTasks = hasFinishedTasks,
+            onClearFinished = onClearFinished,
         )
         Spacer(Modifier.height(14.dp))
         if (tasks.isEmpty()) {
@@ -111,9 +121,11 @@ fun DownloadQueueScreen(
                     DownloadTaskCard(
                         task = task,
                         fraction = fraction,
+                        bytesPerSec = live?.bytesPerSec ?: 0L,
                         onPause = onPause,
                         onResume = onResume,
                         onCancel = onCancel,
+                        onRemove = onRemove,
                         onFocused = { focusMemory.recordFocus(DOWNLOADS_SCREEN_KEY, task.taskId) },
                         primaryFocus = if (index == targetIndex) initialFocus else null,
                     )
@@ -127,9 +139,11 @@ fun DownloadQueueScreen(
 private fun DownloadTaskCard(
     task: DownloadTaskEntity,
     fraction: Float,
+    bytesPerSec: Long,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
+    onRemove: (String) -> Unit,
     onFocused: () -> Unit,
     primaryFocus: FocusRequester?,
 ) {
@@ -157,35 +171,67 @@ private fun DownloadTaskCard(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(task.gameTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                Text(task.status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                val statusLabel =
+                    if (task.status == DownloadStatus.DOWNLOADING.name && bytesPerSec > 0L) {
+                        "${task.status} • ${formatDownloadSpeed(bytesPerSec)}"
+                    } else {
+                        task.status
+                    }
+                Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             task.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
                 Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val canPause = task.status == DownloadStatus.DOWNLOADING.name || task.status == DownloadStatus.QUEUED.name
-                val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
-                val canCancel = task.status != DownloadStatus.COMPLETED.name && task.status != DownloadStatus.CANCELLED.name
-                if (canPause) {
-                    ConsoleTonalButton(
-                        onClick = { onPause(task.taskId) },
-                        focusRequester = primaryFocus,
-                    ) { Text("Pause") }
-                }
-                if (canResume) {
-                    ConsoleTonalButton(
-                        onClick = { onResume(task.taskId) },
-                        focusRequester = if (!canPause) primaryFocus else null,
-                    ) { Text("Resume") }
-                }
-                if (canCancel) {
-                    ConsoleOutlinedButton(
-                        onClick = { onCancel(task.taskId) },
-                        focusRequester = if (!canPause && !canResume) primaryFocus else null,
-                    ) { Text("Cancel") }
-                }
-            }
+            DownloadTaskActionsRow(
+                task = task,
+                onPause = onPause,
+                onResume = onResume,
+                onCancel = onCancel,
+                onRemove = onRemove,
+                primaryFocus = primaryFocus,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadTaskActionsRow(
+    task: DownloadTaskEntity,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    primaryFocus: FocusRequester?,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val canPause = task.status == DownloadStatus.DOWNLOADING.name || task.status == DownloadStatus.QUEUED.name
+        val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
+        val canCancel = task.status != DownloadStatus.COMPLETED.name && task.status != DownloadStatus.CANCELLED.name
+        val canRemove = task.isFinishedStatus()
+        if (canPause) {
+            ConsoleTonalButton(
+                onClick = { onPause(task.taskId) },
+                focusRequester = primaryFocus,
+            ) { Text("Pause") }
+        }
+        if (canResume) {
+            ConsoleTonalButton(
+                onClick = { onResume(task.taskId) },
+                focusRequester = if (!canPause) primaryFocus else null,
+            ) { Text("Resume") }
+        }
+        if (canCancel) {
+            ConsoleOutlinedButton(
+                onClick = { onCancel(task.taskId) },
+                focusRequester = if (!canPause && !canResume) primaryFocus else null,
+            ) { Text("Cancel") }
+        }
+        if (canRemove) {
+            ConsoleOutlinedButton(
+                onClick = { onRemove(task.taskId) },
+                focusRequester = if (!canPause && !canResume && !canCancel) primaryFocus else null,
+            ) { Text("Remove") }
         }
     }
 }

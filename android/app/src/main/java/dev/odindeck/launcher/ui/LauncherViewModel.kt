@@ -30,6 +30,7 @@ import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
 import dev.odindeck.launcher.data.download.DownloadProgress
+import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
 import dev.odindeck.launcher.data.download.RomDownloadEngine
 import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.ra.RetroAchievementsRepository
@@ -94,7 +95,7 @@ class LauncherViewModel
         private val localRomScanner: LocalRomScanner,
         private val launchCoordinator: GameLaunchCoordinator,
         private val playSessionTracker: PlaySessionTracker,
-        downloadEngine: RomDownloadEngine,
+        private val downloadEngine: RomDownloadEngine,
         private val saveSyncEngine: SaveSyncEngine,
         private val diskSpaceGuard: DiskSpaceGuard,
         private val raRepository: RetroAchievementsRepository,
@@ -284,6 +285,7 @@ class LauncherViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         val liveDownloadProgress: StateFlow<Map<String, DownloadProgress>> = downloadEngine.liveProgress
+        val downloadTelemetry: StateFlow<DownloadTelemetrySnapshot> = downloadEngine.telemetry
         val activeDownloadCount: StateFlow<Int> =
             liveDownloadProgress
                 .map(::countActiveDownloads)
@@ -637,6 +639,8 @@ class LauncherViewModel
                     "pause" -> launchCoordinator.pauseDownload(taskId)
                     "resume" -> launchCoordinator.resumeDownload(taskId)
                     "cancel" -> launchCoordinator.cancelDownload(taskId)
+                    "clear_finished" -> downloadEngine.clearFinishedTasks()
+                    "remove" -> downloadEngine.removeFinishedTask(taskId)
                 }
             }
         }

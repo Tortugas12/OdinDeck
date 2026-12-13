@@ -268,6 +268,7 @@ fun ConsoleToggleRow(
     label: String,
     checked: Boolean,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     focusRequester: FocusRequester? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -302,7 +303,21 @@ fun ConsoleToggleRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                if (subtitle != null) {
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                }
                 Switch(
                     checked = checked,
                     onCheckedChange = null,

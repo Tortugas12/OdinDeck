@@ -58,6 +58,7 @@ data class LauncherPreferences(
     val heroBlurDp: Float = 18f,
     val heroDimAlpha: Float = 0.72f,
     val swapNintendoButtons: Boolean = false,
+    val hideControlHintsWithGamepad: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val sfxEnabled: Boolean = true,
     val bgmEnabled: Boolean = false,
@@ -205,6 +206,7 @@ class ThemePackRepository {
     private val keyHeroBlur = floatPreferencesKey("hero_blur_dp")
     private val keyHeroDim = floatPreferencesKey("hero_dim_alpha")
     private val keySwapNintendo = booleanPreferencesKey("swap_nintendo_buttons")
+    private val keyHideControlHintsWithGamepad = booleanPreferencesKey("hide_control_hints_with_gamepad")
     private val keyHaptics = booleanPreferencesKey("haptics_enabled")
     private val keySfx = booleanPreferencesKey("sfx_enabled")
     private val keyBgm = booleanPreferencesKey("bgm_enabled")
@@ -430,6 +432,7 @@ class ThemePackRepository {
             p[keyHeroBlur] = updated.heroBlurDp
             p[keyHeroDim] = updated.heroDimAlpha
             p[keySwapNintendo] = updated.swapNintendoButtons
+            p[keyHideControlHintsWithGamepad] = updated.hideControlHintsWithGamepad
             p[keyHaptics] = updated.hapticsEnabled
             p[keySfx] = updated.sfxEnabled
             p[keyBgm] = updated.bgmEnabled
@@ -738,6 +741,7 @@ class ThemePackRepository {
             heroBlurDp = p.orDefault(keyHeroBlur, 18f),
             heroDimAlpha = p.orDefault(keyHeroDim, 0.72f),
             swapNintendoButtons = p.orDefault(keySwapNintendo, false),
+            hideControlHintsWithGamepad = p.orDefault(keyHideControlHintsWithGamepad, false),
             hapticsEnabled = p.orDefault(keyHaptics, true),
             sfxEnabled = p.orDefault(keySfx, true),
             bgmEnabled = p.orDefault(keyBgm, false),

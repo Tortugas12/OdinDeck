@@ -53,7 +53,9 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
+import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.shouldShowGamepadHintBar
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
@@ -338,16 +340,7 @@ private fun OdinDeckShell(
                         spatial3dActive,
                     )
                 }
-                if (shouldShowHintBar(navState, spatial3dActive)) {
-                    val hintLayout =
-                        resolveHintBarLayout(
-                            navState = navState,
-                            settingsFocusState = state.settingsFocusState,
-                            filterEditingFieldKey = state.filterEditingFieldKey,
-                            hasDownloads = state.hasDownloadTasks,
-                        )
-                    GamepadHintBar(state.swapNintendoButtons, hintLayout, cb.onGamepadAction)
-                }
+                ShellHintBar(navState, state, prefs, spatial3dActive, cb.onGamepadAction)
             }
             ShellOverlays(
                 state = state,
@@ -399,6 +392,29 @@ private fun shouldShowHintBar(
     navState: ConsoleNavState,
     spatial3dActive: Boolean,
 ): Boolean = !navState.showOnboarding && !spatial3dActive
+
+@Composable
+private fun ShellHintBar(
+    navState: ConsoleNavState,
+    state: ShellUiState,
+    prefs: LauncherPreferences,
+    spatial3dActive: Boolean,
+    onGamepadAction: (GamepadAction) -> Unit,
+) {
+    val hasPhysicalGamepad = rememberHasPhysicalGamepad()
+    if (shouldShowHintBar(navState, spatial3dActive) &&
+        shouldShowGamepadHintBar(prefs.hideControlHintsWithGamepad, hasPhysicalGamepad)
+    ) {
+        val hintLayout =
+            resolveHintBarLayout(
+                navState = navState,
+                settingsFocusState = state.settingsFocusState,
+                filterEditingFieldKey = state.filterEditingFieldKey,
+                hasDownloads = state.hasDownloadTasks,
+            )
+        GamepadHintBar(state.swapNintendoButtons, hintLayout, onGamepadAction)
+    }
+}
 
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(

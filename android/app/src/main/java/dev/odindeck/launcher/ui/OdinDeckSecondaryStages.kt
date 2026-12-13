@@ -182,14 +182,18 @@ internal fun GpuDriverStage(
 internal fun DownloadsStage(deps: HostDeps) {
     val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
     val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
+    val telemetry by deps.launcherViewModel.downloadTelemetry.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
     DownloadQueueScreen(
         tasks = downloads,
         liveProgress = liveProgress,
+        telemetry = telemetry,
         freeStorageBytes = freeStorageBytes,
         onPause = { deps.launcherViewModel.manageDownload(it, "pause") },
         onResume = { deps.launcherViewModel.manageDownload(it, "resume") },
         onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
+        onClearFinished = { deps.launcherViewModel.manageDownload("", "clear_finished") },
+        onRemove = { deps.launcherViewModel.manageDownload(it, "remove") },
     )
 }
 
