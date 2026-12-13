@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <permission
-        android:name="dev.odindeck.permission.BIND_PLUGIN_HOST"
+        android:name="dev.odindeck.launcher.permission.BIND_PLUGIN_HOST"
         android:protectionLevel="signature" />
 
     <uses-feature
@@ -29,7 +29,7 @@
         <service
             android:name=".VitureBeastPluginService"
             android:exported="true"
-            android:permission="dev.odindeck.permission.BIND_PLUGIN_HOST">
+            android:permission="dev.odindeck.launcher.permission.BIND_PLUGIN_HOST">
             <intent-filter>
                 <action android:name="dev.odindeck.PLUGIN" />
             </intent-filter>
