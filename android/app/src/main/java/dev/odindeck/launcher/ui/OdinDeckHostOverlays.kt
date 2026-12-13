@@ -97,9 +97,9 @@ internal object HintBarAnchors {
     val settingsNav = GamepadHint("L1", "Categories", GamepadAction.PREV_TAB, "R1", GamepadAction.NEXT_TAB)
     val globalRight =
         listOf(
-            GamepadHint("L3", "Settings", GamepadAction.SETTINGS_DRAWER),
+            GamepadHint("L3", "Apps", GamepadAction.APP_DRAWER),
             GamepadHint("R3", "Media", GamepadAction.MEDIA_OVERLAY),
-            GamepadHint("Select", "Apps", GamepadAction.APP_DRAWER),
+            GamepadHint("Select", "Settings", GamepadAction.SETTINGS_DRAWER),
             GamepadHint("Start", "Quick", GamepadAction.QUICK_MENU),
             GamepadHint("Home", "Dashboard", GamepadAction.GO_HOME),
         )
@@ -151,10 +151,14 @@ internal fun resolveHintBarLayout(
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
                 contextual =
-                    listOf(
-                        GamepadHint("CONFIRM", "Select"),
-                        GamepadHint("R2", "Search", GamepadAction.GLOBAL_SEARCH),
-                    ),
+                    buildList {
+                        add(GamepadHint("CONFIRM", "Select"))
+                        if (navState.showFilterBar) {
+                            add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
+                        }
+                        add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+                        add(GamepadHint("R2", "Search", GamepadAction.GLOBAL_SEARCH))
+                    },
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.BIOS) ->

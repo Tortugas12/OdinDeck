@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -222,52 +223,64 @@ private fun TabStrip(
             contentDescription = "Apps",
             onClick = onOpenAppDrawer,
         )
-        Row(
+        Box(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.Center,
         ) {
-            if (!isCompactPortrait) {
-                HudKeycapPill(label = "L1", onClick = onPrevTab)
-                Spacer(Modifier.width(10.dp))
-            }
-            AnimatedContent(
-                targetState = activeTab,
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
-                label = "hud_tab_carousel",
-            ) { currentActive ->
-                val slots = resolveCarouselTabSlots(visibleTabs, currentActive, maxVisible)
-                val centerIndex = if (slots.size == 2) 0 else slots.size / 2
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement =
-                        Arrangement.spacedBy(
-                            if (isCompactPortrait) 2.dp else 4.dp,
-                            Alignment.CenterHorizontally,
-                        ),
-                ) {
-                    slots.forEachIndexed { index, tab ->
-                        val distance = abs(index - centerIndex)
-                        val selected = distance == 0
-                        val itemAlpha =
-                            when (distance) {
-                                0 -> 1f
-                                1 -> 0.80f
-                                else -> 0.48f
-                            }
-                        CarouselTabItem(
-                            tab = tab,
-                            selected = selected,
-                            itemAlpha = itemAlpha,
-                            isCompactPortrait = isCompactPortrait,
-                            onClick = { onSelectTab(tab) },
-                        )
+            Row(
+                modifier =
+                    if (isCompactPortrait) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!isCompactPortrait) {
+                    HudKeycapPill(label = "L1", onClick = onPrevTab)
+                    Spacer(Modifier.width(10.dp))
+                }
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(1f),
+                    label = "hud_tab_carousel",
+                ) { currentActive ->
+                    val slots = resolveCarouselTabSlots(visibleTabs, currentActive, maxVisible)
+                    val centerIndex = if (slots.size == 2) 0 else slots.size / 2
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                if (isCompactPortrait) 2.dp else 4.dp,
+                                Alignment.CenterHorizontally,
+                            ),
+                    ) {
+                        slots.forEachIndexed { index, tab ->
+                            val distance = abs(index - centerIndex)
+                            val selected = distance == 0
+                            val itemAlpha =
+                                when (distance) {
+                                    0 -> 1f
+                                    1 -> 0.80f
+                                    else -> 0.48f
+                                }
+                            CarouselTabItem(
+                                tab = tab,
+                                selected = selected,
+                                itemAlpha = itemAlpha,
+                                isCompactPortrait = isCompactPortrait,
+                                onClick = { onSelectTab(tab) },
+                            )
+                        }
                     }
                 }
-            }
-            if (!isCompactPortrait) {
-                Spacer(Modifier.width(10.dp))
-                HudKeycapPill(label = "R1", onClick = onNextTab)
+                if (!isCompactPortrait) {
+                    Spacer(Modifier.width(10.dp))
+                    HudKeycapPill(label = "R1", onClick = onNextTab)
+                }
             }
         }
     }

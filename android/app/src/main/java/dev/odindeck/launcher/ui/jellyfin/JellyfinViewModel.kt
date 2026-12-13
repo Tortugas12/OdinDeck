@@ -86,6 +86,8 @@ class JellyfinViewModel(
     private val _selectedMediaItem = MutableStateFlow<JellyfinMediaItem?>(null)
     val selectedMediaItem: StateFlow<JellyfinMediaItem?> = _selectedMediaItem.asStateFlow()
 
+    val mediaFilterState: MutableStateFlow<MediaFilterState> = MutableStateFlow(MediaFilterState())
+
     private var quickConnectJob: Job? = null
 
     init {

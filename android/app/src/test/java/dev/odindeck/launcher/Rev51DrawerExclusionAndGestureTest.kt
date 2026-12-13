@@ -110,11 +110,11 @@ class Rev51DrawerExclusionAndGestureTest {
     }
 
     @Test
-    fun `L3 and R3 map to SETTINGS_DRAWER and MEDIA_OVERLAY and toggle drawers`() {
-        assertEquals(GamepadAction.SETTINGS_DRAWER, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_THUMBL, false))
+    fun `L3 and R3 map to APP_DRAWER and MEDIA_OVERLAY and toggle drawers`() {
+        assertEquals(GamepadAction.APP_DRAWER, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_THUMBL, false))
         assertEquals(GamepadAction.MEDIA_OVERLAY, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_THUMBR, false))
         assertEquals(
-            KeyDispatchDecision.EmitAndConsume(GamepadAction.SETTINGS_DRAWER, shouldEmit = true),
+            KeyDispatchDecision.EmitAndConsume(GamepadAction.APP_DRAWER, shouldEmit = true),
             KeyDispatchHelper.decide(KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.ACTION_DOWN, 0, false),
         )
         assertEquals(

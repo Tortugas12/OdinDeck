@@ -1,0 +1,315 @@
+package dev.odindeck.launcher.ui.jellyfin
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.ui.components.ConsoleFilterChip
+import dev.odindeck.launcher.ui.components.ConsoleTextField
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+
+@Composable
+fun MediaFilterBar(
+    filter: MediaFilterState,
+    availableGenres: List<String>,
+    showTypeFilter: Boolean,
+    activeEditingFieldKey: String?,
+    onRequestEditField: ((String?) -> Unit)?,
+    onFilterChange: (MediaFilterState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var localEditingKey by remember { mutableStateOf<String?>(null) }
+    var showAdvanced by remember { mutableStateOf(filter.advancedFilterCount > 0) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
+    val handleEdit: (String?) -> Unit = { key ->
+        if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
+    }
+
+    RequestInitialFocus(
+        focusRequester = searchFocusRequester,
+        key = "media_filter_bar",
+        restoreWithStageEpoch = false,
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .focusGroup()
+                .focusProperties { onExit = { cancelFocusChange() } },
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MediaFilterQuickRow(
+                filter = filter,
+                showAdvanced = showAdvanced,
+                searchFocusRequester = searchFocusRequester,
+                resolvedEditingKey = resolvedEditingKey,
+                onRequestEdit = handleEdit,
+                onToggleAdvanced = { showAdvanced = !showAdvanced },
+                onFilterChange = onFilterChange,
+            )
+            AnimatedVisibility(visible = showAdvanced) {
+                MediaFilterAdvancedSections(
+                    filter = filter,
+                    availableGenres = availableGenres,
+                    showTypeFilter = showTypeFilter,
+                    onFilterChange = onFilterChange,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ActiveMediaFilterSummaryStrip(
+    filter: MediaFilterState,
+    onEditFilters: () -> Unit,
+    onResetFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val summary = remember(filter) { buildActiveMediaFilterSummary(filter) }
+    if (summary.isEmpty()) return
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = summary.joinToString(" • "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleFilterChip(selected = false, onClick = onEditFilters, label = { Text("Edit") })
+            ConsoleFilterChip(
+                selected = false,
+                onClick = onResetFilters,
+                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text("Reset") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaFilterQuickRow(
+    filter: MediaFilterState,
+    showAdvanced: Boolean,
+    searchFocusRequester: FocusRequester,
+    resolvedEditingKey: String?,
+    onRequestEdit: (String?) -> Unit,
+    onToggleAdvanced: () -> Unit,
+    onFilterChange: (MediaFilterState) -> Unit,
+) {
+    val searchField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        ConsoleTextField(
+            fieldKey = "media_filter_search",
+            value = filter.query,
+            onValueChange = { onFilterChange(filter.copy(query = it)) },
+            activeEditingFieldKey = resolvedEditingKey,
+            onRequestEdit = onRequestEdit,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon =
+                if (filter.query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onFilterChange(filter.copy(query = "")) }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else {
+                    null
+                },
+            placeholder = "Search movies & shows...",
+            focusRequester = searchFocusRequester,
+            modifier = fieldModifier,
+        )
+    }
+    if (rememberIsCompactPortrait()) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            searchField(Modifier.fillMaxWidth())
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MediaFilterQuickChips(filter, showAdvanced, onToggleAdvanced, onFilterChange)
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            searchField(Modifier.weight(1f))
+            MediaFilterQuickChips(filter, showAdvanced, onToggleAdvanced, onFilterChange)
+        }
+    }
+}
+
+@Composable
+private fun MediaFilterQuickChips(
+    filter: MediaFilterState,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
+    onFilterChange: (MediaFilterState) -> Unit,
+) {
+    MediaWatchFilter.entries.forEach { watch ->
+        ConsoleFilterChip(
+            selected = filter.watchFilter == watch,
+            onClick = { onFilterChange(filter.copy(watchFilter = watch)) },
+            label = { Text(watch.label, maxLines = 1, softWrap = false) },
+        )
+    }
+    ConsoleFilterChip(
+        selected = filter.sortMode != MediaSortMode.TITLE_ASC,
+        onClick = { onFilterChange(filter.copy(sortMode = filter.nextSortMode())) },
+        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
+        label = { Text(filter.sortMode.label, maxLines = 1, softWrap = false) },
+    )
+    val advCount = filter.advancedFilterCount
+    ConsoleFilterChip(
+        selected = showAdvanced || advCount > 0,
+        onClick = onToggleAdvanced,
+        leadingIcon = {
+            Icon(
+                imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+        },
+        label = { Text(if (advCount > 0) "More ($advCount)" else "More", maxLines = 1, softWrap = false) },
+    )
+    if (filter.isActive) {
+        ConsoleFilterChip(
+            selected = false,
+            onClick = { onFilterChange(MediaFilterState()) },
+            leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+            label = { Text("Reset", maxLines = 1, softWrap = false) },
+        )
+    }
+}
+
+@Composable
+private fun MediaFilterAdvancedSections(
+    filter: MediaFilterState,
+    availableGenres: List<String>,
+    showTypeFilter: Boolean,
+    onFilterChange: (MediaFilterState) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showTypeFilter) {
+            MediaLabeledFilterRow(label = "Type") {
+                items(MediaTypeFilter.entries, key = { it.name }) { type ->
+                    ConsoleFilterChip(
+                        selected = filter.typeFilter == type,
+                        onClick = { onFilterChange(filter.copy(typeFilter = type)) },
+                        label = { Text(type.label, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+        if (availableGenres.isNotEmpty()) {
+            MediaLabeledFilterRow(label = "Genre") {
+                item(key = "genre_all") {
+                    ConsoleFilterChip(
+                        selected = filter.selectedGenre == null,
+                        onClick = { onFilterChange(filter.copy(selectedGenre = null)) },
+                        label = { Text("All", maxLines = 1, softWrap = false) },
+                    )
+                }
+                items(availableGenres, key = { "genre:$it" }) { genre ->
+                    ConsoleFilterChip(
+                        selected = filter.selectedGenre?.equals(genre, ignoreCase = true) == true,
+                        onClick = {
+                            val next = if (filter.selectedGenre?.equals(genre, ignoreCase = true) == true) null else genre
+                            onFilterChange(filter.copy(selectedGenre = next))
+                        },
+                        label = { Text(genre, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaLabeledFilterRow(
+    label: String,
+    content: LazyListScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(min = 64.dp),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f),
+            content = content,
+        )
+    }
+}

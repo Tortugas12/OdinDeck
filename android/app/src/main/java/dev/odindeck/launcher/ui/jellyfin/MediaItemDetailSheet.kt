@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.jellyfin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -89,6 +90,7 @@ fun MediaItemDetailSheet(
 ) {
     val swapButtons = LocalSwapNintendoButtons.current
     val initialFocus = remember(item.id) { FocusRequester() }
+    BackHandler(enabled = true) { onDismiss() }
     RequestInitialFocus(focusRequester = initialFocus, key = item.id, restoreWithStageEpoch = false)
     Box(
         modifier =
@@ -119,8 +121,8 @@ fun MediaItemDetailSheet(
                     .fillMaxWidth()
                     .heightIn(max = 620.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
-                    .focusProperties { onExit = { cancelFocusChange() } }
-                    .focusGroup(),
+                    .focusGroup()
+                    .focusProperties { onExit = { cancelFocusChange() } },
         ) {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 DetailBackdropHeader(item = item, onDismiss = onDismiss)

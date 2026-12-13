@@ -80,9 +80,9 @@ class Rev12FavoritesAndAnchoredHintsTest {
         assertEquals(listOf("L3", "R3", "Select", "Start"), expectedHomeRight.map { it.button })
         assertEquals(
             listOf(
-                GamepadAction.SETTINGS_DRAWER,
-                GamepadAction.MEDIA_OVERLAY,
                 GamepadAction.APP_DRAWER,
+                GamepadAction.MEDIA_OVERLAY,
+                GamepadAction.SETTINGS_DRAWER,
                 GamepadAction.QUICK_MENU,
             ),
             expectedHomeRight.map { it.action },
@@ -90,9 +90,9 @@ class Rev12FavoritesAndAnchoredHintsTest {
         assertEquals(listOf("L3", "R3", "Select", "Start", "Home"), expectedNonHomeRight.map { it.button })
         assertEquals(
             listOf(
-                GamepadAction.SETTINGS_DRAWER,
-                GamepadAction.MEDIA_OVERLAY,
                 GamepadAction.APP_DRAWER,
+                GamepadAction.MEDIA_OVERLAY,
+                GamepadAction.SETTINGS_DRAWER,
                 GamepadAction.QUICK_MENU,
                 GamepadAction.GO_HOME,
             ),

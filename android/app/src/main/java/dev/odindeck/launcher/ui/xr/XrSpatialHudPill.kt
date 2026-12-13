@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -100,13 +101,15 @@ fun XrSpatialHudPill(
             AnimatedContent(
                 targetState = activeTab,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.width(340.dp),
                 label = "xr_hud_tab_carousel",
             ) { currentActive ->
                 val slots = resolveCarouselTabSlots(tabs, currentActive, XR_HUD_MAX_VISIBLE_TABS)
                 val centerIndex = if (slots.size == 2) 0 else slots.size / 2
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                 ) {
                     slots.forEachIndexed { index, tab ->
                         val distance = abs(index - centerIndex)

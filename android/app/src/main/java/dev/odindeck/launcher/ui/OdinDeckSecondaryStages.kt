@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -31,6 +32,8 @@ import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
 import dev.odindeck.launcher.ui.jellyfin.JellyfinLibraryUiState
+import dev.odindeck.launcher.ui.jellyfin.MediaFilterConfig
+import dev.odindeck.launcher.ui.jellyfin.MediaFilterState
 import dev.odindeck.launcher.ui.jellyfin.MediaItemDetailSheet
 import dev.odindeck.launcher.ui.jellyfin.MediaScreen
 import dev.odindeck.launcher.ui.onboarding.OnboardingChecklistStatus
@@ -273,9 +276,11 @@ internal fun GameDetailStage(
 @Composable
 internal fun MediaStage(
     navState: ConsoleNavState,
+    filterEditingFieldKey: String?,
     gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val jellyfinVm = deps.jellyfinViewModel
@@ -288,6 +293,9 @@ internal fun MediaStage(
     val selectedItem by
         jellyfinVm?.selectedMediaItem?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(null) }
+    val filterState by
+        jellyfinVm?.mediaFilterState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(MediaFilterState()) }
     Box(modifier = Modifier.fillMaxSize()) {
         MediaScreen(
             connectionState = connectionState,
@@ -296,6 +304,16 @@ internal fun MediaStage(
             onSelectItem = { item -> jellyfinVm?.selectMediaItem(item) },
             onRefresh = { jellyfinVm?.refreshLibrary() },
             onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
+            filterConfig =
+                MediaFilterConfig(
+                    filterState = filterState,
+                    showFilterBar = navState.showFilterBar,
+                    activeEditingFieldKey = filterEditingFieldKey,
+                    onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                    onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
+                    onEditingFieldChange = onUpdateFilterEditing,
+                ),
+            modifier = Modifier.focusProperties { canFocus = selectedItem == null },
         )
         selectedItem?.let { item ->
             MediaItemDetailSheet(

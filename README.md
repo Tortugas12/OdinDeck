@@ -46,7 +46,8 @@ No desktop widgets. No tiny touch targets. No fighting Android just to start a g
 | **`X`** *(or long-press)* | Open **Quick Actions** on any game (Launch/Download, Details, Favorite, Backlog Status, Collections, Sync Saves, **3D SBS Capable**, Offload/Delete) |
 | **`Y` / `L2`** | Open the **Search, Favorites, Backlog & Collections** library filter bar |
 | **`R2`** *(or `Search` / `Ctrl+K`)* | Open **Global Quick Search** across all games, Android apps, streaming services, and Settings |
-| **`Select`** *(or top-left HUD Apps icon)* | Slide out the Left **App Drawer** on the primary screen |
+| **`L3`** *(or top-left HUD Apps icon / Swipe Up)* | Open the **Apps Drawer** on the primary screen |
+| **`Select`** *(or Swipe Right)* | Open the Left **Settings Drawer** with slide-out submenus |
 | **`Start`** *(or top-right HUD Tune / `♪` pill)* | Slide out the Right **Quick Console** (Quick Toggles, XR Controls when connected, slim Now Playing media strip, PC Streaming, collapsible Display & Audio) |
 | **`Home`** | Close any open drawer or popup and jump straight back to **Home** |
 | **Bottom-Right Button** *(Odin 3 Pro, under right stick)* | Dedicated **VITURE Beast Anchor Recenter** |
@@ -108,9 +109,9 @@ MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 - **Whole-App Frosted-Glass OLED Styling:** Shared `ConsoleGlassOverlayCard` surface with subtle cyan-to-violet gradient borders across the top HUD (`Apps` pill, centered glowing carousel tab, clickable `♪` Now Playing pill), bottom controller pills, and all 4 overlays (including XR `Plane 5`).
 - **4-Edge Mutually Exclusive Overlay System + 4-Way Edge Swipe Gestures:** Only one edge drawer can be open at a time (opening a new one closes the active one; swipe back toward its edge to dismiss):
   - **Top-Center → Media Card (`R3` / `♪` pill / Swipe Down):** Customizable source selector pills, `Edit` frosted popup centered over the Media Card (toggle, reorder, per-source skip intervals: Spotify/Audible `30s`, Libby/Pocket Casts/YouTube Music/Jellyfin `15s`), background app wake + pause-on-switch (`MediaBackgroundWaker`), live seek bar, 5-button transport row, and `Open [Source]`.
-  - **Bottom-Center → Apps Drawer (`Select` / top-left `Apps` pill / Swipe Up):** Animated slide-up from bottom-center with filters, live search, and pin badges.
+  - **Bottom-Center → Apps Drawer (`L3` / top-left `Apps` pill / Swipe Up):** Animated slide-up from bottom-center with filters, live search, and pin badges.
   - **Right Edge → Quick Console (`Start` / Swipe Left):** Streamlined with XR controls and the old media strip removed; 2×3 toggles, Brightness/Volume sliders, and `Settings` pill handoff.
-  - **Left Edge → Settings Drawer (`L3` / Swipe Right):** Hosts all 5 Settings groups and all 15 categories with an animated frosted-glass **slide-out submenu pane** (`B` collapses the submenu first before closing the rail) plus a toggle for Edge Swipe Gestures.
+  - **Left Edge → Settings Drawer (`Select` / Swipe Right):** Hosts all 5 Settings groups and all 15 categories with an animated frosted-glass **slide-out submenu pane** (`B` collapses the submenu first before closing the rail) plus a toggle for Edge Swipe Gestures.
 
 ### What's New in `rev_47` (Waves 4–5 UI/UX Polish, Gamepad Completeness, Battery/IMU & Zero-Alloc Stereo)
 - **Layout, Portrait & 1.25× Font-Scale Polish (`UX-05`–`UX-08`):** Anchored `SystemIconBadge` at `TopEnd` on `SquareGameTile` to eliminate playtime/RA badge collisions, fixed 1080p clipping in `GpuDriverFeedsDialog`, `OnboardingWizard` (with deferred notification permission), and `QuickConsoleMediaStrip`, switched Portrait `StreamingScreen` to `FlowRow` and `ConsoleStatsBar` to a 2×2 grid, fixed 1.25× font-scale overlaps in `GamepadHintBar`/`GpuDriverManagerScreen`, and made 3D SBS resolution strings dynamic (`3840×1200` vs. `3840×1080`).

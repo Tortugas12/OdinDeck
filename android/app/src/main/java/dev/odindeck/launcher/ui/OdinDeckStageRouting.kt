@@ -185,9 +185,11 @@ private fun TabRootStage(
             SpatialGlassIfActive(spatial3dActive) {
                 MediaStage(
                     navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
                     gridColumns = state.effectiveGridColumns,
                     deps = deps,
                     onUpdateNav = onUpdateNav,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
                 )
             }
         ConsoleTab.BIOS ->

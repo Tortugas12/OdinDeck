@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.jellyfin
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +56,7 @@ fun MediaScreen(
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    filterConfig: MediaFilterConfig = MediaFilterConfig(),
 ) {
     if (!connectionState.isConnected) {
         ConsoleEmptyStateCard(
@@ -66,13 +70,33 @@ fun MediaScreen(
         return
     }
     var selectedTab by rememberSaveable { mutableStateOf(MediaSubTab.DISCOVER) }
+    val filterState = filterConfig.filterState
+    val allMediaItems =
+        remember(libraryState.movies, libraryState.tvShows) {
+            (libraryState.movies + libraryState.tvShows).distinctBy { it.id }
+        }
+    val availableGenres = remember(allMediaItems) { extractMediaGenres(allMediaItems) }
+    val resetFiltersAction: (() -> Unit)? =
+        if (filterState.isActive) {
+            { filterConfig.onFilterChange(MediaFilterState()) }
+        } else {
+            null
+        }
     Column(modifier = modifier.fillMaxSize()) {
         MediaSubTabHeader(
             selectedTab = selectedTab,
             serverName = connectionState.serverName.ifBlank { connectionState.baseUrl },
             isLoading = libraryState.isLoading,
+            showFilterBar = filterConfig.showFilterBar,
+            isFilterActive = filterState.isActive,
             onSelectTab = { selectedTab = it },
+            onToggleFilterBar = filterConfig.onToggleFilterBar,
             onRefresh = onRefresh,
+        )
+        MediaFilterSection(
+            selectedTab = selectedTab,
+            availableGenres = availableGenres,
+            filterConfig = filterConfig,
         )
         if (libraryState.isLoading) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
@@ -86,10 +110,57 @@ fun MediaScreen(
             )
         }
         when (selectedTab) {
-            MediaSubTab.DISCOVER -> MediaDiscoverContent(libraryState, onSelectItem, onRefresh)
-            MediaSubTab.MOVIES -> MediaPosterGrid(libraryState.movies, gridColumns, "No movies in library", onSelectItem)
-            MediaSubTab.TV_SHOWS -> MediaPosterGrid(libraryState.tvShows, gridColumns, "No TV shows in library", onSelectItem)
+            MediaSubTab.DISCOVER ->
+                if (filterState.isActive) {
+                    val filtered = remember(allMediaItems, filterState) { applyMediaFilters(allMediaItems, filterState) }
+                    MediaPosterGrid(filtered, gridColumns, "No matching movies or shows", onSelectItem, resetFiltersAction)
+                } else {
+                    MediaDiscoverContent(libraryState, onSelectItem, onRefresh)
+                }
+            MediaSubTab.MOVIES -> {
+                val filteredMovies =
+                    remember(libraryState.movies, filterState) {
+                        applyMediaFilters(libraryState.movies, filterState.copy(typeFilter = MediaTypeFilter.ALL))
+                    }
+                val emptyTitle = if (filterState.isActive) "No matching movies" else "No movies in library"
+                MediaPosterGrid(filteredMovies, gridColumns, emptyTitle, onSelectItem, resetFiltersAction)
+            }
+            MediaSubTab.TV_SHOWS -> {
+                val filteredShows =
+                    remember(libraryState.tvShows, filterState) {
+                        applyMediaFilters(libraryState.tvShows, filterState.copy(typeFilter = MediaTypeFilter.ALL))
+                    }
+                val emptyTitle = if (filterState.isActive) "No matching TV shows" else "No TV shows in library"
+                MediaPosterGrid(filteredShows, gridColumns, emptyTitle, onSelectItem, resetFiltersAction)
+            }
         }
+    }
+}
+
+@Composable
+private fun MediaFilterSection(
+    selectedTab: MediaSubTab,
+    availableGenres: List<String>,
+    filterConfig: MediaFilterConfig,
+) {
+    AnimatedVisibility(visible = filterConfig.showFilterBar) {
+        MediaFilterBar(
+            filter = filterConfig.filterState,
+            availableGenres = availableGenres,
+            showTypeFilter = selectedTab == MediaSubTab.DISCOVER,
+            activeEditingFieldKey = filterConfig.activeEditingFieldKey,
+            onRequestEditField = filterConfig.onEditingFieldChange,
+            onFilterChange = filterConfig.onFilterChange,
+            modifier = Modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding, vertical = 4.dp),
+        )
+    }
+    AnimatedVisibility(visible = !filterConfig.showFilterBar && filterConfig.filterState.isActive) {
+        ActiveMediaFilterSummaryStrip(
+            filter = filterConfig.filterState,
+            onEditFilters = filterConfig.onToggleFilterBar,
+            onResetFilters = { filterConfig.onFilterChange(MediaFilterState()) },
+            modifier = Modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding, vertical = 4.dp),
+        )
     }
 }
 
@@ -98,7 +169,10 @@ private fun MediaSubTabHeader(
     selectedTab: MediaSubTab,
     serverName: String,
     isLoading: Boolean,
+    showFilterBar: Boolean,
+    isFilterActive: Boolean,
     onSelectTab: (MediaSubTab) -> Unit,
+    onToggleFilterBar: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     Row(
@@ -127,6 +201,12 @@ private fun MediaSubTabHeader(
                 modifier = Modifier.padding(end = 4.dp),
             )
         }
+        ConsoleFilterChip(
+            selected = showFilterBar || isFilterActive,
+            onClick = onToggleFilterBar,
+            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            label = { Text(if (isFilterActive) "Filter •" else "Filter", maxLines = 1, softWrap = false) },
+        )
         ConsoleOutlinedButton(onClick = onRefresh, enabled = !isLoading) {
             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
@@ -252,12 +332,20 @@ private fun MediaPosterGrid(
     gridColumns: Int,
     emptyTitle: String,
     onSelectItem: (JellyfinMediaItem) -> Unit,
+    onResetFilters: (() -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
         ConsoleEmptyStateCard(
             icon = Icons.Rounded.Movie,
             title = emptyTitle,
-            message = "Try refreshing your library or check your Jellyfin user permissions.",
+            message =
+                if (onResetFilters != null) {
+                    "Try clearing or adjusting your active search and filters."
+                } else {
+                    "Try refreshing your library or check your Jellyfin user permissions."
+                },
+            primaryActionLabel = if (onResetFilters != null) "Reset Filters" else null,
+            onPrimaryAction = onResetFilters,
         )
         return
     }

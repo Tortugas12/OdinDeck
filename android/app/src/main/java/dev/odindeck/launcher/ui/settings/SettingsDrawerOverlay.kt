@@ -92,19 +92,19 @@ internal fun BoxScope.SettingsDrawerOverlay(
         val actions = rememberActions()
         val isCompact = LocalConfiguration.current.screenWidthDp < SETTINGS_COMPACT_BREAKPOINT_DP
         val forms = rememberSettingsFormStates(data)
-        val railFirstFocus = remember { FocusRequester() }
-        val submenuFocusRequester = remember { FocusRequester() }
+        val railFocusRequesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
+        val railFirstFocus = railFocusRequesters.getValue(SettingsCategory.entries.first())
         val inputModeManager = LocalInputModeManager.current
+        var lastSelectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
         var activeEditingFieldKey by remember { mutableStateOf<String?>(null) }
 
-        LaunchedEffect(visible, isActiveDrawer) {
-            if (visible && isActiveDrawer && selectedCategory == null) {
-                acquireFocusWithRetry(railFirstFocus, inputModeManager)
-            }
-        }
-        LaunchedEffect(selectedCategory) {
-            if (visible && isActiveDrawer && selectedCategory != null) {
-                acquireFocusWithRetry(submenuFocusRequester, inputModeManager)
+        LaunchedEffect(visible, isActiveDrawer, selectedCategory) {
+            if (!visible || !isActiveDrawer) return@LaunchedEffect
+            if (selectedCategory != null) {
+                lastSelectedCategory = selectedCategory
+            } else {
+                val target = lastSelectedCategory?.let { railFocusRequesters[it] } ?: railFirstFocus
+                acquireFocusWithRetry(target, inputModeManager)
             }
         }
 
@@ -121,9 +121,9 @@ internal fun BoxScope.SettingsDrawerOverlay(
             if (!isCompact || selectedCategory == null) {
                 SettingsDrawerRailCard(
                     selectedCategory = selectedCategory,
+                    isActiveDrawer = isActiveDrawer,
                     data = data,
-                    firstFocus = railFirstFocus,
-                    submenuFocusRequester = submenuFocusRequester,
+                    railFocusRequesters = railFocusRequesters,
                     isCompact = isCompact,
                     onSelectCategory = onSelectCategory,
                     onDismiss = onDismiss,
@@ -137,11 +137,11 @@ internal fun BoxScope.SettingsDrawerOverlay(
                 selectedCategory?.let { category ->
                     SettingsDrawerSubmenuCard(
                         category = category,
+                        isActiveDrawer = isActiveDrawer,
                         data = data,
                         forms = forms,
                         activeEditingFieldKey = activeEditingFieldKey,
                         onRequestTextEdit = { activeEditingFieldKey = it },
-                        detailFirstFocus = submenuFocusRequester,
                         actions = actions,
                         isCompact = isCompact,
                         onCollapseSubmenu = onCollapseSubmenu,
@@ -156,9 +156,9 @@ internal fun BoxScope.SettingsDrawerOverlay(
 @Composable
 private fun SettingsDrawerRailCard(
     selectedCategory: SettingsCategory?,
+    isActiveDrawer: Boolean,
     data: SettingsScreenData,
-    firstFocus: FocusRequester,
-    submenuFocusRequester: FocusRequester,
+    railFocusRequesters: Map<SettingsCategory, FocusRequester>,
     isCompact: Boolean,
     onSelectCategory: (SettingsCategory) -> Unit,
     onDismiss: () -> Unit,
@@ -170,7 +170,8 @@ private fun SettingsDrawerRailCard(
         modifier =
             widthModifier
                 .fillMaxHeight()
-                .pointerInput(Unit) { detectTapGestures { } },
+                .pointerInput(Unit) { detectTapGestures { } }
+                .focusProperties { canFocus = isActiveDrawer && selectedCategory == null },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -208,16 +209,7 @@ private fun SettingsDrawerRailCard(
                             category = cat,
                             selected = cat == selectedCategory,
                             statusDotActive = dotActive,
-                            modifier =
-                                (if (entry.isFirst) Modifier.focusRequester(firstFocus) else Modifier)
-                                    .focusProperties {
-                                        right =
-                                            if (selectedCategory != null) {
-                                                submenuFocusRequester
-                                            } else {
-                                                FocusRequester.Default
-                                            }
-                                    },
+                            modifier = Modifier.focusRequester(railFocusRequesters.getValue(cat)),
                             onClick = { onSelectCategory(cat) },
                         )
                     }
@@ -296,16 +288,26 @@ private fun SettingsDrawerRailItem(
 @Composable
 private fun SettingsDrawerSubmenuCard(
     category: SettingsCategory,
+    isActiveDrawer: Boolean,
     data: SettingsScreenData,
     forms: SettingsFormStates,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
-    detailFirstFocus: FocusRequester,
     actions: SettingsActions,
     isCompact: Boolean,
     onCollapseSubmenu: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val detailFirstFocus = remember(category) { FocusRequester() }
+    val backButtonFocus = remember(category) { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    LaunchedEffect(category, isActiveDrawer) {
+        if (!isActiveDrawer) return@LaunchedEffect
+        val acquired = acquireFocusWithRetry(detailFirstFocus, inputModeManager)
+        if (!acquired) {
+            acquireFocusWithRetry(backButtonFocus, inputModeManager)
+        }
+    }
     val widthModifier =
         if (isCompact) {
             Modifier.fillMaxWidth(0.92f)
@@ -317,14 +319,21 @@ private fun SettingsDrawerSubmenuCard(
         modifier =
             widthModifier
                 .fillMaxHeight()
-                .pointerInput(Unit) { detectTapGestures { } },
+                .pointerInput(Unit) { detectTapGestures { } }
+                .focusGroup()
+                .focusProperties {
+                    onExit = { if (isActiveDrawer) cancelFocusChange() }
+                },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(onClick = onCollapseSubmenu, modifier = Modifier.size(32.dp)) {
+            IconButton(
+                onClick = onCollapseSubmenu,
+                modifier = Modifier.size(32.dp).focusRequester(backButtonFocus),
+            ) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Settings categories")
             }
             Icon(

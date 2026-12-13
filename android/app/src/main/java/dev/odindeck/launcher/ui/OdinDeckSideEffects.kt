@@ -101,6 +101,11 @@ internal fun rememberHostCallbacks(
         remember(deps, feedback, rootView) {
             {
                 val cur = latest.value
+                if (!cur.modalState.hasAnyOpen && deps.jellyfinViewModel?.selectedMediaItem?.value != null) {
+                    deps.jellyfinViewModel.selectMediaItem(null)
+                    feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
+                    return@remember
+                }
                 val dismiss = {
                     val overlay =
                         HostNavCoordinator.dismissTopOverlay(
@@ -267,11 +272,12 @@ internal fun OdinDeckSideEffects(
     BackHandler(enabled = !shellState.navState.showOnboarding) {
         val xr = sessionBus.state.value.xrState
         val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
+        val hasJellyfinDetailOpen = deps.jellyfinViewModel?.selectedMediaItem?.value != null
         when (
             resolveSystemBackAction(
                 isXrAnchorActive = isXrAnchorActive,
                 hasPhysicalGamepad = hasConnectedPhysicalGamepad(),
-                hasOpenModal = latestShellState.modalState.hasAnyOpen,
+                hasOpenModal = latestShellState.modalState.hasAnyOpen || hasJellyfinDetailOpen,
             )
         ) {
             SystemBackAction.RECENTER_XR_ANCHOR -> latestCallbacks.onRecenterXrAnchor()
