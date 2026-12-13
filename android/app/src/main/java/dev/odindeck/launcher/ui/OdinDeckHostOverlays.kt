@@ -72,21 +72,16 @@ internal data class HostDeps(
 }
 
 internal enum class ActiveDrawer {
+    MEDIA,
     APPS,
     QUICK_CONSOLE,
+    SETTINGS,
 }
 
 internal fun resolveActiveDrawerFocusTarget(
-    showAppDrawer: Boolean,
-    showQuickDrawer: Boolean,
-    lastOpenedDrawer: ActiveDrawer?,
-): ActiveDrawer? =
-    when {
-        showAppDrawer && showQuickDrawer -> lastOpenedDrawer ?: ActiveDrawer.QUICK_CONSOLE
-        showAppDrawer -> ActiveDrawer.APPS
-        showQuickDrawer -> ActiveDrawer.QUICK_CONSOLE
-        else -> null
-    }
+    activeDrawer: ActiveDrawer?,
+    hasBlockingDialog: Boolean = false,
+): ActiveDrawer? = if (hasBlockingDialog) null else activeDrawer
 
 @Immutable
 data class GamepadHintBarLayout(
@@ -102,8 +97,10 @@ internal object HintBarAnchors {
     val settingsNav = GamepadHint("L1", "Categories", GamepadAction.PREV_TAB, "R1", GamepadAction.NEXT_TAB)
     val globalRight =
         listOf(
+            GamepadHint("L3", "Settings", GamepadAction.SETTINGS_DRAWER),
+            GamepadHint("R3", "Media", GamepadAction.MEDIA_OVERLAY),
             GamepadHint("Select", "Apps", GamepadAction.APP_DRAWER),
-            GamepadHint("Start", "Quick Menu", GamepadAction.QUICK_MENU),
+            GamepadHint("Start", "Quick", GamepadAction.QUICK_MENU),
             GamepadHint("Home", "Dashboard", GamepadAction.GO_HOME),
         )
 }

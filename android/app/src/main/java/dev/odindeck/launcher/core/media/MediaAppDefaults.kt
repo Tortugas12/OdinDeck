@@ -18,6 +18,8 @@ val CURATED_MEDIA_APPS: List<Pair<String, String>> =
         "com.aspiro.tidal" to "TIDAL",
         "au.com.shiftyjelly.pocketcasts" to "Pocket Casts",
         "com.audible.application" to "Audible",
+        "com.overdrive.mobile.android.libby" to "Libby",
+        "org.jellyfin.mobile" to "Jellyfin",
         "com.soundcloud.android" to "SoundCloud",
         "com.amazon.mp3" to "Amazon Music",
         "app.symfonik.music.player" to "Symfonium",

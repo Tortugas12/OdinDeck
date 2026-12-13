@@ -74,9 +74,15 @@ class Rev12FavoritesAndAnchoredHintsTest {
 
         assertEquals("L1", expectedLeft.single().button)
         assertEquals("R1", expectedLeft.single().secondaryButton)
-        assertEquals(listOf("Select", "Start", "Home"), expectedRight.map { it.button })
+        assertEquals(listOf("L3", "R3", "Select", "Start", "Home"), expectedRight.map { it.button })
         assertEquals(
-            listOf(GamepadAction.APP_DRAWER, GamepadAction.QUICK_MENU, GamepadAction.GO_HOME),
+            listOf(
+                GamepadAction.SETTINGS_DRAWER,
+                GamepadAction.MEDIA_OVERLAY,
+                GamepadAction.APP_DRAWER,
+                GamepadAction.QUICK_MENU,
+                GamepadAction.GO_HOME,
+            ),
             expectedRight.map { it.action },
         )
 

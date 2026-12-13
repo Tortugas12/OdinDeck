@@ -699,7 +699,7 @@ fun GamepadHintBar(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        color = ConsoleGlassTokens.SurfaceColor.copy(alpha = 0.84f),
         modifier =
             modifier
                 .fillMaxWidth()
@@ -843,18 +843,19 @@ private fun GamepadKeycapBadge(
             Modifier.focusProperties { canFocus = false }
         }
     Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        shape = ConsoleGlassTokens.PillShape,
+        color = ConsoleGlassTokens.PillSurfaceColor,
+        border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.45f)),
         modifier = badgeModifier,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = ConsoleGlassTokens.CyanAccent,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
         )
     }
 }

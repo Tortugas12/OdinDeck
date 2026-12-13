@@ -659,6 +659,14 @@ internal fun LazyListScope.systemSettingsItems(
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
         )
     }
+    item(key = "sys_edge_swipe_gestures") {
+        ConsoleToggleRow(
+            label = "4-Way Edge Swipe Gestures",
+            subtitle = "Swipe from Top (Media), Bottom (Apps), Right (Quick Console), or Left (Settings) to open frosted overlays.",
+            checked = prefs.edgeSwipeGesturesEnabled,
+            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(edgeSwipeGesturesEnabled = v) } },
+        )
+    }
     item(key = "sys_startup_label") {
         Text(
             text = "Default Startup Tab",

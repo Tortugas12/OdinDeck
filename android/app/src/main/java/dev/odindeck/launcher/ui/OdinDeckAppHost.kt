@@ -52,6 +52,7 @@ import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
+import dev.odindeck.launcher.ui.input.edgeSwipeDrawerGestures
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
@@ -302,7 +303,18 @@ private fun OdinDeckShell(
         color = if (spatial3dActive) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .edgeSwipeDrawerGestures(
+                        enabled = prefs.edgeSwipeGesturesEnabled,
+                        activeDrawer = state.modalState.activeDrawer,
+                        hasBlockingOverlay = state.modalState.hasBlockingDialog,
+                        onOpenDrawer = { setters.onModalChanged(HostNavCoordinator.openDrawer(state.modalState, it)) },
+                        onDismissDrawer = { setters.onModalChanged(state.modalState.clearDrawers()) },
+                    ),
+        ) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(state.modalState.hasAnyOpen, setters.onMainStageFocusChanged)) {
                 if (navState.isHudVisible) {
@@ -359,18 +371,28 @@ private fun OdinDeckShell(
                 },
                 onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
             )
-            val jfVm = deps.jellyfinViewModel
-            if (activePlaybackPlan != null && jfVm != null) {
-                dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
-                    plan = activePlaybackPlan,
-                    item = activePlaybackItem,
-                    jellyfinViewModel = jfVm,
-                    gamepadActions = gamepadActions,
-                    onLaunchIntent = deps.onLaunchIntent,
-                    onDismiss = jfVm::clearPlayback,
-                )
-            }
+            HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
         }
+    }
+}
+
+@Composable
+private fun HostJellyfinPlayerOverlay(
+    activePlaybackPlan: dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan?,
+    activePlaybackItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
+    deps: HostDeps,
+    gamepadActions: SharedFlow<GamepadAction>,
+) {
+    val jfVm = deps.jellyfinViewModel ?: return
+    if (activePlaybackPlan != null) {
+        dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
+            plan = activePlaybackPlan,
+            item = activePlaybackItem,
+            jellyfinViewModel = jfVm,
+            gamepadActions = gamepadActions,
+            onLaunchIntent = deps.onLaunchIntent,
+            onDismiss = jfVm::clearPlayback,
+        )
     }
 }
 
@@ -458,5 +480,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
         onOpenAppDrawer = { cb.onGamepadAction(GamepadAction.APP_DRAWER) },
         onOpenGlobalSearch = { cb.onGamepadAction(GamepadAction.GLOBAL_SEARCH) },
         onOpenQuickDrawer = { cb.onGamepadAction(GamepadAction.QUICK_MENU) },
+        onOpenMediaDrawer = { cb.onGamepadAction(GamepadAction.MEDIA_OVERLAY) },
     )
 }

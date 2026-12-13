@@ -1,0 +1,653 @@
+package dev.odindeck.launcher.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.media.CompanionMediaController
+import dev.odindeck.launcher.core.media.MediaSessionSnapshot
+import dev.odindeck.launcher.core.media.MediaTrackSession
+import dev.odindeck.launcher.core.media.defaultMediaAppLabel
+import dev.odindeck.launcher.core.media.resolveSkipSeconds
+import dev.odindeck.launcher.core.media.skipBySeconds
+import dev.odindeck.launcher.core.media.switchMediaSource
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import kotlinx.coroutines.delay
+
+private const val WAKE_BADGE_TIMEOUT_MS = 1_500L
+private val PlayingBadgeGreen = Color(0xFF4ADE80)
+
+@Immutable
+internal data class MediaSourcePillItem(
+    val packageName: String,
+    val label: String,
+    val isPlaying: Boolean,
+    val isSelected: Boolean,
+    val hasLiveSession: Boolean,
+)
+
+internal fun buildMediaSourcePills(
+    snapshot: MediaSessionSnapshot,
+    selectedPackageName: String?,
+): List<MediaSourcePillItem> {
+    val sessionsByPkg = snapshot.availableSessions.associateBy { it.packageName }
+    val activePkg = selectedPackageName ?: snapshot.activeSession?.packageName ?: snapshot.pinnedApps.firstOrNull()?.packageName
+    val orderedPackages =
+        (
+            snapshot.pinnedApps.map { it.packageName to it.label } +
+                snapshot.availableSessions.map { it.packageName to it.appLabel }
+        ).distinctBy { it.first }
+    return orderedPackages.map { (pkg, label) ->
+        val session = sessionsByPkg[pkg]
+        MediaSourcePillItem(
+            packageName = pkg,
+            label = label.ifBlank { defaultMediaAppLabel(pkg) },
+            isPlaying = session?.isPlaying == true,
+            isSelected = pkg == activePkg,
+            hasLiveSession = session != null,
+        )
+    }
+}
+
+internal fun formatMediaDuration(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0L) / 1_000L)
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
+
+internal fun resolveMediaCardBadgeText(
+    activeSession: MediaTrackSession?,
+    wakingPackage: String?,
+    wakingLabel: String?,
+    wakeTimedOutForPackage: String?,
+    targetLabel: String,
+): String =
+    when {
+        wakingPackage != null && activeSession?.packageName != wakingPackage ->
+            "Waking ${wakingLabel ?: defaultMediaAppLabel(wakingPackage)}…"
+        activeSession?.isPlaying == true -> "Playing"
+        activeSession != null -> "Paused"
+        wakeTimedOutForPackage != null -> "Tap Open $targetLabel"
+        else -> "Ready"
+    }
+
+@Composable
+fun BoxScope.MediaOverlayCard(
+    visible: Boolean,
+    snapshot: MediaSessionSnapshot,
+    mediaController: CompanionMediaController?,
+    skipIntervalsByPackage: Map<String, Int>,
+    onEditSources: () -> Unit,
+    onLaunchSource: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    isActiveDrawer: Boolean = visible,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(200)),
+        exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(160)),
+        modifier =
+            modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 66.dp, start = 16.dp, end = 16.dp)
+                .widthIn(max = 580.dp)
+                .fillMaxWidth(0.92f),
+    ) {
+        MediaOverlayCardBody(
+            visible = visible,
+            isActiveDrawer = isActiveDrawer,
+            snapshot = snapshot,
+            mediaController = mediaController,
+            skipIntervalsByPackage = skipIntervalsByPackage,
+            onEditSources = onEditSources,
+            onLaunchSource = onLaunchSource,
+        )
+    }
+}
+
+private data class MediaCardContentModel(
+    val snapshot: MediaSessionSnapshot,
+    val sourcePills: List<MediaSourcePillItem>,
+    val activeSession: MediaTrackSession?,
+    val selectedPkg: String?,
+    val activeLabel: String,
+    val badgeText: String,
+    val isWaking: Boolean,
+    val skipSeconds: Int,
+    val playPauseFocus: FocusRequester,
+    val mediaController: CompanionMediaController?,
+    val onSelectSource: (MediaSourcePillItem) -> Unit,
+    val onEditSources: () -> Unit,
+    val onPlayPause: () -> Unit,
+    val onOpenSource: () -> Unit,
+)
+
+@Composable
+private fun MediaOverlayCardBody(
+    visible: Boolean,
+    isActiveDrawer: Boolean,
+    snapshot: MediaSessionSnapshot,
+    mediaController: CompanionMediaController?,
+    skipIntervalsByPackage: Map<String, Int>,
+    onEditSources: () -> Unit,
+    onLaunchSource: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val inputModeManager = LocalInputModeManager.current
+    val playPauseFocus = remember { FocusRequester() }
+    var wakingPackage by remember { mutableStateOf<String?>(null) }
+    var wakeTimedOutPackage by remember { mutableStateOf<String?>(null) }
+
+    val activeSession = snapshot.activeSession
+    val selectedPkg = activeSession?.packageName ?: wakingPackage ?: snapshot.pinnedApps.firstOrNull()?.packageName
+    val sourcePills = remember(snapshot, selectedPkg) { buildMediaSourcePills(snapshot, selectedPkg) }
+    val activeLabel =
+        sourcePills.firstOrNull { it.packageName == selectedPkg }?.label
+            ?: activeSession?.appLabel
+            ?: selectedPkg?.let(::defaultMediaAppLabel)
+            ?: "Media"
+    val skipSeconds = remember(selectedPkg, skipIntervalsByPackage) { resolveSkipSeconds(selectedPkg, skipIntervalsByPackage) }
+
+    LaunchedEffect(visible, isActiveDrawer) {
+        if (visible && isActiveDrawer) acquireFocusWithRetry(playPauseFocus, inputModeManager)
+    }
+    LaunchedEffect(wakingPackage, activeSession?.packageName) {
+        val target = wakingPackage ?: return@LaunchedEffect
+        if (activeSession?.packageName == target) {
+            wakingPackage = null
+            wakeTimedOutPackage = null
+        } else {
+            delay(WAKE_BADGE_TIMEOUT_MS)
+            if (wakingPackage == target) {
+                wakingPackage = null
+                wakeTimedOutPackage = target
+            }
+        }
+    }
+
+    val badgeText =
+        resolveMediaCardBadgeText(
+            activeSession = activeSession,
+            wakingPackage = wakingPackage,
+            wakingLabel = wakingPackage?.let { pkg -> sourcePills.firstOrNull { it.packageName == pkg }?.label },
+            wakeTimedOutForPackage = wakeTimedOutPackage,
+            targetLabel = activeLabel,
+        )
+    val model =
+        MediaCardContentModel(
+            snapshot = snapshot,
+            sourcePills = sourcePills,
+            activeSession = activeSession,
+            selectedPkg = selectedPkg,
+            activeLabel = activeLabel,
+            badgeText = badgeText,
+            isWaking = wakingPackage != null,
+            skipSeconds = skipSeconds,
+            playPauseFocus = playPauseFocus,
+            mediaController = mediaController,
+            onSelectSource = { pill ->
+                wakeTimedOutPackage = null
+                if (!pill.hasLiveSession) wakingPackage = pill.packageName
+                mediaController?.switchMediaSource(context, pill.packageName)
+            },
+            onEditSources = onEditSources,
+            onPlayPause = {
+                when {
+                    activeSession != null -> mediaController?.togglePlayPause()
+                    selectedPkg != null -> {
+                        wakingPackage = selectedPkg
+                        mediaController?.switchMediaSource(context, selectedPkg)
+                    }
+                    else -> mediaController?.playOrResumeHeadless()
+                }
+            },
+            onOpenSource = { selectedPkg?.let(onLaunchSource) },
+        )
+
+    ConsoleGlassOverlayCard(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .focusGroup()
+                .pointerInput(Unit) { detectTapGestures { } }
+                .focusProperties {
+                    onExit = { if (isActiveDrawer) cancelFocusChange() }
+                },
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        MediaOverlayCardColumn(model)
+    }
+}
+
+@Composable
+private fun MediaOverlayCardColumn(model: MediaCardContentModel) {
+    val mediaController = model.mediaController
+    MediaSourceSelectorRow(pills = model.sourcePills, onSelectSource = model.onSelectSource, onEditSources = model.onEditSources)
+    if (!model.snapshot.hasNotificationAccess) {
+        Spacer(Modifier.height(10.dp))
+        NotificationAccessBanner(onGrantAccess = { mediaController?.openNotificationListenerSettings() })
+    }
+    Spacer(Modifier.height(12.dp))
+    MediaHeroSection(
+        activeSession = model.activeSession,
+        activeLabel = model.activeLabel,
+        badgeText = model.badgeText,
+        isWaking = model.isWaking,
+        skipSeconds = model.skipSeconds,
+    )
+    Spacer(Modifier.height(10.dp))
+    MediaSeekSliderRow(activeSession = model.activeSession, onSeekTo = { pos -> mediaController?.seekTo(pos) })
+    Spacer(Modifier.height(8.dp))
+    MediaTransportRow(
+        isPlaying = model.activeSession?.isPlaying == true,
+        hasSession = model.activeSession != null,
+        skipSeconds = model.skipSeconds,
+        playPauseFocusRequester = model.playPauseFocus,
+        onPrev = { mediaController?.skipToPrevious() },
+        onSkipBack = { mediaController?.skipBySeconds(-model.skipSeconds) },
+        onPlayPause = model.onPlayPause,
+        onSkipForward = { mediaController?.skipBySeconds(model.skipSeconds) },
+        onNext = { mediaController?.skipToNext() },
+    )
+    Spacer(Modifier.height(10.dp))
+    MediaFooterRow(activeLabel = model.activeLabel, canLaunch = model.selectedPkg != null, onOpenSource = model.onOpenSource)
+}
+
+@Composable
+private fun MediaSourceSelectorRow(
+    pills: List<MediaSourcePillItem>,
+    onSelectSource: (MediaSourcePillItem) -> Unit,
+    onEditSources: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(pills, key = { it.packageName }) { pill ->
+                ConsoleGlassPill(
+                    selected = pill.isSelected,
+                    onClick = { onSelectSource(pill) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    val dotColor =
+                        when {
+                            pill.isPlaying -> PlayingBadgeGreen
+                            pill.isSelected -> ConsoleGlassTokens.CyanAccent
+                            else -> Color.White.copy(alpha = 0.35f)
+                        }
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                    )
+                    Text(
+                        text = pill.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (pill.isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onEditSources,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = ConsoleGlassTokens.CyanAccent)
+            Text("Edit", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun NotificationAccessBanner(onGrantAccess: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = ConsoleGlassTokens.CyanAccent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.36f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Enable notification access for live track info & controls.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleButton(onClick = onGrantAccess) {
+                Text("Grant Notification Access", maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaHeroSection(
+    activeSession: MediaTrackSession?,
+    activeLabel: String,
+    badgeText: String,
+    isWaking: Boolean,
+    skipSeconds: Int,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        MediaArtworkBox(activeSession = activeSession)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val badgeColor =
+                    when {
+                        isWaking -> ConsoleGlassTokens.VioletAccent
+                        activeSession?.isPlaying == true -> PlayingBadgeGreen
+                        else -> ConsoleGlassTokens.CyanAccent
+                    }
+                Surface(
+                    shape = ConsoleGlassTokens.PillShape,
+                    color = badgeColor.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeColor,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                Surface(
+                    shape = ConsoleGlassTokens.PillShape,
+                    color = Color.White.copy(alpha = 0.08f),
+                ) {
+                    Text(
+                        text = "Skip: ±${skipSeconds}s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                text = activeSession?.title ?: "$activeLabel Ready",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle =
+                listOfNotNull(
+                    activeSession?.artist?.takeIf { it.isNotBlank() },
+                    activeSession?.album?.takeIf { it.isNotBlank() },
+                ).joinToString(" · ").ifBlank {
+                    if (activeSession == null) "Select a source or press Play to wake" else activeLabel
+                }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaArtworkBox(activeSession: MediaTrackSession?) {
+    val bmp = remember(activeSession?.artworkBitmap) { activeSession?.artworkBitmap?.asImageBitmap() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .size(92.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            ConsoleGlassTokens.CyanAccent.copy(alpha = 0.22f),
+                            ConsoleGlassTokens.VioletAccent.copy(alpha = 0.22f),
+                        ),
+                    ),
+                ),
+    ) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = activeSession?.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = ConsoleGlassTokens.CyanAccent,
+                modifier = Modifier.size(38.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaSeekSliderRow(
+    activeSession: MediaTrackSession?,
+    onSeekTo: (Long) -> Unit,
+) {
+    val durationMs = activeSession?.durationMs?.coerceAtLeast(0L) ?: 0L
+    val sessionPosMs = activeSession?.positionMs?.coerceIn(0L, durationMs.coerceAtLeast(1L)) ?: 0L
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubMs by remember { mutableLongStateOf(sessionPosMs) }
+    val displayPosMs = if (isScrubbing) scrubMs else sessionPosMs
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Slider(
+            value = displayPosMs.toFloat(),
+            onValueChange = { value ->
+                isScrubbing = true
+                scrubMs = value.toLong()
+            },
+            onValueChangeFinished = {
+                isScrubbing = false
+                onSeekTo(scrubMs)
+            },
+            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+            enabled = activeSession?.canSeek == true && durationMs > 0L,
+            colors =
+                SliderDefaults.colors(
+                    thumbColor = ConsoleGlassTokens.CyanAccent,
+                    activeTrackColor = ConsoleGlassTokens.CyanAccent,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                ),
+            modifier = Modifier.fillMaxWidth().height(28.dp),
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                text = formatMediaDuration(displayPosMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = if (durationMs > 0L) formatMediaDuration(durationMs) else "--:--",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaTransportRow(
+    isPlaying: Boolean,
+    hasSession: Boolean,
+    skipSeconds: Int,
+    playPauseFocusRequester: FocusRequester,
+    onPrev: () -> Unit,
+    onSkipBack: () -> Unit,
+    onPlayPause: () -> Unit,
+    onSkipForward: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilledTonalIconButton(onClick = onPrev, enabled = hasSession) {
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track")
+        }
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onSkipBack,
+            enabled = hasSession,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Icon(Icons.Rounded.Replay10, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text("-${skipSeconds}s", style = MaterialTheme.typography.labelSmall)
+        }
+        FilledTonalIconButton(
+            onClick = onPlayPause,
+            colors =
+                IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = ConsoleGlassTokens.CyanAccent,
+                    contentColor = Color(0xFF06111F),
+                ),
+            modifier = Modifier.size(52.dp).focusRequester(playPauseFocusRequester),
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onSkipForward,
+            enabled = hasSession,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Text("+${skipSeconds}s", style = MaterialTheme.typography.labelSmall)
+            Icon(Icons.Rounded.Forward30, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+        FilledTonalIconButton(onClick = onNext, enabled = hasSession) {
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track")
+        }
+    }
+}
+
+@Composable
+private fun MediaFooterRow(
+    activeLabel: String,
+    canLaunch: Boolean,
+    onOpenSource: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onOpenSource,
+            enabled = canLaunch,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text("Open $activeLabel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "L1/R1 Track · A Play/Pause · R3/B Close",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

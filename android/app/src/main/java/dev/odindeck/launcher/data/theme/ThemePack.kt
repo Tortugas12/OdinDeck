@@ -12,6 +12,9 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.media.decodeSkipIntervals
+import dev.odindeck.launcher.core.media.encodeSkipIntervals
+import dev.odindeck.launcher.core.media.sanitizeSkipSeconds
 import dev.odindeck.launcher.core.network.TailscaleRoutingMode
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -121,6 +124,8 @@ data class LauncherPreferences(
     val gpuDriverNotifiedReleaseIdsJson: String? = null,
     val jellyfinShowContinueWatchingOnHome: Boolean = true,
     val jellyfinUseExternalPlayer: Boolean = false,
+    val mediaSkipIntervalsByPackage: Map<String, Int> = emptyMap(),
+    val edgeSwipeGesturesEnabled: Boolean = true,
 ) {
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
@@ -552,6 +557,13 @@ class ThemePackRepository {
         }
         p[keyJellyfinShowContinueWatchingOnHome] = updated.jellyfinShowContinueWatchingOnHome
         p[keyJellyfinUseExternalPlayer] = updated.jellyfinUseExternalPlayer
+        val encodedSkipIntervals = encodeSkipIntervals(updated.mediaSkipIntervalsByPackage)
+        if (encodedSkipIntervals.isNotEmpty()) {
+            p[KEY_MEDIA_SKIP_INTERVALS] = encodedSkipIntervals
+        } else {
+            p.remove(KEY_MEDIA_SKIP_INTERVALS)
+        }
+        p[KEY_EDGE_SWIPE_GESTURES] = updated.edgeSwipeGesturesEnabled
     }
 
     private fun sanitizeHandheldMode(mode: String): String =
@@ -662,6 +674,8 @@ class ThemePackRepository {
             gpuDriverNotifiedReleaseIdsJson = p[keyGpuDriverNotifiedReleaseIdsJson],
             jellyfinShowContinueWatchingOnHome = p.orDefault(keyJellyfinShowContinueWatchingOnHome, true),
             jellyfinUseExternalPlayer = p.orDefault(keyJellyfinUseExternalPlayer, false),
+            mediaSkipIntervalsByPackage = decodeSkipIntervals(p[KEY_MEDIA_SKIP_INTERVALS]),
+            edgeSwipeGesturesEnabled = p.orDefault(KEY_EDGE_SWIPE_GESTURES, true),
         )
 
     private fun LauncherPreferences.withDualScreenPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
@@ -769,6 +783,29 @@ class ThemePackRepository {
             favoritePlatformSlugs = p.orDefault(keyFavoritePlatforms, emptySet()),
             enabledPluginIds = resolvedPlugins,
         ).withDualScreenPreferences(p).withXrPreferences(p)
+    }
+
+    suspend fun updateMediaSkipInterval(
+        packageName: String,
+        seconds: Int,
+    ) {
+        val cleanPkg = packageName.trim()
+        if (cleanPkg.isEmpty()) return
+        val sanitized = sanitizeSkipSeconds(seconds)
+        updatePreferences { prefs ->
+            prefs.copy(mediaSkipIntervalsByPackage = prefs.mediaSkipIntervalsByPackage + (cleanPkg to sanitized))
+        }
+    }
+
+    suspend fun setEdgeSwipeGesturesEnabled(enabled: Boolean) {
+        updatePreferences { prefs ->
+            prefs.copy(edgeSwipeGesturesEnabled = enabled)
+        }
+    }
+
+    companion object {
+        val KEY_MEDIA_SKIP_INTERVALS = stringPreferencesKey("media_skip_intervals_by_package")
+        val KEY_EDGE_SWIPE_GESTURES = booleanPreferencesKey("edge_swipe_gestures_enabled")
     }
 }
 

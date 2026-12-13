@@ -345,18 +345,13 @@ internal fun StatsDashboardStage(
 }
 
 @Composable
-internal fun SettingsStage(
-    navState: ConsoleNavState,
-    focusState: SettingsFocusState,
+internal fun rememberHostSettingsScreenData(
+    prefs: LauncherPreferences,
     deps: HostDeps,
-    onUpdateNav: (ConsoleNavState) -> Unit,
-    onUpdateFocusState: (SettingsFocusState) -> Unit,
-    onBack: () -> Unit,
-) {
+): dev.odindeck.launcher.ui.settings.SettingsScreenData {
     val settingsVm = deps.settingsViewModel
     val launcherVm = deps.launcherViewModel
     val sessionBus = launcherVm.companionRuntime.sessionBus
-    val prefs by settingsVm.preferences.collectAsStateWithLifecycle()
     val themes by settingsVm.availableThemes.collectAsStateWithLifecycle()
     val emulators by settingsVm.detectedEmulators.collectAsStateWithLifecycle()
     val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
@@ -375,13 +370,12 @@ internal fun SettingsStage(
     val jellyfinState by
         deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle()
             ?: remember { androidx.compose.runtime.mutableStateOf(JellyfinConnectionUiState()) }
-    val scope = rememberCoroutineScope()
-    SettingsScreen(
+    return dev.odindeck.launcher.ui.settings.SettingsScreenData(
         prefs = prefs,
         availableThemes = themes,
         emulators = emulators,
-        diagnostics = storageDiagnostics,
         streamingServices = streamingServices,
+        diagnostics = storageDiagnostics,
         rommState = rommState,
         pcStreamingState = pcStreamingState,
         scraperState = scraperState,
@@ -395,6 +389,41 @@ internal fun SettingsStage(
         xrState = companionState.xrState,
         liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
         jellyfinState = jellyfinState,
+    )
+}
+
+@Composable
+internal fun SettingsStage(
+    navState: ConsoleNavState,
+    focusState: SettingsFocusState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFocusState: (SettingsFocusState) -> Unit,
+    onBack: () -> Unit,
+) {
+    val settingsVm = deps.settingsViewModel
+    val prefs by settingsVm.preferences.collectAsStateWithLifecycle()
+    val data = rememberHostSettingsScreenData(prefs = prefs, deps = deps)
+    val scope = rememberCoroutineScope()
+    SettingsScreen(
+        prefs = data.prefs,
+        availableThemes = data.availableThemes,
+        emulators = data.emulators,
+        diagnostics = data.diagnostics,
+        streamingServices = data.streamingServices,
+        rommState = data.rommState,
+        pcStreamingState = data.pcStreamingState,
+        scraperState = data.scraperState,
+        raState = data.raState,
+        tailscaleStatus = data.tailscaleStatus,
+        storageBreakdown = data.storageBreakdown,
+        scraperConnectionStates = data.scraperConnectionStates,
+        libraryScrapeProgress = data.libraryScrapeProgress,
+        detectedDisplays = data.detectedDisplays,
+        externalPlugins = data.externalPlugins,
+        xrState = data.xrState,
+        liveImuFlow = data.liveImuFlow,
+        jellyfinState = data.jellyfinState,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,

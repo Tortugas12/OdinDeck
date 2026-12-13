@@ -251,7 +251,7 @@ private fun HomeStage(
                 onFocusHero = { url -> deps.launcherViewModel.updateFocusedGame(null, url) },
                 onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
                 onOpenAppsCategory = { cat ->
-                    onUpdateModal(HostModalState(showAppDrawer = true, appDrawerCategory = cat, lastOpenedDrawer = ActiveDrawer.APPS))
+                    onUpdateModal(HostModalState(activeDrawer = ActiveDrawer.APPS, appDrawerCategory = cat))
                 },
                 onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.DOWNLOADS)) },
                 onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },

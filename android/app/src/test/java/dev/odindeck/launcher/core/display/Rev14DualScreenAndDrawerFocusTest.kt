@@ -154,32 +154,17 @@ class Rev14DualScreenAndDrawerFocusTest {
     }
 
     @Test
-    fun `resolveActiveDrawerFocusTarget handles single, simultaneous, and close-handoff transitions`() {
-        assertNull(resolveActiveDrawerFocusTarget(showAppDrawer = false, showQuickDrawer = false, lastOpenedDrawer = null))
-        assertEquals(
-            ActiveDrawer.APPS,
-            resolveActiveDrawerFocusTarget(showAppDrawer = true, showQuickDrawer = false, lastOpenedDrawer = ActiveDrawer.APPS),
-        )
-        assertEquals(
-            ActiveDrawer.QUICK_CONSOLE,
-            resolveActiveDrawerFocusTarget(showAppDrawer = false, showQuickDrawer = true, lastOpenedDrawer = ActiveDrawer.QUICK_CONSOLE),
-        )
-        assertEquals(
-            ActiveDrawer.QUICK_CONSOLE,
-            resolveActiveDrawerFocusTarget(showAppDrawer = true, showQuickDrawer = true, lastOpenedDrawer = ActiveDrawer.QUICK_CONSOLE),
-        )
-        assertEquals(
-            ActiveDrawer.APPS,
-            resolveActiveDrawerFocusTarget(showAppDrawer = true, showQuickDrawer = true, lastOpenedDrawer = ActiveDrawer.APPS),
-        )
-        assertEquals(
-            ActiveDrawer.QUICK_CONSOLE,
-            resolveActiveDrawerFocusTarget(showAppDrawer = false, showQuickDrawer = true, lastOpenedDrawer = ActiveDrawer.APPS),
-        )
-        assertEquals(
-            ActiveDrawer.APPS,
-            resolveActiveDrawerFocusTarget(showAppDrawer = true, showQuickDrawer = false, lastOpenedDrawer = ActiveDrawer.QUICK_CONSOLE),
-        )
+    fun `resolveActiveDrawerFocusTarget handles all 4 edges and blocking dialog suppression`() {
+        assertNull(resolveActiveDrawerFocusTarget(activeDrawer = null, hasBlockingDialog = false))
+        ActiveDrawer.entries.forEach { drawer ->
+            assertEquals(
+                drawer,
+                resolveActiveDrawerFocusTarget(activeDrawer = drawer, hasBlockingDialog = false),
+            )
+            assertNull(
+                resolveActiveDrawerFocusTarget(activeDrawer = drawer, hasBlockingDialog = true),
+            )
+        }
     }
 
     @Test

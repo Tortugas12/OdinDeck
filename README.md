@@ -99,6 +99,14 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 
+### What's New in `rev_51` (Unified 4-Edge Frosted-Glass UI Overhaul, Media Card, Settings Drawer & Edge Gestures)
+- **Whole-App Frosted-Glass OLED Styling:** Shared `ConsoleGlassOverlayCard` surface with subtle cyan-to-violet gradient borders across the top HUD (`Apps` pill, centered glowing carousel tab, clickable `♪` Now Playing pill), bottom controller pills, and all 4 overlays (including XR `Plane 5`).
+- **4-Edge Mutually Exclusive Overlay System + 4-Way Edge Swipe Gestures:** Only one edge drawer can be open at a time (opening a new one closes the active one; swipe back toward its edge to dismiss):
+  - **Top-Center → Media Card (`R3` / `♪` pill / Swipe Down):** Customizable source selector pills, `Edit` frosted popup centered over the Media Card (toggle, reorder, per-source skip intervals: Spotify/Audible `30s`, Libby/Pocket Casts/YouTube Music/Jellyfin `15s`), background app wake + pause-on-switch (`MediaBackgroundWaker`), live seek bar, 5-button transport row, and `Open [Source]`.
+  - **Bottom-Center → Apps Drawer (`Select` / top-left `Apps` pill / Swipe Up):** Animated slide-up from bottom-center with filters, live search, and pin badges.
+  - **Right Edge → Quick Console (`Start` / Swipe Left):** Streamlined with XR controls and the old media strip removed; 2×3 toggles, Brightness/Volume sliders, and `Settings` pill handoff.
+  - **Left Edge → Settings Drawer (`L3` / Swipe Right):** Hosts all 5 Settings groups and all 15 categories with an animated frosted-glass **slide-out submenu pane** (`B` collapses the submenu first before closing the rail) plus a toggle for Edge Swipe Gestures.
+
 ### What's New in `rev_47` (Waves 4–5 UI/UX Polish, Gamepad Completeness, Battery/IMU & Zero-Alloc Stereo)
 - **Layout, Portrait & 1.25× Font-Scale Polish (`UX-05`–`UX-08`):** Anchored `SystemIconBadge` at `TopEnd` on `SquareGameTile` to eliminate playtime/RA badge collisions, fixed 1080p clipping in `GpuDriverFeedsDialog`, `OnboardingWizard` (with deferred notification permission), and `QuickConsoleMediaStrip`, switched Portrait `StreamingScreen` to `FlowRow` and `ConsoleStatsBar` to a 2×2 grid, fixed 1.25× font-scale overlaps in `GamepadHintBar`/`GpuDriverManagerScreen`, and made 3D SBS resolution strings dynamic (`3840×1200` vs. `3840×1080`).
 - **Keyboard, Gamepad Completeness & 48dp Touch Floor (`UX-04`, `UX-09`–`UX-12`):** Enabled instant hardware typing after `Ctrl+K` in `GlobalSearchOverlay`, added `48dp` minimum touch targets across HUD/Quick Console/Companion controls, removed gamepad dead-ends in `AppDrawer`/`BiosBrowser`/`StatsDashboard`/`Settings`, wired gamepad `B` dismissal + Settings back-stack retention on GPU Driver & Emulator dialogs, and added `.focusGroup()`, 1-tap `"Launch in 3D SBS"`, and Spatial Home Smart Collections.

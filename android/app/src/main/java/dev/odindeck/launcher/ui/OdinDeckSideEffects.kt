@@ -84,6 +84,11 @@ internal fun rememberHostCallbacks(
         remember(deps) {
             { updated ->
                 val cur = latest.value
+                if (updated.isSettingsOpen && !cur.navState.isSettingsOpen) {
+                    val category = resolveSettingsCategoryForSection(updated.settingsSection)
+                    setters.onModalChanged(HostNavCoordinator.toggleSettingsDrawerModal(cur.modalState, category))
+                    return@remember
+                }
                 if (updated.activeTab != cur.navState.activeTab) deps.launcherViewModel.updateFocusedGame(null)
                 if (!updated.showFilterBar) setters.onFilterEditingChanged(null)
                 setters.onTransformSettingsFocus { currentFocus ->
@@ -186,6 +191,14 @@ private fun rememberGamepadActionDispatcher(
                 tabFx,
                 confirmFx,
                 recenterXrAnchor,
+                onMediaPrevTrack = {
+                    deps.launcherViewModel.companionRuntime.mediaController
+                        .skipToPrevious()
+                },
+                onMediaNextTrack = {
+                    deps.launcherViewModel.companionRuntime.mediaController
+                        .skipToNext()
+                },
             )
         }
     }
