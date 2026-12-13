@@ -66,15 +66,28 @@ class Rev12FavoritesAndAnchoredHintsTest {
     }
 
     @Test
-    fun `resolveHintBarLayout keeps identical leftPinned and rightPinned anchors across all 6 top-level tabs`() {
+    fun `resolveHintBarLayout keeps anchored leftPinned and omits redundant Home on HOME tab`() {
         val home = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         val settingsFocus = SettingsFocusState()
-        val expectedLeft = resolveHintBarLayout(home, settingsFocus, null).leftPinned
-        val expectedRight = resolveHintBarLayout(home, settingsFocus, null).rightPinned
+        val homeLayout = resolveHintBarLayout(home, settingsFocus, null)
+        val expectedLeft = homeLayout.leftPinned
+        val expectedHomeRight = homeLayout.rightPinned
+        val expectedNonHomeRight =
+            resolveHintBarLayout(ConsoleNavReducer.selectTab(home, ConsoleTab.ALL_GAMES), settingsFocus, null).rightPinned
 
         assertEquals("L1", expectedLeft.single().button)
         assertEquals("R1", expectedLeft.single().secondaryButton)
-        assertEquals(listOf("L3", "R3", "Select", "Start", "Home"), expectedRight.map { it.button })
+        assertEquals(listOf("L3", "R3", "Select", "Start"), expectedHomeRight.map { it.button })
+        assertEquals(
+            listOf(
+                GamepadAction.SETTINGS_DRAWER,
+                GamepadAction.MEDIA_OVERLAY,
+                GamepadAction.APP_DRAWER,
+                GamepadAction.QUICK_MENU,
+            ),
+            expectedHomeRight.map { it.action },
+        )
+        assertEquals(listOf("L3", "R3", "Select", "Start", "Home"), expectedNonHomeRight.map { it.button })
         assertEquals(
             listOf(
                 GamepadAction.SETTINGS_DRAWER,
@@ -83,14 +96,24 @@ class Rev12FavoritesAndAnchoredHintsTest {
                 GamepadAction.QUICK_MENU,
                 GamepadAction.GO_HOME,
             ),
-            expectedRight.map { it.action },
+            expectedNonHomeRight.map { it.action },
         )
 
         ConsoleTab.entries.forEach { tab ->
             val layout = resolveHintBarLayout(ConsoleNavReducer.selectTab(home, tab), settingsFocus, null)
             assertEquals(expectedLeft, layout.leftPinned, "leftPinned shifted on tab $tab")
+            val expectedRight = if (tab == ConsoleTab.HOME) expectedHomeRight else expectedNonHomeRight
             assertEquals(expectedRight, layout.rightPinned, "rightPinned shifted on tab $tab")
         }
+    }
+
+    @Test
+    fun `resolveHintBarLayout uses R2 for Media tab global search`() {
+        val home = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
+        val mediaLayout = resolveHintBarLayout(ConsoleNavReducer.selectTab(home, ConsoleTab.MEDIA), SettingsFocusState(), null)
+        val searchHint = mediaLayout.contextual.first { it.action == GamepadAction.GLOBAL_SEARCH }
+        assertEquals("R2", searchHint.button)
+        assertEquals("Search", searchHint.label)
     }
 
     private fun platform(

@@ -103,6 +103,13 @@ internal object HintBarAnchors {
             GamepadHint("Start", "Quick", GamepadAction.QUICK_MENU),
             GamepadHint("Home", "Dashboard", GamepadAction.GO_HOME),
         )
+
+    fun globalRightFor(destination: TabDestination): List<GamepadHint> =
+        if (destination == TabDestination.Root(ConsoleTab.HOME)) {
+            globalRight.filterNot { it.action == GamepadAction.GO_HOME }
+        } else {
+            globalRight
+        }
 }
 
 internal fun resolveHintBarLayout(
@@ -122,7 +129,7 @@ internal fun resolveHintBarLayout(
             GamepadHintBarLayout(
                 leftPinned = listOf(GamepadHint("BACK", "Back", GamepadAction.BACK)),
                 contextual = listOf(GamepadHint("CONFIRM", "Select")),
-                rightPinned = HintBarAnchors.globalRight,
+                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.SYSTEMS) ->
             GamepadHintBarLayout(
@@ -132,13 +139,13 @@ internal fun resolveHintBarLayout(
                         GamepadHint("CONFIRM", "Open System"),
                         GamepadHint("X", "System Options", GamepadAction.QUICK_ACTIONS),
                     ),
-                rightPinned = HintBarAnchors.globalRight,
+                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.STREAMING) ->
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
                 contextual = listOf(GamepadHint("CONFIRM", "Launch")),
-                rightPinned = HintBarAnchors.globalRight,
+                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.MEDIA) ->
             GamepadHintBarLayout(
@@ -146,21 +153,21 @@ internal fun resolveHintBarLayout(
                 contextual =
                     listOf(
                         GamepadHint("CONFIRM", "Select"),
-                        GamepadHint("Y", "Search", GamepadAction.GLOBAL_SEARCH),
+                        GamepadHint("R2", "Search", GamepadAction.GLOBAL_SEARCH),
                     ),
-                rightPinned = HintBarAnchors.globalRight,
+                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.BIOS) ->
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
                 contextual = listOf(GamepadHint("CONFIRM", "Select")),
-                rightPinned = HintBarAnchors.globalRight,
+                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS) ->
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
                 contextual = if (hasDownloads) listOf(GamepadHint("CONFIRM", "Select")) else emptyList(),
-                rightPinned = HintBarAnchors.globalRight,
+                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.supportsFilterBar -> resolveFilterableHintBarLayout(navState)
         else ->
@@ -171,7 +178,7 @@ internal fun resolveHintBarLayout(
                         GamepadHint("CONFIRM", "Select"),
                         GamepadHint("X", "Quick Actions", GamepadAction.QUICK_ACTIONS),
                     ),
-                rightPinned = HintBarAnchors.globalRight,
+                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
     }
 
@@ -217,7 +224,7 @@ private fun resolveFilterableHintBarLayout(navState: ConsoleNavState): GamepadHi
                 add(GamepadHint("X", "Quick Actions", GamepadAction.QUICK_ACTIONS))
                 add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
             },
-        rightPinned = HintBarAnchors.globalRight,
+        rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
     )
 
 internal fun resolveHintsForState(

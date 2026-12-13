@@ -117,7 +117,7 @@ class Rev11TouchNavAndHintsTest {
         assertEquals(GamepadAction.QUICK_ACTIONS, homeHints.first { it.button == "X" }.action)
         assertEquals(GamepadAction.APP_DRAWER, homeHints.first { it.button == "Select" }.action)
         assertEquals(GamepadAction.QUICK_MENU, homeHints.first { it.button == "Start" }.action)
-        assertEquals(GamepadAction.GO_HOME, homeHints.first { it.button == "Home" }.action)
+        assertTrue(homeHints.none { it.button == "Home" })
     }
 
     @Test

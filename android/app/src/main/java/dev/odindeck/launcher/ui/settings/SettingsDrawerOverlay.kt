@@ -70,8 +70,8 @@ private const val SETTINGS_COMPACT_BREAKPOINT_DP = 600
 internal fun BoxScope.SettingsDrawerOverlay(
     visible: Boolean,
     selectedCategory: SettingsCategory?,
-    data: SettingsScreenData,
-    actions: SettingsActions,
+    rememberData: @Composable () -> SettingsScreenData,
+    rememberActions: @Composable () -> SettingsActions,
     onSelectCategory: (SettingsCategory) -> Unit,
     onCollapseSubmenu: () -> Unit,
     onDismiss: () -> Unit,
@@ -88,20 +88,23 @@ internal fun BoxScope.SettingsDrawerOverlay(
                 .padding(start = 16.dp, top = 64.dp, bottom = 18.dp, end = 16.dp)
                 .fillMaxHeight(),
     ) {
+        val data = rememberData()
+        val actions = rememberActions()
         val isCompact = LocalConfiguration.current.screenWidthDp < SETTINGS_COMPACT_BREAKPOINT_DP
         val forms = rememberSettingsFormStates(data)
         val railFirstFocus = remember { FocusRequester() }
-        val detailFirstFocus = remember { FocusRequester() }
+        val submenuFocusRequester = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current
         var activeEditingFieldKey by remember { mutableStateOf<String?>(null) }
 
-        LaunchedEffect(visible, isActiveDrawer, selectedCategory) {
-            if (visible && isActiveDrawer) {
-                if (selectedCategory == null) {
-                    acquireFocusWithRetry(railFirstFocus, inputModeManager)
-                } else {
-                    acquireFocusWithRetry(detailFirstFocus, inputModeManager)
-                }
+        LaunchedEffect(visible, isActiveDrawer) {
+            if (visible && isActiveDrawer && selectedCategory == null) {
+                acquireFocusWithRetry(railFirstFocus, inputModeManager)
+            }
+        }
+        LaunchedEffect(selectedCategory) {
+            if (visible && isActiveDrawer && selectedCategory != null) {
+                acquireFocusWithRetry(submenuFocusRequester, inputModeManager)
             }
         }
 
@@ -120,6 +123,7 @@ internal fun BoxScope.SettingsDrawerOverlay(
                     selectedCategory = selectedCategory,
                     data = data,
                     firstFocus = railFirstFocus,
+                    submenuFocusRequester = submenuFocusRequester,
                     isCompact = isCompact,
                     onSelectCategory = onSelectCategory,
                     onDismiss = onDismiss,
@@ -137,7 +141,7 @@ internal fun BoxScope.SettingsDrawerOverlay(
                         forms = forms,
                         activeEditingFieldKey = activeEditingFieldKey,
                         onRequestTextEdit = { activeEditingFieldKey = it },
-                        detailFirstFocus = detailFirstFocus,
+                        detailFirstFocus = submenuFocusRequester,
                         actions = actions,
                         isCompact = isCompact,
                         onCollapseSubmenu = onCollapseSubmenu,
@@ -154,6 +158,7 @@ private fun SettingsDrawerRailCard(
     selectedCategory: SettingsCategory?,
     data: SettingsScreenData,
     firstFocus: FocusRequester,
+    submenuFocusRequester: FocusRequester,
     isCompact: Boolean,
     onSelectCategory: (SettingsCategory) -> Unit,
     onDismiss: () -> Unit,
@@ -203,7 +208,16 @@ private fun SettingsDrawerRailCard(
                             category = cat,
                             selected = cat == selectedCategory,
                             statusDotActive = dotActive,
-                            modifier = if (entry.isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                            modifier =
+                                (if (entry.isFirst) Modifier.focusRequester(firstFocus) else Modifier)
+                                    .focusProperties {
+                                        right =
+                                            if (selectedCategory != null) {
+                                                submenuFocusRequester
+                                            } else {
+                                                FocusRequester.Default
+                                            }
+                                    },
                             onClick = { onSelectCategory(cat) },
                         )
                     }

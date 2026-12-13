@@ -10,11 +10,13 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -30,7 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -65,6 +69,7 @@ import dev.odindeck.launcher.ui.AppsDrawerActions
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
+import dev.odindeck.launcher.ui.components.ConsoleGlassPill
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
@@ -119,43 +124,50 @@ fun AppDrawerContent(
             modifier
                 .fillMaxSize()
                 .focusGroup()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         AppDrawerHeader(
             heading = heading,
             count = visibleApps.size,
-            showHidden = showHidden,
-            onToggleShowHidden = { showHidden = !showHidden },
-            onClose = actions.onBack,
-        )
-        Spacer(Modifier.height(10.dp))
-        CategoryFilterBar(
             apps = apps,
             selectedCategory = selectedCategory,
             showHidden = showHidden,
             onSelectCategory = { selectedCategory = it },
             firstChipFocusRequester = if (visibleApps.isEmpty()) initialFocusRequester else null,
+            onToggleShowHidden = { showHidden = !showHidden },
+            onClose = actions.onBack,
         )
-        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(Modifier.height(6.dp))
 
-        if (visibleApps.isEmpty()) {
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.Apps,
-                title = "No Apps in $heading",
-                message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
-                primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
-                onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
-            )
-        } else {
-            AppsGrid(
-                apps = visibleApps,
-                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceAtMost(4),
-                onLaunchApp = actions.onLaunchApp,
-                onOpenOptions = openOptions,
-                onFocusApp = onFocusApp,
-                externalInitialFocus = initialFocusRequester,
-            )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (visibleApps.isEmpty()) {
+                ConsoleEmptyStateCard(
+                    icon = Icons.Rounded.Apps,
+                    title = "No Apps in $heading",
+                    message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
+                    primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
+                    onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
+                )
+            } else {
+                AppsGrid(
+                    apps = visibleApps,
+                    gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceAtMost(4),
+                    onLaunchApp = actions.onLaunchApp,
+                    onOpenOptions = openOptions,
+                    onFocusApp = onFocusApp,
+                    externalInitialFocus = initialFocusRequester,
+                )
+            }
         }
+        Text(
+            text = "A Launch · X Options · Select Close",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp, bottom = 2.dp),
+        )
     }
 
     activeMenuApp?.let { target ->
@@ -182,57 +194,61 @@ fun AppDrawerContent(
 private fun AppDrawerHeader(
     heading: String,
     count: Int,
+    apps: List<InstalledAppItem>,
+    selectedCategory: AppCategory?,
     showHidden: Boolean,
+    onSelectCategory: (AppCategory?) -> Unit,
+    firstChipFocusRequester: FocusRequester?,
     onToggleShowHidden: () -> Unit,
     onClose: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "$heading ($count)",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "A Launch • X / Hold Options • Select Close",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Text(
+            text = "$heading ($count)",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(modifier = Modifier.weight(1f)) {
+            CategoryFilterBar(
+                apps = apps,
+                selectedCategory = selectedCategory,
+                showHidden = showHidden,
+                onSelectCategory = onSelectCategory,
+                firstChipFocusRequester = firstChipFocusRequester,
             )
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val showHiddenInteraction = remember { MutableInteractionSource() }
             val showHiddenFocused by showHiddenInteraction.collectIsFocusedAsState()
-            FilterChip(
-                selected = showHidden,
+            IconButton(
                 onClick = onToggleShowHidden,
                 interactionSource = showHiddenInteraction,
-                label = { Text(if (showHidden) "Showing Hidden" else "Show Hidden") },
-                leadingIcon = {
-                    Icon(
-                        if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
                 modifier =
-                    Modifier.consoleFocusRing(
-                        isFocused = showHiddenFocused,
-                        cornerRadius = 8.dp,
-                        primaryColor = MaterialTheme.colorScheme.primary,
-                        secondaryColor = MaterialTheme.colorScheme.secondary,
-                    ),
-            )
+                    Modifier
+                        .size(32.dp)
+                        .consoleFocusRing(
+                            isFocused = showHiddenFocused,
+                            cornerRadius = 8.dp,
+                            primaryColor = MaterialTheme.colorScheme.primary,
+                            secondaryColor = MaterialTheme.colorScheme.secondary,
+                        ),
+            ) {
+                Icon(
+                    imageVector = if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    contentDescription = if (showHidden) "Hide Hidden Apps" else "Show Hidden Apps",
+                    tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             IconButton(
                 onClick = onClose,
                 modifier = Modifier.size(32.dp).focusProperties { canFocus = false },
@@ -281,9 +297,9 @@ private fun AppsGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(gridColumns),
-        contentPadding = ConsoleScreenChrome.GridContentPadding,
+        contentPadding = PaddingValues(top = 6.dp, bottom = 10.dp, start = 4.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
-        verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         itemsIndexed(apps, key = { _, a -> a.packageName }) { index, app ->
@@ -321,25 +337,29 @@ private fun CategoryFilterBar(
             }
         }
     LazyRow(
-        contentPadding = ConsoleScreenChrome.RowContentPadding,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {
-            ConsoleFilterChip(
+            ConsoleGlassPill(
                 selected = selectedCategory == null,
                 onClick = { onSelectCategory(null) },
-                focusRequester = firstChipFocusRequester,
-                label = { Text("All ($allCount)") },
-            )
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = if (firstChipFocusRequester != null) Modifier.focusRequester(firstChipFocusRequester) else Modifier,
+            ) {
+                Text("All ($allCount)", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
         }
         AppCategory.entries.forEach { category ->
             val count = categoryCounts[category] ?: 0
             item(key = category.name) {
-                ConsoleFilterChip(
+                ConsoleGlassPill(
                     selected = selectedCategory == category,
                     onClick = { onSelectCategory(category) },
-                    label = { Text("${category.shortLabel} ($count)") },
-                )
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text("${category.shortLabel} ($count)", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
             }
         }
     }
@@ -371,7 +391,7 @@ private fun CleanAppTile(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp)
+                .padding(vertical = 2.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale

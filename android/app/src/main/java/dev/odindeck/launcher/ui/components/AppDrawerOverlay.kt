@@ -53,10 +53,10 @@ fun BoxScope.AppDrawerOverlay(
         modifier =
             modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 18.dp, start = 16.dp, end = 16.dp)
-                .widthIn(max = 760.dp)
+                .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
+                .widthIn(max = 860.dp)
                 .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.68f),
+                .fillMaxHeight(0.82f),
     ) {
         val drawerFirstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current

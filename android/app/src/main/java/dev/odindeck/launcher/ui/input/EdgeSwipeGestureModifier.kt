@@ -103,6 +103,23 @@ internal fun classifyEdgeSwipe(
     }
 }
 
+internal fun resolveEdgeSwipePass(
+    activeDrawer: ActiveDrawer?,
+    startY: Float,
+    heightPx: Float,
+    edgeBandPx: Float,
+): PointerEventPass =
+    if (activeDrawer == null && heightPx > 0f && startY >= heightPx - edgeBandPx) {
+        PointerEventPass.Initial
+    } else {
+        PointerEventPass.Main
+    }
+
+internal fun isEdgeSwipePointerBlocked(
+    pressed: Boolean,
+    isConsumed: Boolean,
+): Boolean = !pressed || isConsumed
+
 internal fun Modifier.edgeSwipeDrawerGestures(
     enabled: Boolean,
     activeDrawer: ActiveDrawer?,
@@ -125,11 +142,12 @@ internal fun Modifier.edgeSwipeDrawerGestures(
                 if (activeDrawer == null && !isInAnyEdgeBand(startX, startY, widthPx, heightPx, edgeBandPx)) {
                     return@awaitEachGesture
                 }
+                val observePass = resolveEdgeSwipePass(activeDrawer, startY, heightPx, edgeBandPx)
                 var tracking = true
                 while (tracking) {
-                    val event = awaitPointerEvent(pass = PointerEventPass.Main)
+                    val event = awaitPointerEvent(pass = observePass)
                     val change = event.changes.firstOrNull { it.id == down.id }
-                    val isBlocked = change == null || !change.pressed || (activeDrawer == null && change.isConsumed)
+                    val isBlocked = change == null || isEdgeSwipePointerBlocked(change.pressed, change.isConsumed)
                     if (isBlocked) {
                         tracking = false
                     } else {

@@ -265,7 +265,12 @@ internal object HostNavCoordinator {
             GamepadAction.QUICK_ACTIONS ->
                 triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.BACK -> onBack()
-            GamepadAction.RECENTER_XR_ANCHOR -> onRecenterXrAnchor()
+            GamepadAction.RECENTER_XR_ANCHOR ->
+                if (modalState.hasAnyOpen) {
+                    onBack()
+                } else {
+                    onRecenterXrAnchor()
+                }
             GamepadAction.FILTER_BAR ->
                 if (!modalState.hasAnyOpen && navState.supportsFilterBar) {
                     onConfirmFeedback()

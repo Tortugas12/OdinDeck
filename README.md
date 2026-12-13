@@ -99,6 +99,11 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 
+### What's New in `rev_52` (Audit 04 Remediation, XR 120 Hz Pacing & HUD/App-Drawer Polish)
+- **XR 120 Hz & Spatial HUD Parity:** Eliminated redundant stereo draw-pass re-recording in `SbsStereoViewport`, ported `rev_50`'s single-line centered carousel (`48.dp`) to `XrSpatialHudPill`, wired the XR Now Playing pill directly to `MediaOverlayCard`, and made `Launch3dModeDialog` scrollable in 1080p landscape.
+- **Touch & Gamepad Polish:** Fixed `EdgeSwipeGestureModifier` child-consumption guards (Quick Console sliders and App Drawer scrolling never accidentally dismiss), enabled reliable bottom-edge swipe up from Home, restored smooth Left Settings Drawer slide animations + automatic submenu gamepad focus, and allowed Android edge-back to peel open drawers.
+- **Refined Frosted-Glass Pills & Taller App Drawer:** Pulled `L1`/`R1` snug beside the centered top carousel, upgraded top HUD and bottom hint controls to sleek frosted-glass pills with rounded-rectangle cyan keycap badges (zero truncation), expanded `AppDrawerOverlay` to `82%` height with a clean single-row compact header, fixed `MediaOverlayCard` clipping & dynamic skip icons, elevated `SnackbarHost` above overlays, and enabled side-by-side Debug + Release APK installs.
+
 ### What's New in `rev_51` (Unified 4-Edge Frosted-Glass UI Overhaul, Media Card, Settings Drawer & Edge Gestures)
 - **Whole-App Frosted-Glass OLED Styling:** Shared `ConsoleGlassOverlayCard` surface with subtle cyan-to-violet gradient borders across the top HUD (`Apps` pill, centered glowing carousel tab, clickable `♪` Now Playing pill), bottom controller pills, and all 4 overlays (including XR `Plane 5`).
 - **4-Edge Mutually Exclusive Overlay System + 4-Way Edge Swipe Gestures:** Only one edge drawer can be open at a time (opening a new one closes the active one; swipe back toward its edge to dismiss):

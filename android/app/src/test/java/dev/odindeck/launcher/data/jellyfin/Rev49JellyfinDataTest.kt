@@ -301,9 +301,10 @@ class Rev49JellyfinDataTest {
             assertTrue(directPlan.isDirectPlay)
             assertFalse(directPlan.isHls)
             assertEquals(
-                "${baseUrl()}/Videos/item-1/stream?static=true&mediaSourceId=ms-100&api_key=tok-xyz",
+                "${baseUrl()}/Videos/item-1/stream?static=true&mediaSourceId=ms-100",
                 directPlan.streamUrl,
             )
+            assertFalse(directPlan.streamUrl.contains("api_key"))
             assertEquals(45_000L, directPlan.resumePositionMs)
             assertEquals(1, directPlan.audioTracks.size)
             assertEquals("English 5.1", directPlan.audioTracks.first().label)
@@ -318,6 +319,39 @@ class Rev49JellyfinDataTest {
             assertEquals(
                 "${baseUrl()}/videos/item-2/master.m3u8?api_key=tok-xyz&PlaySessionId=ps-hls-2",
                 hlsPlan.streamUrl,
+            )
+        }
+
+    @Test
+    fun `omits api_key query param from client-built default HLS fallback playback URL`() =
+        runTest {
+            seedAuthenticatedSession(token = "tok-xyz")
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody(
+                        """
+                        {
+                          "PlaySessionId": "ps-default-3",
+                          "MediaSources": [
+                            {
+                              "Id": "ms-300",
+                              "Container": "mp4",
+                              "SupportsDirectPlay": true,
+                              "SupportsDirectStream": true,
+                              "MediaStreams": []
+                            }
+                          ]
+                        }
+                        """.trimIndent(),
+                    ),
+            )
+            val defaultFallbackPlan = (repository.resolvePlaybackPlan("item-3") as JellyfinResult.Success).data
+            assertFalse(defaultFallbackPlan.streamUrl.contains("api_key"))
+            assertFalse(defaultFallbackPlan.hlsFallbackUrl.orEmpty().contains("api_key"))
+            assertEquals(
+                "${baseUrl()}/Videos/item-3/master.m3u8?MediaSourceId=ms-300&PlaySessionId=ps-default-3&VideoCodec=h264&AudioCodec=aac",
+                defaultFallbackPlan.hlsFallbackUrl,
             )
         }
 

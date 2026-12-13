@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,7 +42,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -61,6 +65,7 @@ import dev.odindeck.launcher.core.media.resolveInstalledMediaLabels
 import dev.odindeck.launcher.core.media.resolvePinnedMediaPackages
 import dev.odindeck.launcher.core.media.resolveSkipSeconds
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import kotlinx.coroutines.delay
 
 @Immutable
 internal data class EditableMediaSourceRow(
@@ -198,9 +203,16 @@ private fun EditMediaSourcesPopupBody(
         remember(storedPinnedPackages, installedLabels, skipIntervalsByPackage) {
             buildEditableMediaSources(storedPinnedPackages, installedLabels, skipIntervalsByPackage)
         }
+    var lastSourceGuardHintVisible by remember(visible) { mutableStateOf(false) }
 
     LaunchedEffect(visible) {
         if (visible) acquireFocusWithRetry(closeFocus, inputModeManager)
+    }
+    LaunchedEffect(lastSourceGuardHintVisible) {
+        if (lastSourceGuardHintVisible) {
+            delay(2_500L)
+            lastSourceGuardHintVisible = false
+        }
     }
 
     ConsoleGlassOverlayCard(
@@ -214,28 +226,9 @@ private fun EditMediaSourcesPopupBody(
                 .focusProperties { onExit = { cancelFocusChange() } },
         contentPadding = PaddingValues(18.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Edit Media Sources",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Reorder sources, customize skip intervals, or toggle visibility",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onDismiss, modifier = Modifier.focusRequester(closeFocus)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close")
-            }
-        }
+        EditMediaSourcesPopupHeader(closeFocus = closeFocus, onDismiss = onDismiss)
         Spacer(Modifier.height(12.dp))
+        LastSourceGuardHintBanner(visible = lastSourceGuardHintVisible)
         if (rows.isEmpty()) {
             Text(
                 text = "No supported media apps detected on this device yet.",
@@ -260,6 +253,7 @@ private fun EditMediaSourcesPopupBody(
                         onToggleEnabled = { enable ->
                             val (updated, blocked) = toggleMediaSourceEnabled(enabledPackages, row.packageName, enable)
                             if (blocked) {
+                                lastSourceGuardHintVisible = true
                                 onShowLastSourceGuardBanner()
                             } else {
                                 onUpdatePinnedPackages(updated)
@@ -338,6 +332,55 @@ private fun EditableMediaSourceItemCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EditMediaSourcesPopupHeader(
+    closeFocus: FocusRequester,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Edit Media Sources",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Reorder sources, customize skip intervals, or toggle visibility",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.focusRequester(closeFocus)) {
+            Icon(Icons.Rounded.Close, contentDescription = "Close")
+        }
+    }
+}
+
+@Composable
+private fun LastSourceGuardHintBanner(visible: Boolean) {
+    AnimatedVisibility(visible = visible) {
+        val amber = Color(0xFFF59E0B)
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = amber.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, amber.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        ) {
+            Text(
+                text = "Keep at least one media source enabled",
+                style = MaterialTheme.typography.labelMedium,
+                color = amber,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            )
         }
     }
 }

@@ -1,7 +1,12 @@
 package dev.odindeck.launcher.ui.xr
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,9 +15,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,26 +29,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
+import dev.odindeck.launcher.ui.components.resolveCarouselTabSlots
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 private val HudPillContainerColor = Color(0xCC111622)
 private val HudBadgeColor = Color(0x3340C4FF)
 private val CategoryPillContainerColor = Color(0xB80E1420)
 private const val CLOCK_REFRESH_INTERVAL_MS = 30_000L
+private const val XR_HUD_MAX_VISIBLE_TABS = 5
 
 @Composable
 fun XrSpatialHudPill(
@@ -52,6 +65,9 @@ fun XrSpatialHudPill(
     modifier: Modifier = Modifier,
     mediaStateFlow: StateFlow<MediaSessionSnapshot>? = null,
     onOpenQuickDrawer: () -> Unit = {},
+    onOpenMediaDrawer: () -> Unit = onOpenQuickDrawer,
+    onPrevTab: () -> Unit = {},
+    onNextTab: () -> Unit = {},
 ) {
     val animatedAlpha by animateFloatAsState(
         targetValue = if (receded) 0.42f else 1f,
@@ -72,25 +88,53 @@ fun XrSpatialHudPill(
                 Modifier
                     .sbsDepthPlane(plane)
                     .graphicsLayer { alpha = animatedAlpha }
+                    .height(48.dp)
                     .clip(pillShape)
                     .background(HudPillContainerColor)
                     .border(BorderStroke(1.dp, borderColor), pillShape)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ShoulderHintChip("L1")
-            tabs.forEach { tab ->
-                SpatialTabPill(tab.label, tab == activeTab) { onSelectTab(tab) }
+            ShoulderHintChip("L1", onClick = onPrevTab)
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                label = "xr_hud_tab_carousel",
+            ) { currentActive ->
+                val slots = resolveCarouselTabSlots(tabs, currentActive, XR_HUD_MAX_VISIBLE_TABS)
+                val centerIndex = if (slots.size == 2) 0 else slots.size / 2
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    slots.forEachIndexed { index, tab ->
+                        val distance = abs(index - centerIndex)
+                        val itemAlpha =
+                            when (distance) {
+                                0 -> 1f
+                                1 -> 0.80f
+                                else -> 0.48f
+                            }
+                        SpatialTabPill(
+                            label = tab.label,
+                            selected = distance == 0,
+                            itemAlpha = itemAlpha,
+                            onClick = { onSelectTab(tab) },
+                        )
+                    }
+                }
             }
-            ShoulderHintChip("R1")
-            XrMediaPlayingPill(mediaStateFlow = mediaStateFlow, onClick = onOpenQuickDrawer)
+            ShoulderHintChip("R1", onClick = onNextTab)
+            XrMediaPlayingPill(mediaStateFlow = mediaStateFlow, onClick = onOpenMediaDrawer)
             Xr3dBadge()
             Text(
                 text = clockText,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 2.dp),
             )
         }
     }
@@ -124,6 +168,7 @@ fun XrHomeCategoryPillRow(
 private fun SpatialTabPill(
     label: String,
     selected: Boolean,
+    itemAlpha: Float = 1f,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(999.dp)
@@ -132,29 +177,43 @@ private fun SpatialTabPill(
     Box(
         modifier =
             Modifier
+                .alpha(itemAlpha)
                 .clip(shape)
                 .background(bgColor)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
+                .padding(horizontal = 11.dp, vertical = 5.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-private fun ShoulderHintChip(label: String) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(Modifier.clip(shape).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+private fun ShoulderHintChip(
+    label: String,
+    onClick: () -> Unit = {},
+) {
+    Surface(
+        shape = ConsoleGlassTokens.PillShape,
+        color = ConsoleGlassTokens.PillSurfaceColor,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        modifier = Modifier.clip(ConsoleGlassTokens.PillShape).clickable(onClick = onClick),
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }
@@ -201,6 +260,8 @@ private fun Xr3dBadge() {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

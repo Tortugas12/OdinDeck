@@ -1,5 +1,12 @@
 package dev.odindeck.launcher
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forward
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
@@ -14,6 +21,7 @@ import dev.odindeck.launcher.ui.components.formatMediaDuration
 import dev.odindeck.launcher.ui.components.moveMediaSourceOrder
 import dev.odindeck.launcher.ui.components.resolveMediaCardBadgeText
 import dev.odindeck.launcher.ui.components.resolveQuickConsoleSections
+import dev.odindeck.launcher.ui.components.resolveSkipIcons
 import dev.odindeck.launcher.ui.components.shouldShowQuickConsoleMediaStrip
 import dev.odindeck.launcher.ui.components.toggleMediaSourceEnabled
 import dev.odindeck.plugin.XrDeviceStateDto
@@ -184,5 +192,13 @@ class Rev41CompanionAndQuickConsoleMediaTest {
             toggleMediaSourceEnabled(listOf("com.spotify.music", "com.overdrive.mobile.android.libby"), "com.spotify.music", false)
         assertFalse(blockedTwo)
         assertEquals(listOf("com.overdrive.mobile.android.libby"), afterDisableTwo)
+    }
+
+    @Test
+    fun `resolveSkipIcons maps 10, 30, and 15 or 60 to matching replay and forward icons`() {
+        assertEquals(Icons.Rounded.Replay10 to Icons.Rounded.Forward10, resolveSkipIcons(10))
+        assertEquals(Icons.Rounded.Replay30 to Icons.Rounded.Forward30, resolveSkipIcons(30))
+        assertEquals(Icons.Rounded.Replay to Icons.Rounded.Forward, resolveSkipIcons(15))
+        assertEquals(Icons.Rounded.Replay to Icons.Rounded.Forward, resolveSkipIcons(60))
     }
 }

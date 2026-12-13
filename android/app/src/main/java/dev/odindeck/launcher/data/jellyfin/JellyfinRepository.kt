@@ -195,9 +195,8 @@ class JellyfinRepository
             val source = response.mediaSources.firstOrNull() ?: error("Jellyfin returned no playable media sources for item $itemId.")
             val sourceId = source.id.ifBlank { itemId }
             val encodedSourceId = URLEncoder.encode(sourceId, StandardCharsets.UTF_8.name())
-            val encodedToken = URLEncoder.encode(session.accessToken, StandardCharsets.UTF_8.name())
             val base = session.baseUrl.trimEnd('/')
-            val directPlayUrl = "$base/Videos/$itemId/stream?static=true&mediaSourceId=$encodedSourceId&api_key=$encodedToken"
+            val directPlayUrl = "$base/Videos/$itemId/stream?static=true&mediaSourceId=$encodedSourceId"
             val transcodeRaw = source.transcodingUrl?.takeIf { it.isNotBlank() }
             val useDirectPlay = source.supportsDirectPlay || (source.supportsDirectStream && transcodeRaw == null)
             val isHls = !useDirectPlay && transcodeRaw != null
@@ -205,7 +204,7 @@ class JellyfinRepository
             val encodedSessionId = URLEncoder.encode(playSessionId, StandardCharsets.UTF_8.name())
             val defaultHlsUrl =
                 "$base/Videos/$itemId/master.m3u8?MediaSourceId=$encodedSourceId" +
-                    "&PlaySessionId=$encodedSessionId&VideoCodec=h264&AudioCodec=aac&api_key=$encodedToken"
+                    "&PlaySessionId=$encodedSessionId&VideoCodec=h264&AudioCodec=aac"
             val resolvedHlsUrl = transcodeRaw?.let { resolveTranscodeUrl(base, it) } ?: defaultHlsUrl
             val streamUrl =
                 if (!useDirectPlay && transcodeRaw != null) {

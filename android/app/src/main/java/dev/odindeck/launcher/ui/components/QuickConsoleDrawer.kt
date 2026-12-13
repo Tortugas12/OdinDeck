@@ -67,8 +67,6 @@ import dev.odindeck.launcher.core.device.DeviceQuickControlState
 import dev.odindeck.launcher.core.device.openCastSettings
 import dev.odindeck.launcher.core.device.openVpnSettings
 import dev.odindeck.launcher.core.display.HandheldExternalMode
-import dev.odindeck.launcher.core.media.CompanionMediaController
-import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginQuickActionId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -118,11 +116,8 @@ fun BoxScope.QuickConsoleDrawer(
     isCompanionBlackedOut: Boolean = false,
     hasExternalDisplay: Boolean = false,
     handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
-    xrUi: QuickConsoleXrUiState? = null,
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
-    mediaController: CompanionMediaController? = null,
-    showMediaStrip: Boolean = true,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -170,11 +165,8 @@ fun BoxScope.QuickConsoleDrawer(
                         isCompanionBlackedOut = isCompanionBlackedOut,
                         hasExternalDisplay = hasExternalDisplay,
                         handheldExternalMode = handheldExternalMode,
-                        xrUi = xrUi,
                         allowRootHardware = allowRootHardware,
                         telemetry = telemetry,
-                        mediaController = mediaController,
-                        showMediaStrip = showMediaStrip,
                     ),
                 firstFocus = firstFocus,
                 onDrawerFocusChanged = { drawerHasFocus = it },
@@ -196,11 +188,8 @@ internal data class QuickDrawerShellInputs(
     val isCompanionBlackedOut: Boolean,
     val hasExternalDisplay: Boolean,
     val handheldExternalMode: HandheldExternalMode,
-    val xrUi: QuickConsoleXrUiState?,
     val allowRootHardware: Boolean,
     val telemetry: DeviceTelemetrySnapshot?,
-    val mediaController: CompanionMediaController?,
-    val showMediaStrip: Boolean = true,
 )
 
 @Composable
@@ -270,11 +259,9 @@ private fun QuickDrawerSinglePane(
     modifier: Modifier = Modifier,
 ) {
     val effectiveScrape = ui.scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: ui.scrapeProgress
-    val mediaSnapshot = remember { MediaSessionSnapshot() }
     val showWakePc = PluginQuickActionId.WAKE_PC in ui.quickActions
     val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in ui.quickActions
-    val connectedXr = ui.xrUi?.takeIf { it.xrState.isConnected }
-    val showHandheldToggle = ui.hasExternalDisplay || connectedXr != null
+    val showHandheldToggle = ui.hasExternalDisplay
     val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
     val showPcStreaming = showWakePc || showUsbAnywhere
     val showDisplays = showHandheldToggle || showCompanionBlackout
@@ -283,8 +270,6 @@ private fun QuickDrawerSinglePane(
             isScraping = effectiveScrape.isRunning,
             showPcStreaming = showPcStreaming,
             showDisplays = showDisplays,
-            showMedia = false,
-            showXrControls = false,
         )
 
     val contentScrollState = rememberScrollState()
@@ -332,7 +317,6 @@ private fun QuickDrawerSinglePane(
                 section = section,
                 ui = ui,
                 effectiveScrape = effectiveScrape,
-                mediaSnapshot = mediaSnapshot,
                 deviceState = deviceState,
                 aynState = aynState,
                 firstFocus = firstFocus,
@@ -350,7 +334,6 @@ private fun QuickDrawerSectionItem(
     section: QuickConsoleSection,
     ui: QuickDrawerShellInputs,
     effectiveScrape: LibraryScrapeProgress,
-    mediaSnapshot: MediaSessionSnapshot,
     deviceState: DeviceQuickControlState,
     aynState: AynHardwareState,
     firstFocus: FocusRequester,
@@ -361,8 +344,7 @@ private fun QuickDrawerSectionItem(
 ) {
     val showWakePc = PluginQuickActionId.WAKE_PC in ui.quickActions
     val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in ui.quickActions
-    val connectedXr = ui.xrUi?.takeIf { it.xrState.isConnected }
-    val showHandheldToggle = ui.hasExternalDisplay || connectedXr != null
+    val showHandheldToggle = ui.hasExternalDisplay
     val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
     when (section) {
         QuickConsoleSection.ACTIVE_SCRAPE ->
@@ -381,21 +363,6 @@ private fun QuickDrawerSectionItem(
                 onFirstFocused = onFirstFocused,
                 actions = deviceActions,
                 callbacks = callbacks,
-            )
-        QuickConsoleSection.XR_CONTROLS ->
-            connectedXr?.let { xrUi ->
-                QuickConsoleXrSection(
-                    ui = xrUi,
-                    onCommand = callbacks.onXrCommand,
-                    onToggleUltraWide = callbacks.onToggleUltraWide,
-                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
-                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
-                )
-            }
-        QuickConsoleSection.MEDIA_NOW_PLAYING ->
-            QuickConsoleMediaStrip(
-                snapshot = mediaSnapshot,
-                mediaController = ui.mediaController,
             )
         QuickConsoleSection.PC_STREAMING ->
             QuickConsolePcStreamingCard(
@@ -417,6 +384,9 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 onLastFocused = onLastFocused,
             )
+        QuickConsoleSection.XR_CONTROLS,
+        QuickConsoleSection.MEDIA_NOW_PLAYING,
+        -> Unit
     }
 }
 
@@ -553,11 +523,6 @@ private fun QuickDrawerIconFooter(
                 callbacks.onDismiss()
                 callbacks.onOpenStats()
             },
-        )
-        FooterIconButton(
-            icon = Icons.Rounded.Settings,
-            label = "OdinDeck Settings",
-            onClick = callbacks.onOpenSettings,
         )
         FooterIconButton(
             icon = Icons.Rounded.Android,

@@ -267,7 +267,13 @@ internal fun OdinDeckSideEffects(
     BackHandler(enabled = !shellState.navState.showOnboarding) {
         val xr = sessionBus.state.value.xrState
         val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
-        when (resolveSystemBackAction(isXrAnchorActive, hasConnectedPhysicalGamepad())) {
+        when (
+            resolveSystemBackAction(
+                isXrAnchorActive = isXrAnchorActive,
+                hasPhysicalGamepad = hasConnectedPhysicalGamepad(),
+                hasOpenModal = latestShellState.modalState.hasAnyOpen,
+            )
+        ) {
             SystemBackAction.RECENTER_XR_ANCHOR -> latestCallbacks.onRecenterXrAnchor()
             SystemBackAction.NAVIGATE_BACK -> latestCallbacks.onBack()
             SystemBackAction.IGNORE -> Unit

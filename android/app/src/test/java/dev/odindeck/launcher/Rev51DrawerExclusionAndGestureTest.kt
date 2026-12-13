@@ -1,6 +1,7 @@
 package dev.odindeck.launcher
 
 import android.view.KeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.ui.ActiveDrawer
 import dev.odindeck.launcher.ui.ConsoleNavState
@@ -13,7 +14,11 @@ import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.GamepadKeyMapper
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.SystemBackAction
 import dev.odindeck.launcher.ui.input.classifyEdgeSwipe
+import dev.odindeck.launcher.ui.input.isEdgeSwipePointerBlocked
+import dev.odindeck.launcher.ui.input.resolveEdgeSwipePass
+import dev.odindeck.launcher.ui.input.resolveSystemBackAction
 import dev.odindeck.launcher.ui.resolveSettingsCategoryForSection
 import dev.odindeck.launcher.ui.settings.SettingsCategory
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -267,6 +272,86 @@ class Rev51DrawerExclusionAndGestureTest {
             SettingsCategory.STREAMING_SERVICES,
             resolveSettingsCategoryForSection(ConsoleNavState.SECTION_STREAMING_SERVICES),
         )
+    }
+
+    @Test
+    fun `edge swipe pointer guard always blocks consumed or released pointers and uses Initial pass on bottom edge`() {
+        // F-01: consumed pointer events (sliders, scrollable lists) are always blocked
+        assertTrue(isEdgeSwipePointerBlocked(pressed = true, isConsumed = true))
+        assertTrue(isEdgeSwipePointerBlocked(pressed = false, isConsumed = false))
+        assertTrue(isEdgeSwipePointerBlocked(pressed = false, isConsumed = true))
+        assertFalse(isEdgeSwipePointerBlocked(pressed = true, isConsumed = false))
+
+        // F-15: bottom-edge open uses Initial pass so LazyColumn does not swallow upward swipe
+        val h = 1080f
+        val band = 88f
+        assertEquals(
+            PointerEventPass.Initial,
+            resolveEdgeSwipePass(activeDrawer = null, startY = h - 20f, heightPx = h, edgeBandPx = band),
+        )
+        assertEquals(
+            PointerEventPass.Main,
+            resolveEdgeSwipePass(activeDrawer = null, startY = 20f, heightPx = h, edgeBandPx = band),
+        )
+        assertEquals(
+            PointerEventPass.Main,
+            resolveEdgeSwipePass(activeDrawer = null, startY = h / 2f, heightPx = h, edgeBandPx = band),
+        )
+        assertEquals(
+            PointerEventPass.Main,
+            resolveEdgeSwipePass(activeDrawer = ActiveDrawer.APPS, startY = h - 20f, heightPx = h, edgeBandPx = band),
+        )
+    }
+
+    @Test
+    fun `KEYCODE_BACK peels open drawers and sub-overlays while ignoring root Home with gamepad`() {
+        assertEquals(
+            SystemBackAction.NAVIGATE_BACK,
+            resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true, hasOpenModal = true),
+        )
+        assertEquals(
+            SystemBackAction.NAVIGATE_BACK,
+            resolveSystemBackAction(isXrAnchorActive = true, hasPhysicalGamepad = true, hasOpenModal = true),
+        )
+        assertEquals(
+            SystemBackAction.IGNORE,
+            resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true, hasOpenModal = false),
+        )
+
+        var backCount = 0
+        var recenterCount = 0
+        val openModal = HostModalState(activeDrawer = ActiveDrawer.MEDIA, showEditMediaSources = true)
+        HostNavCoordinator.handleGlobalGamepadAction(
+            action = GamepadAction.RECENTER_XR_ANCHOR,
+            navState = ConsoleNavState(showOnboarding = false),
+            focusState = HostFocusState(),
+            modalState = openModal,
+            onUpdateNav = {},
+            onUpdateModal = {},
+            onResetSettingsFocus = {},
+            onBack = { backCount++ },
+            onTabFeedback = {},
+            onConfirmFeedback = {},
+            onRecenterXrAnchor = { recenterCount++ },
+        )
+        assertEquals(1, backCount)
+        assertEquals(0, recenterCount)
+
+        HostNavCoordinator.handleGlobalGamepadAction(
+            action = GamepadAction.RECENTER_XR_ANCHOR,
+            navState = ConsoleNavState(showOnboarding = false),
+            focusState = HostFocusState(),
+            modalState = HostModalState(),
+            onUpdateNav = {},
+            onUpdateModal = {},
+            onResetSettingsFocus = {},
+            onBack = { backCount++ },
+            onTabFeedback = {},
+            onConfirmFeedback = {},
+            onRecenterXrAnchor = { recenterCount++ },
+        )
+        assertEquals(1, backCount)
+        assertEquals(1, recenterCount)
     }
 
     private fun HostModalState.showAppsOrOthers(expected: ActiveDrawer): Boolean =

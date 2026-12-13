@@ -95,8 +95,11 @@ fun SbsStereoViewport(
                         // Subscribe outer stereo compositor to draw-only invalidations from child planes/fallbackLayer.
                         controller.compositeRevision
                         controller.isCompositingOuter = true
-                        drawContent()
-                        controller.isCompositingOuter = false
+                        try {
+                            drawContent()
+                        } finally {
+                            controller.isCompositingOuter = false
+                        }
                         controller.rebuildPlaneBuckets()
                         val halfW = size.width / 2f
                         drawStereoEye(
@@ -127,7 +130,9 @@ fun SbsStereoViewport(
                         .onGloballyPositioned { controller.viewportCoordinates = it }
                         .drawWithContent {
                             fallbackLayer.record { this@drawWithContent.drawContent() }
-                            controller.notifyDirty()
+                            if (!controller.isCompositingOuter) {
+                                controller.notifyDirty()
+                            }
                         },
             ) {
                 CompositionLocalProvider(

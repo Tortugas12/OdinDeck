@@ -455,8 +455,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
                 cb.onTabFeedback()
                 cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
             },
+            onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
+            onNextTab = { cb.onGamepadAction(GamepadAction.NEXT_TAB) },
             mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
             onOpenQuickDrawer = { cb.onGamepadAction(GamepadAction.QUICK_MENU) },
+            onOpenMediaDrawer = { cb.onGamepadAction(GamepadAction.MEDIA_OVERLAY) },
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp, bottom = 4.dp),
         )
         return

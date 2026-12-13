@@ -38,7 +38,6 @@ import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.MediaOverlayCard
 import dev.odindeck.launcher.ui.components.QuickActionsModal
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
-import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
 import dev.odindeck.launcher.ui.search.GlobalSearchOverlay
 import dev.odindeck.launcher.ui.settings.SettingsCategory
 import dev.odindeck.launcher.ui.settings.SettingsDrawerOverlay
@@ -61,16 +60,6 @@ internal fun ShellOverlays(
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
-        state.activeBanner?.let { banner ->
-            ConsoleSnackbarOverlay(
-                banner = banner,
-                onDismiss = {
-                    deps.launcherViewModel.postBanner(null)
-                    deps.settingsViewModel.emitBanner(null)
-                },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
-            )
-        }
         state.activeConflict?.let { conflict ->
             SaveConflictDialog(
                 conflict = conflict,
@@ -122,6 +111,16 @@ internal fun ShellOverlays(
                 onDismiss = {
                     onUpdateModal(state.modalState.copy(showGlobalSearch = false, isGlobalSearchEditing = false))
                 },
+            )
+        }
+        state.activeBanner?.let { banner ->
+            ConsoleSnackbarOverlay(
+                banner = banner,
+                onDismiss = {
+                    deps.launcherViewModel.postBanner(null)
+                    deps.settingsViewModel.emitBanner(null)
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
             )
         }
     }
@@ -374,26 +373,14 @@ private fun BoxScope.HostQuickDrawerOverlay(
         isActiveDrawer = isActiveDrawer,
         hasCompanionDisplay = companionSlice.hasCompanionDisplay,
         isCompanionBlackedOut = companionSlice.isCompanionBlackedOut,
-        hasExternalDisplay = companionSlice.hasExternalDisplay,
+        hasExternalDisplay = companionSlice.hasExternalDisplay || companionSlice.connectedXrState != null,
         handheldExternalMode = companionSlice.handheldExternalMode,
-        xrUi =
-            companionSlice.connectedXrState?.let {
-                QuickConsoleXrUiState(
-                    xrState = it,
-                    ultraWideEnabled = prefs.xrUltraWideModeEnabled,
-                    handheldMode = companionSlice.handheldExternalMode,
-                    glanceDownEnabled = prefs.xrGlanceDownEnabled,
-                    sbsDepthStep = prefs.xrSbsUiDepthStep,
-                )
-            },
         tailscaleConnected = state.tailscaleConnected,
         quickActions = quickActions,
         scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
         activeDownloadCount = state.activeDownloadCount,
         freeStorageBytes = state.freeStorageBytes,
         allowRootHardware = prefs.allowRootSaves,
-        mediaController = companionRuntime.mediaController,
-        showMediaStrip = prefs.showQuickConsoleMediaStrip,
         callbacks =
             QuickConsoleDrawerCallbacks(
                 onToggleTailscale = { connect ->
@@ -487,37 +474,35 @@ private fun BoxScope.HostSettingsDrawerOverlay(
     onUpdateModal: (HostModalState) -> Unit,
     onDismissDrawers: () -> Unit,
 ) {
-    if (!state.modalState.showSettingsDrawer) return
-    val data = rememberHostSettingsScreenData(prefs = prefs, deps = deps)
-    val scope = rememberCoroutineScope()
-    val settingsVm = deps.settingsViewModel
-    val actions =
-        buildHostSettingsActions(
-            navState = state.navState,
-            prefs = prefs,
-            deps = deps,
-            scope = scope,
-            onUpdateNav = { updated ->
-                onDismissDrawers()
-                onUpdateNav(updated)
-            },
-            onBack = {
-                if (state.modalState.settingsSubmenuCategory != null) {
-                    onUpdateModal(state.modalState.copy(settingsSubmenuCategory = null))
-                } else {
-                    onDismissDrawers()
-                }
-            },
-        ).copy(
-            onTestRootAccess = { settingsVm.verifyElevatedSaveAccess(probeRoot = true) },
-            onRequestShizukuPermission = { settingsVm.verifyElevatedSaveAccess(probeRoot = false) },
-        )
     SettingsDrawerOverlay(
         visible = state.modalState.showSettingsDrawer,
         isActiveDrawer = isActiveDrawer,
         selectedCategory = state.modalState.settingsSubmenuCategory,
-        data = data,
-        actions = actions,
+        rememberData = { rememberHostSettingsScreenData(prefs = prefs, deps = deps) },
+        rememberActions = {
+            val scope = rememberCoroutineScope()
+            val settingsVm = deps.settingsViewModel
+            buildHostSettingsActions(
+                navState = state.navState,
+                prefs = prefs,
+                deps = deps,
+                scope = scope,
+                onUpdateNav = { updated ->
+                    onDismissDrawers()
+                    onUpdateNav(updated)
+                },
+                onBack = {
+                    if (state.modalState.settingsSubmenuCategory != null) {
+                        onUpdateModal(state.modalState.copy(settingsSubmenuCategory = null))
+                    } else {
+                        onDismissDrawers()
+                    }
+                },
+            ).copy(
+                onTestRootAccess = { settingsVm.verifyElevatedSaveAccess(probeRoot = true) },
+                onRequestShizukuPermission = { settingsVm.verifyElevatedSaveAccess(probeRoot = false) },
+            )
+        },
         onSelectCategory = { cat -> onUpdateModal(state.modalState.copy(settingsSubmenuCategory = cat)) },
         onCollapseSubmenu = { onUpdateModal(state.modalState.copy(settingsSubmenuCategory = null)) },
         onDismiss = onDismissDrawers,

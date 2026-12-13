@@ -21,22 +21,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Forward
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.FilledTonalIconButton
@@ -64,6 +71,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -144,6 +152,13 @@ internal fun resolveMediaCardBadgeText(
         else -> "Ready"
     }
 
+internal fun resolveSkipIcons(skipSeconds: Int): Pair<ImageVector, ImageVector> =
+    when (skipSeconds) {
+        10 -> Icons.Rounded.Replay10 to Icons.Rounded.Forward10
+        30 -> Icons.Rounded.Replay30 to Icons.Rounded.Forward30
+        else -> Icons.Rounded.Replay to Icons.Rounded.Forward
+    }
+
 @Composable
 fun BoxScope.MediaOverlayCard(
     visible: Boolean,
@@ -162,7 +177,7 @@ fun BoxScope.MediaOverlayCard(
         modifier =
             modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 66.dp, start = 16.dp, end = 16.dp)
+                .padding(top = 66.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
                 .widthIn(max = 580.dp)
                 .fillMaxWidth(0.92f),
     ) {
@@ -281,6 +296,7 @@ private fun MediaOverlayCardBody(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .heightIn(max = 520.dp)
                 .focusGroup()
                 .pointerInput(Unit) { detectTapGestures { } }
                 .focusProperties {
@@ -288,7 +304,11 @@ private fun MediaOverlayCardBody(
                 },
         contentPadding = PaddingValues(16.dp),
     ) {
-        MediaOverlayCardColumn(model)
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        ) {
+            MediaOverlayCardColumn(model)
+        }
     }
 }
 
@@ -384,24 +404,36 @@ private fun MediaSourceSelectorRow(
 @Composable
 private fun NotificationAccessBanner(onGrantAccess: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = ConsoleGlassTokens.CyanAccent.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.36f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Enable notification access for live track info & controls.",
-                style = MaterialTheme.typography.bodySmall,
+                text = "Notification access needed for live track controls",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ConsoleButton(onClick = onGrantAccess) {
-                Text("Grant Notification Access", maxLines = 1)
+            ConsoleGlassPill(
+                selected = true,
+                onClick = onGrantAccess,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "Grant Access",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -574,6 +606,7 @@ private fun MediaTransportRow(
     onSkipForward: () -> Unit,
     onNext: () -> Unit,
 ) {
+    val (replayIcon, forwardIcon) = remember(skipSeconds) { resolveSkipIcons(skipSeconds) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -588,7 +621,7 @@ private fun MediaTransportRow(
             enabled = hasSession,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            Icon(Icons.Rounded.Replay10, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(replayIcon, contentDescription = null, modifier = Modifier.size(16.dp))
             Text("-${skipSeconds}s", style = MaterialTheme.typography.labelSmall)
         }
         FilledTonalIconButton(
@@ -613,7 +646,7 @@ private fun MediaTransportRow(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         ) {
             Text("+${skipSeconds}s", style = MaterialTheme.typography.labelSmall)
-            Icon(Icons.Rounded.Forward30, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(forwardIcon, contentDescription = null, modifier = Modifier.size(16.dp))
         }
         FilledTonalIconButton(onClick = onNext, enabled = hasSession) {
             Icon(Icons.Rounded.SkipNext, contentDescription = "Next track")
