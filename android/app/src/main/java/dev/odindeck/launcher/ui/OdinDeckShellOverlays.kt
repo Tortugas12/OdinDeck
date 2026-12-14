@@ -59,7 +59,7 @@ internal fun ShellOverlays(
     onDismissDrawers: () -> Unit,
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
-    Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         state.activeConflict?.let { conflict ->
             SaveConflictDialog(
                 conflict = conflict,
@@ -83,45 +83,48 @@ internal fun ShellOverlays(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .sbsDepthPlane(SbsDepthPlane.BACKDROP)
                         .background(ConsoleGlassTokens.ScrimColor)
                         .pointerInput(Unit) { detectTapGestures { onDismissDrawers() } }
                         .focusProperties { canFocus = false },
             )
         }
-        HostEdgeDrawersOverlay(
-            state = state,
-            prefs = prefs,
-            deps = deps,
-            activeDrawer = activeDrawer,
-            onUpdateNav = onUpdateNav,
-            onUpdateModal = onUpdateModal,
-            onFocusApp = onFocusApp,
-            onDismissDrawers = onDismissDrawers,
-        )
-        if (state.modalState.showGlobalSearch) {
-            GlobalSearchOverlay(
-                deps = deps,
-                navState = state.navState,
+        Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
+            HostEdgeDrawersOverlay(
+                state = state,
                 prefs = prefs,
-                isEditingSearch = state.modalState.isGlobalSearchEditing,
-                onEditingSearchChange = { editing ->
-                    onUpdateModal(state.modalState.copy(isGlobalSearchEditing = editing))
-                },
+                deps = deps,
+                activeDrawer = activeDrawer,
                 onUpdateNav = onUpdateNav,
-                onDismiss = {
-                    onUpdateModal(state.modalState.copy(showGlobalSearch = false, isGlobalSearchEditing = false))
-                },
+                onUpdateModal = onUpdateModal,
+                onFocusApp = onFocusApp,
+                onDismissDrawers = onDismissDrawers,
             )
-        }
-        state.activeBanner?.let { banner ->
-            ConsoleSnackbarOverlay(
-                banner = banner,
-                onDismiss = {
-                    deps.launcherViewModel.postBanner(null)
-                    deps.settingsViewModel.emitBanner(null)
-                },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
-            )
+            if (state.modalState.showGlobalSearch) {
+                GlobalSearchOverlay(
+                    deps = deps,
+                    navState = state.navState,
+                    prefs = prefs,
+                    isEditingSearch = state.modalState.isGlobalSearchEditing,
+                    onEditingSearchChange = { editing ->
+                        onUpdateModal(state.modalState.copy(isGlobalSearchEditing = editing))
+                    },
+                    onUpdateNav = onUpdateNav,
+                    onDismiss = {
+                        onUpdateModal(state.modalState.copy(showGlobalSearch = false, isGlobalSearchEditing = false))
+                    },
+                )
+            }
+            state.activeBanner?.let { banner ->
+                ConsoleSnackbarOverlay(
+                    banner = banner,
+                    onDismiss = {
+                        deps.launcherViewModel.postBanner(null)
+                        deps.settingsViewModel.emitBanner(null)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+                )
+            }
         }
     }
 }

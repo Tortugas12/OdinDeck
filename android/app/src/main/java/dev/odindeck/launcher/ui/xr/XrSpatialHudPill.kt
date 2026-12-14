@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -183,6 +184,7 @@ private fun SpatialTabPill(
                 .alpha(itemAlpha)
                 .clip(shape)
                 .background(bgColor)
+                .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
                 .padding(horizontal = 11.dp, vertical = 5.dp),
     ) {
@@ -206,8 +208,12 @@ private fun ShoulderHintChip(
     Surface(
         shape = ConsoleGlassTokens.PillShape,
         color = ConsoleGlassTokens.pillSurfaceColor(),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-        modifier = Modifier.clip(ConsoleGlassTokens.PillShape).clickable(onClick = onClick),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        modifier =
+            Modifier
+                .clip(ConsoleGlassTokens.PillShape)
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick),
     ) {
         Text(
             text = label,
@@ -235,6 +241,7 @@ private fun XrMediaPlayingPill(
                 .clip(shape)
                 .background(HudBadgeColor)
                 .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)), shape)
+                .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
                 .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {

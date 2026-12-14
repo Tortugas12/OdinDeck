@@ -59,7 +59,9 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -691,6 +693,27 @@ fun GamepadHintBar(
     )
 }
 
+private const val HINT_BAR_WIDE_BREAKPOINT_DP = 900
+private const val HINT_BAR_LARGE_FONT_SCALE = 1.2f
+private const val HINT_BAR_MAX_LARGE_FONT = 3
+private const val HINT_BAR_MAX_STANDARD = 4
+private const val HINT_BAR_MAX_WIDE = 6
+
+internal fun resolveContextualHintBudget(
+    screenWidthDp: Int,
+    fontScale: Float,
+): Int =
+    when {
+        fontScale >= HINT_BAR_LARGE_FONT_SCALE -> HINT_BAR_MAX_LARGE_FONT
+        screenWidthDp >= HINT_BAR_WIDE_BREAKPOINT_DP -> HINT_BAR_MAX_WIDE
+        else -> HINT_BAR_MAX_STANDARD
+    }
+
+internal fun resolveVisibleContextualHints(
+    contextual: List<GamepadHint>,
+    maxContextualHints: Int,
+): List<GamepadHint> = contextual.take(maxContextualHints.coerceAtLeast(0))
+
 @Composable
 fun GamepadHintBar(
     swapNintendoButtons: Boolean,
@@ -698,10 +721,14 @@ fun GamepadHintBar(
     onHintAction: (GamepadAction) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val fontScale = LocalDensity.current.fontScale
+    val maxContextualHints = resolveContextualHintBudget(screenWidthDp, fontScale)
+    val visibleContextual = resolveVisibleContextualHints(layout.contextual, maxContextualHints)
     Surface(
         color = ConsoleGlassTokens.surfaceColor(),
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier =
             modifier
                 .fillMaxWidth()
@@ -713,6 +740,7 @@ fun GamepadHintBar(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (layout.leftPinned.isNotEmpty()) {
@@ -731,11 +759,11 @@ fun GamepadHintBar(
                         .weight(1f)
                         .clipToBounds()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                layout.contextual.forEach { hint ->
+                visibleContextual.forEach { hint ->
                     GamepadHintItem(hint, swapNintendoButtons, onHintAction)
                 }
             }

@@ -123,74 +123,78 @@ fun AppDrawerContent(
         }
     val heading = selectedCategory?.displayName ?: "Apps"
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .focusGroup()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        AppDrawerHeader(
-            heading = heading,
-            count = visibleApps.size,
-            apps = apps,
-            selectedCategory = selectedCategory,
-            showHidden = showHidden,
-            onSelectCategory = { selectedCategory = it },
-            firstChipFocusRequester = if (visibleApps.isEmpty()) initialFocusRequester else null,
-            onToggleShowHidden = { showHidden = !showHidden },
-            onClose = actions.onBack,
-        )
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-        Spacer(Modifier.height(6.dp))
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .focusGroup()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            AppDrawerHeader(
+                heading = heading,
+                count = visibleApps.size,
+                apps = apps,
+                selectedCategory = selectedCategory,
+                showHidden = showHidden,
+                onSelectCategory = { selectedCategory = it },
+                firstChipFocusRequester = if (visibleApps.isEmpty()) initialFocusRequester else null,
+                onToggleShowHidden = { showHidden = !showHidden },
+                onClose = actions.onBack,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            Spacer(Modifier.height(6.dp))
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (visibleApps.isEmpty()) {
-                ConsoleEmptyStateCard(
-                    icon = Icons.Rounded.Apps,
-                    title = "No Apps in $heading",
-                    message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
-                    primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
-                    onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
-                )
-            } else {
-                AppsGrid(
-                    apps = visibleApps,
-                    gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceAtMost(4),
-                    onLaunchApp = actions.onLaunchApp,
-                    onOpenOptions = openOptions,
-                    onFocusApp = onFocusApp,
-                    externalInitialFocus = initialFocusRequester,
-                )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (visibleApps.isEmpty()) {
+                    ConsoleEmptyStateCard(
+                        icon = Icons.Rounded.Apps,
+                        title = "No Apps in $heading",
+                        message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
+                        primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
+                        onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
+                    )
+                } else {
+                    val effectiveCols =
+                        resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceAtMost(4)
+                    AppsGrid(
+                        apps = visibleApps,
+                        gridColumns = effectiveCols,
+                        onLaunchApp = actions.onLaunchApp,
+                        onOpenOptions = openOptions,
+                        onFocusApp = onFocusApp,
+                        externalInitialFocus = initialFocusRequester,
+                    )
+                }
             }
+            Text(
+                text = "A Launch · X Options · Select Close",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp, bottom = 2.dp),
+            )
         }
-        Text(
-            text = "A Launch · X Options · Select Close",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp, bottom = 2.dp),
-        )
-    }
 
-    activeMenuApp?.let { target ->
-        AppOptionsDialog(
-            app = target,
-            onDismiss = closeOptions,
-            onTogglePin = {
-                actions.onTogglePin(target.packageName)
-                closeOptions()
-            },
-            onToggleHidden = {
-                actions.onToggleHidden(target.packageName)
-                closeOptions()
-            },
-            onSelectCategory = { category ->
-                actions.onSetCategory(target.packageName, category)
-                closeOptions()
-            },
-        )
+        activeMenuApp?.let { target ->
+            AppOptionsDialog(
+                app = target,
+                onDismiss = closeOptions,
+                onTogglePin = {
+                    actions.onTogglePin(target.packageName)
+                    closeOptions()
+                },
+                onToggleHidden = {
+                    actions.onToggleHidden(target.packageName)
+                    closeOptions()
+                },
+                onSelectCategory = { category ->
+                    actions.onSetCategory(target.packageName, category)
+                    closeOptions()
+                },
+            )
+        }
     }
 }
 

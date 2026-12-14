@@ -429,7 +429,7 @@ private fun MediaSourceSelectorRow(
                         when {
                             pill.isPlaying -> PlayingBadgeGreen
                             pill.isSelected -> ConsoleGlassTokens.primaryAccent()
-                            else -> Color.White.copy(alpha = 0.35f)
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
                         }
                     Box(
                         modifier =
@@ -536,7 +536,7 @@ private fun MediaHeroSection(
                 }
                 Surface(
                     shape = ConsoleGlassTokens.PillShape,
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                 ) {
                     Text(
                         text = "Skip: ±${skipSeconds}s",
@@ -640,7 +640,7 @@ private fun MediaSeekSliderRow(
                 SliderDefaults.colors(
                     thumbColor = ConsoleGlassTokens.primaryAccent(),
                     activeTrackColor = ConsoleGlassTokens.primaryAccent(),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                    inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                 ),
             modifier = Modifier.fillMaxWidth().height(28.dp).focusProperties { canFocus = false },
         )
@@ -732,7 +732,7 @@ private fun MediaTransportRow(
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = if (isPlaying) "Pause" else "Play",
-                tint = if (playPauseFocused) Color.White else MaterialTheme.colorScheme.primary,
+                tint = if (playPauseFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
         }

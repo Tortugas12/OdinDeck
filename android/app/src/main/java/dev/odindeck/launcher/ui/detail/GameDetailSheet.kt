@@ -101,71 +101,73 @@ fun GameDetailScreen(
         if (showRetroAchievements && game.raGameId != null) actions.onRefreshRa()
     }
 
-    LazyColumn(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-        contentPadding = ConsoleScreenChrome.ListContentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "detail_header", contentType = "detail_header") {
-            ConsoleTabHeader(
-                title = game.title,
-                subtitle = "${game.platformSlug.uppercase()} • ${game.sourceType.name.replace('_', ' ')}",
-                onBack = actions.onBack,
-            )
-        }
-        item(key = "detail_hero", contentType = "detail_hero") {
-            GameDetailHeroSection(
-                game = game,
-                is3dSbsCapable = is3dSbsCapable,
-                isXrConnected = isXrConnected,
-                primaryFocusRequester = primaryFocus,
-                actions = actions,
-            )
-        }
-        if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
-            item(key = "emulator_selector", contentType = "emulator_selector") {
-                EmulatorSelectorCard(
-                    state = emulatorState,
-                    onClick = { showEmulatorPicker = true },
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                    .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+            contentPadding = ConsoleScreenChrome.ListContentPadding,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "detail_header", contentType = "detail_header") {
+                ConsoleTabHeader(
+                    title = game.title,
+                    subtitle = "${game.platformSlug.uppercase()} • ${game.sourceType.name.replace('_', ' ')}",
+                    onBack = actions.onBack,
                 )
             }
-        }
-        if (artworkCandidates.isNotEmpty()) {
-            item(key = "artwork_picker", contentType = "artwork_picker") {
-                ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork)
-            }
-        }
-        if (showRetroAchievements && achievements.isNotEmpty()) {
-            item(key = "ra_header", contentType = "section_header") {
-                Text(
-                    text = "RetroAchievements (${game.raEarnedCount}/${game.raTotalCount})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+            item(key = "detail_hero", contentType = "detail_hero") {
+                GameDetailHeroSection(
+                    game = game,
+                    is3dSbsCapable = is3dSbsCapable,
+                    isXrConnected = isXrConnected,
+                    primaryFocusRequester = primaryFocus,
+                    actions = actions,
                 )
             }
-            items(achievements.take(20), key = { it.key }, contentType = { "achievement_row" }) { ach ->
-                AchievementRow(ach)
+            if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
+                item(key = "emulator_selector", contentType = "emulator_selector") {
+                    EmulatorSelectorCard(
+                        state = emulatorState,
+                        onClick = { showEmulatorPicker = true },
+                    )
+                }
+            }
+            if (artworkCandidates.isNotEmpty()) {
+                item(key = "artwork_picker", contentType = "artwork_picker") {
+                    ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork)
+                }
+            }
+            if (showRetroAchievements && achievements.isNotEmpty()) {
+                item(key = "ra_header", contentType = "section_header") {
+                    Text(
+                        text = "RetroAchievements (${game.raEarnedCount}/${game.raTotalCount})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                items(achievements.take(20), key = { it.key }, contentType = { "achievement_row" }) { ach ->
+                    AchievementRow(ach)
+                }
             }
         }
-    }
 
-    if (showEmulatorPicker && emulatorState != null) {
-        SelectEmulatorDialog(
-            state = emulatorState,
-            onUseSystemDefault = {
-                actions.onResetEmulatorToDefault()
-                showEmulatorPicker = false
-            },
-            onSelectEmulator = { emu ->
-                actions.onSelectEmulator(emu)
-                showEmulatorPicker = false
-            },
-            onDismiss = { showEmulatorPicker = false },
-        )
+        if (showEmulatorPicker && emulatorState != null) {
+            SelectEmulatorDialog(
+                state = emulatorState,
+                onUseSystemDefault = {
+                    actions.onResetEmulatorToDefault()
+                    showEmulatorPicker = false
+                },
+                onSelectEmulator = { emu ->
+                    actions.onSelectEmulator(emu)
+                    showEmulatorPicker = false
+                },
+                onDismiss = { showEmulatorPicker = false },
+            )
+        }
     }
 }
 

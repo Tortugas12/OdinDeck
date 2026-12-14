@@ -3,6 +3,7 @@ package dev.odindeck.launcher.ui.drivers
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -65,61 +66,63 @@ fun GpuDriverManagerScreen(
 
     val largeFontScale = LocalDensity.current.fontScale > 1.1f
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-    ) {
-        DriverHeaderSection(actions = actions, largeFontScale = largeFontScale)
-        Spacer(Modifier.height(10.dp))
-        GpuDetectionBanner(state.hardware, state.hasPrivilegedAccess, state.rateLimited)
-        Spacer(Modifier.height(10.dp))
-        DriverFilterBar(state, actions)
-        if (state.isLoading) {
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                    .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+        ) {
+            DriverHeaderSection(actions = actions, largeFontScale = largeFontScale)
+            Spacer(Modifier.height(10.dp))
+            GpuDetectionBanner(state.hardware, state.hasPrivilegedAccess, state.rateLimited)
+            Spacer(Modifier.height(10.dp))
+            DriverFilterBar(state, actions)
+            if (state.isLoading) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            state.statusMessage?.let { msg ->
+                Spacer(Modifier.height(6.dp))
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(10.dp))
+            DriverReleaseList(
+                releases = visibleReleases,
+                installHistory = state.installHistory,
+                busyReleaseId = state.busyReleaseId,
+                actions = actions,
+            )
         }
-        state.statusMessage?.let { msg ->
-            Spacer(Modifier.height(6.dp))
-            Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
-        Spacer(Modifier.height(10.dp))
-        DriverReleaseList(
-            releases = visibleReleases,
-            installHistory = state.installHistory,
-            busyReleaseId = state.busyReleaseId,
-            actions = actions,
-        )
-    }
 
-    state.pendingTargetPickerRelease?.let { release ->
-        MultiTargetEmulatorPickerDialog(
-            release = release,
-            installedTargets = state.installedTargets,
-            hasPrivilegedAccess = state.hasPrivilegedAccess,
-            onConfirm = { targets -> actions.onConfirmInstallTargets(release, targets) },
-            onDismiss = actions.onDismissTargetPicker,
-        )
-    }
-    state.pendingSafHandoff?.let { handoff ->
-        SafDriversHandoffDialog(
-            handoff = handoff,
-            onLaunchEmulator = actions.onLaunchEmulatorPackage,
-            onDismiss = actions.onDismissSafHandoff,
-        )
-    }
-    if (state.showFeedsEditor) {
-        GpuDriverFeedsDialog(
-            feeds = state.feeds,
-            updateCadence = state.updateCadence,
-            onToggleFeed = actions.onToggleFeed,
-            onAddFeed = actions.onAddFeed,
-            onRemoveFeed = actions.onRemoveFeed,
-            onSelectUpdateCadence = actions.onSelectUpdateCadence,
-            onDismiss = actions.onDismissFeedsEditor,
-        )
+        state.pendingTargetPickerRelease?.let { release ->
+            MultiTargetEmulatorPickerDialog(
+                release = release,
+                installedTargets = state.installedTargets,
+                hasPrivilegedAccess = state.hasPrivilegedAccess,
+                onConfirm = { targets -> actions.onConfirmInstallTargets(release, targets) },
+                onDismiss = actions.onDismissTargetPicker,
+            )
+        }
+        state.pendingSafHandoff?.let { handoff ->
+            SafDriversHandoffDialog(
+                handoff = handoff,
+                onLaunchEmulator = actions.onLaunchEmulatorPackage,
+                onDismiss = actions.onDismissSafHandoff,
+            )
+        }
+        if (state.showFeedsEditor) {
+            GpuDriverFeedsDialog(
+                feeds = state.feeds,
+                updateCadence = state.updateCadence,
+                onToggleFeed = actions.onToggleFeed,
+                onAddFeed = actions.onAddFeed,
+                onRemoveFeed = actions.onRemoveFeed,
+                onSelectUpdateCadence = actions.onSelectUpdateCadence,
+                onDismiss = actions.onDismissFeedsEditor,
+            )
+        }
     }
 }
 

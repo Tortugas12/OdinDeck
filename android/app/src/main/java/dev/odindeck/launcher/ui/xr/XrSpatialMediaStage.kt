@@ -148,6 +148,8 @@ internal fun SpatialMediaStage(
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
+    hasModalOpen: Boolean = false,
+    onMediaDetailOpenChanged: (Boolean) -> Unit = {},
 ) {
     val jellyfinVm = deps.jellyfinViewModel
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -163,6 +165,13 @@ internal fun SpatialMediaStage(
     val filterState by
         jellyfinVm?.mediaFilterState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(MediaFilterState()) }
+
+    LaunchedEffect(selectedItem != null) {
+        onMediaDetailOpenChanged(selectedItem != null)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onMediaDetailOpenChanged(false) }
+    }
 
     if (!connectionState.isConnected) {
         Box(Modifier.fillMaxSize()) {
@@ -186,6 +195,7 @@ internal fun SpatialMediaStage(
         selectedItem = selectedItem,
         filterState = filterState,
         useExternalPlayer = prefs.jellyfinUseExternalPlayer,
+        hasModalOpen = hasModalOpen,
         onUpdateNav = onUpdateNav,
         onUpdateFilterEditing = onUpdateFilterEditing,
     )
@@ -201,6 +211,7 @@ private fun SpatialMediaConnectedContent(
     selectedItem: JellyfinMediaItem?,
     filterState: MediaFilterState,
     useExternalPlayer: Boolean,
+    hasModalOpen: Boolean,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
 ) {
@@ -208,10 +219,9 @@ private fun SpatialMediaConnectedContent(
     var selectedTab by rememberSaveable { mutableStateOf(MediaSubTab.DISCOVER) }
     val (activeItems, availableGenres) = rememberSpatialMediaCatalog(selectedTab, libraryState, filterState)
     val columns = gridColumns.coerceIn(4, 6)
-    var spatialNav by
-        remember(selectedTab, filterState.isActive) {
-            mutableStateOf(SpatialMediaNavState(headerFocused = activeItems.isEmpty()))
-        }
+    var spatialNav by remember(selectedTab, filterState.isActive) {
+        mutableStateOf(SpatialMediaNavState(headerFocused = activeItems.isEmpty()))
+    }
     val safeItemIndex = spatialNav.itemIndex.coerceIn(0, (activeItems.size - 1).coerceAtLeast(0))
     val focusRequester = remember { FocusRequester() }
     SpatialMediaFocusEffect(focusRequester, navState.showFilterBar, selectedItem != null)
@@ -225,7 +235,6 @@ private fun SpatialMediaConnectedContent(
             4 -> jellyfinVm?.refreshLibrary()
         }
     }
-
     val hasOverlay = navState.showFilterBar || selectedItem != null
     val overlayModel =
         SpatialMediaOverlayModel(
@@ -237,6 +246,7 @@ private fun SpatialMediaConnectedContent(
             selectedItem = selectedItem,
             libraryState = libraryState,
             useExternalPlayer = useExternalPlayer,
+            isFilterBarActiveLayer = !hasModalOpen && selectedItem == null,
         )
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -250,14 +260,14 @@ private fun SpatialMediaConnectedContent(
                     .onPreviewKeyEvent { event ->
                         if (hasOverlay) return@onPreviewKeyEvent false
                         handleSpatialMediaKey(
-                            event = event,
-                            nav = spatialNav,
-                            itemCount = activeItems.size,
-                            columns = columns,
-                            onUpdateSpatialNav = { spatialNav = it },
-                            onActivateHeader = activateHeader,
-                            onOpenFocusedItem = { activeItems.getOrNull(safeItemIndex)?.let { jellyfinVm?.selectMediaItem(it) } },
-                            onToggleFilter = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                            event,
+                            spatialNav,
+                            activeItems.size,
+                            columns,
+                            { spatialNav = it },
+                            activateHeader,
+                            { activeItems.getOrNull(safeItemIndex)?.let { jellyfinVm?.selectMediaItem(it) } },
+                            { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
                         )
                     },
         ) {
@@ -318,6 +328,7 @@ private data class SpatialMediaOverlayModel(
     val selectedItem: JellyfinMediaItem?,
     val libraryState: JellyfinLibraryUiState,
     val useExternalPlayer: Boolean,
+    val isFilterBarActiveLayer: Boolean,
 )
 
 @Composable
@@ -373,6 +384,7 @@ private fun SpatialMediaOverlays(
                     activeEditingFieldKey = model.filterEditingFieldKey,
                     onRequestEditField = onUpdateFilterEditing,
                     onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
+                    isActiveLayer = model.isFilterBarActiveLayer,
                 )
             }
         }

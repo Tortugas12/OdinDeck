@@ -39,7 +39,7 @@ internal fun resolveEffectiveWornState(
 
 internal fun resolveWearDebounceDelayMs(targetWorn: Boolean): Long = if (targetWorn) WEAR_ON_DEBOUNCE_MS else WEAR_OFF_DEBOUNCE_MS
 
-internal const val SBS_MODE_SWITCH_TIMEOUT_MS = 2_000L
+internal const val SBS_MODE_SWITCH_TIMEOUT_MS = 4_500L
 internal const val SBS_MODE_SETTLE_DELAY_MS = 300L
 
 internal fun resolveSbsLaunchSwitchNeeded(
@@ -94,6 +94,8 @@ class XrSessionController
 
         @Volatile private var sbsSwitchPendingUntilMs: Long = 0L
 
+        @Volatile private var mediaPlaybackPausedSbs: Boolean = false
+
         private var wasXrConnected: Boolean = false
 
         val pendingGame: StateFlow<GameItem?> = _pendingGame.asStateFlow()
@@ -106,16 +108,24 @@ class XrSessionController
                         val prevConnected = wasXrConnected
                         val nowConnected = state?.isConnected == true
                         wasXrConnected = nowConnected
-                        if (!nowConnected) sbsSwitchPendingUntilMs = 0L
+                        if (!nowConnected) {
+                            sbsSwitchPendingUntilMs = 0L
+                            mediaPlaybackPausedSbs = false
+                        }
                         sessionBus.updateState { current ->
+                            if (state?.is3dSbsActive == true && current.isExternalDisplaySbsWide) {
+                                sbsSwitchPendingUntilMs = 0L
+                            }
+                            val isPending = System.currentTimeMillis() < sbsSwitchPendingUntilMs
+                            val reconciled =
+                                reconcileSession3dSbsActive(
+                                    plugin3dSbsActive = state?.is3dSbsActive == true,
+                                    hasExternalDisplay = current.activeExternalDisplayId != null,
+                                    isExternalDisplaySbsWide = current.isExternalDisplaySbsWide,
+                                )
                             current.copy(
                                 xrState = state,
-                                isSession3dSbsActive =
-                                    reconcileSession3dSbsActive(
-                                        plugin3dSbsActive = state?.is3dSbsActive == true,
-                                        hasExternalDisplay = current.activeExternalDisplayId != null,
-                                        isExternalDisplaySbsWide = current.isExternalDisplaySbsWide,
-                                    ),
+                                isSession3dSbsActive = if (isPending) true else reconciled,
                             )
                         }
                         if (nowConnected && !prevConnected) maybeAutoEnable3dSbsOnConnect(state)
@@ -246,6 +256,7 @@ class XrSessionController
             displaySyncJob = null
             wasXrConnected = false
             sbsSwitchPendingUntilMs = 0L
+            mediaPlaybackPausedSbs = false
         }
 
         suspend fun resolveLaunch(game: GameItem): Launch3dResolution {
@@ -448,10 +459,45 @@ class XrSessionController
                 scope.launch {
                     sbsSwitchPendingUntilMs =
                         if (restoreTarget) System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS else 0L
+                    if (restoreTarget) {
+                        bridge.sendXrCommand(
+                            XrCommandDto(type = XrCommandDto.SET_ASPECT_MODE, stringValue = XrDisplayAspectMode.STANDARD.name),
+                        )
+                    }
                     val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = restoreTarget))
                     if (result.ok) {
                         sessionBus.updateState { it.copy(isSession3dSbsActive = restoreTarget) }
                     } else if (restoreTarget) {
+                        sbsSwitchPendingUntilMs = 0L
+                    }
+                }
+            }
+        }
+
+        fun setMediaPlayback2dOverride(active: Boolean) {
+            if (active) {
+                val xrConnected = bridge.xrState.value?.isConnected == true
+                if (!xrConnected || !sessionBus.state.value.isSession3dSbsActive || mediaPlaybackPausedSbs) return
+                mediaPlaybackPausedSbs = true
+                sbsSwitchPendingUntilMs = 0L
+                scope.launch {
+                    val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
+                    if (result.ok) {
+                        sessionBus.updateState { it.copy(isSession3dSbsActive = false) }
+                    }
+                }
+            } else {
+                if (!mediaPlaybackPausedSbs) return
+                mediaPlaybackPausedSbs = false
+                sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
+                scope.launch {
+                    bridge.sendXrCommand(
+                        XrCommandDto(type = XrCommandDto.SET_ASPECT_MODE, stringValue = XrDisplayAspectMode.STANDARD.name),
+                    )
+                    val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = true))
+                    if (result.ok) {
+                        sessionBus.updateState { it.copy(isSession3dSbsActive = true) }
+                    } else {
                         sbsSwitchPendingUntilMs = 0L
                     }
                 }

@@ -61,10 +61,12 @@ fun UnifiedFilterBar(
     onManageCollections: (() -> Unit)? = null,
     activeEditingFieldKey: String? = null,
     onRequestEditField: ((String?) -> Unit)? = null,
+    isActiveLayer: Boolean = true,
 ) {
     var localEditingKey by remember { mutableStateOf<String?>(null) }
     var showAdvanced by remember { mutableStateOf(filter.advancedFilterCount > 0) }
     var barHasFocus by remember { mutableStateOf(false) }
+    var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
     val searchFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
@@ -76,10 +78,17 @@ fun UnifiedFilterBar(
     RequestInitialFocus(
         focusRequester = searchFocusRequester,
         key = "unified_filter_bar",
+        enabled = isActiveLayer,
         restoreWithStageEpoch = false,
     )
-    LaunchedEffect(overlayRecoveryEpoch) {
-        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = true, overlayRecoveryEpoch, barHasFocus)) {
+    LaunchedEffect(isActiveLayer) {
+        if (isActiveLayer && !wasActiveLayer) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+        wasActiveLayer = isActiveLayer
+    }
+    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer) {
+        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)) {
             acquireFocusWithRetry(searchFocusRequester, inputModeManager)
         }
     }
@@ -92,7 +101,7 @@ fun UnifiedFilterBar(
             modifier
                 .fillMaxWidth()
                 .onFocusChanged { barHasFocus = it.hasFocus }
-                .topmostFocusClamp(true),
+                .topmostFocusClamp(isActiveLayer),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

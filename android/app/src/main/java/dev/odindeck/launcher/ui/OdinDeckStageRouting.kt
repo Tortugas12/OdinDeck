@@ -41,8 +41,12 @@ internal fun ConsoleScreenStage(
     spatial3dActive: Boolean = false,
 ) {
     val navState = state.navState
+    val hasModalOpen = state.modalState.hasAnyOpen
     when {
-        navState.showOnboarding -> OnboardingStage(navState, deps, onUpdateNav)
+        navState.showOnboarding ->
+            SpatialGlassIfActive(spatial3dActive) {
+                OnboardingStage(navState, deps, onUpdateNav)
+            }
         navState.isSettingsOpen ->
             SpatialGlassIfActive(spatial3dActive) {
                 SettingsStage(
@@ -79,6 +83,7 @@ internal fun ConsoleScreenStage(
                             navState = navState,
                             filterEditingFieldKey = state.filterEditingFieldKey,
                             gridColumns = state.effectiveGridColumns,
+                            isActiveLayer = !hasModalOpen,
                             deps = deps,
                             onUpdateNav = onUpdateNav,
                             onUpdateModal = onUpdateModal,
@@ -91,6 +96,7 @@ internal fun ConsoleScreenStage(
                             navState = navState,
                             filterEditingFieldKey = state.filterEditingFieldKey,
                             gridColumns = state.effectiveGridColumns,
+                            isActiveLayer = !hasModalOpen,
                             deps = deps,
                             onUpdateNav = onUpdateNav,
                             onUpdateModal = onUpdateModal,
@@ -139,88 +145,81 @@ private fun TabRootStage(
     spatial3dActive: Boolean,
 ) {
     val navState = state.navState
+    val hasModalOpen = state.modalState.hasAnyOpen
+    val onMediaDetailOpenChanged: (Boolean) -> Unit = { open ->
+        if (state.modalState.hasMediaDetailOpen != open) {
+            onUpdateModal(state.modalState.copy(hasMediaDetailOpen = open))
+        }
+    }
     when (tab) {
         ConsoleTab.HOME ->
             if (spatial3dActive) {
-                SpatialHomeStage(navState, deps, onUpdateNav, onUpdateModal)
+                SpatialHomeStage(navState, !hasModalOpen, deps, onUpdateNav, onUpdateModal)
             } else {
                 HomeStage(navState, deps, onUpdateNav, onUpdateModal)
             }
         ConsoleTab.ALL_GAMES ->
             if (spatial3dActive) {
                 SpatialAllGamesStage(
-                    navState = navState,
-                    filterEditingFieldKey = state.filterEditingFieldKey,
-                    gridColumns = state.effectiveGridColumns,
-                    deps = deps,
-                    onUpdateNav = onUpdateNav,
-                    onUpdateModal = onUpdateModal,
-                    onUpdateFilterEditing = onUpdateFilterEditing,
-                    onBack = onBack,
+                    navState,
+                    state.filterEditingFieldKey,
+                    state.effectiveGridColumns,
+                    !hasModalOpen,
+                    deps,
+                    onUpdateNav,
+                    onUpdateModal,
+                    onUpdateFilterEditing,
+                    onBack,
                 )
             } else {
                 AllGamesStage(
-                    navState = navState,
-                    filterEditingFieldKey = state.filterEditingFieldKey,
-                    gridColumns = state.effectiveGridColumns,
-                    deps = deps,
-                    onUpdateNav = onUpdateNav,
-                    onUpdateModal = onUpdateModal,
-                    onUpdateFilterEditing = onUpdateFilterEditing,
-                    onBack = onBack,
+                    navState,
+                    state.filterEditingFieldKey,
+                    state.effectiveGridColumns,
+                    !hasModalOpen,
+                    deps,
+                    onUpdateNav,
+                    onUpdateModal,
+                    onUpdateFilterEditing,
+                    onBack,
                 )
             }
         ConsoleTab.SYSTEMS ->
             if (spatial3dActive) {
-                SpatialSystemsStage(navState, deps, onUpdateNav, onFocusPlatform)
+                SpatialSystemsStage(navState, !hasModalOpen, deps, onUpdateNav, onFocusPlatform)
             } else {
-                SystemsStage(
-                    navState = navState,
-                    modalState = state.modalState,
-                    gridColumns = state.effectiveGridColumns,
-                    deps = deps,
-                    onUpdateNav = onUpdateNav,
-                    onUpdateModal = onUpdateModal,
-                    onFocusPlatform = onFocusPlatform,
-                )
+                SystemsStage(navState, state.modalState, state.effectiveGridColumns, deps, onUpdateNav, onUpdateModal, onFocusPlatform)
             }
         ConsoleTab.STREAMING ->
             SpatialGlassIfActive(spatial3dActive) {
-                StreamingStage(
-                    navState = navState,
-                    gridColumns = state.effectiveGridColumns,
-                    deps = deps,
-                    onUpdateNav = onUpdateNav,
-                )
+                StreamingStage(navState, state.effectiveGridColumns, deps, onUpdateNav)
             }
         ConsoleTab.MEDIA ->
             if (spatial3dActive) {
                 SpatialMediaStage(
-                    navState = navState,
-                    filterEditingFieldKey = state.filterEditingFieldKey,
-                    gridColumns = state.effectiveGridColumns,
-                    deps = deps,
-                    onUpdateNav = onUpdateNav,
-                    onUpdateFilterEditing = onUpdateFilterEditing,
+                    navState,
+                    state.filterEditingFieldKey,
+                    state.effectiveGridColumns,
+                    deps,
+                    onUpdateNav,
+                    onUpdateFilterEditing,
+                    hasModalOpen,
+                    onMediaDetailOpenChanged,
                 )
             } else {
                 MediaStage(
-                    navState = navState,
-                    filterEditingFieldKey = state.filterEditingFieldKey,
-                    gridColumns = state.effectiveGridColumns,
-                    deps = deps,
-                    onUpdateNav = onUpdateNav,
-                    onUpdateFilterEditing = onUpdateFilterEditing,
+                    navState,
+                    state.filterEditingFieldKey,
+                    state.effectiveGridColumns,
+                    deps,
+                    onUpdateNav,
+                    onUpdateFilterEditing,
+                    hasModalOpen,
+                    onMediaDetailOpenChanged,
                 )
             }
-        ConsoleTab.BIOS ->
-            SpatialGlassIfActive(spatial3dActive) {
-                BiosStage(navState, deps, onUpdateNav, onBack)
-            }
-        ConsoleTab.DOWNLOADS ->
-            SpatialGlassIfActive(spatial3dActive) {
-                DownloadsStage(deps)
-            }
+        ConsoleTab.BIOS -> SpatialGlassIfActive(spatial3dActive) { BiosStage(navState, deps, onUpdateNav, onBack) }
+        ConsoleTab.DOWNLOADS -> SpatialGlassIfActive(spatial3dActive) { DownloadsStage(deps) }
     }
 }
 
@@ -299,6 +298,7 @@ private fun AllGamesStage(
     navState: ConsoleNavState,
     filterEditingFieldKey: String?,
     gridColumns: Int,
+    isActiveLayer: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -328,6 +328,7 @@ private fun AllGamesStage(
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
+        isActiveLayer = isActiveLayer,
     )
 }
 
@@ -376,6 +377,7 @@ private fun SystemCatalogStage(
     navState: ConsoleNavState,
     filterEditingFieldKey: String?,
     gridColumns: Int,
+    isActiveLayer: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -422,12 +424,14 @@ private fun SystemCatalogStage(
         onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
+        isActiveLayer = isActiveLayer,
     )
 }
 
 @Composable
 private fun SpatialHomeStage(
     navState: ConsoleNavState,
+    isActiveLayer: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -482,12 +486,14 @@ private fun SpatialHomeStage(
                 onSelectHomeCategory = { selectedCategory = it },
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
             ),
+        isActiveLayer = isActiveLayer,
     )
 }
 
 @Composable
 private fun SpatialSystemsStage(
     navState: ConsoleNavState,
+    isActiveLayer: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onFocusPlatform: (PlatformItem?) -> Unit,
@@ -516,6 +522,7 @@ private fun SpatialSystemsStage(
                 },
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
             ),
+        isActiveLayer = isActiveLayer,
     )
 }
 
@@ -524,6 +531,7 @@ private fun SpatialAllGamesStage(
     navState: ConsoleNavState,
     filterEditingFieldKey: String?,
     gridColumns: Int,
+    isActiveLayer: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -543,6 +551,7 @@ private fun SpatialAllGamesStage(
                 collections = collections,
                 showFilterBar = navState.showFilterBar,
                 activeFilterEditingFieldKey = filterEditingFieldKey,
+                isFilterBarActiveLayer = isActiveLayer,
             ),
         actions =
             XrSpatialXmbActions(
@@ -565,6 +574,7 @@ private fun SpatialSystemCatalogStage(
     navState: ConsoleNavState,
     filterEditingFieldKey: String?,
     gridColumns: Int,
+    isActiveLayer: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
@@ -593,6 +603,7 @@ private fun SpatialSystemCatalogStage(
                 collections = collections,
                 showFilterBar = navState.showFilterBar,
                 activeFilterEditingFieldKey = filterEditingFieldKey,
+                isFilterBarActiveLayer = isActiveLayer,
             ),
         actions =
             XrSpatialXmbActions(

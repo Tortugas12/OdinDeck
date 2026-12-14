@@ -136,17 +136,44 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
 
         setContent {
-            CompanionScreenHost(
-                sessionBus = sessionBus,
-                themePackRepository = themePackRepository,
-                database = database,
-                telemetryReader = telemetryReader,
-                retroArchUdpClient = retroArchUdpClient,
-                installedAppsRepository = installedAppsRepository,
-                mediaController = mediaController,
-                isActivityHost = true,
-                onDisconnectFinish = { finish() },
-            )
+            var touchUpEpoch by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            LaunchedEffect(touchUpEpoch) {
+                if (touchUpEpoch > 0 && sessionBus.state.value.isExternalMainActive) {
+                    delay(150L)
+                    companionAppLauncher.refocusActiveMainDisplay()
+                }
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .focusProperties { canFocus = false }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                                    if (event.changes.any {
+                                            it.pressed.not() && it.previousPressed
+                                        }
+                                    ) {
+                                        touchUpEpoch += 1
+                                    }
+                                }
+                            }
+                        },
+            ) {
+                CompanionScreenHost(
+                    sessionBus = sessionBus,
+                    themePackRepository = themePackRepository,
+                    database = database,
+                    telemetryReader = telemetryReader,
+                    retroArchUdpClient = retroArchUdpClient,
+                    installedAppsRepository = installedAppsRepository,
+                    mediaController = mediaController,
+                    isActivityHost = true,
+                    onDisconnectFinish = { finish() },
+                )
+            }
         }
         window.decorView.post {
             if (!isFinishing && !isDestroyed) applyImmersiveFullscreen(window)

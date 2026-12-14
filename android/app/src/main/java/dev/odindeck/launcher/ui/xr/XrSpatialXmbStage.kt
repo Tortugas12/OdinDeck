@@ -170,6 +170,7 @@ private fun SpatialXmbFilterOverlay(
             onManageCollections = actions.onManageCollections,
             activeEditingFieldKey = state.activeFilterEditingFieldKey,
             onRequestEditField = actions.onFilterEditingFieldChange,
+            isActiveLayer = state.isFilterBarActiveLayer,
         )
     }
 }

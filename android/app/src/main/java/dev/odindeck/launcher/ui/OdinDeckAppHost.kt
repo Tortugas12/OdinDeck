@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -22,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +41,9 @@ import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.resolveCouchModeScale
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
+import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
+import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
@@ -171,7 +176,7 @@ private fun OdinDeckLoadedHost(
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val (activePlaybackPlan, activePlaybackItem) = collectActiveJellyfinPlayback(deps.jellyfinViewModel)
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
-    var navState by remember {
+    var navState by rememberSaveable(stateSaver = ConsoleNavStateSaver) {
         val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds)
         mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs))
     }
@@ -366,6 +371,9 @@ private fun OdinDeckShell(
                         deps.launcherViewModel.companionRuntime.xrSession
                             .clearPrompt()
                     } else {
+                        if (state.modalState.hasMediaDetailOpen) {
+                            deps.jellyfinViewModel?.selectMediaItem(null)
+                        }
                         setters.onModalChanged(HostNavCoordinator.dismissTopModalLayer(state.modalState))
                     }
                 },
@@ -384,15 +392,38 @@ private fun HostJellyfinPlayerOverlay(
     gamepadActions: SharedFlow<GamepadAction>,
 ) {
     val jfVm = deps.jellyfinViewModel ?: return
+    val isPlaying = activePlaybackPlan != null
+    val xrSession = deps.launcherViewModel.companionRuntime.xrSession
+    DisposableEffect(isPlaying) {
+        if (isPlaying) {
+            xrSession.setMediaPlayback2dOverride(true)
+        }
+        onDispose {
+            if (isPlaying) {
+                xrSession.setMediaPlayback2dOverride(false)
+            }
+        }
+    }
     if (activePlaybackPlan != null) {
-        dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
-            plan = activePlaybackPlan,
-            item = activePlaybackItem,
-            jellyfinViewModel = jfVm,
-            gamepadActions = gamepadActions,
-            onLaunchIntent = deps.onLaunchIntent,
-            onDismiss = jfVm::clearPlayback,
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .sbsDepthPlane(SbsDepthPlane.BACKDROP)
+                        .background(Color.Black),
+            )
+            Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
+                dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
+                    plan = activePlaybackPlan,
+                    item = activePlaybackItem,
+                    jellyfinViewModel = jfVm,
+                    gamepadActions = gamepadActions,
+                    onLaunchIntent = deps.onLaunchIntent,
+                    onDismiss = jfVm::clearPlayback,
+                )
+            }
+        }
     }
 }
 

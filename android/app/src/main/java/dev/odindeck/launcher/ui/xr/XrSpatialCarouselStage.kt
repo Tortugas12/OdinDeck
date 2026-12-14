@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import kotlin.math.roundToInt
 
@@ -55,12 +57,18 @@ fun XrSpatialCarouselStage(
     state: XrSpatialCarouselState,
     actions: XrSpatialCarouselActions,
     modifier: Modifier = Modifier,
+    isActiveLayer: Boolean = true,
 ) {
     val focusRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    val inputModeManager = LocalInputModeManager.current
     val focusRequester = remember { FocusRequester() }
     val safeIndex = state.focusedIndex.coerceIn(0, (state.items.size - 1).coerceAtLeast(0))
     val focusedItem = state.items.getOrNull(safeIndex)
-    LaunchedEffect(Unit, focusRestoreEpoch) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(isActiveLayer, focusRestoreEpoch) {
+        if (isActiveLayer) {
+            acquireFocusWithRetry(focusRequester, inputModeManager)
+        }
+    }
 
     Box(
         modifier =

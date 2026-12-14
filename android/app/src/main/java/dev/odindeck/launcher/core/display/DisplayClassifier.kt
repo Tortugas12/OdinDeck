@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.core.display
 
+import dev.odindeck.launcher.BuildConfig
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 
 enum class DisplayRole {
@@ -40,33 +41,45 @@ object DisplayClassifier {
     const val DISPLAY_FLAG_PRIVATE = 4
     const val DISPLAY_FLAG_PRESENTATION = 8
 
+    private const val MIN_SIMULATED_EXTERNAL_WIDTH_PX = 1280
+    private val SIMULATED_OVERLAY_NAME_REGEX = Regex("^Overlay #\\d+$", RegexOption.IGNORE_CASE)
     private val VIRTUAL_NAME_TOKENS = listOf("virtual", "overlay", "scrcpy", "mirror", "cast")
     private val EXTERNAL_NAME_TOKENS = listOf("hdmi", "displayport", "viture", "beast", "external")
+
+    private fun isDebugSimulatedExternalOverlay(
+        descriptor: DisplayDescriptor,
+        isPrivateFlag: Boolean,
+        allowDebugSimulatedOverlays: Boolean,
+    ): Boolean {
+        if (!allowDebugSimulatedOverlays || isPrivateFlag) return false
+        return descriptor.widthPx >= MIN_SIMULATED_EXTERNAL_WIDTH_PX &&
+            SIMULATED_OVERLAY_NAME_REGEX.matches(descriptor.name.trim())
+    }
 
     fun classify(
         descriptor: DisplayDescriptor,
         deviceModel: String = "",
+        allowDebugSimulatedOverlays: Boolean = BuildConfig.DEBUG,
     ): DisplayRole {
-        if (descriptor.displayId == 0) {
-            return DisplayRole.MAIN
-        }
         val lowerName = descriptor.name.lowercase()
         val isPrivateFlag = (descriptor.flags and DISPLAY_FLAG_PRIVATE) != 0
-        if (isPrivateFlag || VIRTUAL_NAME_TOKENS.any { token -> lowerName.contains(token) }) {
-            return DisplayRole.VIRTUAL_OVERLAY
-        }
-        if (EXTERNAL_NAME_TOKENS.any { token -> lowerName.contains(token) }) {
-            return DisplayRole.EXTERNAL_DISPLAY
-        }
         val isThorDevice = deviceModel.contains("Thor", ignoreCase = true)
         val isThorInternalSize =
             isThorDevice &&
                 descriptor.widthPx in 1000..1400 &&
                 descriptor.heightPx in 900..1400
-        if ((descriptor.isInternalSink == true && isThorDevice) || isThorInternalSize) {
-            return DisplayRole.BUILTIN_COMPANION
+        return when {
+            descriptor.displayId == 0 -> DisplayRole.MAIN
+            isDebugSimulatedExternalOverlay(descriptor, isPrivateFlag, allowDebugSimulatedOverlays) ->
+                DisplayRole.EXTERNAL_DISPLAY
+            isPrivateFlag || VIRTUAL_NAME_TOKENS.any { token -> lowerName.contains(token) } ->
+                DisplayRole.VIRTUAL_OVERLAY
+            EXTERNAL_NAME_TOKENS.any { token -> lowerName.contains(token) } ->
+                DisplayRole.EXTERNAL_DISPLAY
+            (descriptor.isInternalSink == true && isThorDevice) || isThorInternalSize ->
+                DisplayRole.BUILTIN_COMPANION
+            else -> DisplayRole.EXTERNAL_DISPLAY
         }
-        return DisplayRole.EXTERNAL_DISPLAY
     }
 
     fun selectCompanionDisplay(
@@ -90,8 +103,9 @@ object DisplayClassifier {
         deviceModel: String = "",
         overrideDisplayId: Int = -1,
         attachedUsbVidPids: Set<Pair<Int, Int>> = emptySet(),
+        allowDebugSimulatedOverlays: Boolean = BuildConfig.DEBUG,
     ): DisplayInventorySnapshot {
-        val classified = descriptors.map { ClassifiedDisplay(it, classify(it, deviceModel)) }
+        val classified = descriptors.map { ClassifiedDisplay(it, classify(it, deviceModel, allowDebugSimulatedOverlays)) }
         val selected = selectCompanionDisplay(classified, overrideDisplayId)
         val external =
             classified.firstOrNull {

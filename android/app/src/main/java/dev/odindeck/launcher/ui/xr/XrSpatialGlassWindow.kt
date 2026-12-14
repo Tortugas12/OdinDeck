@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import dev.odindeck.launcher.ui.components.ConsoleGlassOverlayCard
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 
 private val EmptyGlassSurface = Color(0xCC111622)
@@ -43,14 +45,19 @@ fun XrSpatialGlassWindow(
     content: @Composable () -> Unit,
 ) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Box(
+        SpatialBackdropAura(heroUrl = null)
+        ConsoleGlassOverlayCard(
+            contentPadding = PaddingValues(0.dp),
             modifier =
                 Modifier
                     .widthIn(max = 1160.dp)
                     .fillMaxSize()
-                    .padding(top = 12.dp, start = 48.dp, end = 48.dp, bottom = 20.dp),
+                    .padding(top = 12.dp, start = 28.dp, end = 28.dp, bottom = 20.dp)
+                    .sbsDepthPlane(SbsDepthPlane.FOCUSED_ROW),
         ) {
-            content()
+            Box(modifier = Modifier.fillMaxSize()) {
+                content()
+            }
         }
     }
 }

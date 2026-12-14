@@ -96,7 +96,9 @@ function Invoke-AdbEmu {
         exit $exitCode
     }
     if ($text -match '(?m)^KO:') {
-        if ($text -match 'KO:\s*setMultiDisplay not supported' -and $EmuArgs.Count -ge 2 -and $EmuArgs[0] -eq 'multidisplay') {
+        $isUnsupported = $text -match 'KO:\s*setMultiDisplay not supported'
+        $isInvalidDelId = $text -match 'KO:\s*invalid display id' -and $EmuArgs.Count -ge 2 -and $EmuArgs[1] -eq 'del'
+        if (($isUnsupported -or $isInvalidDelId) -and $EmuArgs.Count -ge 2 -and $EmuArgs[0] -eq 'multidisplay') {
             if ($EmuArgs[1] -eq 'add' -and $EmuArgs.Count -ge 6) {
                 $overlaySpec = "$($EmuArgs[3])x$($EmuArgs[4])/$($EmuArgs[5])"
                 Write-Host "Notice: 'adb emu multidisplay' is unsupported on this emulator; falling back to overlay_display_devices ($overlaySpec)."
@@ -105,8 +107,8 @@ function Invoke-AdbEmu {
                 return
             }
             if ($EmuArgs[1] -eq 'del') {
-                Write-Host "Notice: 'adb emu multidisplay' is unsupported on this emulator; clearing overlay_display_devices."
-                & $AdbPath -s $TargetSerial shell settings delete global overlay_display_devices | Out-Null
+                Write-Host "Notice: 'adb emu multidisplay del' fell back to clearing overlay_display_devices."
+                & $AdbPath -s $TargetSerial shell settings put global overlay_display_devices null | Out-Null
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
                 return
             }

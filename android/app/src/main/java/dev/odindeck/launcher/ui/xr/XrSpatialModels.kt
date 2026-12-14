@@ -100,6 +100,7 @@ data class XrSpatialXmbState(
     val collections: List<GameCollection> = emptyList(),
     val showFilterBar: Boolean = false,
     val activeFilterEditingFieldKey: String? = null,
+    val isFilterBarActiveLayer: Boolean = true,
 )
 
 @Immutable

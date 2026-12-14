@@ -490,7 +490,7 @@ private fun HudMediaNowPlayingPill(
                 text = "♪",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -553,7 +553,7 @@ private fun HudTouchIconButton(
     Surface(
         shape = ConsoleGlassTokens.PillShape,
         color = ConsoleGlassTokens.pillSurfaceColor(),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         modifier =
             Modifier
                 .minimumInteractiveComponentSize()

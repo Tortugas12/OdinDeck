@@ -1,6 +1,39 @@
 package dev.odindeck.launcher.ui
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+
+internal val ConsoleNavStateSaver: Saver<ConsoleNavState, Any> =
+    listSaver(
+        save = { state ->
+            listOf(
+                state.showOnboarding,
+                state.activeTab.name,
+                state.showFilterBar,
+                state.settingsSection,
+                state.returnToSettingsSection,
+                state.lastTransitionForward,
+            )
+        },
+        restore = { list ->
+            val showOnboarding = list.getOrNull(0) as? Boolean ?: false
+            val tabName = list.getOrNull(1) as? String
+            val activeTab = ConsoleTab.entries.firstOrNull { it.name == tabName } ?: ConsoleTab.HOME
+            val showFilterBar = list.getOrNull(2) as? Boolean ?: false
+            val settingsSection = list.getOrNull(3) as? String
+            val returnToSettingsSection = list.getOrNull(4) as? String
+            val lastTransitionForward = list.getOrNull(5) as? Boolean ?: true
+            ConsoleNavState(
+                showOnboarding = showOnboarding,
+                activeTab = activeTab,
+                showFilterBar = showFilterBar,
+                settingsSection = settingsSection,
+                returnToSettingsSection = returnToSettingsSection,
+                lastTransitionForward = lastTransitionForward,
+            )
+        },
+    )
 
 @Immutable
 sealed interface TabDestination {

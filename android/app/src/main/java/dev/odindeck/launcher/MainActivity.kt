@@ -233,13 +233,17 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val showExternalMain by remember {
+            val isHandheldExternalOverlayActive by remember {
                 companionRuntime.sessionBus.state
-                    .map { it.isExternalMainActive }
-                    .distinctUntilChanged()
+                    .map {
+                        it.isHandheldExternalOverlayActive ||
+                            it.isExternalMainActive ||
+                            it.isInGameOnExternalDisplay ||
+                            it.isExternalMainActivityShowing
+                    }.distinctUntilChanged()
             }.collectAsStateWithLifecycle(initialValue = false)
             Box(modifier = Modifier.fillMaxSize()) {
-                if (!showExternalMain) {
+                if (!isHandheldExternalOverlayActive) {
                     RenderMainAppHost()
                 }
                 HandheldExternalScreenOverlay(
@@ -250,6 +254,7 @@ class MainActivity : ComponentActivity() {
                     retroArchUdpClient = companionRuntime.retroArchUdpClient,
                     installedAppsRepository = installedAppsRepository,
                     mediaController = companionRuntime.mediaController,
+                    onRefocusMainDisplay = { companionRuntime.companionAppLauncher.refocusActiveMainDisplay() },
                 )
             }
         }
@@ -444,11 +449,6 @@ class MainActivity : ComponentActivity() {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
             }
-            return true
-        }
-        if (companionRuntime.orchestrator.hasActiveExternalMainPresentation() &&
-            companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)
-        ) {
             return true
         }
         if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {

@@ -52,7 +52,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -60,15 +59,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.SettingsActions
+import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
 import dev.odindeck.launcher.ui.components.ConsoleGlassOverlayCard
 import dev.odindeck.launcher.ui.components.ConsoleGlassPill
 import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.components.consoleSelectedBorderBrush
+import dev.odindeck.launcher.ui.components.resolveDrawerStereoHorizontalPaddingDp
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
+import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
 import java.util.Locale
 
 private const val SETTINGS_COMPACT_BREAKPOINT_DP = 600
@@ -85,6 +87,7 @@ internal fun BoxScope.SettingsDrawerOverlay(
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
 ) {
+    val horizontalPadding = resolveDrawerStereoHorizontalPaddingDp(LocalSbsStereoActive.current, 16).dp
     AnimatedVisibility(
         visible = visible,
         enter = slideInHorizontally(tween(260)) { -it } + fadeIn(tween(200)),
@@ -92,7 +95,7 @@ internal fun BoxScope.SettingsDrawerOverlay(
         modifier =
             modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 16.dp, top = 64.dp, bottom = 18.dp, end = 16.dp)
+                .padding(start = horizontalPadding, top = 64.dp, bottom = 18.dp, end = horizontalPadding)
                 .fillMaxHeight(),
     ) {
         val data = rememberData()
@@ -246,7 +249,7 @@ private fun SettingsDrawerRailCard(
                 Icon(Icons.Rounded.Close, contentDescription = "Close Settings", modifier = Modifier.size(18.dp))
             }
         }
-        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         LazyColumn(
             state = railListState,
             contentPadding = PaddingValues(12.dp),
@@ -301,13 +304,13 @@ private fun SettingsDrawerRailItem(
         when {
             selected -> primary.copy(alpha = 0.24f)
             focused -> primary.copy(alpha = 0.16f)
-            else -> Color.White.copy(alpha = 0.04f)
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
         }
     val border =
         when {
             focused -> BorderStroke(2.dp, focusBrush)
             selected -> BorderStroke(1.dp, selectedBrush)
-            else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+            else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         }
     Surface(
         onClick = onClick,
@@ -340,12 +343,13 @@ private fun SettingsDrawerRailItem(
                 modifier = Modifier.weight(1f),
             )
             if (statusDotActive != null) {
+                val onlineColor = LocalOdinSemanticColors.current.statusOnline
                 Box(
                     modifier =
                         Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(if (statusDotActive) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.25f)),
+                            .background(if (statusDotActive) onlineColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)),
                 )
             }
             Icon(
@@ -414,7 +418,7 @@ private fun SettingsDrawerSubmenuCard(
             onCollapseSubmenu = onCollapseSubmenu,
             onDismiss = onDismiss,
         )
-        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         Spacer(Modifier.height(4.dp))
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),

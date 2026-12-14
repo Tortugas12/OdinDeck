@@ -78,16 +78,13 @@ fun SystemLibraryScreen(
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
     activeFilterEditingFieldKey: String? = null,
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
+    isActiveLayer: Boolean = true,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
     val filterCloseEpoch = rememberStageFocusRestoreEpoch(showFilterBar)
     val installedCount = remember(games) { games.count { it.isInstalled } }
-    val subtitle =
-        if (platform == null) {
-            "$installedCount installed • ${games.size} shown • RomM, Local & Streaming"
-        } else {
-            "$installedCount installed • ${games.size} shown"
-        }
+    val subtitleSuffix = if (platform == null) " • RomM, Local & Streaming" else ""
+    val subtitle = "$installedCount installed • ${games.size} shown$subtitleSuffix"
 
     Column(
         modifier =
@@ -102,16 +99,8 @@ fun SystemLibraryScreen(
             onBack = if (showBackButton) onBack else null,
             modifier = Modifier.blockFocusEntry(showFilterBar),
             leadingBadge =
-                if (platform != null) {
-                    {
-                        SystemIconBadge(
-                            slug = platform.fsSlug.ifBlank { platform.slug },
-                            customIconPath = platform.customIconPath,
-                            size = 40.dp,
-                        )
-                    }
-                } else {
-                    null
+                platform?.let { p ->
+                    { SystemIconBadge(slug = p.fsSlug.ifBlank { p.slug }, customIconPath = p.customIconPath, size = 40.dp) }
                 },
             trailingContent = {
                 LibraryHeaderActions(
@@ -130,6 +119,7 @@ fun SystemLibraryScreen(
             filter = filter,
             collections = collections,
             activeFilterEditingFieldKey = activeFilterEditingFieldKey,
+            isActiveLayer = isActiveLayer,
             onFilterChange = onFilterChange,
             onToggleFilterBar = onToggleFilterBar,
             onManageCollections = onManageCollections,
@@ -152,6 +142,8 @@ fun SystemLibraryScreen(
                 LibrarySingleRowCarousel(
                     screenKey = screenKey,
                     games = games,
+                    showFilterBar = showFilterBar,
+                    isActiveLayer = isActiveLayer,
                     extraRestoreEpoch = filterCloseEpoch,
                     onOpenGame = onOpenGame,
                     onFocusGame = onFocusGame,
@@ -162,6 +154,8 @@ fun SystemLibraryScreen(
                     screenKey = screenKey,
                     games = games,
                     gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
+                    showFilterBar = showFilterBar,
+                    isActiveLayer = isActiveLayer,
                     extraRestoreEpoch = filterCloseEpoch,
                     onOpenGame = onOpenGame,
                     onFocusGame = onFocusGame,
@@ -213,6 +207,7 @@ private fun LibraryFilterSection(
     filter: FilterState,
     collections: List<GameCollection>,
     activeFilterEditingFieldKey: String?,
+    isActiveLayer: Boolean,
     onFilterChange: (FilterState) -> Unit,
     onToggleFilterBar: () -> Unit,
     onManageCollections: (() -> Unit)?,
@@ -228,6 +223,7 @@ private fun LibraryFilterSection(
                 onManageCollections = onManageCollections,
                 activeEditingFieldKey = activeFilterEditingFieldKey,
                 onRequestEditField = onFilterEditingFieldChange,
+                isActiveLayer = isActiveLayer,
             )
         }
     }
@@ -292,6 +288,8 @@ private fun LibraryGamesGrid(
     screenKey: String,
     games: List<GameItem>,
     gridColumns: Int,
+    showFilterBar: Boolean,
+    isActiveLayer: Boolean,
     extraRestoreEpoch: Int,
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
@@ -323,7 +321,7 @@ private fun LibraryGamesGrid(
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = screenKey,
-        enabled = games.isNotEmpty(),
+        enabled = games.isNotEmpty() && !showFilterBar && isActiveLayer,
         extraRestoreEpoch = extraRestoreEpoch,
     )
 
@@ -355,6 +353,8 @@ private fun LibraryGamesGrid(
 private fun LibrarySingleRowCarousel(
     screenKey: String,
     games: List<GameItem>,
+    showFilterBar: Boolean,
+    isActiveLayer: Boolean,
     extraRestoreEpoch: Int,
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
@@ -386,7 +386,7 @@ private fun LibrarySingleRowCarousel(
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = screenKey,
-        enabled = games.isNotEmpty(),
+        enabled = games.isNotEmpty() && !showFilterBar && isActiveLayer,
         extraRestoreEpoch = extraRestoreEpoch,
     )
 

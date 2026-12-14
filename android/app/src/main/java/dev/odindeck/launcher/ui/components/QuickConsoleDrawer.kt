@@ -73,6 +73,7 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
+import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
+
+private const val SBS_DRAWER_MIN_HORIZONTAL_PADDING_DP = 24
+
+internal fun resolveDrawerStereoHorizontalPaddingDp(
+    sbsStereoActive: Boolean,
+    defaultDp: Int,
+): Int = if (sbsStereoActive) maxOf(defaultDp, SBS_DRAWER_MIN_HORIZONTAL_PADDING_DP) else defaultDp
 
 internal enum class QuickDrawerScrollExitAction {
     SCROLL_UP,
@@ -119,6 +127,7 @@ fun BoxScope.QuickConsoleDrawer(
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
 ) {
+    val endPadding = resolveDrawerStereoHorizontalPaddingDp(LocalSbsStereoActive.current, 12).dp
     AnimatedVisibility(
         visible = visible,
         enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
@@ -126,7 +135,7 @@ fun BoxScope.QuickConsoleDrawer(
         modifier =
             modifier
                 .align(Alignment.CenterEnd)
-                .padding(top = 12.dp, bottom = 12.dp, end = 12.dp)
+                .padding(top = 12.dp, bottom = 12.dp, end = endPadding)
                 .fillMaxHeight()
                 .width(340.dp),
     ) {

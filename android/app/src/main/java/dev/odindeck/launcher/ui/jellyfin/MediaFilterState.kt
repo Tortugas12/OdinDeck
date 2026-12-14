@@ -68,6 +68,7 @@ data class MediaFilterConfig(
     val onToggleFilterBar: () -> Unit = {},
     val onFilterChange: (MediaFilterState) -> Unit = {},
     val onEditingFieldChange: ((String?) -> Unit)? = null,
+    val isActiveLayer: Boolean = true,
 )
 
 fun extractMediaGenres(items: List<JellyfinMediaItem>): List<String> =

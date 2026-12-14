@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
+import dev.odindeck.launcher.ui.companion.SbsDepthPlane
+import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
@@ -160,19 +162,26 @@ private fun InTreeSbsAlertDialog(
         modifier =
             Modifier
                 .fillMaxSize()
-                .zIndex(100f)
-                .background(Color.Black.copy(alpha = 0.68f))
-                .pointerInput(dismissOnClickOutside) {
-                    detectTapGestures {
-                        if (dismissOnClickOutside) onDismissRequest()
-                    }
-                }.focusProperties { canFocus = false },
+                .zIndex(100f),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .sbsDepthPlane(SbsDepthPlane.BACKDROP)
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .pointerInput(dismissOnClickOutside) {
+                        detectTapGestures {
+                            if (dismissOnClickOutside) onDismissRequest()
+                        }
+                    }.focusProperties { canFocus = false },
+        )
         Surface(
             modifier =
                 Modifier
-                    .padding(24.dp)
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .sbsDepthPlane(SbsDepthPlane.OVERLAY)
                     .widthIn(min = 280.dp, max = 560.dp)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .then(modifier)

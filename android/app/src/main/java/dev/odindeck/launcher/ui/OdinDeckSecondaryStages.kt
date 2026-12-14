@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -281,6 +282,8 @@ internal fun MediaStage(
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
+    hasModalOpen: Boolean = false,
+    onMediaDetailOpenChanged: (Boolean) -> Unit = {},
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val jellyfinVm = deps.jellyfinViewModel
@@ -296,6 +299,12 @@ internal fun MediaStage(
     val filterState by
         jellyfinVm?.mediaFilterState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(MediaFilterState()) }
+    LaunchedEffect(selectedItem != null) {
+        onMediaDetailOpenChanged(selectedItem != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onMediaDetailOpenChanged(false) }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         MediaScreen(
             connectionState = connectionState,
@@ -312,6 +321,7 @@ internal fun MediaStage(
                     onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
                     onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
                     onEditingFieldChange = onUpdateFilterEditing,
+                    isActiveLayer = !hasModalOpen && selectedItem == null,
                 ),
             modifier = Modifier.blockFocusEntry(selectedItem != null),
         )
