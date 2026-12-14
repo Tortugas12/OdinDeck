@@ -134,15 +134,15 @@ internal fun Modifier.topmostFocusClamp(enabled: Boolean = true): Modifier =
         }.focusGroup()
 
 internal fun Modifier.blockFocusEntry(blocked: Boolean): Modifier =
-    this
-        .focusProperties {
-            canFocus = false
-            onEnter = {
-                if (blocked) {
-                    cancelFocusChange()
-                }
-            }
-        }.focusGroup()
+    if (!blocked) {
+        this
+    } else {
+        this
+            .focusProperties {
+                canFocus = false
+                onEnter = { cancelFocusChange() }
+            }.focusGroup()
+    }
 
 internal fun isDirectionalNavigationKey(keyCode: Int): Boolean =
     keyCode == KeyEvent.KEYCODE_DPAD_UP ||
@@ -233,16 +233,18 @@ fun RequestInitialFocus(
 internal fun Modifier.mainStageFocusBarrier(
     hasModalOpen: Boolean,
     onMainStageFocusChanged: (Boolean) -> Unit,
-): Modifier =
-    onFocusChanged { onMainStageFocusChanged(it.hasFocus) }
-        .focusProperties {
-            canFocus = false
-            onEnter = {
-                if (hasModalOpen) {
-                    cancelFocusChange()
-                }
-            }
-        }.focusGroup()
+): Modifier {
+    val tracked = onFocusChanged { onMainStageFocusChanged(it.hasFocus) }
+    return if (!hasModalOpen) {
+        tracked
+    } else {
+        tracked
+            .focusProperties {
+                canFocus = false
+                onEnter = { cancelFocusChange() }
+            }.focusGroup()
+    }
+}
 
 private const val MAX_FOCUS_ATTACH_RETRIES = 24
 private const val ANALOG_RECOVERY_THRESHOLD = 0.5f

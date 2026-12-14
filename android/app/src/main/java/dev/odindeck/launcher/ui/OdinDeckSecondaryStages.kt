@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -30,6 +29,7 @@ import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
 import dev.odindeck.launcher.ui.jellyfin.JellyfinLibraryUiState
 import dev.odindeck.launcher.ui.jellyfin.MediaFilterConfig
@@ -313,7 +313,7 @@ internal fun MediaStage(
                     onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
                     onEditingFieldChange = onUpdateFilterEditing,
                 ),
-            modifier = Modifier.focusProperties { canFocus = selectedItem == null },
+            modifier = Modifier.blockFocusEntry(selectedItem != null),
         )
         selectedItem?.let { item ->
             MediaItemDetailSheet(

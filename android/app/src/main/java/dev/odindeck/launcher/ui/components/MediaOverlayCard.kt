@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -159,6 +160,14 @@ internal fun resolveSkipIcons(skipSeconds: Int): Pair<ImageVector, ImageVector> 
         30 -> Icons.Rounded.Replay30 to Icons.Rounded.Forward30
         else -> Icons.Rounded.Replay to Icons.AutoMirrored.Rounded.Forward
     }
+
+internal fun dispatchMediaTransportOrWake(
+    hasSession: Boolean,
+    onSessionAction: () -> Unit,
+    onWakeFallback: () -> Unit,
+) {
+    if (hasSession) onSessionAction() else onWakeFallback()
+}
 
 @Composable
 fun BoxScope.MediaOverlayCard(
@@ -666,10 +675,21 @@ private fun MediaTransportRow(
 ) {
     val (replayIcon, forwardIcon) = remember(skipSeconds) { resolveSkipIcons(skipSeconds) }
     var playPauseFocused by remember { mutableStateOf(false) }
-    val verticalNav =
-        Modifier.focusProperties {
+    val prevFocus = remember { FocusRequester() }
+    val skipBackFocus = remember { FocusRequester() }
+    val skipForwardFocus = remember { FocusRequester() }
+    val nextFocus = remember { FocusRequester() }
+    val idleAlpha = if (hasSession) 1f else 0.55f
+
+    fun navMod(
+        leftTarget: FocusRequester? = null,
+        rightTarget: FocusRequester? = null,
+    ): Modifier =
+        Modifier.size(44.dp).focusProperties {
             up = sourceRowFocus
             down = openSourceFocus
+            if (leftTarget != null) left = leftTarget
+            if (rightTarget != null) right = rightTarget
         }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -678,28 +698,35 @@ private fun MediaTransportRow(
     ) {
         ConsoleGlassPill(
             selected = false,
-            onClick = onPrev,
-            enabled = hasSession,
-            modifier = verticalNav.size(44.dp),
+            onClick = { dispatchMediaTransportOrWake(hasSession, onPrev, onPlayPause) },
+            focusRequester = prevFocus,
+            modifier = navMod(rightTarget = skipBackFocus),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", modifier = Modifier.size(22.dp).alpha(idleAlpha))
         }
         ConsoleGlassPill(
             selected = false,
-            onClick = onSkipBack,
-            enabled = hasSession,
-            modifier = verticalNav.size(44.dp),
+            onClick = { dispatchMediaTransportOrWake(hasSession, onSkipBack, onPlayPause) },
+            focusRequester = skipBackFocus,
+            modifier = navMod(leftTarget = prevFocus, rightTarget = playPauseFocusRequester),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(replayIcon, contentDescription = "Skip back $skipSeconds seconds", modifier = Modifier.size(22.dp))
+            Icon(replayIcon, contentDescription = "Skip back $skipSeconds seconds", modifier = Modifier.size(22.dp).alpha(idleAlpha))
         }
         ConsoleGlassPill(
             selected = false,
             onClick = onPlayPause,
-            enabled = true,
             focusRequester = playPauseFocusRequester,
-            modifier = verticalNav.size(52.dp).onFocusChanged { playPauseFocused = it.isFocused },
+            modifier =
+                Modifier
+                    .size(52.dp)
+                    .focusProperties {
+                        up = sourceRowFocus
+                        down = openSourceFocus
+                        left = skipBackFocus
+                        right = skipForwardFocus
+                    }.onFocusChanged { playPauseFocused = it.isFocused },
             contentPadding = PaddingValues(0.dp),
         ) {
             Icon(
@@ -711,21 +738,21 @@ private fun MediaTransportRow(
         }
         ConsoleGlassPill(
             selected = false,
-            onClick = onSkipForward,
-            enabled = hasSession,
-            modifier = verticalNav.size(44.dp),
+            onClick = { dispatchMediaTransportOrWake(hasSession, onSkipForward, onPlayPause) },
+            focusRequester = skipForwardFocus,
+            modifier = navMod(leftTarget = playPauseFocusRequester, rightTarget = nextFocus),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(forwardIcon, contentDescription = "Skip forward $skipSeconds seconds", modifier = Modifier.size(22.dp))
+            Icon(forwardIcon, contentDescription = "Skip forward $skipSeconds seconds", modifier = Modifier.size(22.dp).alpha(idleAlpha))
         }
         ConsoleGlassPill(
             selected = false,
-            onClick = onNext,
-            enabled = hasSession,
-            modifier = verticalNav.size(44.dp),
+            onClick = { dispatchMediaTransportOrWake(hasSession, onNext, onPlayPause) },
+            focusRequester = nextFocus,
+            modifier = navMod(leftTarget = skipForwardFocus),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", modifier = Modifier.size(22.dp).alpha(idleAlpha))
         }
     }
 }

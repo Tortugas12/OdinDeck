@@ -100,6 +100,12 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 
+### What's New in `rev_56` (XR SBS 3D Spatial Media Stage, External-Display Gamepad Reachability & Media/Music Focus Fixes)
+- **XR SBS 3D Spatial Media Stage (`XrSpatialMediaStage.kt`):** Routed `ConsoleTab.MEDIA` in XR SBS 3D mode to a dedicated 6-plane stereo depth stage matching the Games catalog (`BACKDROP`, `HUD_ANCHOR`, `BACKGROUND_ROWS`, `FOCUSED_ROW`, `FOCUSED_GAME`, `OVERLAY`) so movie/TV posters pop in 3D on VITURE Beast XR glasses with full gamepad navigation to `Discover`, `Movies`, `TV Shows`, `Filter`, and `Refresh`.
+- **Fixed `blockFocusEntry` / `mainStageFocusBarrier` No-Op Behavior:** Stopped attaching Compose `focusGroup()` + `onEnter` interception when unblocked, resolving Media tab DPAD_UP focus loss, filter-close focus restoration, and VITURE external-display focus acquisition.
+- **Reliable Media Filter Close & 100% Gamepad Reachability:** Removed the `AnimatedVisibility` teardown race around `MediaFilterBar` and added explicit vertical focus links between the Media catalog top row and every header button (`Discover`, `Movies`, `TV Shows`, `Filter`, `Refresh`) so zero touch controls are needed on external displays.
+- **Full Music Player Transport Focus When Idle:** Kept all 5 transport controls (`Prev`, `-30`, `Play/Pause`, `+30`, `Next`) focusable with explicit horizontal `FocusRequester` links and dimmed idle icons that wake the selected media app when clicked.
+
 ### What's New in `rev_55` (7 Standout Built-In Themes, Theme-Driven Glass HUD, Visual Swatch Picker & Zero-Warning Cleanup)
 - **7 Standout Built-In Themes:** Added **Synthwave Neon**, **Crimson Samurai**, **Emerald Deck**, **Solar Forge**, **Nord Aurora**, **Famicom Classic**, and **Obsidian Stealth (OLED)** alongside the existing Dark, OLED Black, Dynamic Console, and Light packs (11 built-ins total).
 - **100% Theme-Driven Glass & HUD Derivation:** Eliminated hardcoded navy containers and static Cyan/Violet accents in `OdinDeckTheme.kt` and `ConsoleGlassTokens`, so every frosted-glass overlay, HUD bar, pill, media control, and gradient focus ring adapts dynamically to the active theme.

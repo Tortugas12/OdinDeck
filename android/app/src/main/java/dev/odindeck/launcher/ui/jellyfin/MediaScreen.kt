@@ -1,6 +1,5 @@
 package dev.odindeck.launcher.ui.jellyfin
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,8 +107,11 @@ fun MediaScreen(
         }
     val libraryFirstFocus = remember { FocusRequester() }
     val headerFirstFocus = remember { FocusRequester() }
-    MediaScreenFocusEffects(selectedTab, hasLibraryItems, filterConfig.showFilterBar, libraryFirstFocus, headerFirstFocus)
-    val resetFiltersAction: (() -> Unit)? = if (filterState.isActive) ({ filterConfig.onFilterChange(MediaFilterState()) }) else null
+    val filterActive = filterState.isActive
+    val headerFocusTarget = if (!filterActive) headerFirstFocus else null
+    val downFocusTarget = if (hasLibraryItems && !filterActive) libraryFirstFocus else null
+    MediaScreenFocusEffects(selectedTab, filterActive, hasLibraryItems, filterConfig.showFilterBar, libraryFirstFocus, headerFirstFocus)
+    val resetFiltersAction: (() -> Unit)? = if (filterActive) ({ filterConfig.onFilterChange(MediaFilterState()) }) else null
 
     Column(modifier = modifier.fillMaxSize()) {
         MediaSubTabHeader(
@@ -116,8 +119,9 @@ fun MediaScreen(
             serverName = connectionState.serverName.ifBlank { connectionState.baseUrl },
             isLoading = libraryState.isLoading,
             showFilterBar = filterConfig.showFilterBar,
-            isFilterActive = filterState.isActive,
+            isFilterActive = filterActive,
             headerFirstFocus = headerFirstFocus,
+            downFocusTarget = downFocusTarget,
             onSelectTab = { selectedTab = it },
             onToggleFilterBar = filterConfig.onToggleFilterBar,
             onRefresh = onRefresh,
@@ -131,13 +135,13 @@ fun MediaScreen(
         Box(modifier = Modifier.weight(1f).blockFocusEntry(filterConfig.showFilterBar)) {
             MediaTabBody(
                 selectedTab = selectedTab,
-                filterActive = filterState.isActive,
+                filterActive = filterActive,
                 libraryState = libraryState,
                 filteredAll = filteredAll,
                 filteredMovies = filteredMovies,
                 filteredShows = filteredShows,
                 gridColumns = gridColumns,
-                firstItemFocusRequester = libraryFirstFocus,
+                focusTargets = MediaTabFocusTargets(libraryFirstFocus, headerFocusTarget),
                 onSelectItem = onSelectItem,
                 onRefresh = onRefresh,
                 resetFiltersAction = resetFiltersAction,
@@ -146,24 +150,31 @@ fun MediaScreen(
     }
 }
 
+private data class MediaTabFocusTargets(
+    val firstItem: FocusRequester,
+    val header: FocusRequester?,
+)
+
 @Composable
 private fun MediaScreenFocusEffects(
     selectedTab: MediaSubTab,
+    filterActive: Boolean,
     hasLibraryItems: Boolean,
     showFilterBar: Boolean,
     libraryFirstFocus: FocusRequester,
     headerFirstFocus: FocusRequester,
 ) {
     val filterCloseEpoch = rememberStageFocusRestoreEpoch(hasOverlayOpen = showFilterBar)
+    val focusKey = selectedTab to filterActive
     RequestInitialFocus(
         focusRequester = libraryFirstFocus,
-        key = selectedTab,
+        key = focusKey,
         enabled = hasLibraryItems && !showFilterBar,
         extraRestoreEpoch = filterCloseEpoch,
     )
     RequestInitialFocus(
         focusRequester = headerFirstFocus,
-        key = selectedTab,
+        key = focusKey,
         enabled = !hasLibraryItems && !showFilterBar,
         extraRestoreEpoch = filterCloseEpoch,
     )
@@ -178,7 +189,7 @@ private fun MediaTabBody(
     filteredMovies: List<JellyfinMediaItem>,
     filteredShows: List<JellyfinMediaItem>,
     gridColumns: Int,
-    firstItemFocusRequester: FocusRequester,
+    focusTargets: MediaTabFocusTargets,
     onSelectItem: (JellyfinMediaItem) -> Unit,
     onRefresh: () -> Unit,
     resetFiltersAction: (() -> Unit)?,
@@ -190,19 +201,21 @@ private fun MediaTabBody(
                     items = filteredAll,
                     gridColumns = gridColumns,
                     emptyTitle = "No matching movies or shows",
-                    firstItemFocusRequester = firstItemFocusRequester,
+                    firstItemFocusRequester = focusTargets.firstItem,
+                    headerFocusRequester = focusTargets.header,
                     onSelectItem = onSelectItem,
                     onResetFilters = resetFiltersAction,
                 )
             } else {
-                MediaDiscoverContent(libraryState, firstItemFocusRequester, onSelectItem, onRefresh)
+                MediaDiscoverContent(libraryState, focusTargets.firstItem, focusTargets.header, onSelectItem, onRefresh)
             }
         MediaSubTab.MOVIES ->
             MediaPosterGrid(
                 items = filteredMovies,
                 gridColumns = gridColumns,
                 emptyTitle = if (filterActive) "No matching movies" else "No movies in library",
-                firstItemFocusRequester = firstItemFocusRequester,
+                firstItemFocusRequester = focusTargets.firstItem,
+                headerFocusRequester = focusTargets.header,
                 onSelectItem = onSelectItem,
                 onResetFilters = resetFiltersAction,
             )
@@ -211,7 +224,8 @@ private fun MediaTabBody(
                 items = filteredShows,
                 gridColumns = gridColumns,
                 emptyTitle = if (filterActive) "No matching TV shows" else "No TV shows in library",
-                firstItemFocusRequester = firstItemFocusRequester,
+                firstItemFocusRequester = focusTargets.firstItem,
+                headerFocusRequester = focusTargets.header,
                 onSelectItem = onSelectItem,
                 onResetFilters = resetFiltersAction,
             )
@@ -224,7 +238,7 @@ private fun MediaFilterSection(
     availableGenres: List<String>,
     filterConfig: MediaFilterConfig,
 ) {
-    AnimatedVisibility(visible = filterConfig.showFilterBar) {
+    if (filterConfig.showFilterBar) {
         MediaFilterBar(
             filter = filterConfig.filterState,
             availableGenres = availableGenres,
@@ -234,8 +248,7 @@ private fun MediaFilterSection(
             onFilterChange = filterConfig.onFilterChange,
             modifier = Modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding, vertical = 4.dp),
         )
-    }
-    AnimatedVisibility(visible = !filterConfig.showFilterBar && filterConfig.filterState.isActive) {
+    } else if (filterConfig.filterState.isActive) {
         ActiveMediaFilterSummaryStrip(
             filter = filterConfig.filterState,
             onEditFilters = filterConfig.onToggleFilterBar,
@@ -253,11 +266,13 @@ private fun MediaSubTabHeader(
     showFilterBar: Boolean,
     isFilterActive: Boolean,
     headerFirstFocus: FocusRequester,
+    downFocusTarget: FocusRequester?,
     onSelectTab: (MediaSubTab) -> Unit,
     onToggleFilterBar: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val downLink = if (downFocusTarget != null) Modifier.focusProperties { down = downFocusTarget } else Modifier
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,6 +286,7 @@ private fun MediaSubTabHeader(
                 selected = tab == selectedTab,
                 onClick = { onSelectTab(tab) },
                 focusRequester = if (tab == selectedTab) headerFirstFocus else null,
+                modifier = downLink,
                 label = { Text(tab.label, maxLines = 1, softWrap = false) },
             )
         }
@@ -288,10 +304,11 @@ private fun MediaSubTabHeader(
         ConsoleFilterChip(
             selected = showFilterBar || isFilterActive,
             onClick = onToggleFilterBar,
+            modifier = downLink,
             leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
             label = { Text(if (isFilterActive) "Filter •" else "Filter", maxLines = 1, softWrap = false) },
         )
-        ConsoleOutlinedButton(onClick = onRefresh, enabled = !isLoading) {
+        ConsoleOutlinedButton(onClick = onRefresh, enabled = !isLoading, modifier = downLink) {
             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("Refresh", maxLines = 1, softWrap = false)
@@ -341,6 +358,7 @@ private fun MediaErrorBanner(
 private fun MediaDiscoverContent(
     libraryState: JellyfinLibraryUiState,
     firstItemFocusRequester: FocusRequester,
+    headerFocusRequester: FocusRequester?,
     onSelectItem: (JellyfinMediaItem) -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -376,6 +394,7 @@ private fun MediaDiscoverContent(
                     title = title,
                     items = items,
                     firstItemFocusRequester = if (shelfIndex == 0) firstItemFocusRequester else null,
+                    headerFocusRequester = if (shelfIndex == 0) headerFocusRequester else null,
                     onSelectItem = onSelectItem,
                 )
             }
@@ -388,6 +407,7 @@ private fun MediaShelfRow(
     title: String,
     items: List<JellyfinMediaItem>,
     firstItemFocusRequester: FocusRequester?,
+    headerFocusRequester: FocusRequester?,
     onSelectItem: (JellyfinMediaItem) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -403,11 +423,10 @@ private fun MediaShelfRow(
         ) {
             itemsIndexed(items, key = { _, item -> item.id }, contentType = { _, _ -> "media_poster" }) { index, item ->
                 val cardModifier =
-                    if (index == 0 && firstItemFocusRequester != null) {
-                        Modifier.width(136.dp).focusRequester(firstItemFocusRequester)
-                    } else {
-                        Modifier.width(136.dp)
-                    }
+                    Modifier
+                        .width(136.dp)
+                        .let { if (index == 0 && firstItemFocusRequester != null) it.focusRequester(firstItemFocusRequester) else it }
+                        .let { if (headerFocusRequester != null) it.focusProperties { up = headerFocusRequester } else it }
                 MediaPosterCard(
                     item = item,
                     onClick = { onSelectItem(item) },
@@ -424,6 +443,7 @@ private fun MediaPosterGrid(
     gridColumns: Int,
     emptyTitle: String,
     firstItemFocusRequester: FocusRequester,
+    headerFocusRequester: FocusRequester?,
     onSelectItem: (JellyfinMediaItem) -> Unit,
     onResetFilters: (() -> Unit)? = null,
 ) {
@@ -442,8 +462,9 @@ private fun MediaPosterGrid(
         )
         return
     }
+    val clampedCols = gridColumns.coerceIn(3, 7)
     LazyVerticalGrid(
-        columns = GridCells.Fixed(gridColumns.coerceIn(3, 7)),
+        columns = GridCells.Fixed(clampedCols),
         contentPadding =
             PaddingValues(
                 horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
@@ -454,10 +475,20 @@ private fun MediaPosterGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         gridItemsIndexed(items, key = { _, item -> item.id }, contentType = { _, _ -> "media_grid_poster" }) { index, item ->
+            val cardModifier =
+                Modifier
+                    .let { if (index == 0) it.focusRequester(firstItemFocusRequester) else it }
+                    .let {
+                        if (index < clampedCols && headerFocusRequester != null) {
+                            it.focusProperties { up = headerFocusRequester }
+                        } else {
+                            it
+                        }
+                    }
             MediaPosterCard(
                 item = item,
                 onClick = { onSelectItem(item) },
-                modifier = if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+                modifier = cardModifier,
             )
         }
     }

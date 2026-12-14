@@ -15,6 +15,7 @@ import dev.odindeck.launcher.ui.home.HomeScreen
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.systems.SystemsScreen
+import dev.odindeck.launcher.ui.xr.SpatialMediaStage
 import dev.odindeck.launcher.ui.xr.XrCarouselItem
 import dev.odindeck.launcher.ui.xr.XrHomeCategory
 import dev.odindeck.launcher.ui.xr.XrSpatialCarouselActions
@@ -182,7 +183,16 @@ private fun TabRootStage(
                 )
             }
         ConsoleTab.MEDIA ->
-            SpatialGlassIfActive(spatial3dActive) {
+            if (spatial3dActive) {
+                SpatialMediaStage(
+                    navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
+                    gridColumns = state.effectiveGridColumns,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
+                )
+            } else {
                 MediaStage(
                     navState = navState,
                     filterEditingFieldKey = state.filterEditingFieldKey,
