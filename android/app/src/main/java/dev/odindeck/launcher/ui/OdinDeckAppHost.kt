@@ -176,9 +176,10 @@ private fun OdinDeckLoadedHost(
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val (activePlaybackPlan, activePlaybackItem) = collectActiveJellyfinPlayback(deps.jellyfinViewModel)
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
+    val navStateStore = deps.launcherViewModel.companionRuntime.navStateStore
     var navState by rememberSaveable(stateSaver = ConsoleNavStateSaver) {
         val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds)
-        mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs))
+        mutableStateOf(navStateStore.resolveOrInit { ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs) })
     }
     var modalState by remember { mutableStateOf(HostModalState()) }
     var fromPcStream by remember { mutableStateOf(false) }
@@ -198,13 +199,15 @@ private fun OdinDeckLoadedHost(
         )
     val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, recoveryCount)
     val shellState = collectShellUiState(navState, prefs, effectiveModalState, settingsFocusState, filterEditingFieldKey, trackedDeps)
+    val applyNav: (ConsoleNavState) -> Unit = { updated ->
+        navState = updated
+        navStateStore.update(updated)
+    }
     LaunchedEffect(shellState.visibleTabs) {
-        ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) navState = it }
+        ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) applyNav(it) }
     }
     LaunchedEffect(openGpuDriverEvents) {
-        openGpuDriverEvents.collect {
-            navState = ConsoleNavReducer.openGpuDriverManager(navState)
-        }
+        openGpuDriverEvents.collect { applyNav(ConsoleNavReducer.openGpuDriverManager(navState)) }
     }
     val setters =
         remember {
@@ -215,7 +218,7 @@ private fun OdinDeckLoadedHost(
                         focusedPlatform = null
                         focusedApp = null
                     }
-                    navState = updated
+                    applyNav(updated)
                 },
                 onModalChanged = { modalState = it },
                 onSettingsFocusChanged = { settingsFocusState = it },
@@ -357,7 +360,8 @@ private fun OdinDeckShell(
                         spatial3dActive,
                     )
                 }
-                ShellHintBar(navState, state, prefs, spatial3dActive, cb.onGamepadAction)
+                val mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state
+                ShellHintBar(navState, state, prefs, spatial3dActive, mediaStateFlow, cb.onGamepadAction)
             }
             ShellOverlays(
                 state = state,
@@ -410,7 +414,7 @@ private fun HostJellyfinPlayerOverlay(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .sbsDepthPlane(SbsDepthPlane.BACKDROP)
+                        .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
                         .background(Color.Black),
             )
             Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
@@ -452,12 +456,14 @@ private fun ShellHintBar(
     state: ShellUiState,
     prefs: LauncherPreferences,
     spatial3dActive: Boolean,
+    mediaStateFlow: kotlinx.coroutines.flow.StateFlow<dev.odindeck.launcher.core.media.MediaSessionSnapshot>?,
     onGamepadAction: (GamepadAction) -> Unit,
 ) {
     val hasPhysicalGamepad = rememberHasPhysicalGamepad()
     if (shouldShowHintBar(navState, spatial3dActive) &&
         shouldShowGamepadHintBar(prefs.hideControlHintsWithGamepad, hasPhysicalGamepad)
     ) {
+        val hasActiveMedia = mediaStateFlow?.collectAsStateWithLifecycle()?.value?.activeSession != null
         val hintLayout =
             resolveHintBarLayout(
                 navState = navState,
@@ -465,7 +471,12 @@ private fun ShellHintBar(
                 filterEditingFieldKey = state.filterEditingFieldKey,
                 hasDownloads = state.hasDownloadTasks,
             )
-        GamepadHintBar(state.swapNintendoButtons, hintLayout, onGamepadAction)
+        GamepadHintBar(
+            swapNintendoButtons = state.swapNintendoButtons,
+            layout = hintLayout,
+            onHintAction = onGamepadAction,
+            hasActiveMedia = hasActiveMedia,
+        )
     }
 }
 

@@ -72,10 +72,12 @@ fun JellyfinPlayerOverlay(
     val controller = rememberJellyfinPlayerController(context, plan, jellyfinViewModel)
     var hudVisible by remember { mutableStateOf(true) }
     var hudInteractionToken by remember { mutableIntStateOf(0) }
+    var hudWakeEpoch by remember { mutableIntStateOf(0) }
     var showTrackPicker by remember { mutableStateOf(false) }
     val rootFocus = remember { FocusRequester() }
 
     val bumpHud: () -> Unit = {
+        if (!hudVisible) hudWakeEpoch += 1
         hudVisible = true
         hudInteractionToken += 1
     }
@@ -134,11 +136,12 @@ fun JellyfinPlayerOverlay(
         controller = controller,
         item = item,
         uiState = uiState,
-        flags = PlayerOverlayUiFlags(hudVisible, showTrackPicker, prevEpisode != null, nextEpisode != null),
+        flags = PlayerOverlayUiFlags(hudVisible, showTrackPicker, prevEpisode != null, nextEpisode != null, hudWakeEpoch),
         rootFocus = rootFocus,
         hudCallbacks = hudCallbacks,
         onTapSurface = {
             if (!showTrackPicker) {
+                if (!hudVisible) hudWakeEpoch += 1
                 hudVisible = !hudVisible
                 if (hudVisible) hudInteractionToken += 1
             }
@@ -224,6 +227,7 @@ private data class PlayerOverlayUiFlags(
     val showTrackPicker: Boolean,
     val hasPrevEpisode: Boolean,
     val hasNextEpisode: Boolean,
+    val hudWakeEpoch: Int = 0,
 )
 
 @Composable
@@ -273,7 +277,14 @@ private fun PlayerOverlayContent(
             modifier = Modifier.fillMaxSize(),
         )
         AnimatedVisibility(visible = flags.hudVisible && !flags.showTrackPicker, enter = fadeIn(), exit = fadeOut()) {
-            JellyfinPlayerHud(item, uiState, flags.hasPrevEpisode, flags.hasNextEpisode, hudCallbacks)
+            JellyfinPlayerHud(
+                item = item,
+                uiState = uiState,
+                hasPrevEpisode = flags.hasPrevEpisode,
+                hasNextEpisode = flags.hasNextEpisode,
+                callbacks = hudCallbacks,
+                hudWakeEpoch = flags.hudWakeEpoch,
+            )
         }
         if (flags.showTrackPicker) {
             JellyfinTrackPickerModal(
@@ -417,6 +428,10 @@ private fun handleDirectionalOrConfirmKey(
         }
         KeyEvent.KEYCODE_DPAD_RIGHT -> {
             if (isDown) callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS)
+            true
+        }
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+            if (firstDown) onShowHud()
             true
         }
         else -> {

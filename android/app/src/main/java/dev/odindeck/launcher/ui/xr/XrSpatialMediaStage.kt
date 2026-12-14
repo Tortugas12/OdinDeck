@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,6 +51,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -65,6 +68,7 @@ import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleGlassPill
+import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
 import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -82,7 +86,6 @@ import dev.odindeck.launcher.ui.jellyfin.extractMediaGenres
 import kotlin.math.roundToInt
 import android.view.KeyEvent as AndroidKeyEvent
 
-private val SpatialMediaCardBg = Color(0xFF141A26)
 private val PosterWidthDp = 156.dp
 private val PosterHeightDp = 228.dp
 private val RibbonRowPitchDp = 278.dp
@@ -302,7 +305,7 @@ private fun SpatialMediaConnectedContent(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-        SpatialMediaOverlays(model = overlayModel, deps = deps, onUpdateFilterEditing = onUpdateFilterEditing)
+        SpatialMediaOverlays(overlayModel, deps, onUpdateFilterEditing) { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) }
     }
 }
 
@@ -366,6 +369,7 @@ private fun SpatialMediaOverlays(
     model: SpatialMediaOverlayModel,
     deps: HostDeps,
     onUpdateFilterEditing: (String?) -> Unit,
+    onDismissFilterBar: () -> Unit,
 ) {
     val jellyfinVm = deps.jellyfinViewModel
     if (model.showFilterBar) {
@@ -373,9 +377,19 @@ private fun SpatialMediaOverlays(
             Box(
                 modifier =
                     Modifier
+                        .fillMaxSize()
+                        .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
+                        .background(ConsoleGlassTokens.ScrimColor)
+                        .pointerInput(Unit) { detectTapGestures { onDismissFilterBar() } }
+                        .focusProperties { canFocus = false },
+            )
+            Box(
+                modifier =
+                    Modifier
                         .align(Alignment.TopCenter)
                         .padding(start = 48.dp, top = 64.dp, end = 48.dp)
-                        .sbsDepthPlane(SbsDepthPlane.OVERLAY),
+                        .sbsDepthPlane(SbsDepthPlane.OVERLAY)
+                        .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 MediaFilterBar(
                     filter = model.filterState,
@@ -553,10 +567,11 @@ private fun SpatialMediaPosterRibbon(
                 modifier = Modifier.fillMaxWidth().offset { IntOffset(0, (scrollPx + rowIdx * rowPitchPx).roundToInt()) },
                 horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
             ) {
+                val effectiveFocusedRow = if (headerFocused) -1 else focusedRow
                 rows[rowIdx].forEachIndexed { colIdx, item ->
                     val globalIdx = rowIdx * columns + colIdx
                     val isFocused = !headerFocused && globalIdx == focusedIndex
-                    SpatialMediaPosterTile(item, rowIdx, focusedRow, isFocused) { onClickItem(globalIdx, item) }
+                    SpatialMediaPosterTile(item, rowIdx, effectiveFocusedRow, isFocused) { onClickItem(globalIdx, item) }
                 }
             }
         }
@@ -636,7 +651,7 @@ private fun SpatialMediaPosterBox(
             Modifier
                 .size(PosterWidthDp, PosterHeightDp)
                 .clip(shape)
-                .background(SpatialMediaCardBg)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .then(borderMod),
     ) {
         if (item.primaryImageUrl != null) {

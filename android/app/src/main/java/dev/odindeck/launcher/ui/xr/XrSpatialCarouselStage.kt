@@ -50,7 +50,6 @@ import kotlin.math.roundToInt
 
 private val CarouselCardSize = 248.dp
 private val CarouselCardSpacing = 296.dp
-private val CarouselCardBg = Color(0xFF141A26)
 
 @Composable
 fun XrSpatialCarouselStage(
@@ -184,7 +183,7 @@ private fun CarouselCard(
                     cameraDistance = cameraDist
                 }.size(CarouselCardSize)
                 .clip(shape)
-                .background(CarouselCardBg)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(border, shape)
                 .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

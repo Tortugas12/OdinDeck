@@ -52,9 +52,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-private val HudPillContainerColor = Color(0xCC111622)
 private val HudBadgeColor = Color(0x3340C4FF)
-private val CategoryPillContainerColor = Color(0xB80E1420)
 private const val CLOCK_REFRESH_INTERVAL_MS = 30_000L
 private const val XR_HUD_MAX_VISIBLE_TABS = 5
 
@@ -92,7 +90,7 @@ fun XrSpatialHudPill(
                     .graphicsLayer { alpha = animatedAlpha }
                     .height(48.dp)
                     .clip(pillShape)
-                    .background(HudPillContainerColor)
+                    .background(ConsoleGlassTokens.surfaceColor())
                     .border(BorderStroke(1.dp, borderColor), pillShape)
                     .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -156,7 +154,7 @@ fun XrHomeCategoryPillRow(
             modifier
                 .sbsDepthPlane(SbsDepthPlane.FOCUSED_ROW)
                 .clip(rowShape)
-                .background(CategoryPillContainerColor)
+                .background(ConsoleGlassTokens.pillSurfaceColor())
                 .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)), rowShape)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

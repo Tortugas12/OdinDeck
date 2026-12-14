@@ -157,6 +157,7 @@ class CompanionRuntime
         val companionOverlayController: CompanionReturnOverlayController,
         val pcInputDispatcher: PcInputDispatcher,
         val mediaController: CompanionMediaController,
+        val navStateStore: dev.odindeck.launcher.ui.ConsoleNavStateStore,
     )
 
 @Singleton
@@ -712,14 +713,23 @@ internal class ExternalMainHost(
         displayId: Int,
         activity: Activity? = null,
     ) {
-        if (activity == null || activeActivityRef?.get() === activity) {
-            activeActivityRef = null
+        val currentTrackedDisplayId = activeActivityDisplayId
+        val matchesTrackedDisplay = currentTrackedDisplayId == null || currentTrackedDisplayId == displayId
+        val matchesTrackedActivity =
+            activity == null || activeActivityRef?.get() == null || activeActivityRef?.get() === activity
+        if (!matchesTrackedDisplay || !matchesTrackedActivity) {
+            return
         }
-        if (activeActivityDisplayId == displayId) {
-            activeActivityDisplayId = null
-        }
-        sessionBus.updateState {
-            if (!it.isExternalMainActivityShowing) it else it.copy(isExternalMainActivityShowing = false)
+        activeActivityRef = null
+        activeActivityDisplayId = null
+        sessionBus.updateState { current ->
+            val matchesActiveExternal =
+                current.activeExternalDisplayId == null || current.activeExternalDisplayId == displayId
+            if (!matchesActiveExternal || !current.isExternalMainActivityShowing) {
+                current
+            } else {
+                current.copy(isExternalMainActivityShowing = false)
+            }
         }
     }
 
@@ -927,11 +937,20 @@ private fun CompanionDisplayState.withExternalDisplay(
     prefs: LauncherPreferences,
 ): CompanionDisplayState {
     val externalId = inventory.selectedExternal?.descriptor?.displayId
+    val isSbsWide =
+        inventory.selectedExternal?.descriptor?.let { isDoubleWideSbsDisplay(it.widthPx, it.heightPx) } == true
+    val pluginConnected = xrState?.isConnected == true
+    val nextSession3dSbs =
+        if (!pluginConnected) {
+            externalId != null && isSbsWide
+        } else {
+            isSession3dSbsActive
+        }
     return copy(
         activeExternalDisplayId = externalId,
         externalDisplayKind = inventory.externalKind,
-        isExternalDisplaySbsWide =
-            inventory.selectedExternal?.descriptor?.let { isDoubleWideSbsDisplay(it.widthPx, it.heightPx) } == true,
+        isExternalDisplaySbsWide = isSbsWide,
+        isSession3dSbsActive = nextSession3dSbs,
         handheldExternalMode =
             if (prefs.handheldExternalScreenMode == LauncherPreferences.HANDHELD_MODE_OLED_BLACKOUT) {
                 HandheldExternalMode.OLED_BLACKOUT

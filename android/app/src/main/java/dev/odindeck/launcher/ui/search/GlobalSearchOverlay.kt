@@ -324,8 +324,17 @@ private fun GlobalSearchResultRow(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) else null,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focused = it.isFocused }
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = 12.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

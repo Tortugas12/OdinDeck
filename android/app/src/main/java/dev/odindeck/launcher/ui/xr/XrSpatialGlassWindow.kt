@@ -35,9 +35,8 @@ import coil3.compose.AsyncImage
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleGlassOverlayCard
+import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
-
-private val EmptyGlassSurface = Color(0xCC111622)
 
 @Composable
 fun XrSpatialGlassWindow(
@@ -116,7 +115,7 @@ internal fun SpatialEmptyGlassCard(
             modifier
                 .sbsDepthPlane(SbsDepthPlane.BACKGROUND_ROWS)
                 .clip(shape)
-                .background(EmptyGlassSurface)
+                .background(ConsoleGlassTokens.surfaceColor())
                 .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)), shape)
                 .padding(horizontal = 28.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -152,7 +151,7 @@ internal fun XmbLeftAnchorCard(
                     rotationY = 8f
                     cameraDistance = 12f * density.density
                 }.clip(shape)
-                .background(EmptyGlassSurface)
+                .background(ConsoleGlassTokens.surfaceColor())
                 .border(BorderStroke(1.dp, borderColor), shape)
                 .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

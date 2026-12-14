@@ -62,9 +62,14 @@ internal fun reconcileSession3dSbsActive(
     plugin3dSbsActive: Boolean,
     hasExternalDisplay: Boolean,
     isExternalDisplaySbsWide: Boolean,
+    pluginConnected: Boolean = true,
 ): Boolean =
     if (hasExternalDisplay) {
-        plugin3dSbsActive && isExternalDisplaySbsWide
+        if (pluginConnected) {
+            plugin3dSbsActive && isExternalDisplaySbsWide
+        } else {
+            isExternalDisplaySbsWide
+        }
     } else {
         plugin3dSbsActive
     }
@@ -122,6 +127,7 @@ class XrSessionController
                                     plugin3dSbsActive = state?.is3dSbsActive == true,
                                     hasExternalDisplay = current.activeExternalDisplayId != null,
                                     isExternalDisplaySbsWide = current.isExternalDisplaySbsWide,
+                                    pluginConnected = nowConnected,
                                 )
                             current.copy(
                                 xrState = state,
@@ -194,7 +200,19 @@ class XrSessionController
                     .distinctUntilChanged()
                     .collect { (displayInfo, xrConnected) ->
                         val (isSbsWide, hasActiveGame, hasExternal) = displayInfo
-                        if (!xrConnected || !hasExternal || hasActiveGame) return@collect
+                        if (!hasExternal) {
+                            if (!xrConnected && sessionBus.state.value.isSession3dSbsActive) {
+                                sessionBus.updateState { it.copy(isSession3dSbsActive = false) }
+                            }
+                            return@collect
+                        }
+                        if (hasActiveGame) return@collect
+                        if (!xrConnected) {
+                            if (sessionBus.state.value.isSession3dSbsActive != isSbsWide) {
+                                sessionBus.updateState { it.copy(isSession3dSbsActive = isSbsWide) }
+                            }
+                            return@collect
+                        }
                         if (isSbsWide) sbsSwitchPendingUntilMs = 0L
                         val isPending = System.currentTimeMillis() < sbsSwitchPendingUntilMs
                         if (!isPending && sessionBus.state.value.isSession3dSbsActive != isSbsWide) {

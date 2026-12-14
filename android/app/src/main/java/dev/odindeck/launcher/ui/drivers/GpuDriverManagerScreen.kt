@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
@@ -28,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.filterGpuDriverReleases
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import java.util.Locale
 
 @Composable
@@ -65,6 +69,13 @@ fun GpuDriverManagerScreen(
         }
 
     val largeFontScale = LocalDensity.current.fontScale > 1.1f
+    val hasModalOpen = state.pendingTargetPickerRelease != null || state.pendingSafHandoff != null || state.showFeedsEditor
+    val primaryFocus = remember { FocusRequester() }
+    RequestInitialFocus(
+        focusRequester = primaryFocus,
+        key = "gpu_driver_manager:${visibleReleases.isNotEmpty()}",
+        enabled = !hasModalOpen,
+    )
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -74,7 +85,11 @@ fun GpuDriverManagerScreen(
                     .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
                     .padding(top = ConsoleScreenChrome.ScreenTopPadding),
         ) {
-            DriverHeaderSection(actions = actions, largeFontScale = largeFontScale)
+            DriverHeaderSection(
+                actions = actions,
+                largeFontScale = largeFontScale,
+                refreshFocusRequester = if (visibleReleases.isEmpty()) primaryFocus else null,
+            )
             Spacer(Modifier.height(10.dp))
             GpuDetectionBanner(state.hardware, state.hasPrivilegedAccess, state.rateLimited)
             Spacer(Modifier.height(10.dp))
@@ -92,6 +107,7 @@ fun GpuDriverManagerScreen(
                 releases = visibleReleases,
                 installHistory = state.installHistory,
                 busyReleaseId = state.busyReleaseId,
+                firstReleaseFocus = if (visibleReleases.isNotEmpty()) primaryFocus else null,
                 actions = actions,
             )
         }
@@ -131,6 +147,7 @@ fun GpuDriverManagerScreen(
 private fun DriverHeaderSection(
     actions: GpuDriverActions,
     largeFontScale: Boolean,
+    refreshFocusRequester: FocusRequester?,
 ) {
     ConsoleTabHeader(
         title = "GPU Driver Manager",
@@ -144,6 +161,7 @@ private fun DriverHeaderSection(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = "Refresh Drivers",
                 onClick = actions.onRefresh,
+                modifier = refreshFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
             )
         },
     )
@@ -245,6 +263,7 @@ private fun DriverReleaseList(
     releases: List<GpuDriverRelease>,
     installHistory: List<GpuDriverInstallRecord>,
     busyReleaseId: String?,
+    firstReleaseFocus: FocusRequester?,
     actions: GpuDriverActions,
 ) {
     if (releases.isEmpty()) {
@@ -260,12 +279,13 @@ private fun DriverReleaseList(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        items(releases, key = { it.id }) { release ->
+        itemsIndexed(releases, key = { _, release -> release.id }) { index, release ->
             val record = installHistory.firstOrNull { it.releaseId == release.id }
             DriverReleaseCard(
                 release = release,
                 installedRecord = record,
                 isBusy = busyReleaseId == release.id,
+                primaryFocusRequester = if (index == 0) firstReleaseFocus else null,
                 onDownloadOnly = { actions.onDownloadOnly(release) },
                 onInstall = { actions.onRequestInstall(release) },
                 onUninstall = { record?.let(actions.onUninstallRecord) },
@@ -280,6 +300,7 @@ private fun DriverReleaseCard(
     release: GpuDriverRelease,
     installedRecord: GpuDriverInstallRecord?,
     isBusy: Boolean,
+    primaryFocusRequester: FocusRequester?,
     onDownloadOnly: () -> Unit,
     onInstall: () -> Unit,
     onUninstall: () -> Unit,
@@ -327,7 +348,7 @@ private fun DriverReleaseCard(
                 ConsoleOutlinedButton(onClick = onDownloadOnly, enabled = !isBusy) {
                     Text("Download")
                 }
-                ConsoleButton(onClick = onInstall, enabled = !isBusy) {
+                ConsoleButton(onClick = onInstall, enabled = !isBusy, focusRequester = primaryFocusRequester) {
                     Text(if (isBusy) "Working..." else "Install")
                 }
             }

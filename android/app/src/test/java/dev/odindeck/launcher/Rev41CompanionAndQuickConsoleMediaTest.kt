@@ -1,9 +1,9 @@
 package dev.odindeck.launcher
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Forward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
@@ -198,7 +198,7 @@ class Rev41CompanionAndQuickConsoleMediaTest {
     fun `resolveSkipIcons maps 10, 30, and 15 or 60 to matching replay and forward icons`() {
         assertEquals(Icons.Rounded.Replay10 to Icons.Rounded.Forward10, resolveSkipIcons(10))
         assertEquals(Icons.Rounded.Replay30 to Icons.Rounded.Forward30, resolveSkipIcons(30))
-        assertEquals(Icons.Rounded.Replay to Icons.AutoMirrored.Rounded.Forward, resolveSkipIcons(15))
-        assertEquals(Icons.Rounded.Replay to Icons.AutoMirrored.Rounded.Forward, resolveSkipIcons(60))
+        assertEquals(Icons.Rounded.Replay to Icons.Rounded.Refresh, resolveSkipIcons(15))
+        assertEquals(Icons.Rounded.Replay to Icons.Rounded.Refresh, resolveSkipIcons(60))
     }
 }

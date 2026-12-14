@@ -76,6 +76,7 @@ import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -124,6 +125,7 @@ fun BoxScope.QuickConsoleDrawer(
     isCompanionBlackedOut: Boolean = false,
     hasExternalDisplay: Boolean = false,
     handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
+    xrUiState: QuickConsoleXrUiState? = null,
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
 ) {
@@ -148,7 +150,7 @@ fun BoxScope.QuickConsoleDrawer(
             if (canReceiveFocus) acquireFocusWithRetry(firstFocus, inputModeManager)
         }
         LaunchedEffect(overlayRecoveryEpoch) {
-            if (canReceiveFocus && overlayRecoveryEpoch > 0 && !drawerHasFocus) {
+            if (shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, drawerHasFocus)) {
                 acquireFocusWithRetry(firstFocus, inputModeManager)
             }
         }
@@ -174,6 +176,7 @@ fun BoxScope.QuickConsoleDrawer(
                         isCompanionBlackedOut = isCompanionBlackedOut,
                         hasExternalDisplay = hasExternalDisplay,
                         handheldExternalMode = handheldExternalMode,
+                        xrUiState = xrUiState,
                         allowRootHardware = allowRootHardware,
                         telemetry = telemetry,
                     ),
@@ -197,6 +200,7 @@ internal data class QuickDrawerShellInputs(
     val isCompanionBlackedOut: Boolean,
     val hasExternalDisplay: Boolean,
     val handheldExternalMode: HandheldExternalMode,
+    val xrUiState: QuickConsoleXrUiState? = null,
     val allowRootHardware: Boolean,
     val telemetry: DeviceTelemetrySnapshot?,
 )
@@ -277,6 +281,7 @@ private fun QuickDrawerSinglePane(
     val sections =
         resolveQuickConsoleSections(
             isScraping = effectiveScrape.isRunning,
+            showXrControls = ui.xrUiState != null,
             showPcStreaming = showPcStreaming,
             showDisplays = showDisplays,
         )
@@ -373,6 +378,16 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 callbacks = callbacks,
             )
+        QuickConsoleSection.XR_CONTROLS ->
+            ui.xrUiState?.let { xrUi ->
+                QuickConsoleXrSection(
+                    ui = xrUi,
+                    onCommand = callbacks.onXrCommand,
+                    onToggleUltraWide = callbacks.onToggleUltraWide,
+                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
+                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
+                )
+            }
         QuickConsoleSection.PC_STREAMING ->
             QuickConsolePcStreamingCard(
                 showWakePc = showWakePc,
@@ -393,9 +408,7 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 onLastFocused = onLastFocused,
             )
-        QuickConsoleSection.XR_CONTROLS,
-        QuickConsoleSection.MEDIA_NOW_PLAYING,
-        -> Unit
+        QuickConsoleSection.MEDIA_NOW_PLAYING -> Unit
     }
 }
 

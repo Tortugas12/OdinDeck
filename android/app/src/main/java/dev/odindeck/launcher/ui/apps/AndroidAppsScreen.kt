@@ -104,6 +104,7 @@ fun AppDrawerContent(
     onRequestAppOptions: ((InstalledAppItem) -> Unit)? = null,
     onDismissExternalMenu: () -> Unit = {},
     initialFocusRequester: FocusRequester? = null,
+    renderOptionsDialogInline: Boolean = true,
 ) {
     var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var showHidden by remember { mutableStateOf(false) }
@@ -168,7 +169,7 @@ fun AppDrawerContent(
                 }
             }
             Text(
-                text = "A Launch · X Options · Select Close",
+                text = "A Launch · X Options · L3 / B Close",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -177,22 +178,13 @@ fun AppDrawerContent(
             )
         }
 
-        activeMenuApp?.let { target ->
+        if (renderOptionsDialogInline && activeMenuApp != null) {
             AppOptionsDialog(
-                app = target,
+                app = activeMenuApp,
                 onDismiss = closeOptions,
-                onTogglePin = {
-                    actions.onTogglePin(target.packageName)
-                    closeOptions()
-                },
-                onToggleHidden = {
-                    actions.onToggleHidden(target.packageName)
-                    closeOptions()
-                },
-                onSelectCategory = { category ->
-                    actions.onSetCategory(target.packageName, category)
-                    closeOptions()
-                },
+                onTogglePin = { actions.onTogglePin(activeMenuApp.packageName).also { closeOptions() } },
+                onToggleHidden = { actions.onToggleHidden(activeMenuApp.packageName).also { closeOptions() } },
+                onSelectCategory = { cat -> actions.onSetCategory(activeMenuApp.packageName, cat).also { closeOptions() } },
             )
         }
     }
@@ -500,7 +492,7 @@ fun AppIconBadge(
 }
 
 @Composable
-private fun AppOptionsDialog(
+internal fun AppOptionsDialog(
     app: InstalledAppItem,
     onDismiss: () -> Unit,
     onTogglePin: () -> Unit,

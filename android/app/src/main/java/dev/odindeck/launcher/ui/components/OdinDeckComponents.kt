@@ -70,7 +70,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
-import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.GamepadHintBarLayout
@@ -306,7 +305,7 @@ private fun SquareTileArtwork(
             } else {
                 PlaceholderCoverArt(game = game, alpha = visual.alpha)
             }
-            TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
+            TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge, isFocused = isFocused)
         }
     }
 }
@@ -359,8 +358,10 @@ private fun PlaceholderCoverArt(
 private fun TileOverlayBadges(
     game: GameItem,
     showCloudBadge: Boolean,
+    isFocused: Boolean = false,
 ) {
-    Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        val compactBadges = maxWidth < 160.dp && !isFocused
         TileTopStartBadges(game = game, modifier = Modifier.align(Alignment.TopStart))
         TileTopEndBadges(
             game = game,
@@ -369,6 +370,7 @@ private fun TileOverlayBadges(
         )
         TileBottomOverlayRow(
             game = game,
+            compactPlaytime = compactBadges,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
         )
     }
@@ -414,6 +416,7 @@ private fun TileTopEndBadges(
 @Composable
 private fun TileBottomOverlayRow(
     game: GameItem,
+    compactPlaytime: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val hasPlaytime = game.playtimeSeconds > 0L
@@ -431,7 +434,7 @@ private fun TileBottomOverlayRow(
                 modifier = Modifier.weight(1f, fill = false),
             ) {
                 Text(
-                    text = ParsingUtils.formatPlaytime(game.playtimeSeconds),
+                    text = formatTilePlaytime(game.playtimeSeconds, compact = compactPlaytime),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
@@ -555,7 +558,7 @@ fun SystemIconTile(
         animationSpec = OdinDeckMotion.focusScaleSpring,
         label = "sys_tile_scale",
     )
-    val cornerRadius = ConsoleScreenChrome.TileCornerRadius
+    val cornerRadius = pack.cardCornerRadiusDp.dp
     val iconSlug = platform.fsSlug.ifBlank { platform.slug }
     val countText =
         if (platform.installedCount == platform.romCount) {
@@ -720,10 +723,23 @@ fun GamepadHintBar(
     layout: GamepadHintBarLayout,
     onHintAction: (GamepadAction) -> Unit = {},
     modifier: Modifier = Modifier,
+    hasActiveMedia: Boolean = false,
 ) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val fontScale = LocalDensity.current.fontScale
-    val maxContextualHints = resolveContextualHintBudget(screenWidthDp, fontScale)
+    val visibleRightPinned =
+        resolveRightPinnedHints(
+            rightPinned = layout.rightPinned,
+            screenWidthDp = screenWidthDp,
+            fontScale = fontScale,
+            hasActiveMedia = hasActiveMedia,
+        )
+    val maxContextualHints =
+        resolveContextualHintBudgetForPinned(
+            screenWidthDp = screenWidthDp,
+            fontScale = fontScale,
+            pinnedCount = layout.leftPinned.size + visibleRightPinned.size,
+        )
     val visibleContextual = resolveVisibleContextualHints(layout.contextual, maxContextualHints)
     Surface(
         color = ConsoleGlassTokens.surfaceColor(),
@@ -767,12 +783,12 @@ fun GamepadHintBar(
                     GamepadHintItem(hint, swapNintendoButtons, onHintAction)
                 }
             }
-            if (layout.rightPinned.isNotEmpty()) {
+            if (visibleRightPinned.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    layout.rightPinned.forEach { hint ->
+                    visibleRightPinned.forEach { hint ->
                         GamepadHintItem(hint, swapNintendoButtons, onHintAction)
                     }
                 }

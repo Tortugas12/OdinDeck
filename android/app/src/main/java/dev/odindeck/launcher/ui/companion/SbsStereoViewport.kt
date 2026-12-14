@@ -56,7 +56,7 @@ internal fun stepSbsDepth(
 val LocalSbsStereoActive = compositionLocalOf { false }
 
 /**
- * Renders a single interactive Compose tree into a 6-plane Full-SBS stereo viewport
+ * Renders a single interactive Compose tree into a 7-plane Full-SBS stereo viewport
  * (left eye + right eye with per-plane symmetric parallax) without duplicating focus nodes.
  */
 @Composable

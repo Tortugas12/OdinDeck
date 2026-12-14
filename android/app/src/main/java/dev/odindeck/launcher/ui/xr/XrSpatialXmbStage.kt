@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,6 +46,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
@@ -61,8 +64,6 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import kotlin.math.roundToInt
-
-private val XmbCardBg = Color(0xFF141A26)
 
 @Composable
 fun XrSpatialXmbStage(
@@ -150,7 +151,6 @@ fun XrSpatialXmbStage(
             SpatialXmbFilterOverlay(
                 state = state,
                 actions = actions,
-                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
     }
@@ -160,18 +160,35 @@ fun XrSpatialXmbStage(
 private fun SpatialXmbFilterOverlay(
     state: XrSpatialXmbState,
     actions: XrSpatialXmbActions,
-    modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.padding(start = 48.dp, top = 64.dp, end = 48.dp).sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
-        UnifiedFilterBar(
-            filter = state.filter,
-            onFilterChange = actions.onFilterChange,
-            collections = state.collections,
-            onManageCollections = actions.onManageCollections,
-            activeEditingFieldKey = state.activeFilterEditingFieldKey,
-            onRequestEditField = actions.onFilterEditingFieldChange,
-            isActiveLayer = state.isFilterBarActiveLayer,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
+                    .background(dev.odindeck.launcher.ui.components.ConsoleGlassTokens.ScrimColor)
+                    .pointerInput(Unit) { detectTapGestures { actions.onToggleFilterBar() } }
+                    .focusProperties { canFocus = false },
         )
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(start = 48.dp, top = 64.dp, end = 48.dp)
+                    .sbsDepthPlane(SbsDepthPlane.OVERLAY)
+                    .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            UnifiedFilterBar(
+                filter = state.filter,
+                onFilterChange = actions.onFilterChange,
+                collections = state.collections,
+                onManageCollections = actions.onManageCollections,
+                activeEditingFieldKey = state.activeFilterEditingFieldKey,
+                onRequestEditField = actions.onFilterEditingFieldChange,
+                isActiveLayer = state.isFilterBarActiveLayer,
+            )
+        }
     }
 }
 
@@ -315,7 +332,7 @@ private fun XmbGameTile(
             Modifier
                 .size(cardSize)
                 .clip(shape)
-                .background(XmbCardBg)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(border, shape),
             contentAlignment = Alignment.Center,
         ) {

@@ -283,6 +283,20 @@ private fun LibraryHeaderActions(
     )
 }
 
+internal fun resolveVisibleFocusTargetIndex(
+    preferredIndex: Int,
+    visibleIndices: List<Int>,
+    firstVisibleIndex: Int,
+    itemCount: Int,
+): Int {
+    if (itemCount <= 0) return -1
+    val clampedPreferred = preferredIndex.coerceIn(0, itemCount - 1)
+    if (visibleIndices.isEmpty()) return clampedPreferred
+    if (clampedPreferred in visibleIndices) return clampedPreferred
+    return visibleIndices.firstOrNull { it in 0 until itemCount }
+        ?: firstVisibleIndex.coerceIn(0, itemCount - 1)
+}
+
 @Composable
 private fun LibraryGamesGrid(
     screenKey: String,
@@ -313,10 +327,17 @@ private fun LibraryGamesGrid(
         }
     }
     val gameIds = remember(games) { games.map { it.id } }
-    val targetIndex =
+    val preferredIndex =
         remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
             focusMemory.resolveTargetIndex(screenKey, gameIds)
         }
+    val targetIndex =
+        resolveVisibleFocusTargetIndex(
+            preferredIndex = preferredIndex,
+            visibleIndices = gridState.layoutInfo.visibleItemsInfo.map { it.index },
+            firstVisibleIndex = gridState.firstVisibleItemIndex,
+            itemCount = games.size,
+        )
     val initialFocus = remember(screenKey) { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
@@ -378,10 +399,17 @@ private fun LibrarySingleRowCarousel(
         }
     }
     val gameIds = remember(games) { games.map { it.id } }
-    val targetIndex =
+    val preferredIndex =
         remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
             focusMemory.resolveTargetIndex(screenKey, gameIds)
         }
+    val targetIndex =
+        resolveVisibleFocusTargetIndex(
+            preferredIndex = preferredIndex,
+            visibleIndices = rowState.layoutInfo.visibleItemsInfo.map { it.index },
+            firstVisibleIndex = rowState.firstVisibleItemIndex,
+            itemCount = games.size,
+        )
     val initialFocus = remember(screenKey) { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,

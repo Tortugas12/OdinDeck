@@ -83,7 +83,7 @@ internal fun ShellOverlays(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .sbsDepthPlane(SbsDepthPlane.BACKDROP)
+                        .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
                         .background(ConsoleGlassTokens.ScrimColor)
                         .pointerInput(Unit) { detectTapGestures { onDismissDrawers() } }
                         .focusProperties { canFocus = false },
@@ -258,6 +258,24 @@ private fun HostDialogOverlays(
     state.modalState.editingPlatform?.let { target ->
         HostSystemIconActionDialog(target, prefs, deps, onDismissModal)
     }
+    state.modalState.menuApp?.let { target ->
+        HostAppOptionsDialog(target, deps) { onUpdateModal(state.modalState.copy(menuApp = null)) }
+    }
+}
+
+@Composable
+private fun HostAppOptionsDialog(
+    target: InstalledAppItem,
+    deps: HostDeps,
+    onDismiss: () -> Unit,
+) {
+    dev.odindeck.launcher.ui.apps.AppOptionsDialog(
+        app = target,
+        onDismiss = onDismiss,
+        onTogglePin = { deps.settingsViewModel.updateAppMetadata(target.packageName, togglePin = true).also { onDismiss() } },
+        onToggleHidden = { deps.settingsViewModel.updateAppMetadata(target.packageName, toggleHidden = true).also { onDismiss() } },
+        onSelectCategory = { cat -> deps.settingsViewModel.updateAppMetadata(target.packageName, category = cat).also { onDismiss() } },
+    )
 }
 
 @Composable
@@ -339,6 +357,8 @@ private data class QuickDrawerCompanionSlice(
     val hasExternalDisplay: Boolean = false,
     val handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
     val connectedXrState: XrDeviceStateDto? = null,
+    val xrGlanceDownEnabled: Boolean = true,
+    val xrSbsUiDepthStep: Int = LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP,
 )
 
 @Composable
@@ -365,11 +385,23 @@ private fun BoxScope.HostQuickDrawerOverlay(
                             hasExternalDisplay = bus.activeExternalDisplayId != null,
                             handheldExternalMode = bus.handheldExternalMode,
                             connectedXrState = bus.xrState?.takeIf { it.isConnected },
+                            xrGlanceDownEnabled = bus.xrGlanceDownEnabled,
+                            xrSbsUiDepthStep = bus.xrSbsUiDepthStep,
                         )
                     }.distinctUntilChanged()
             }.collectAsStateWithLifecycle(initialValue = QuickDrawerCompanionSlice()).value
         } else {
             QuickDrawerCompanionSlice()
+        }
+    val xrUiState =
+        companionSlice.connectedXrState?.let { xrState ->
+            dev.odindeck.launcher.ui.components.QuickConsoleXrUiState(
+                xrState = xrState,
+                ultraWideEnabled = prefs.xrUltraWideModeEnabled,
+                handheldMode = companionSlice.handheldExternalMode,
+                glanceDownEnabled = companionSlice.xrGlanceDownEnabled,
+                sbsDepthStep = companionSlice.xrSbsUiDepthStep,
+            )
         }
     QuickConsoleDrawer(
         visible = state.modalState.showQuickDrawer,
@@ -378,6 +410,7 @@ private fun BoxScope.HostQuickDrawerOverlay(
         isCompanionBlackedOut = companionSlice.isCompanionBlackedOut,
         hasExternalDisplay = companionSlice.hasExternalDisplay || companionSlice.connectedXrState != null,
         handheldExternalMode = companionSlice.handheldExternalMode,
+        xrUiState = xrUiState,
         tailscaleConnected = state.tailscaleConnected,
         quickActions = quickActions,
         scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,

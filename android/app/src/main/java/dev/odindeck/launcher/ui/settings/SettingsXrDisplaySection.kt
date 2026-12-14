@@ -211,6 +211,11 @@ private fun XrWearAndSbsSettingsControls(
                 }
             }
         }
+        if (xrState?.isConnected == true) {
+            ConsoleToggleRow("3D SBS Active (3840×1080)", xrState.is3dSbsActive) { on ->
+                actions.onSet3dSbsActive(on)
+            }
+        }
         ConsoleToggleRow("Default to 3D SBS on Glasses Connect", prefs.xrDefault3dSbsOnConnect) { on ->
             actions.onUpdatePrefs { it.copy(xrDefault3dSbsOnConnect = on) }
         }

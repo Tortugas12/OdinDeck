@@ -64,9 +64,15 @@ fun JellyfinPlayerHud(
     hasNextEpisode: Boolean,
     callbacks: JellyfinPlayerHudCallbacks,
     modifier: Modifier = Modifier,
+    hudWakeEpoch: Int = 0,
 ) {
     val playPauseFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = playPauseFocus, key = item?.id ?: "player_hud", restoreWithStageEpoch = false)
+    RequestInitialFocus(
+        focusRequester = playPauseFocus,
+        key = item?.id ?: "player_hud",
+        restoreWithStageEpoch = false,
+        extraRestoreEpoch = hudWakeEpoch,
+    )
     Box(modifier = modifier.fillMaxSize()) {
         PlayerTopBar(
             item = item,

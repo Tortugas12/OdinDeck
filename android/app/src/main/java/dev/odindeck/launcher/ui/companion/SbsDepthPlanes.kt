@@ -15,10 +15,11 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 
 /**
- * Ordered stereo depth planes for the 6-plane Full-SBS compositor (Plane 0 = farthest, Plane 5 = closest).
+ * Ordered stereo depth planes for the 7-plane Full-SBS compositor (Plane 0 = farthest, Plane 6 = closest).
  */
 enum class SbsDepthPlane(
     internal val disparitiesDp: FloatArray,
@@ -28,6 +29,7 @@ enum class SbsDepthPlane(
     BACKGROUND_ROWS(floatArrayOf(0f, 4f, 6f, 9f)),
     FOCUSED_ROW(floatArrayOf(0f, 7f, 11f, 16f)),
     FOCUSED_GAME(floatArrayOf(0f, 11f, 17f, 24f)),
+    OVERLAY_SCRIM(floatArrayOf(0f, 0f, 0f, 0f)),
     OVERLAY(floatArrayOf(0f, 15f, 23f, 32f)),
 }
 
@@ -173,7 +175,7 @@ private data class SbsDepthPlaneElement(
     override fun create(): SbsDepthPlaneNode = SbsDepthPlaneNode(plane)
 
     override fun update(node: SbsDepthPlaneNode) {
-        node.plane = plane
+        node.updatePlane(plane)
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -190,6 +192,16 @@ private class SbsDepthPlaneNode(
     CompositionLocalConsumerModifierNode {
     private var childCoordinates: LayoutCoordinates? = null
     private var attachedController: SbsStereoLayerController? = null
+
+    fun updatePlane(newPlane: SbsDepthPlane) {
+        if (plane != newPlane) {
+            plane = newPlane
+            attachedController?.releaseNode(this)
+            attachedController = null
+            childCoordinates = null
+            invalidateDraw()
+        }
+    }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         childCoordinates = coordinates
@@ -214,6 +226,12 @@ private class SbsDepthPlaneNode(
             childCoordinates = childCoordinates,
             drawScope = this,
         )
+    }
+
+    override fun onReset() {
+        attachedController?.releaseNode(this)
+        attachedController = null
+        childCoordinates = null
     }
 
     override fun onDetach() {

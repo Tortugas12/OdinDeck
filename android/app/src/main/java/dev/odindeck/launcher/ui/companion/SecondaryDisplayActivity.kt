@@ -434,7 +434,9 @@ internal fun CompanionScreenHost(
         onRetroArchStatus = { retroArchStatus = it },
     )
 
-    OdinDeckTheme(themePack = themePack) {
+    val focusedGame by sessionBus.focusedGame.collectAsStateWithLifecycle()
+    val activeConsoleSlug = state.activeGame?.platformSlug ?: focusedGame?.platformSlug
+    OdinDeckTheme(themePack = themePack, activeConsoleSlug = activeConsoleSlug) {
         val dispatchCommand: (CompanionCommand) -> Unit = { cmd ->
             if (cmd == CompanionCommand.ToggleBlackout && onBlackoutNow != null) {
                 onBlackoutNow()

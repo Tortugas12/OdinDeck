@@ -162,7 +162,7 @@ fun computeCarouselCardPose(
     isFocused: Boolean,
 ): XrCarouselCardPose {
     if (isFocused || offset == 0) {
-        return XrCarouselCardPose(1.12f, 0f, 1f, SbsDepthPlane.FOCUSED_ROW)
+        return XrCarouselCardPose(1.12f, 0f, 1f, SbsDepthPlane.FOCUSED_GAME)
     }
     val absOffset = abs(offset)
     val rotationY = (offset * -16f).coerceIn(-36f, 36f)
