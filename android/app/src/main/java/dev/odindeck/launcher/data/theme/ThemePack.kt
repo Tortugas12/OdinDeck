@@ -949,6 +949,25 @@ class ThemePackRepository {
     companion object {
         val KEY_MEDIA_SKIP_INTERVALS = stringPreferencesKey("media_skip_intervals_by_package")
         val KEY_EDGE_SWIPE_GESTURES = booleanPreferencesKey("edge_swipe_gestures_enabled")
+
+        /**
+         * Resolves an OLED-safe dark [ThemePack] whenever the active user theme is light,
+         * preserving user accent and typography settings so pure-black Companion controls stay
+         * high-contrast across Display 0 and external companion hosts.
+         */
+        fun resolveOledCompanionFallback(themePack: ThemePack): ThemePack =
+            if (themePack.isDark) {
+                themePack
+            } else {
+                BUILTIN_OLED.copy(
+                    accentHex = themePack.accentHex,
+                    secondaryAccentHex = themePack.secondaryAccentHex,
+                    cardCornerRadiusDp = themePack.cardCornerRadiusDp,
+                    platformCardRadiusDp = themePack.platformCardRadiusDp,
+                    gridColumns = themePack.gridColumns,
+                    fontScale = themePack.fontScale,
+                )
+            }
     }
 }
 

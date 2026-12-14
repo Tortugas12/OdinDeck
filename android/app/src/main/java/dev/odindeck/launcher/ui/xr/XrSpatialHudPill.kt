@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -101,7 +101,7 @@ fun XrSpatialHudPill(
                 targetState = activeTab,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.width(340.dp),
+                modifier = Modifier.widthIn(min = 340.dp, max = 440.dp),
                 label = "xr_hud_tab_carousel",
             ) { currentActive ->
                 val slots = resolveCarouselTabSlots(tabs, currentActive, XR_HUD_MAX_VISIBLE_TABS)

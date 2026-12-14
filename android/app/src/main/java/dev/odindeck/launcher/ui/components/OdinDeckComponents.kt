@@ -431,7 +431,6 @@ private fun TileBottomOverlayRow(
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = Color.Black.copy(alpha = 0.74f),
-                modifier = Modifier.weight(1f, fill = false),
             ) {
                 Text(
                     text = formatTilePlaytime(game.playtimeSeconds, compact = compactPlaytime),
@@ -439,12 +438,16 @@ private fun TileBottomOverlayRow(
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         } else {
             Spacer(Modifier.width(0.dp))
+        }
+        if (hasPlaytime && hasRa) {
+            Spacer(Modifier.width(4.dp))
         }
         if (hasRa) {
             Surface(
@@ -468,6 +471,7 @@ private fun TileBottomOverlayRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
