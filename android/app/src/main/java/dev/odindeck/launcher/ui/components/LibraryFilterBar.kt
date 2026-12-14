@@ -14,12 +14,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -86,8 +86,8 @@ fun UnifiedFilterBar(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ConsoleGlassTokens.SurfaceColor,
-        border = BorderStroke(1.dp, ConsoleGlassTokens.BorderBrush),
+        color = ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
         modifier =
             modifier
                 .fillMaxWidth()
@@ -245,7 +245,7 @@ private fun FilterQuickChips(
     ConsoleFilterChip(
         selected = filter.sortMode != SortMode.RECENT,
         onClick = { onFilterChange(filter.copy(sortMode = filter.nextSortMode())) },
-        leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
+        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
         label = { Text(sortLabel(filter.sortMode), maxLines = 1, softWrap = false) },
     )
     ConsoleFilterChip(

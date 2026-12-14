@@ -494,18 +494,12 @@ internal fun LazyListScope.appearanceSettingsItems(
         )
     }
     item(key = "app_themes") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            themes.forEachIndexed { index, pack ->
-                ConsoleSelectableButton(
-                    selected = prefs.activeThemeId == pack.id,
-                    onClick = { actions.onSelectTheme(pack) },
-                    focusRequester = if (index == 0) firstControlFocus else null,
-                ) { Text(pack.name) }
-            }
-        }
+        ThemeSwatchGrid(
+            themes = themes,
+            activeThemeId = prefs.activeThemeId,
+            firstControlFocus = firstControlFocus,
+            onSelectTheme = actions.onSelectTheme,
+        )
     }
     item(key = "app_tile_badge") {
         ConsoleToggleRow(

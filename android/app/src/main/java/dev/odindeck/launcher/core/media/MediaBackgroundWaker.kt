@@ -94,7 +94,7 @@ open class MediaBackgroundWaker
                             }
                         }
                     browser = MediaBrowser(appContext, component, callback, null)
-                    browser?.connect()
+                    browser.connect()
                 }
                 return withTimeoutOrNull(WAKE_TIMEOUT_MS) { result.await() } == true
             } catch (_: Throwable) {

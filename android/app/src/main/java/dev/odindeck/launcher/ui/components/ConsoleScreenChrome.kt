@@ -165,7 +165,7 @@ fun ConsoleHeaderIconButton(
 ) {
     Surface(
         shape = CircleShape,
-        color = ConsoleGlassTokens.PillSurfaceColor,
+        color = ConsoleGlassTokens.pillSurfaceColor(),
         contentColor = Color.White,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         modifier =
@@ -182,7 +182,7 @@ fun ConsoleHeaderIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (tint == Color.Unspecified) ConsoleGlassTokens.CyanAccent else tint,
+                tint = if (tint == Color.Unspecified) ConsoleGlassTokens.primaryAccent() else tint,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -225,9 +225,9 @@ fun ConsoleEmptyStateCard(
         val contentModifier = scrollModifier.padding(horizontal = 16.dp, vertical = verticalPadding)
         Surface(
             shape = RoundedCornerShape(ConsoleScreenChrome.EmptyCardCornerRadius),
-            color = ConsoleGlassTokens.SurfaceColor,
+            color = ConsoleGlassTokens.surfaceColor(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, ConsoleGlassTokens.BorderBrush),
+            border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
         ) {
             Column(

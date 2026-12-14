@@ -13,6 +13,7 @@ internal fun isTailscaleAppInstalled(context: Context): Boolean =
         true
     }.getOrDefault(false)
 
+@Suppress("DEPRECATION")
 internal fun isAnyVpnActive(context: Context): Boolean =
     runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false

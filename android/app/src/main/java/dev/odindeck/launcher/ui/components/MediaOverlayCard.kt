@@ -32,12 +32,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Forward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Forward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -45,17 +45,18 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -156,7 +157,7 @@ internal fun resolveSkipIcons(skipSeconds: Int): Pair<ImageVector, ImageVector> 
     when (skipSeconds) {
         10 -> Icons.Rounded.Replay10 to Icons.Rounded.Forward10
         30 -> Icons.Rounded.Replay30 to Icons.Rounded.Forward30
-        else -> Icons.Rounded.Replay to Icons.Rounded.Forward
+        else -> Icons.Rounded.Replay to Icons.AutoMirrored.Rounded.Forward
     }
 
 @Composable
@@ -418,7 +419,7 @@ private fun MediaSourceSelectorRow(
                     val dotColor =
                         when {
                             pill.isPlaying -> PlayingBadgeGreen
-                            pill.isSelected -> ConsoleGlassTokens.CyanAccent
+                            pill.isSelected -> ConsoleGlassTokens.primaryAccent()
                             else -> Color.White.copy(alpha = 0.35f)
                         }
                     Box(
@@ -445,7 +446,7 @@ private fun MediaSourceSelectorRow(
             modifier = Modifier.focusProperties { down = playPauseFocus },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = ConsoleGlassTokens.CyanAccent)
+            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = ConsoleGlassTokens.primaryAccent())
             Text("Edit", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
@@ -455,8 +456,8 @@ private fun MediaSourceSelectorRow(
 private fun NotificationAccessBanner(onGrantAccess: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = ConsoleGlassTokens.CyanAccent.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.36f)),
+        color = ConsoleGlassTokens.primaryAccent().copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.primaryAccent().copy(alpha = 0.36f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -507,9 +508,9 @@ private fun MediaHeroSection(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val badgeColor =
                     when {
-                        isWaking -> ConsoleGlassTokens.VioletAccent
+                        isWaking -> ConsoleGlassTokens.secondaryAccent()
                         activeSession?.isPlaying == true -> PlayingBadgeGreen
-                        else -> ConsoleGlassTokens.CyanAccent
+                        else -> ConsoleGlassTokens.primaryAccent()
                     }
                 Surface(
                     shape = ConsoleGlassTokens.PillShape,
@@ -573,8 +574,8 @@ private fun MediaArtworkBox(activeSession: MediaTrackSession?) {
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            ConsoleGlassTokens.CyanAccent.copy(alpha = 0.22f),
-                            ConsoleGlassTokens.VioletAccent.copy(alpha = 0.22f),
+                            ConsoleGlassTokens.primaryAccent().copy(alpha = 0.22f),
+                            ConsoleGlassTokens.secondaryAccent().copy(alpha = 0.22f),
                         ),
                     ),
                 ),
@@ -590,13 +591,14 @@ private fun MediaArtworkBox(activeSession: MediaTrackSession?) {
             Icon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
-                tint = ConsoleGlassTokens.CyanAccent,
+                tint = ConsoleGlassTokens.primaryAccent(),
                 modifier = Modifier.size(38.dp),
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MediaSeekSliderRow(
     activeSession: MediaTrackSession?,
@@ -604,27 +606,31 @@ private fun MediaSeekSliderRow(
 ) {
     val durationMs = activeSession?.durationMs?.coerceAtLeast(0L) ?: 0L
     val sessionPosMs = activeSession?.positionMs?.coerceIn(0L, durationMs.coerceAtLeast(1L)) ?: 0L
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubMs by remember { mutableLongStateOf(sessionPosMs) }
-    val displayPosMs = if (isScrubbing) scrubMs else sessionPosMs
+    val maxRange = durationMs.coerceAtLeast(1L).toFloat()
+    val sliderState =
+        remember(maxRange) {
+            SliderState(
+                value = sessionPosMs.toFloat(),
+                trackRange = 0f..maxRange,
+            )
+        }
+    LaunchedEffect(sessionPosMs, sliderState.isDragging) {
+        if (!sliderState.isDragging) {
+            sliderState.value = sessionPosMs.toFloat()
+        }
+    }
+    val displayPosMs = sliderState.value.toLong().coerceIn(0L, durationMs.coerceAtLeast(1L))
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Slider(
-            value = displayPosMs.toFloat(),
-            onValueChange = { value ->
-                isScrubbing = true
-                scrubMs = value.toLong()
-            },
-            onValueChangeFinished = {
-                isScrubbing = false
-                onSeekTo(scrubMs)
-            },
-            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+            state = sliderState,
+            onValueChange = { value -> sliderState.value = value },
+            onValueChangeFinished = { onSeekTo(sliderState.value.toLong()) },
             enabled = activeSession?.canSeek == true && durationMs > 0L,
             colors =
                 SliderDefaults.colors(
-                    thumbColor = ConsoleGlassTokens.CyanAccent,
-                    activeTrackColor = ConsoleGlassTokens.CyanAccent,
+                    thumbColor = ConsoleGlassTokens.primaryAccent(),
+                    activeTrackColor = ConsoleGlassTokens.primaryAccent(),
                     inactiveTrackColor = Color.White.copy(alpha = 0.16f),
                 ),
             modifier = Modifier.fillMaxWidth().height(28.dp).focusProperties { canFocus = false },
@@ -745,7 +751,7 @@ private fun MediaFooterRow(
             modifier = Modifier.focusProperties { up = playPauseFocus },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
             Text("Open $activeLabel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))

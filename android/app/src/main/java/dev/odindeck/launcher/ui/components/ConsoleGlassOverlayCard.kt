@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.ui.theme.LocalThemePack
 
 object ConsoleGlassTokens {
     val SurfaceColor = Color(0xE60B101A)
@@ -70,6 +71,58 @@ object ConsoleGlassTokens {
                     Color.Transparent,
                 ),
         )
+
+    @Composable
+    fun surfaceColor(): Color {
+        val opacity = LocalThemePack.current.surfaceOpacity.coerceIn(0.78f, 0.96f)
+        return MaterialTheme.colorScheme.surface.copy(alpha = opacity)
+    }
+
+    @Composable
+    fun popupSurfaceColor(): Color {
+        val opacity = (LocalThemePack.current.surfaceOpacity + 0.05f).coerceIn(0.84f, 0.98f)
+        return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = opacity)
+    }
+
+    @Composable
+    fun pillSurfaceColor(): Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.80f)
+
+    @Composable
+    fun selectedPillSurfaceColor(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+
+    @Composable
+    fun primaryAccent(): Color = MaterialTheme.colorScheme.primary
+
+    @Composable
+    fun secondaryAccent(): Color = MaterialTheme.colorScheme.secondary
+
+    @Composable
+    fun borderBrush(): Brush =
+        Brush.linearGradient(
+            colors =
+                listOf(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.48f),
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f),
+                ),
+        )
+
+    @Composable
+    fun elevatedBorderBrush(): Brush =
+        Brush.linearGradient(
+            colors =
+                listOf(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.68f),
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.58f),
+                ),
+        )
+
+    @Composable
+    fun accentGradientBrush(): Brush =
+        Brush.linearGradient(
+            colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+        )
 }
 
 @Composable
@@ -83,14 +136,14 @@ fun ConsoleGlassOverlayCard(
     Surface(
         modifier = modifier,
         shape = shape,
-        color = if (elevated) ConsoleGlassTokens.PopupSurfaceColor else ConsoleGlassTokens.SurfaceColor,
+        color = if (elevated) ConsoleGlassTokens.popupSurfaceColor() else ConsoleGlassTokens.surfaceColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = if (elevated) 20.dp else 12.dp,
         border =
             BorderStroke(
                 width = 1.dp,
-                brush = if (elevated) ConsoleGlassTokens.ElevatedBorderBrush else ConsoleGlassTokens.BorderBrush,
+                brush = if (elevated) ConsoleGlassTokens.elevatedBorderBrush() else ConsoleGlassTokens.borderBrush(),
             ),
     ) {
         Column(
@@ -144,9 +197,9 @@ fun ConsoleGlassPill(
     val selectedBrush = consoleSelectedBorderBrush()
     val containerColor =
         when {
-            selected -> themePrimary.copy(alpha = 0.24f)
+            selected -> ConsoleGlassTokens.selectedPillSurfaceColor()
             focused -> themePrimary.copy(alpha = 0.18f)
-            else -> ConsoleGlassTokens.PillSurfaceColor
+            else -> ConsoleGlassTokens.pillSurfaceColor()
         }
     val border =
         when {

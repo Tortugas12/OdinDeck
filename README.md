@@ -100,6 +100,17 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 
+### What's New in `rev_55` (7 Standout Built-In Themes, Theme-Driven Glass HUD, Visual Swatch Picker & Zero-Warning Cleanup)
+- **7 Standout Built-In Themes:** Added **Synthwave Neon**, **Crimson Samurai**, **Emerald Deck**, **Solar Forge**, **Nord Aurora**, **Famicom Classic**, and **Obsidian Stealth (OLED)** alongside the existing Dark, OLED Black, Dynamic Console, and Light packs (11 built-ins total).
+- **100% Theme-Driven Glass & HUD Derivation:** Eliminated hardcoded navy containers and static Cyan/Violet accents in `OdinDeckTheme.kt` and `ConsoleGlassTokens`, so every frosted-glass overlay, HUD bar, pill, media control, and gradient focus ring adapts dynamically to the active theme.
+- **Visual Theme Swatch Picker:** Replaced plain text theme buttons in `Settings -> Appearance & Audio` with compact, gamepad-focusable preview swatch cards (`ThemeSwatchPicker.kt`) showing each theme's canvas, gradient accent bar, surface glass, and OLED badge.
+- **Zero-Warning Deprecation & CI Cleanup:** Migrated all `Icons.AutoMirrored.Rounded.*` and Material 3 `Slider(state = ...)` call sites, removed unnecessary safe calls, guarded platform API deprecations, fixed the flaky `Rev49JellyfinViewModelAndPluginTest` timing race with `coVerify(timeout = 5_000)`, and bumped `actions/setup-java` to `v5`.
+
+### What's New in `rev_54` (Cohesive Gradient Pills, Topmost Focus Clamping, Touch Recovery & Unified Filter/Media Controls)
+- **Cohesive Theme-Gradient Pill Highlighting:** Standardized pill, tab, and transport focus outlines on the active theme's `primary -> secondary` gradient throughout All Games, Jellyfin Media, Settings, and the Media Overlay Card, while removing outer pill boxes from top/bottom controller hints.
+- **Topmost Overlay Focus Clamping & Touch Recovery:** Clamped gamepad D-pad focus strictly inside whichever overlay or submenu is topmost (Settings submenus, Media Overlay Card, Filter Bars) and restored smooth gamepad handoff after touch interaction.
+- **Unified Filter & Media Controls:** Aligned the Games and Jellyfin filter bars into matching single-row layouts, made playback progress sliders non-focusable (`canFocus = false`), and unified Play/Pause/Prev/Next transport button highlight styling.
+
 ### What's New in `rev_52` (Audit 04 Remediation, XR 120 Hz Pacing & HUD/App-Drawer Polish)
 - **XR 120 Hz & Spatial HUD Parity:** Eliminated redundant stereo draw-pass re-recording in `SbsStereoViewport`, ported `rev_50`'s single-line centered carousel (`48.dp`) to `XrSpatialHudPill`, wired the XR Now Playing pill directly to `MediaOverlayCard`, and made `Launch3dModeDialog` scrollable in 1080p landscape.
 - **Touch & Gamepad Polish:** Fixed `EdgeSwipeGestureModifier` child-consumption guards (Quick Console sliders and App Drawer scrolling never accidentally dismiss), enabled reliable bottom-edge swipe up from Home, restored smooth Left Settings Drawer slide animations + automatic submenu gamepad focus, and allowed Android edge-back to peel open drawers.

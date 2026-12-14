@@ -84,8 +84,8 @@ fun MediaFilterBar(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ConsoleGlassTokens.SurfaceColor,
-        border = BorderStroke(1.dp, ConsoleGlassTokens.BorderBrush),
+        color = ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
         modifier =
             modifier
                 .fillMaxWidth()

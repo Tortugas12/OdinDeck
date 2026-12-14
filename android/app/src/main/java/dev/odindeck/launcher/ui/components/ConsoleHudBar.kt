@@ -61,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -151,7 +150,7 @@ fun ConsoleHudBar(
     }
 
     Surface(
-        color = ConsoleGlassTokens.SurfaceColor.copy(alpha = 0.84f),
+        color = ConsoleGlassTokens.surfaceColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier =
             modifier
@@ -312,13 +311,13 @@ private fun CarouselTabItem(
                 .clip(ConsoleGlassTokens.PillShape)
                 .background(
                     if (selected) {
-                        ConsoleGlassTokens.SelectedPillSurfaceColor
+                        ConsoleGlassTokens.selectedPillSurfaceColor()
                     } else {
                         Color.Transparent
                     },
                 ).let { mod ->
                     if (selected) {
-                        mod.border(BorderStroke(1.dp, ConsoleGlassTokens.BorderBrush), ConsoleGlassTokens.PillShape)
+                        mod.border(BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()), ConsoleGlassTokens.PillShape)
                     } else {
                         mod
                     }
@@ -342,11 +341,7 @@ private fun CarouselTabItem(
                         .width(22.dp)
                         .height(2.5.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(ConsoleGlassTokens.CyanAccent, ConsoleGlassTokens.VioletAccent),
-                            ),
-                        ),
+                        .background(ConsoleGlassTokens.accentGradientBrush()),
             )
         }
     }
@@ -369,14 +364,14 @@ private fun HudKeycapPill(
     ) {
         Surface(
             shape = RoundedCornerShape(6.dp),
-            color = ConsoleGlassTokens.CyanAccent.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.45f)),
+            color = ConsoleGlassTokens.primaryAccent().copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, ConsoleGlassTokens.primaryAccent().copy(alpha = 0.45f)),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = ConsoleGlassTokens.CyanAccent,
+                color = ConsoleGlassTokens.primaryAccent(),
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -471,8 +466,8 @@ private fun HudMediaNowPlayingPill(
     if (active?.isPlaying != true) return
     Surface(
         shape = ConsoleGlassTokens.PillShape,
-        color = ConsoleGlassTokens.SelectedPillSurfaceColor,
-        border = BorderStroke(1.dp, ConsoleGlassTokens.BorderBrush),
+        color = ConsoleGlassTokens.selectedPillSurfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
         modifier =
             Modifier
                 .minimumInteractiveComponentSize()
@@ -488,7 +483,7 @@ private fun HudMediaNowPlayingPill(
             Icon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = "Now Playing",
-                tint = ConsoleGlassTokens.CyanAccent,
+                tint = ConsoleGlassTokens.primaryAccent(),
                 modifier = Modifier.size(13.dp),
             )
             Text(
@@ -557,7 +552,7 @@ private fun HudTouchIconButton(
 ) {
     Surface(
         shape = ConsoleGlassTokens.PillShape,
-        color = Color(0xB80E1626),
+        color = ConsoleGlassTokens.pillSurfaceColor(),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         modifier =
             Modifier
@@ -572,13 +567,13 @@ private fun HudTouchIconButton(
         ) {
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = ConsoleGlassTokens.CyanAccent.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.45f)),
+                color = ConsoleGlassTokens.primaryAccent().copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, ConsoleGlassTokens.primaryAccent().copy(alpha = 0.45f)),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    tint = ConsoleGlassTokens.CyanAccent,
+                    tint = ConsoleGlassTokens.primaryAccent(),
                     modifier = Modifier.padding(4.dp).size(16.dp),
                 )
             }

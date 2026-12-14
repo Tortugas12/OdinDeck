@@ -228,7 +228,7 @@ object DeviceQuickControlHelper {
     private fun isDeviceNaturalLandscape(context: Context): Boolean {
         val activityDisplayRotation =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                runCatching { findActivity(context)?.display?.rotation ?: context.display?.rotation }.getOrNull()
+                runCatching { findActivity(context)?.display?.rotation ?: context.display.rotation }.getOrNull()
             } else {
                 null
             }

@@ -486,7 +486,7 @@ private fun QuickDrawerHeaderBar(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = ConsoleGlassTokens.CyanAccent,
+                    tint = ConsoleGlassTokens.primaryAccent(),
                 )
                 Text("Settings", style = MaterialTheme.typography.labelSmall)
             }
@@ -546,7 +546,7 @@ private fun FooterIconButton(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
-        color = if (focused) ConsoleGlassTokens.SelectedPillSurfaceColor else ConsoleGlassTokens.PillSurfaceColor,
+        color = if (focused) ConsoleGlassTokens.selectedPillSurfaceColor() else ConsoleGlassTokens.pillSurfaceColor(),
         modifier = Modifier.minimumInteractiveComponentSize().size(36.dp).onFocusChanged { focused = it.isFocused },
     ) {
         Box(contentAlignment = Alignment.Center) {

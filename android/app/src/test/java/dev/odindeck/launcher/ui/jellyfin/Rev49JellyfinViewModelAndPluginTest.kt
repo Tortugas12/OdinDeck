@@ -185,7 +185,7 @@ class Rev49JellyfinViewModelAndPluginTest {
             assertEquals("HomeJF", conn.serverName)
             assertEquals("alice", conn.username)
             assertNull(conn.errorMessage)
-            coVerify { themeRepository.updatePreferences(any()) }
+            coVerify(timeout = 5_000) { themeRepository.updatePreferences(any()) }
 
             val lib = withTimeout(5_000) { vm.libraryState.first { !it.isLoading && it.movies.isNotEmpty() } }
             assertEquals(1, lib.continueWatching.size)

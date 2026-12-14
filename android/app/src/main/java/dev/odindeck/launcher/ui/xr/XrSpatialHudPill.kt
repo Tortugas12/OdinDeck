@@ -205,7 +205,7 @@ private fun ShoulderHintChip(
 ) {
     Surface(
         shape = ConsoleGlassTokens.PillShape,
-        color = ConsoleGlassTokens.PillSurfaceColor,
+        color = ConsoleGlassTokens.pillSurfaceColor(),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         modifier = Modifier.clip(ConsoleGlassTokens.PillShape).clickable(onClick = onClick),
     ) {

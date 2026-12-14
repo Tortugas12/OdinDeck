@@ -155,6 +155,13 @@ data class LauncherPreferences(
         const val BUILTIN_OLED_ID = "odindeck_oled"
         const val BUILTIN_LIGHT_ID = "odindeck_light"
         const val BUILTIN_DYNAMIC_CONSOLE_ID = "odindeck_dynamic_console"
+        const val BUILTIN_SYNTHWAVE_NEON_ID = "odindeck_synthwave_neon"
+        const val BUILTIN_CRIMSON_SAMURAI_ID = "odindeck_crimson_samurai"
+        const val BUILTIN_EMERALD_DECK_ID = "odindeck_emerald_deck"
+        const val BUILTIN_SOLAR_FORGE_ID = "odindeck_solar_forge"
+        const val BUILTIN_NORD_AURORA_ID = "odindeck_nord_aurora"
+        const val BUILTIN_FAMICOM_CLASSIC_ID = "odindeck_famicom_classic"
+        const val BUILTIN_OBSIDIAN_STEALTH_ID = "odindeck_obsidian_stealth"
         const val DEFAULT_STARTUP_TAB = "HOME"
         const val DEFAULT_TAILSCALE_ROUTING_MODE = "AUTO"
         const val DEFAULT_USB_ANYWHERE_PORT = 3242
@@ -179,6 +186,199 @@ data class LauncherPreferences(
             setOf("steamgriddb", "screenscraper", "igdb", "libretro")
     }
 }
+
+private val BUILTIN_DARK =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_DARK_ID,
+        name = "${BrandConfig.appName} Dark",
+        isDark = true,
+        accentHex = "#5CA8FF",
+        secondaryAccentHex = "#7CE8FF",
+        backgroundHex = "#0B101A",
+        surfaceHex = "#131C2E",
+        surfaceVariantHex = "#1B2840",
+        onSurfaceHex = "#F8FAFC",
+        mutedTextHex = "#C5D2E8",
+        surfaceOpacity = 0.90f,
+        heroScrimAlpha = 0.72f,
+    )
+
+private val BUILTIN_OLED =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_OLED_ID,
+        name = "${BrandConfig.appName} OLED Black",
+        isDark = true,
+        accentHex = "#38BDF8",
+        secondaryAccentHex = "#A78BFA",
+        backgroundHex = "#000000",
+        surfaceHex = "#06080C",
+        surfaceVariantHex = "#10151F",
+        onSurfaceHex = "#FFFFFF",
+        mutedTextHex = "#94A3B8",
+        surfaceOpacity = 0.96f,
+        heroScrimAlpha = 0.88f,
+    )
+
+private val BUILTIN_LIGHT =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_LIGHT_ID,
+        name = "${BrandConfig.appName} Light",
+        isDark = false,
+        accentHex = "#246BFD",
+        secondaryAccentHex = "#00A3C4",
+        backgroundHex = "#EEF3FA",
+        surfaceHex = "#FFFFFF",
+        surfaceVariantHex = "#E2EAF6",
+        onSurfaceHex = "#101828",
+        mutedTextHex = "#475467",
+        surfaceOpacity = 0.92f,
+        heroScrimAlpha = 0.50f,
+    )
+
+private val BUILTIN_DYNAMIC_CONSOLE =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID,
+        name = "${BrandConfig.appName} Dynamic Console",
+        isDark = true,
+        accentHex = "#5CA8FF",
+        secondaryAccentHex = "#7CE8FF",
+        backgroundHex = "#0B101A",
+        surfaceHex = "#131C2E",
+        surfaceVariantHex = "#1B2840",
+        onSurfaceHex = "#F8FAFC",
+        mutedTextHex = "#C5D2E8",
+        surfaceOpacity = 0.90f,
+        heroScrimAlpha = 0.72f,
+    )
+
+private val BUILTIN_SYNTHWAVE_NEON =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_SYNTHWAVE_NEON_ID,
+        name = "Synthwave Neon",
+        isDark = true,
+        accentHex = "#FF2E97",
+        secondaryAccentHex = "#00E5FF",
+        backgroundHex = "#0E081C",
+        surfaceHex = "#1A0F30",
+        surfaceVariantHex = "#261645",
+        onSurfaceHex = "#F8F4FF",
+        mutedTextHex = "#B8A8D8",
+        surfaceOpacity = 0.84f,
+        heroScrimAlpha = 0.74f,
+    )
+
+private val BUILTIN_CRIMSON_SAMURAI =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_CRIMSON_SAMURAI_ID,
+        name = "Crimson Samurai",
+        isDark = true,
+        accentHex = "#FF3B5C",
+        secondaryAccentHex = "#FFB84D",
+        backgroundHex = "#12090C",
+        surfaceHex = "#221016",
+        surfaceVariantHex = "#311820",
+        onSurfaceHex = "#FFF5F6",
+        mutedTextHex = "#C8A2AA",
+        surfaceOpacity = 0.86f,
+        heroScrimAlpha = 0.76f,
+    )
+
+private val BUILTIN_EMERALD_DECK =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_EMERALD_DECK_ID,
+        name = "Emerald Deck",
+        isDark = true,
+        accentHex = "#10F59A",
+        secondaryAccentHex = "#00D4FF",
+        backgroundHex = "#071410",
+        surfaceHex = "#0E221C",
+        surfaceVariantHex = "#16332A",
+        onSurfaceHex = "#F0FFF9",
+        mutedTextHex = "#92C5B4",
+        surfaceOpacity = 0.86f,
+        heroScrimAlpha = 0.74f,
+    )
+
+private val BUILTIN_SOLAR_FORGE =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_SOLAR_FORGE_ID,
+        name = "Solar Forge",
+        isDark = true,
+        accentHex = "#FF9F1C",
+        secondaryAccentHex = "#FF4D6D",
+        backgroundHex = "#140F0A",
+        surfaceHex = "#241A11",
+        surfaceVariantHex = "#342619",
+        onSurfaceHex = "#FFF9F2",
+        mutedTextHex = "#C9B09A",
+        surfaceOpacity = 0.86f,
+        heroScrimAlpha = 0.74f,
+    )
+
+private val BUILTIN_NORD_AURORA =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_NORD_AURORA_ID,
+        name = "Nord Aurora",
+        isDark = true,
+        accentHex = "#88C0D0",
+        secondaryAccentHex = "#B48EAD",
+        backgroundHex = "#141923",
+        surfaceHex = "#1C2433",
+        surfaceVariantHex = "#263044",
+        onSurfaceHex = "#ECEFF4",
+        mutedTextHex = "#9AA7BD",
+        surfaceOpacity = 0.86f,
+        heroScrimAlpha = 0.72f,
+    )
+
+private val BUILTIN_FAMICOM_CLASSIC =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_FAMICOM_CLASSIC_ID,
+        name = "Famicom Classic",
+        isDark = true,
+        accentHex = "#E63946",
+        secondaryAccentHex = "#F4C430",
+        backgroundHex = "#171110",
+        surfaceHex = "#281B19",
+        surfaceVariantHex = "#382623",
+        onSurfaceHex = "#FFF8F0",
+        mutedTextHex = "#CBB3AC",
+        surfaceOpacity = 0.88f,
+        heroScrimAlpha = 0.76f,
+    )
+
+private val BUILTIN_OBSIDIAN_STEALTH =
+    ThemePack(
+        id = LauncherPreferences.BUILTIN_OBSIDIAN_STEALTH_ID,
+        name = "Obsidian Stealth",
+        isDark = true,
+        accentHex = "#E2E8F0",
+        secondaryAccentHex = "#38BDF8",
+        backgroundHex = "#000000",
+        surfaceHex = "#080A0F",
+        surfaceVariantHex = "#121620",
+        onSurfaceHex = "#FFFFFF",
+        mutedTextHex = "#8A96A8",
+        surfaceOpacity = 0.94f,
+        heroScrimAlpha = 0.88f,
+    )
+
+private val BUILTIN_THEME_PACKS: List<ThemePack> =
+    listOf(
+        BUILTIN_DARK,
+        BUILTIN_OLED,
+        BUILTIN_DYNAMIC_CONSOLE,
+        BUILTIN_SYNTHWAVE_NEON,
+        BUILTIN_CRIMSON_SAMURAI,
+        BUILTIN_EMERALD_DECK,
+        BUILTIN_SOLAR_FORGE,
+        BUILTIN_NORD_AURORA,
+        BUILTIN_FAMICOM_CLASSIC,
+        BUILTIN_OBSIDIAN_STEALTH,
+        BUILTIN_LIGHT,
+    )
+
+private val BUILTIN_THEME_MAP: Map<String, ThemePack> = BUILTIN_THEME_PACKS.associateBy { it.id }
 
 @Singleton
 class ThemePackRepository {
@@ -278,69 +478,19 @@ class ThemePackRepository {
     private val keyJellyfinShowContinueWatchingOnHome = booleanPreferencesKey("jellyfin_show_continue_watching_home")
     private val keyJellyfinUseExternalPlayer = booleanPreferencesKey("jellyfin_use_external_player")
 
-    val builtinDark =
-        ThemePack(
-            id = LauncherPreferences.BUILTIN_DARK_ID,
-            name = "${BrandConfig.appName} Dark",
-            isDark = true,
-            accentHex = "#5CA8FF",
-            secondaryAccentHex = "#7CE8FF",
-            backgroundHex = "#0B101A",
-            surfaceHex = "#131C2E",
-            surfaceVariantHex = "#1B2840",
-            onSurfaceHex = "#F8FAFC",
-            mutedTextHex = "#C5D2E8",
-            surfaceOpacity = 0.90f,
-            heroScrimAlpha = 0.72f,
-        )
-
-    val builtinOled =
-        ThemePack(
-            id = LauncherPreferences.BUILTIN_OLED_ID,
-            name = "${BrandConfig.appName} OLED Black",
-            isDark = true,
-            accentHex = "#38BDF8",
-            secondaryAccentHex = "#A78BFA",
-            backgroundHex = "#000000",
-            surfaceHex = "#06080C",
-            surfaceVariantHex = "#10151F",
-            onSurfaceHex = "#FFFFFF",
-            mutedTextHex = "#94A3B8",
-            surfaceOpacity = 0.96f,
-            heroScrimAlpha = 0.88f,
-        )
-
-    val builtinLight =
-        ThemePack(
-            id = LauncherPreferences.BUILTIN_LIGHT_ID,
-            name = "${BrandConfig.appName} Light",
-            isDark = false,
-            accentHex = "#246BFD",
-            secondaryAccentHex = "#00A3C4",
-            backgroundHex = "#EEF3FA",
-            surfaceHex = "#FFFFFF",
-            surfaceVariantHex = "#E2EAF6",
-            onSurfaceHex = "#101828",
-            mutedTextHex = "#475467",
-            surfaceOpacity = 0.92f,
-            heroScrimAlpha = 0.50f,
-        )
-
-    val builtinDynamicConsole =
-        ThemePack(
-            id = LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID,
-            name = "${BrandConfig.appName} Dynamic Console",
-            isDark = true,
-            accentHex = "#5CA8FF",
-            secondaryAccentHex = "#7CE8FF",
-            backgroundHex = "#0B101A",
-            surfaceHex = "#131C2E",
-            surfaceVariantHex = "#1B2840",
-            onSurfaceHex = "#F8FAFC",
-            mutedTextHex = "#C5D2E8",
-            surfaceOpacity = 0.90f,
-            heroScrimAlpha = 0.72f,
-        )
+    val builtinDark: ThemePack = BUILTIN_DARK
+    val builtinOled: ThemePack = BUILTIN_OLED
+    val builtinLight: ThemePack = BUILTIN_LIGHT
+    val builtinDynamicConsole: ThemePack = BUILTIN_DYNAMIC_CONSOLE
+    val builtinSynthwaveNeon: ThemePack = BUILTIN_SYNTHWAVE_NEON
+    val builtinCrimsonSamurai: ThemePack = BUILTIN_CRIMSON_SAMURAI
+    val builtinEmeraldDeck: ThemePack = BUILTIN_EMERALD_DECK
+    val builtinSolarForge: ThemePack = BUILTIN_SOLAR_FORGE
+    val builtinNordAurora: ThemePack = BUILTIN_NORD_AURORA
+    val builtinFamicomClassic: ThemePack = BUILTIN_FAMICOM_CLASSIC
+    val builtinObsidianStealth: ThemePack = BUILTIN_OBSIDIAN_STEALTH
+    val builtinThemePacks: List<ThemePack> = BUILTIN_THEME_PACKS
+    private val builtinThemeMap: Map<String, ThemePack> = BUILTIN_THEME_MAP
 
     fun observePreferences(): Flow<LauncherPreferences> =
         context.themeDataStore.data.map { p ->
@@ -349,13 +499,9 @@ class ThemePackRepository {
 
     fun resolveThemePack(prefs: LauncherPreferences): ThemePack {
         val base =
-            when (prefs.activeThemeId) {
-                LauncherPreferences.BUILTIN_LIGHT_ID -> builtinLight
-                LauncherPreferences.BUILTIN_DARK_ID -> builtinDark
-                LauncherPreferences.BUILTIN_OLED_ID -> builtinOled
-                LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID -> builtinDynamicConsole
-                else -> prefs.customThemeJson?.let { parseThemePackJson(it).getOrNull() } ?: builtinDark
-            }
+            builtinThemeMap[prefs.activeThemeId]
+                ?: prefs.customThemeJson?.let { parseThemePackJson(it).getOrNull() }
+                ?: builtinDark
         return base.copy(
             heroBlurRadiusDp = prefs.heroBlurDp.toInt().coerceIn(0, 32),
             heroScrimAlpha = prefs.heroDimAlpha.coerceIn(0.2f, 0.95f),
@@ -377,7 +523,7 @@ class ThemePackRepository {
         }
 
     fun scanExternalThemePacks(themesTreeUri: String? = null): List<ThemePack> {
-        val builtins = listOf(builtinDark, builtinOled, builtinDynamicConsole, builtinLight)
+        val builtins = builtinThemePacks
         val helper = safHelper ?: return builtins
         if (themesTreeUri.isNullOrBlank()) return builtins
 
@@ -414,16 +560,9 @@ class ThemePackRepository {
         }.getOrNull()
 
     suspend fun selectTheme(pack: ThemePack) {
-        val builtinIds =
-            setOf(
-                LauncherPreferences.BUILTIN_DARK_ID,
-                LauncherPreferences.BUILTIN_OLED_ID,
-                LauncherPreferences.BUILTIN_LIGHT_ID,
-                LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID,
-            )
         context.themeDataStore.edit { p ->
             p[keyThemeId] = pack.id
-            if (pack.id !in builtinIds) {
+            if (pack.id !in builtinThemeMap) {
                 p[keyCustomThemeJson] = json.encodeToString(ThemePack.serializer(), pack)
             }
         }

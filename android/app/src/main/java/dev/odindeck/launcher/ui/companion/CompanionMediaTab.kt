@@ -25,14 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -318,11 +318,11 @@ private fun MediaVolumeRow(
         TouchCircleIconButton(
             icon =
                 if (isMuted) {
-                    Icons.Rounded.VolumeOff
+                    Icons.AutoMirrored.Rounded.VolumeOff
                 } else if (isRemote) {
                     Icons.Rounded.Cast
                 } else {
-                    Icons.Rounded.VolumeUp
+                    Icons.AutoMirrored.Rounded.VolumeUp
                 },
             description = if (isMuted) "Unmute" else "Mute",
             highlighted = false,
