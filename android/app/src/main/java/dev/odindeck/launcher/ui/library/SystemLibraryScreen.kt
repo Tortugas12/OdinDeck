@@ -49,6 +49,7 @@ import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
@@ -99,6 +100,7 @@ fun SystemLibraryScreen(
             title = platform?.name ?: "All Games",
             subtitle = subtitle,
             onBack = if (showBackButton) onBack else null,
+            modifier = Modifier.blockFocusEntry(showFilterBar),
             leadingBadge =
                 if (platform != null) {
                     {
@@ -136,34 +138,36 @@ fun SystemLibraryScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        if (games.isEmpty()) {
-            LibraryEmptyState(
-                platform = platform,
-                filter = filter,
-                showFilterBar = showFilterBar,
-                onFilterChange = onFilterChange,
-                onSyncNow = onSyncNow,
-                modifier = Modifier.weight(1f),
-            )
-        } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
-            LibrarySingleRowCarousel(
-                screenKey = screenKey,
-                games = games,
-                extraRestoreEpoch = filterCloseEpoch,
-                onOpenGame = onOpenGame,
-                onFocusGame = onFocusGame,
-                onOpenQuickActions = onOpenQuickActions,
-            )
-        } else {
-            LibraryGamesGrid(
-                screenKey = screenKey,
-                games = games,
-                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
-                extraRestoreEpoch = filterCloseEpoch,
-                onOpenGame = onOpenGame,
-                onFocusGame = onFocusGame,
-                onOpenQuickActions = onOpenQuickActions,
-            )
+        Box(modifier = Modifier.weight(1f).blockFocusEntry(showFilterBar)) {
+            if (games.isEmpty()) {
+                LibraryEmptyState(
+                    platform = platform,
+                    filter = filter,
+                    showFilterBar = showFilterBar,
+                    onFilterChange = onFilterChange,
+                    onSyncNow = onSyncNow,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
+                LibrarySingleRowCarousel(
+                    screenKey = screenKey,
+                    games = games,
+                    extraRestoreEpoch = filterCloseEpoch,
+                    onOpenGame = onOpenGame,
+                    onFocusGame = onFocusGame,
+                    onOpenQuickActions = onOpenQuickActions,
+                )
+            } else {
+                LibraryGamesGrid(
+                    screenKey = screenKey,
+                    games = games,
+                    gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
+                    extraRestoreEpoch = filterCloseEpoch,
+                    onOpenGame = onOpenGame,
+                    onFocusGame = onFocusGame,
+                    onOpenQuickActions = onOpenQuickActions,
+                )
+            }
         }
     }
 }

@@ -212,7 +212,7 @@ internal data class SettingsFormStates(
 )
 
 @Composable
-private fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormStates {
+internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormStates {
     val rommForm =
         remember(data.rommState.baseUrl, data.rommState.tailscaleUrl, data.rommState.trustSelfSigned) {
             RommFormState(data.rommState.baseUrl, data.rommState.tailscaleUrl, data.rommState.trustSelfSigned)
@@ -507,7 +507,7 @@ private fun SettingsDetailScrollPane(
     }
 }
 
-private fun LazyListScope.settingsDetailItems(
+internal fun LazyListScope.settingsDetailItems(
     selectedCategory: SettingsCategory,
     data: SettingsScreenData,
     forms: SettingsFormStates,
@@ -747,7 +747,7 @@ private fun SettingsRailGroupHeader(title: String) {
     )
 }
 
-private fun resolveRailStatusDot(
+internal fun resolveRailStatusDot(
     category: SettingsCategory,
     data: SettingsScreenData,
 ): Boolean? {

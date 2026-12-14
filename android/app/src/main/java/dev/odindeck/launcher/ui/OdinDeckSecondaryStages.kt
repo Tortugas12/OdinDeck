@@ -29,8 +29,11 @@ import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
 import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
 import dev.odindeck.launcher.ui.jellyfin.JellyfinLibraryUiState
+import dev.odindeck.launcher.ui.jellyfin.MediaFilterConfig
+import dev.odindeck.launcher.ui.jellyfin.MediaFilterState
 import dev.odindeck.launcher.ui.jellyfin.MediaItemDetailSheet
 import dev.odindeck.launcher.ui.jellyfin.MediaScreen
 import dev.odindeck.launcher.ui.onboarding.OnboardingChecklistStatus
@@ -273,9 +276,11 @@ internal fun GameDetailStage(
 @Composable
 internal fun MediaStage(
     navState: ConsoleNavState,
+    filterEditingFieldKey: String?,
     gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val jellyfinVm = deps.jellyfinViewModel
@@ -288,6 +293,9 @@ internal fun MediaStage(
     val selectedItem by
         jellyfinVm?.selectedMediaItem?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(null) }
+    val filterState by
+        jellyfinVm?.mediaFilterState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(MediaFilterState()) }
     Box(modifier = Modifier.fillMaxSize()) {
         MediaScreen(
             connectionState = connectionState,
@@ -296,6 +304,16 @@ internal fun MediaStage(
             onSelectItem = { item -> jellyfinVm?.selectMediaItem(item) },
             onRefresh = { jellyfinVm?.refreshLibrary() },
             onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
+            filterConfig =
+                MediaFilterConfig(
+                    filterState = filterState,
+                    showFilterBar = navState.showFilterBar,
+                    activeEditingFieldKey = filterEditingFieldKey,
+                    onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                    onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
+                    onEditingFieldChange = onUpdateFilterEditing,
+                ),
+            modifier = Modifier.blockFocusEntry(selectedItem != null),
         )
         selectedItem?.let { item ->
             MediaItemDetailSheet(
@@ -345,18 +363,13 @@ internal fun StatsDashboardStage(
 }
 
 @Composable
-internal fun SettingsStage(
-    navState: ConsoleNavState,
-    focusState: SettingsFocusState,
+internal fun rememberHostSettingsScreenData(
+    prefs: LauncherPreferences,
     deps: HostDeps,
-    onUpdateNav: (ConsoleNavState) -> Unit,
-    onUpdateFocusState: (SettingsFocusState) -> Unit,
-    onBack: () -> Unit,
-) {
+): dev.odindeck.launcher.ui.settings.SettingsScreenData {
     val settingsVm = deps.settingsViewModel
     val launcherVm = deps.launcherViewModel
     val sessionBus = launcherVm.companionRuntime.sessionBus
-    val prefs by settingsVm.preferences.collectAsStateWithLifecycle()
     val themes by settingsVm.availableThemes.collectAsStateWithLifecycle()
     val emulators by settingsVm.detectedEmulators.collectAsStateWithLifecycle()
     val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
@@ -375,13 +388,12 @@ internal fun SettingsStage(
     val jellyfinState by
         deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle()
             ?: remember { androidx.compose.runtime.mutableStateOf(JellyfinConnectionUiState()) }
-    val scope = rememberCoroutineScope()
-    SettingsScreen(
+    return dev.odindeck.launcher.ui.settings.SettingsScreenData(
         prefs = prefs,
         availableThemes = themes,
         emulators = emulators,
-        diagnostics = storageDiagnostics,
         streamingServices = streamingServices,
+        diagnostics = storageDiagnostics,
         rommState = rommState,
         pcStreamingState = pcStreamingState,
         scraperState = scraperState,
@@ -395,6 +407,41 @@ internal fun SettingsStage(
         xrState = companionState.xrState,
         liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
         jellyfinState = jellyfinState,
+    )
+}
+
+@Composable
+internal fun SettingsStage(
+    navState: ConsoleNavState,
+    focusState: SettingsFocusState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFocusState: (SettingsFocusState) -> Unit,
+    onBack: () -> Unit,
+) {
+    val settingsVm = deps.settingsViewModel
+    val prefs by settingsVm.preferences.collectAsStateWithLifecycle()
+    val data = rememberHostSettingsScreenData(prefs = prefs, deps = deps)
+    val scope = rememberCoroutineScope()
+    SettingsScreen(
+        prefs = data.prefs,
+        availableThemes = data.availableThemes,
+        emulators = data.emulators,
+        diagnostics = data.diagnostics,
+        streamingServices = data.streamingServices,
+        rommState = data.rommState,
+        pcStreamingState = data.pcStreamingState,
+        scraperState = data.scraperState,
+        raState = data.raState,
+        tailscaleStatus = data.tailscaleStatus,
+        storageBreakdown = data.storageBreakdown,
+        scraperConnectionStates = data.scraperConnectionStates,
+        libraryScrapeProgress = data.libraryScrapeProgress,
+        detectedDisplays = data.detectedDisplays,
+        externalPlugins = data.externalPlugins,
+        xrState = data.xrState,
+        liveImuFlow = data.liveImuFlow,
+        jellyfinState = data.jellyfinState,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,

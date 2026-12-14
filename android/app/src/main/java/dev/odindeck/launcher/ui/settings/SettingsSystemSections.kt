@@ -494,18 +494,12 @@ internal fun LazyListScope.appearanceSettingsItems(
         )
     }
     item(key = "app_themes") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            themes.forEachIndexed { index, pack ->
-                ConsoleSelectableButton(
-                    selected = prefs.activeThemeId == pack.id,
-                    onClick = { actions.onSelectTheme(pack) },
-                    focusRequester = if (index == 0) firstControlFocus else null,
-                ) { Text(pack.name) }
-            }
-        }
+        ThemeSwatchGrid(
+            themes = themes,
+            activeThemeId = prefs.activeThemeId,
+            firstControlFocus = firstControlFocus,
+            onSelectTheme = actions.onSelectTheme,
+        )
     }
     item(key = "app_tile_badge") {
         ConsoleToggleRow(
@@ -657,6 +651,14 @@ internal fun LazyListScope.systemSettingsItems(
             subtitle = "Hides the bottom button bar automatically while a physical controller is active; reappears for touch-only use.",
             checked = prefs.hideControlHintsWithGamepad,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
+        )
+    }
+    item(key = "sys_edge_swipe_gestures") {
+        ConsoleToggleRow(
+            label = "4-Way Edge Swipe Gestures",
+            subtitle = "Swipe from Top (Media), Bottom (Apps), Right (Quick Console), or Left (Settings) to open frosted overlays.",
+            checked = prefs.edgeSwipeGesturesEnabled,
+            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(edgeSwipeGesturesEnabled = v) } },
         )
     }
     item(key = "sys_startup_label") {

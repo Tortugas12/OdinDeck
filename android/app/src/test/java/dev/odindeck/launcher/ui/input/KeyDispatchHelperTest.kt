@@ -76,8 +76,10 @@ class KeyDispatchHelperTest {
                 KeyEvent.KEYCODE_BUTTON_R1 to GamepadAction.NEXT_TAB,
                 KeyEvent.KEYCODE_BUTTON_R2 to GamepadAction.GLOBAL_SEARCH,
                 KeyEvent.KEYCODE_SEARCH to GamepadAction.GLOBAL_SEARCH,
-                KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.APP_DRAWER,
+                KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.SETTINGS_DRAWER,
                 KeyEvent.KEYCODE_BUTTON_START to GamepadAction.QUICK_MENU,
+                KeyEvent.KEYCODE_BUTTON_THUMBL to GamepadAction.APP_DRAWER,
+                KeyEvent.KEYCODE_BUTTON_THUMBR to GamepadAction.MEDIA_OVERLAY,
                 KeyEvent.KEYCODE_BUTTON_MODE to GamepadAction.GO_HOME,
                 KeyEvent.KEYCODE_BACK to GamepadAction.RECENTER_XR_ANCHOR,
             )
@@ -98,7 +100,7 @@ class KeyDispatchHelperTest {
     }
 
     @Test
-    fun `dpad, enter, L3, R3, and volume keys pass through untouched`() {
+    fun `dpad, enter, and volume keys pass through untouched`() {
         val passThroughKeys =
             listOf(
                 KeyEvent.KEYCODE_DPAD_UP,
@@ -107,8 +109,6 @@ class KeyDispatchHelperTest {
                 KeyEvent.KEYCODE_DPAD_RIGHT,
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER,
-                KeyEvent.KEYCODE_BUTTON_THUMBL,
-                KeyEvent.KEYCODE_BUTTON_THUMBR,
                 KeyEvent.KEYCODE_VOLUME_UP,
                 KeyEvent.KEYCODE_VOLUME_DOWN,
             )

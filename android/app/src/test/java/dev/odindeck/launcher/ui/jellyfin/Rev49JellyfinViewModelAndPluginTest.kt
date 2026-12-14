@@ -185,7 +185,7 @@ class Rev49JellyfinViewModelAndPluginTest {
             assertEquals("HomeJF", conn.serverName)
             assertEquals("alice", conn.username)
             assertNull(conn.errorMessage)
-            coVerify { themeRepository.updatePreferences(any()) }
+            coVerify(timeout = 5_000) { themeRepository.updatePreferences(any()) }
 
             val lib = withTimeout(5_000) { vm.libraryState.first { !it.isLoading && it.movies.isNotEmpty() } }
             assertEquals(1, lib.continueWatching.size)
@@ -260,7 +260,8 @@ class Rev49JellyfinViewModelAndPluginTest {
             assertNotNull(plan)
             assertEquals("ep-1", plan!!.itemId)
             assertTrue(plan.isDirectPlay)
-            assertEquals("${baseUrl()}/Videos/ep-1/stream?static=true&mediaSourceId=ms-1&api_key=tok-xyz", plan.streamUrl)
+            assertEquals("${baseUrl()}/Videos/ep-1/stream?static=true&mediaSourceId=ms-1", plan.streamUrl)
+            assertFalse(plan.streamUrl.contains("api_key"))
             assertNotNull(vm.buildExternalPlayerIntent(plan, "Kassa"))
 
             vm.clearPlayback()

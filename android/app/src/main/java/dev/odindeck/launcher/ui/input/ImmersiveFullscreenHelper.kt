@@ -27,7 +27,10 @@ internal fun configureImmersiveEdgeToEdge(activity: ComponentActivity) {
     WindowCompat.setDecorFitsSystemWindows(activity.window, false)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         activity.window.isNavigationBarContrastEnforced = false
-        activity.window.isStatusBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            activity.window.isStatusBarContrastEnforced = false
+        }
     }
 }
 
@@ -45,7 +48,10 @@ internal fun applyImmersiveFullscreen(window: Window) {
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         window.isNavigationBarContrastEnforced = false
-        window.isStatusBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.isStatusBarContrastEnforced = false
+        }
     }
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

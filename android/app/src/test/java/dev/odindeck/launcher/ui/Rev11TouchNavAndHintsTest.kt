@@ -81,7 +81,7 @@ class Rev11TouchNavAndHintsTest {
         val detailHints = resolveHintsForState(detail, railFocus, null)
         assertNull(detailHints.first { it.button == "CONFIRM" }.action)
         assertEquals(GamepadAction.BACK, detailHints.first { it.button == "BACK" }.action)
-        assertEquals(GamepadAction.APP_DRAWER, detailHints.first { it.button == "Select" }.action)
+        assertEquals(GamepadAction.SETTINGS_DRAWER, detailHints.first { it.button == "Select" }.action)
         assertEquals(GamepadAction.QUICK_MENU, detailHints.first { it.button == "Start" }.action)
         assertEquals(GamepadAction.GO_HOME, detailHints.first { it.button == "Home" }.action)
 
@@ -91,7 +91,7 @@ class Rev11TouchNavAndHintsTest {
         assertEquals(GamepadAction.PREV_TAB, systemsHints.first { it.button == "L1" }.action)
         assertEquals(GamepadAction.NEXT_TAB, systemsHints.first { it.button == "L1" }.secondaryAction)
         assertEquals(GamepadAction.QUICK_ACTIONS, systemsHints.first { it.button == "X" }.action)
-        assertEquals(GamepadAction.APP_DRAWER, systemsHints.first { it.button == "Select" }.action)
+        assertEquals(GamepadAction.SETTINGS_DRAWER, systemsHints.first { it.button == "Select" }.action)
         assertEquals(GamepadAction.QUICK_MENU, systemsHints.first { it.button == "Start" }.action)
         assertEquals(GamepadAction.GO_HOME, systemsHints.first { it.button == "Home" }.action)
 
@@ -100,7 +100,7 @@ class Rev11TouchNavAndHintsTest {
         val streamingHints = resolveHintsForState(streaming, railFocus, null)
         assertTrue(streamingHints.none { it.button == "X" || it.button == "Y" })
         assertEquals(GamepadAction.PREV_TAB, streamingHints.first { it.button == "L1" }.action)
-        assertEquals(GamepadAction.APP_DRAWER, streamingHints.first { it.button == "Select" }.action)
+        assertEquals(GamepadAction.SETTINGS_DRAWER, streamingHints.first { it.button == "Select" }.action)
         assertEquals(GamepadAction.QUICK_MENU, streamingHints.first { it.button == "Start" }.action)
         assertEquals(GamepadAction.GO_HOME, streamingHints.first { it.button == "Home" }.action)
 
@@ -115,9 +115,9 @@ class Rev11TouchNavAndHintsTest {
         // HOME root
         val homeHints = resolveHintsForState(home, railFocus, null)
         assertEquals(GamepadAction.QUICK_ACTIONS, homeHints.first { it.button == "X" }.action)
-        assertEquals(GamepadAction.APP_DRAWER, homeHints.first { it.button == "Select" }.action)
+        assertEquals(GamepadAction.SETTINGS_DRAWER, homeHints.first { it.button == "Select" }.action)
         assertEquals(GamepadAction.QUICK_MENU, homeHints.first { it.button == "Start" }.action)
-        assertEquals(GamepadAction.GO_HOME, homeHints.first { it.button == "Home" }.action)
+        assertTrue(homeHints.none { it.button == "Home" })
     }
 
     @Test

@@ -46,7 +46,8 @@ No desktop widgets. No tiny touch targets. No fighting Android just to start a g
 | **`X`** *(or long-press)* | Open **Quick Actions** on any game (Launch/Download, Details, Favorite, Backlog Status, Collections, Sync Saves, **3D SBS Capable**, Offload/Delete) |
 | **`Y` / `L2`** | Open the **Search, Favorites, Backlog & Collections** library filter bar |
 | **`R2`** *(or `Search` / `Ctrl+K`)* | Open **Global Quick Search** across all games, Android apps, streaming services, and Settings |
-| **`Select`** *(or top-left HUD Apps icon)* | Slide out the Left **App Drawer** on the primary screen |
+| **`L3`** *(or top-left HUD Apps icon / Swipe Up)* | Open the **Apps Drawer** on the primary screen |
+| **`Select`** *(or Swipe Right)* | Open the Left **Settings Drawer** with slide-out submenus |
 | **`Start`** *(or top-right HUD Tune / `♪` pill)* | Slide out the Right **Quick Console** (Quick Toggles, XR Controls when connected, slim Now Playing media strip, PC Streaming, collapsible Display & Audio) |
 | **`Home`** | Close any open drawer or popup and jump straight back to **Home** |
 | **Bottom-Right Button** *(Odin 3 Pro, under right stick)* | Dedicated **VITURE Beast Anchor Recenter** |
@@ -98,6 +99,36 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 ## License
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
+
+### What's New in `rev_56` (XR SBS 3D Spatial Media Stage, External-Display Gamepad Reachability & Media/Music Focus Fixes)
+- **XR SBS 3D Spatial Media Stage (`XrSpatialMediaStage.kt`):** Routed `ConsoleTab.MEDIA` in XR SBS 3D mode to a dedicated 6-plane stereo depth stage matching the Games catalog (`BACKDROP`, `HUD_ANCHOR`, `BACKGROUND_ROWS`, `FOCUSED_ROW`, `FOCUSED_GAME`, `OVERLAY`) so movie/TV posters pop in 3D on VITURE Beast XR glasses with full gamepad navigation to `Discover`, `Movies`, `TV Shows`, `Filter`, and `Refresh`.
+- **Fixed `blockFocusEntry` / `mainStageFocusBarrier` No-Op Behavior:** Stopped attaching Compose `focusGroup()` + `onEnter` interception when unblocked, resolving Media tab DPAD_UP focus loss, filter-close focus restoration, and VITURE external-display focus acquisition.
+- **Reliable Media Filter Close & 100% Gamepad Reachability:** Removed the `AnimatedVisibility` teardown race around `MediaFilterBar` and added explicit vertical focus links between the Media catalog top row and every header button (`Discover`, `Movies`, `TV Shows`, `Filter`, `Refresh`) so zero touch controls are needed on external displays.
+- **Full Music Player Transport Focus When Idle:** Kept all 5 transport controls (`Prev`, `-30`, `Play/Pause`, `+30`, `Next`) focusable with explicit horizontal `FocusRequester` links and dimmed idle icons that wake the selected media app when clicked.
+
+### What's New in `rev_55` (7 Standout Built-In Themes, Theme-Driven Glass HUD, Visual Swatch Picker & Zero-Warning Cleanup)
+- **7 Standout Built-In Themes:** Added **Synthwave Neon**, **Crimson Samurai**, **Emerald Deck**, **Solar Forge**, **Nord Aurora**, **Famicom Classic**, and **Obsidian Stealth (OLED)** alongside the existing Dark, OLED Black, Dynamic Console, and Light packs (11 built-ins total).
+- **100% Theme-Driven Glass & HUD Derivation:** Eliminated hardcoded navy containers and static Cyan/Violet accents in `OdinDeckTheme.kt` and `ConsoleGlassTokens`, so every frosted-glass overlay, HUD bar, pill, media control, and gradient focus ring adapts dynamically to the active theme.
+- **Visual Theme Swatch Picker:** Replaced plain text theme buttons in `Settings -> Appearance & Audio` with compact, gamepad-focusable preview swatch cards (`ThemeSwatchPicker.kt`) showing each theme's canvas, gradient accent bar, surface glass, and OLED badge.
+- **Zero-Warning Deprecation & CI Cleanup:** Migrated all `Icons.AutoMirrored.Rounded.*` and Material 3 `Slider(state = ...)` call sites, removed unnecessary safe calls, guarded platform API deprecations, fixed the flaky `Rev49JellyfinViewModelAndPluginTest` timing race with `coVerify(timeout = 5_000)`, and bumped `actions/setup-java` to `v5`.
+
+### What's New in `rev_54` (Cohesive Gradient Pills, Topmost Focus Clamping, Touch Recovery & Unified Filter/Media Controls)
+- **Cohesive Theme-Gradient Pill Highlighting:** Standardized pill, tab, and transport focus outlines on the active theme's `primary -> secondary` gradient throughout All Games, Jellyfin Media, Settings, and the Media Overlay Card, while removing outer pill boxes from top/bottom controller hints.
+- **Topmost Overlay Focus Clamping & Touch Recovery:** Clamped gamepad D-pad focus strictly inside whichever overlay or submenu is topmost (Settings submenus, Media Overlay Card, Filter Bars) and restored smooth gamepad handoff after touch interaction.
+- **Unified Filter & Media Controls:** Aligned the Games and Jellyfin filter bars into matching single-row layouts, made playback progress sliders non-focusable (`canFocus = false`), and unified Play/Pause/Prev/Next transport button highlight styling.
+
+### What's New in `rev_52` (Audit 04 Remediation, XR 120 Hz Pacing & HUD/App-Drawer Polish)
+- **XR 120 Hz & Spatial HUD Parity:** Eliminated redundant stereo draw-pass re-recording in `SbsStereoViewport`, ported `rev_50`'s single-line centered carousel (`48.dp`) to `XrSpatialHudPill`, wired the XR Now Playing pill directly to `MediaOverlayCard`, and made `Launch3dModeDialog` scrollable in 1080p landscape.
+- **Touch & Gamepad Polish:** Fixed `EdgeSwipeGestureModifier` child-consumption guards (Quick Console sliders and App Drawer scrolling never accidentally dismiss), enabled reliable bottom-edge swipe up from Home, restored smooth Left Settings Drawer slide animations + automatic submenu gamepad focus, and allowed Android edge-back to peel open drawers.
+- **Refined Frosted-Glass Pills & Taller App Drawer:** Pulled `L1`/`R1` snug beside the centered top carousel, upgraded top HUD and bottom hint controls to sleek frosted-glass pills with rounded-rectangle cyan keycap badges (zero truncation), expanded `AppDrawerOverlay` to `82%` height with a clean single-row compact header, fixed `MediaOverlayCard` clipping & dynamic skip icons, elevated `SnackbarHost` above overlays, and enabled side-by-side Debug + Release APK installs.
+
+### What's New in `rev_51` (Unified 4-Edge Frosted-Glass UI Overhaul, Media Card, Settings Drawer & Edge Gestures)
+- **Whole-App Frosted-Glass OLED Styling:** Shared `ConsoleGlassOverlayCard` surface with subtle cyan-to-violet gradient borders across the top HUD (`Apps` pill, centered glowing carousel tab, clickable `♪` Now Playing pill), bottom controller pills, and all 4 overlays (including XR `Plane 5`).
+- **4-Edge Mutually Exclusive Overlay System + 4-Way Edge Swipe Gestures:** Only one edge drawer can be open at a time (opening a new one closes the active one; swipe back toward its edge to dismiss):
+  - **Top-Center → Media Card (`R3` / `♪` pill / Swipe Down):** Customizable source selector pills, `Edit` frosted popup centered over the Media Card (toggle, reorder, per-source skip intervals: Spotify/Audible `30s`, Libby/Pocket Casts/YouTube Music/Jellyfin `15s`), background app wake + pause-on-switch (`MediaBackgroundWaker`), live seek bar, 5-button transport row, and `Open [Source]`.
+  - **Bottom-Center → Apps Drawer (`L3` / top-left `Apps` pill / Swipe Up):** Animated slide-up from bottom-center with filters, live search, and pin badges.
+  - **Right Edge → Quick Console (`Start` / Swipe Left):** Streamlined with XR controls and the old media strip removed; 2×3 toggles, Brightness/Volume sliders, and `Settings` pill handoff.
+  - **Left Edge → Settings Drawer (`Select` / Swipe Right):** Hosts all 5 Settings groups and all 15 categories with an animated frosted-glass **slide-out submenu pane** (`B` collapses the submenu first before closing the rail) plus a toggle for Edge Swipe Gestures.
 
 ### What's New in `rev_47` (Waves 4–5 UI/UX Polish, Gamepad Completeness, Battery/IMU & Zero-Alloc Stereo)
 - **Layout, Portrait & 1.25× Font-Scale Polish (`UX-05`–`UX-08`):** Anchored `SystemIconBadge` at `TopEnd` on `SquareGameTile` to eliminate playtime/RA badge collisions, fixed 1080p clipping in `GpuDriverFeedsDialog`, `OnboardingWizard` (with deferred notification permission), and `QuickConsoleMediaStrip`, switched Portrait `StreamingScreen` to `FlowRow` and `ConsoleStatsBar` to a 2×2 grid, fixed 1.25× font-scale overlaps in `GamepadHintBar`/`GpuDriverManagerScreen`, and made 3D SBS resolution strings dynamic (`3840×1200` vs. `3840×1080`).

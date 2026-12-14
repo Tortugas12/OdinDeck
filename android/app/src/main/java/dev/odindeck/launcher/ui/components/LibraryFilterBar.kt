@@ -2,7 +2,6 @@ package dev.odindeck.launcher.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -15,18 +14,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +46,11 @@ import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.InstallFilter
 import dev.odindeck.launcher.core.model.SmartCollectionType
 import dev.odindeck.launcher.core.model.SortMode
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 
 @Composable
 fun UnifiedFilterBar(
@@ -59,7 +64,10 @@ fun UnifiedFilterBar(
 ) {
     var localEditingKey by remember { mutableStateOf<String?>(null) }
     var showAdvanced by remember { mutableStateOf(filter.advancedFilterCount > 0) }
+    var barHasFocus by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
     val handleEdit: (String?) -> Unit = { key ->
         if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
@@ -70,18 +78,21 @@ fun UnifiedFilterBar(
         key = "unified_filter_bar",
         restoreWithStageEpoch = false,
     )
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = true, overlayRecoveryEpoch, barHasFocus)) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+    }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(18.dp),
+        color = ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
         modifier =
             modifier
                 .fillMaxWidth()
-                .focusProperties {
-                    canFocus = false
-                    onExit = { cancelFocusChange() }
-                }.focusGroup(),
+                .onFocusChanged { barHasFocus = it.hasFocus }
+                .topmostFocusClamp(true),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -234,7 +245,7 @@ private fun FilterQuickChips(
     ConsoleFilterChip(
         selected = filter.sortMode != SortMode.RECENT,
         onClick = { onFilterChange(filter.copy(sortMode = filter.nextSortMode())) },
-        leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
+        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp)) },
         label = { Text(sortLabel(filter.sortMode), maxLines = 1, softWrap = false) },
     )
     ConsoleFilterChip(

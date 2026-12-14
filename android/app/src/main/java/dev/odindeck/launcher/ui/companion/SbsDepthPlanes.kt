@@ -79,6 +79,8 @@ class SbsStereoLayerController(
     internal var isCompositingOuter: Boolean = false
     internal var compositeRevision by mutableLongStateOf(0L)
         private set
+    internal var bucketsDirty: Boolean = false
+        private set
     private val registered = LinkedHashMap<Any, RegisteredPlaneEntry>()
     private val entryList = ArrayList<RegisteredPlaneEntry>()
     private val planeBuckets: Array<MutableList<RegisteredPlaneEntry>> = createSbsPlaneBuckets()
@@ -108,8 +110,11 @@ class SbsStereoLayerController(
             entry = RegisteredPlaneEntry(plane = plane, layer = graphicsContext.createGraphicsLayer())
             registered[nodeId] = entry
             entryList.add(entry)
+            bucketsDirty = true
+        } else if (entry.plane != plane) {
+            entry.plane = plane
+            bucketsDirty = true
         }
-        entry.plane = plane
         if (childCoordinates != null) entry.childCoordinates = childCoordinates
         with(drawScope) {
             entry.layer.record { drawScope.drawContent() }
@@ -117,8 +122,11 @@ class SbsStereoLayerController(
         notifyDirty()
     }
 
-    internal fun rebuildPlaneBuckets() {
+    internal fun rebuildPlaneBuckets(): Boolean {
+        if (!bucketsDirty) return false
         populateSbsPlaneBuckets(planeBuckets, entryList) { it.plane }
+        bucketsDirty = false
+        return true
     }
 
     internal fun bucketFor(plane: SbsDepthPlane): List<RegisteredPlaneEntry> = planeBuckets[plane.ordinal]
@@ -133,6 +141,7 @@ class SbsStereoLayerController(
         registered.remove(nodeId)?.let { entry ->
             entryList.remove(entry)
             graphicsContext.releaseGraphicsLayer(entry.layer)
+            bucketsDirty = true
             notifyDirty()
         }
     }
@@ -146,6 +155,7 @@ class SbsStereoLayerController(
         for (i in 0 until planeBuckets.size) {
             planeBuckets[i].clear()
         }
+        bucketsDirty = false
     }
 }
 

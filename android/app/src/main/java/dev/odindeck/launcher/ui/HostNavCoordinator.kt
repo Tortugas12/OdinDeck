@@ -11,6 +11,7 @@ import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.settings.SettingsBackOutcome
+import dev.odindeck.launcher.ui.settings.SettingsCategory
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.plugin.Xr3DofMode
@@ -20,10 +21,10 @@ internal data class HostModalState(
     val quickActionsGame: GameItem? = null,
     val assignCollectionsGame: GameItem? = null,
     val showManageCollections: Boolean = false,
-    val showAppDrawer: Boolean = false,
+    val activeDrawer: ActiveDrawer? = null,
     val appDrawerCategory: AppCategory? = null,
-    val showQuickDrawer: Boolean = false,
-    val lastOpenedDrawer: ActiveDrawer? = null,
+    val showEditMediaSources: Boolean = false,
+    val settingsSubmenuCategory: SettingsCategory? = null,
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
     val showGlobalSearch: Boolean = false,
@@ -32,6 +33,11 @@ internal data class HostModalState(
     val hasActiveConflict: Boolean = false,
     val hasActiveMediaPlayer: Boolean = false,
 ) {
+    val showAppDrawer: Boolean get() = activeDrawer == ActiveDrawer.APPS
+    val showQuickDrawer: Boolean get() = activeDrawer == ActiveDrawer.QUICK_CONSOLE
+    val showMediaDrawer: Boolean get() = activeDrawer == ActiveDrawer.MEDIA
+    val showSettingsDrawer: Boolean get() = activeDrawer == ActiveDrawer.SETTINGS
+
     val hasBlockingDialog: Boolean
         get() =
             listOf(quickActionsGame, assignCollectionsGame, editingPlatform, menuApp).any { it != null } ||
@@ -41,11 +47,17 @@ internal data class HostModalState(
                 hasActiveConflict ||
                 hasActiveMediaPlayer
 
-    val hasDrawerOpen: Boolean get() = showAppDrawer || showQuickDrawer
+    val hasDrawerOpen: Boolean get() = activeDrawer != null
     val hasAnyOpen: Boolean get() = hasBlockingDialog || hasDrawerOpen
 
     fun clearDrawers(): HostModalState =
-        copy(showAppDrawer = false, appDrawerCategory = null, showQuickDrawer = false, lastOpenedDrawer = null, menuApp = null)
+        copy(
+            activeDrawer = null,
+            appDrawerCategory = null,
+            showEditMediaSources = false,
+            settingsSubmenuCategory = null,
+            menuApp = null,
+        )
 }
 
 @Immutable
@@ -155,6 +167,8 @@ internal object HostNavCoordinator {
     fun dismissTopModalLayer(modal: HostModalState): HostModalState =
         when {
             modal.menuApp != null -> modal.copy(menuApp = null)
+            modal.showEditMediaSources -> modal.copy(showEditMediaSources = false)
+            modal.settingsSubmenuCategory != null -> modal.copy(settingsSubmenuCategory = null)
             modal.showGlobalSearch && modal.isGlobalSearchEditing -> modal.copy(isGlobalSearchEditing = false)
             modal.hasBlockingDialog ->
                 modal.copy(
@@ -167,32 +181,48 @@ internal object HostNavCoordinator {
                     isGlobalSearchEditing = false,
                     hasPending3dDialog = false,
                 )
-            modal.showAppDrawer && modal.showQuickDrawer ->
-                if (modal.lastOpenedDrawer == ActiveDrawer.APPS) {
-                    modal.copy(showAppDrawer = false, appDrawerCategory = null, lastOpenedDrawer = ActiveDrawer.QUICK_CONSOLE)
-                } else {
-                    modal.copy(showQuickDrawer = false, lastOpenedDrawer = ActiveDrawer.APPS)
-                }
-            modal.showAppDrawer -> modal.copy(showAppDrawer = false, appDrawerCategory = null, lastOpenedDrawer = null)
-            modal.showQuickDrawer -> modal.copy(showQuickDrawer = false, lastOpenedDrawer = null)
+            modal.activeDrawer != null -> modal.clearDrawers()
             else -> HostModalState()
         }
 
-    fun toggleAppDrawerModal(modal: HostModalState): HostModalState {
-        val opening = !modal.showAppDrawer
-        val nextLast = ActiveDrawer.APPS.takeIf { opening } ?: ActiveDrawer.QUICK_CONSOLE.takeIf { modal.showQuickDrawer }
-        return modal.copy(
-            showAppDrawer = opening,
-            appDrawerCategory = if (opening) modal.appDrawerCategory else null,
-            lastOpenedDrawer = nextLast,
-        )
-    }
+    fun toggleAppDrawerModal(modal: HostModalState): HostModalState =
+        if (modal.activeDrawer == ActiveDrawer.APPS) {
+            modal.clearDrawers()
+        } else {
+            modal.clearDrawers().copy(activeDrawer = ActiveDrawer.APPS)
+        }
 
-    fun toggleQuickDrawerModal(modal: HostModalState): HostModalState {
-        val opening = !modal.showQuickDrawer
-        val nextLast = ActiveDrawer.QUICK_CONSOLE.takeIf { opening } ?: ActiveDrawer.APPS.takeIf { modal.showAppDrawer }
-        return modal.copy(showQuickDrawer = opening, lastOpenedDrawer = nextLast)
-    }
+    fun toggleQuickDrawerModal(modal: HostModalState): HostModalState =
+        if (modal.activeDrawer == ActiveDrawer.QUICK_CONSOLE) {
+            modal.clearDrawers()
+        } else {
+            modal.clearDrawers().copy(activeDrawer = ActiveDrawer.QUICK_CONSOLE)
+        }
+
+    fun toggleMediaDrawerModal(modal: HostModalState): HostModalState =
+        if (modal.activeDrawer == ActiveDrawer.MEDIA) {
+            modal.clearDrawers()
+        } else {
+            modal.clearDrawers().copy(activeDrawer = ActiveDrawer.MEDIA)
+        }
+
+    fun toggleSettingsDrawerModal(
+        modal: HostModalState,
+        initialCategory: SettingsCategory? = null,
+    ): HostModalState =
+        if (modal.activeDrawer == ActiveDrawer.SETTINGS && initialCategory == null) {
+            modal.clearDrawers()
+        } else {
+            modal.clearDrawers().copy(
+                activeDrawer = ActiveDrawer.SETTINGS,
+                settingsSubmenuCategory = initialCategory,
+            )
+        }
+
+    fun openDrawer(
+        modal: HostModalState,
+        drawer: ActiveDrawer,
+    ): HostModalState = modal.clearDrawers().copy(activeDrawer = drawer)
 
     fun toggleGlobalSearchModal(modal: HostModalState): HostModalState {
         if (modal.showGlobalSearch) return modal.copy(showGlobalSearch = false, isGlobalSearchEditing = false)
@@ -214,6 +244,8 @@ internal object HostNavCoordinator {
         onTabFeedback: () -> Unit,
         onConfirmFeedback: () -> Unit,
         onRecenterXrAnchor: () -> Unit = {},
+        onMediaPrevTrack: () -> Unit = {},
+        onMediaNextTrack: () -> Unit = {},
     ) {
         if (navState.showOnboarding || modalState.hasActiveMediaPlayer) return
         when (action) {
@@ -223,29 +255,68 @@ internal object HostNavCoordinator {
                 onResetSettingsFocus()
                 onUpdateNav(ConsoleNavReducer.goHome(navState))
             }
-            GamepadAction.APP_DRAWER, GamepadAction.QUICK_MENU, GamepadAction.GLOBAL_SEARCH ->
+            GamepadAction.APP_DRAWER,
+            GamepadAction.QUICK_MENU,
+            GamepadAction.MEDIA_OVERLAY,
+            GamepadAction.SETTINGS_DRAWER,
+            GamepadAction.GLOBAL_SEARCH,
+            ->
                 handleOverlayToggle(action, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.QUICK_ACTIONS ->
                 triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.BACK -> onBack()
-            GamepadAction.RECENTER_XR_ANCHOR -> onRecenterXrAnchor()
+            GamepadAction.RECENTER_XR_ANCHOR ->
+                if (modalState.hasAnyOpen) {
+                    onBack()
+                } else {
+                    onRecenterXrAnchor()
+                }
             GamepadAction.FILTER_BAR ->
                 if (!modalState.hasAnyOpen && navState.supportsFilterBar) {
                     onConfirmFeedback()
                     onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
                 }
             GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB ->
-                if (!modalState.hasAnyOpen) {
-                    handleTabCycle(
-                        navState = navState,
-                        forward = action == GamepadAction.NEXT_TAB,
-                        visibleTabs = visibleTabs,
-                        visibleSettingsSections = visibleSettingsSections,
-                        onTabFeedback = onTabFeedback,
-                        onUpdateNav = onUpdateNav,
-                    )
-                }
+                handleTabOrMediaTrackCycle(
+                    forward = action == GamepadAction.NEXT_TAB,
+                    navState = navState,
+                    modalState = modalState,
+                    visibleTabs = visibleTabs,
+                    visibleSettingsSections = visibleSettingsSections,
+                    onTabFeedback = onTabFeedback,
+                    onUpdateNav = onUpdateNav,
+                    onMediaPrevTrack = onMediaPrevTrack,
+                    onMediaNextTrack = onMediaNextTrack,
+                )
             GamepadAction.CONFIRM -> Unit
+        }
+    }
+
+    private fun handleTabOrMediaTrackCycle(
+        forward: Boolean,
+        navState: ConsoleNavState,
+        modalState: HostModalState,
+        visibleTabs: List<ConsoleTab>,
+        visibleSettingsSections: List<String>,
+        onTabFeedback: () -> Unit,
+        onUpdateNav: (ConsoleNavState) -> Unit,
+        onMediaPrevTrack: () -> Unit,
+        onMediaNextTrack: () -> Unit,
+    ) {
+        when {
+            modalState.activeDrawer == ActiveDrawer.MEDIA && !modalState.showEditMediaSources && !modalState.hasBlockingDialog -> {
+                onTabFeedback()
+                if (forward) onMediaNextTrack() else onMediaPrevTrack()
+            }
+            !modalState.hasAnyOpen ->
+                handleTabCycle(
+                    navState = navState,
+                    forward = forward,
+                    visibleTabs = visibleTabs,
+                    visibleSettingsSections = visibleSettingsSections,
+                    onTabFeedback = onTabFeedback,
+                    onUpdateNav = onUpdateNav,
+                )
         }
     }
 
@@ -272,6 +343,10 @@ internal object HostNavCoordinator {
                     if (!modalState.hasBlockingDialog) toggleAppDrawerModal(modalState) else modalState
                 GamepadAction.QUICK_MENU ->
                     if (!modalState.hasBlockingDialog) toggleQuickDrawerModal(modalState) else modalState
+                GamepadAction.MEDIA_OVERLAY ->
+                    if (!modalState.hasBlockingDialog) toggleMediaDrawerModal(modalState) else modalState
+                GamepadAction.SETTINGS_DRAWER ->
+                    if (!modalState.hasBlockingDialog) toggleSettingsDrawerModal(modalState) else modalState
                 GamepadAction.GLOBAL_SEARCH -> toggleGlobalSearchModal(modalState)
                 else -> modalState
             }

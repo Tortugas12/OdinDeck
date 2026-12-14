@@ -11,6 +11,8 @@ enum class GamepadAction {
     NEXT_TAB,
     APP_DRAWER,
     QUICK_MENU,
+    MEDIA_OVERLAY,
+    SETTINGS_DRAWER,
     GO_HOME,
     RECENTER_XR_ANCHOR,
     GLOBAL_SEARCH,
@@ -21,6 +23,26 @@ enum class GamepadAction {
  * into semantic [GamepadAction]s with optional Nintendo A/B swap support.
  */
 object GamepadKeyMapper {
+    private val staticKeyMap: Map<Int, GamepadAction> =
+        mapOf(
+            KeyEvent.KEYCODE_DPAD_CENTER to GamepadAction.CONFIRM,
+            KeyEvent.KEYCODE_ENTER to GamepadAction.CONFIRM,
+            KeyEvent.KEYCODE_ESCAPE to GamepadAction.BACK,
+            KeyEvent.KEYCODE_BACK to GamepadAction.RECENTER_XR_ANCHOR,
+            KeyEvent.KEYCODE_BUTTON_X to GamepadAction.QUICK_ACTIONS,
+            KeyEvent.KEYCODE_BUTTON_Y to GamepadAction.FILTER_BAR,
+            KeyEvent.KEYCODE_BUTTON_L2 to GamepadAction.FILTER_BAR,
+            KeyEvent.KEYCODE_BUTTON_L1 to GamepadAction.PREV_TAB,
+            KeyEvent.KEYCODE_BUTTON_R1 to GamepadAction.NEXT_TAB,
+            KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.SETTINGS_DRAWER,
+            KeyEvent.KEYCODE_BUTTON_START to GamepadAction.QUICK_MENU,
+            KeyEvent.KEYCODE_BUTTON_THUMBL to GamepadAction.APP_DRAWER,
+            KeyEvent.KEYCODE_BUTTON_THUMBR to GamepadAction.MEDIA_OVERLAY,
+            KeyEvent.KEYCODE_BUTTON_MODE to GamepadAction.GO_HOME,
+            KeyEvent.KEYCODE_BUTTON_R2 to GamepadAction.GLOBAL_SEARCH,
+            KeyEvent.KEYCODE_SEARCH to GamepadAction.GLOBAL_SEARCH,
+        )
+
     fun mapKeyDown(
         keyCode: Int,
         swapNintendoButtons: Boolean,
@@ -30,17 +52,6 @@ object GamepadKeyMapper {
                 if (swapNintendoButtons) GamepadAction.BACK else GamepadAction.CONFIRM
             KeyEvent.KEYCODE_BUTTON_B ->
                 if (swapNintendoButtons) GamepadAction.CONFIRM else GamepadAction.BACK
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> GamepadAction.CONFIRM
-            KeyEvent.KEYCODE_ESCAPE -> GamepadAction.BACK
-            KeyEvent.KEYCODE_BACK -> GamepadAction.RECENTER_XR_ANCHOR
-            KeyEvent.KEYCODE_BUTTON_X -> GamepadAction.QUICK_ACTIONS
-            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L2 -> GamepadAction.FILTER_BAR
-            KeyEvent.KEYCODE_BUTTON_L1 -> GamepadAction.PREV_TAB
-            KeyEvent.KEYCODE_BUTTON_R1 -> GamepadAction.NEXT_TAB
-            KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadAction.APP_DRAWER
-            KeyEvent.KEYCODE_BUTTON_START -> GamepadAction.QUICK_MENU
-            KeyEvent.KEYCODE_BUTTON_MODE -> GamepadAction.GO_HOME
-            KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_SEARCH -> GamepadAction.GLOBAL_SEARCH
-            else -> null
+            else -> staticKeyMap[keyCode]
         }
 }

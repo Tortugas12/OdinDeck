@@ -3,7 +3,10 @@ package dev.odindeck.launcher.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.odindeck.launcher.core.model.GameItem
@@ -47,9 +51,23 @@ fun Launch3dModeDialog(
                 .widthIn(min = 420.dp, max = 520.dp)
                 .consoleDialogKeys(swapNintendo, onDismiss),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Choose Display Mode — ${game.title}") },
+        title = {
+            Text(
+                text = "Choose Display Mode — ${game.title}",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 2.dp),
+            ) {
                 ConsoleButton(
                     onClick = { onLaunch(false, rememberChoice) },
                     focusRequester = primaryFocus,

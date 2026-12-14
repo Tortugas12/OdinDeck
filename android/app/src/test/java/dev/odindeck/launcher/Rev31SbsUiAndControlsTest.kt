@@ -1,6 +1,11 @@
 package dev.odindeck.launcher
 
+import androidx.compose.ui.graphics.GraphicsContext
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.ui.companion.SbsDepthPlane
+import dev.odindeck.launcher.ui.companion.SbsStereoLayerController
 import dev.odindeck.launcher.ui.companion.resolveSbsParallaxDp
 import dev.odindeck.launcher.ui.companion.resolveSbsViewportActive
 import dev.odindeck.launcher.ui.companion.sbsDepthLabel
@@ -11,6 +16,8 @@ import dev.odindeck.launcher.ui.components.threeDofLabel
 import dev.odindeck.launcher.ui.settings.formatWearStatusText
 import dev.odindeck.plugin.Xr3DofMode
 import dev.odindeck.plugin.XrDeviceStateDto
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -110,5 +117,50 @@ class Rev31SbsUiAndControlsTest {
             "Wear Detection: Flips launcher to handheld when glasses are removed (running games stay untouched).",
             formatWearStatusText(XrDeviceStateDto(isConnected = false)),
         )
+    }
+
+    @Test
+    fun `SbsStereoLayerController skips bucket rebuilds on unchanged animation frames and suppresses outer notifyDirty`() {
+        val layer = mockk<GraphicsLayer>(relaxed = true)
+        val graphicsContext = mockk<GraphicsContext>(relaxed = true)
+        every { graphicsContext.createGraphicsLayer() } returns layer
+        val drawScope = mockk<ContentDrawScope>(relaxed = true)
+
+        val controller = SbsStereoLayerController(graphicsContext)
+        assertFalse(controller.bucketsDirty)
+        assertFalse(controller.rebuildPlaneBuckets())
+
+        val nodeId = Any()
+        controller.recordIntoPlane(SbsDepthPlane.OVERLAY, nodeId, null, drawScope)
+        assertTrue(controller.bucketsDirty)
+        assertTrue(controller.rebuildPlaneBuckets())
+        assertFalse(controller.bucketsDirty)
+        assertEquals(1, controller.bucketFor(SbsDepthPlane.OVERLAY).size)
+
+        // Repeated animation frame on the same plane must NOT mark buckets dirty
+        controller.recordIntoPlane(SbsDepthPlane.OVERLAY, nodeId, null, drawScope)
+        assertFalse(controller.bucketsDirty)
+        assertFalse(controller.rebuildPlaneBuckets())
+
+        // Changing plane or releasing node marks buckets dirty again
+        controller.recordIntoPlane(SbsDepthPlane.HUD_ANCHOR, nodeId, null, drawScope)
+        assertTrue(controller.bucketsDirty)
+        assertTrue(controller.rebuildPlaneBuckets())
+        assertEquals(1, controller.bucketFor(SbsDepthPlane.HUD_ANCHOR).size)
+        assertEquals(0, controller.bucketFor(SbsDepthPlane.OVERLAY).size)
+
+        // Outer compositing guard suppresses notifyDirty()
+        val revBeforeOuter = controller.compositeRevision
+        controller.isCompositingOuter = true
+        controller.notifyDirty()
+        assertEquals(revBeforeOuter, controller.compositeRevision)
+        controller.isCompositingOuter = false
+        controller.notifyDirty()
+        assertEquals(revBeforeOuter + 1L, controller.compositeRevision)
+
+        controller.releaseNode(nodeId)
+        assertTrue(controller.bucketsDirty)
+        assertTrue(controller.rebuildPlaneBuckets())
+        assertEquals(0, controller.bucketFor(SbsDepthPlane.HUD_ANCHOR).size)
     }
 }

@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -166,8 +165,9 @@ fun ConsoleHeaderIconButton(
 ) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = ConsoleGlassTokens.pillSurfaceColor(),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         modifier =
             modifier
                 .size(40.dp)
@@ -182,7 +182,7 @@ fun ConsoleHeaderIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (tint == Color.Unspecified) LocalContentColor.current else tint,
+                tint = if (tint == Color.Unspecified) ConsoleGlassTokens.primaryAccent() else tint,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -225,9 +225,9 @@ fun ConsoleEmptyStateCard(
         val contentModifier = scrollModifier.padding(horizontal = 16.dp, vertical = verticalPadding)
         Surface(
             shape = RoundedCornerShape(ConsoleScreenChrome.EmptyCardCornerRadius),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = ConsoleGlassTokens.surfaceColor(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
         ) {
             Column(

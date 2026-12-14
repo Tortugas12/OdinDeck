@@ -82,14 +82,17 @@ fun buildDynamicConsoleColorScheme(palette: ConsolePalette): ColorScheme {
 private fun buildOledColorScheme(themePack: ThemePack): ColorScheme {
     val accent = parseHexColor(themePack.accentHex, Color(0xFF38BDF8))
     val secondary = parseHexColor(themePack.secondaryAccentHex, Color(0xFFA78BFA))
+    val surface = parseHexColor(themePack.surfaceHex, Color(0xFF06080C))
+    val surfaceVariant = parseHexColor(themePack.surfaceVariantHex, Color(0xFF10151F))
+    val muted = parseHexColor(themePack.mutedTextHex, Color(0xFF94A3B8))
     return darkColorScheme(
         primary = accent,
         onPrimary = Color(0xFF041320),
-        primaryContainer = Color(0xFF0F2538),
+        primaryContainer = lerp(surface, accent, 0.22f),
         onPrimaryContainer = Color(0xFFEAF7FF),
         secondary = secondary,
         onSecondary = Color(0xFF140B29),
-        secondaryContainer = Color(0xFF1E1736),
+        secondaryContainer = lerp(surface, secondary, 0.22f),
         onSecondaryContainer = Color(0xFFF3EEFF),
         tertiary = OdinAmberAccent,
         onTertiary = Color(0xFF261800),
@@ -97,17 +100,17 @@ private fun buildOledColorScheme(themePack: ThemePack): ColorScheme {
         onTertiaryContainer = Color(0xFFFFE5B4),
         background = Color.Black,
         onBackground = Color.White,
-        surface = Color(0xFF06080C),
+        surface = surface,
         onSurface = Color.White,
-        surfaceVariant = Color(0xFF10151F),
-        onSurfaceVariant = Color(0xFF94A3B8),
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = muted,
         surfaceContainerLowest = Color.Black,
-        surfaceContainerLow = Color(0xFF05070B),
-        surfaceContainer = Color(0xFF0A0D14),
-        surfaceContainerHigh = Color(0xFF111622),
-        surfaceContainerHighest = Color(0xFF182032),
+        surfaceContainerLow = lerp(Color.Black, surface, 0.72f),
+        surfaceContainer = surface,
+        surfaceContainerHigh = surfaceVariant,
+        surfaceContainerHighest = lerp(surfaceVariant, accent, 0.14f),
         outline = accent.copy(alpha = 0.72f),
-        outlineVariant = Color(0xFF1F2937),
+        outlineVariant = lerp(surfaceVariant, muted, 0.28f),
         error = Color(0xFFFF6B7A),
         onError = Color(0xFF2B0007),
         errorContainer = Color(0xFF5C1520),
@@ -122,7 +125,10 @@ fun buildOdinDeckColorScheme(
     if (themePack.id == LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID) {
         return buildDynamicConsoleColorScheme(ConsoleColorPalettes.resolve(activeConsoleSlug))
     }
-    if (themePack.id == LauncherPreferences.BUILTIN_OLED_ID) {
+    if (
+        themePack.id == LauncherPreferences.BUILTIN_OLED_ID ||
+        themePack.id == LauncherPreferences.BUILTIN_OBSIDIAN_STEALTH_ID
+    ) {
         return buildOledColorScheme(themePack)
     }
     val accent = parseHexColor(themePack.accentHex, Color(0xFF5CA8FF))
@@ -137,11 +143,11 @@ fun buildOdinDeckColorScheme(
         darkColorScheme(
             primary = accent,
             onPrimary = Color(0xFF061326),
-            primaryContainer = Color(0xFF1A355B),
+            primaryContainer = lerp(surface, accent, 0.28f),
             onPrimaryContainer = Color(0xFFEAF3FF),
             secondary = secondary,
             onSecondary = Color(0xFF041A22),
-            secondaryContainer = Color(0xFF153847),
+            secondaryContainer = lerp(surface, secondary, 0.24f),
             onSecondaryContainer = Color(0xFFE3FAFF),
             tertiary = OdinAmberAccent,
             onTertiary = Color(0xFF261800),
@@ -153,13 +159,13 @@ fun buildOdinDeckColorScheme(
             onSurface = onSurface,
             surfaceVariant = surfaceVariant,
             onSurfaceVariant = muted,
-            surfaceContainerLowest = Color(0xFF080C14),
-            surfaceContainerLow = Color(0xFF101827),
+            surfaceContainerLowest = lerp(background, Color.Black, 0.30f),
+            surfaceContainerLow = lerp(background, surface, 0.55f),
             surfaceContainer = surface,
             surfaceContainerHigh = surfaceVariant,
-            surfaceContainerHighest = Color(0xFF243452),
+            surfaceContainerHighest = lerp(surfaceVariant, accent, 0.18f),
             outline = accent.copy(alpha = 0.65f),
-            outlineVariant = Color(0xFF314466),
+            outlineVariant = lerp(surfaceVariant, muted, 0.30f),
             error = Color(0xFFFF6B7A),
             onError = Color(0xFF2B0007),
             errorContainer = Color(0xFF5C1520),
@@ -169,11 +175,11 @@ fun buildOdinDeckColorScheme(
         lightColorScheme(
             primary = accent,
             onPrimary = Color.White,
-            primaryContainer = Color(0xFFD8E6FF),
+            primaryContainer = lerp(surface, accent, 0.18f),
             onPrimaryContainer = Color(0xFF0B2552),
             secondary = secondary,
             onSecondary = Color.White,
-            secondaryContainer = Color(0xFFC8F1FA),
+            secondaryContainer = lerp(surface, secondary, 0.18f),
             onSecondaryContainer = Color(0xFF00323D),
             tertiary = Color(0xFFC77D0A),
             onTertiary = Color.White,

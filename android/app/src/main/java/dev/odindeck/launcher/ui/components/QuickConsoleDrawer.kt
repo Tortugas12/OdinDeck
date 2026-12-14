@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,8 +67,6 @@ import dev.odindeck.launcher.core.device.DeviceQuickControlState
 import dev.odindeck.launcher.core.device.openCastSettings
 import dev.odindeck.launcher.core.device.openVpnSettings
 import dev.odindeck.launcher.core.display.HandheldExternalMode
-import dev.odindeck.launcher.core.media.CompanionMediaController
-import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginQuickActionId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -118,11 +116,8 @@ fun BoxScope.QuickConsoleDrawer(
     isCompanionBlackedOut: Boolean = false,
     hasExternalDisplay: Boolean = false,
     handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
-    xrUi: QuickConsoleXrUiState? = null,
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
-    mediaController: CompanionMediaController? = null,
-    showMediaStrip: Boolean = true,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -148,10 +143,8 @@ fun BoxScope.QuickConsoleDrawer(
                 acquireFocusWithRetry(firstFocus, inputModeManager)
             }
         }
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ConsoleGlassOverlayCard(
+            contentPadding = PaddingValues(0.dp),
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -172,11 +165,8 @@ fun BoxScope.QuickConsoleDrawer(
                         isCompanionBlackedOut = isCompanionBlackedOut,
                         hasExternalDisplay = hasExternalDisplay,
                         handheldExternalMode = handheldExternalMode,
-                        xrUi = xrUi,
                         allowRootHardware = allowRootHardware,
                         telemetry = telemetry,
-                        mediaController = mediaController,
-                        showMediaStrip = showMediaStrip,
                     ),
                 firstFocus = firstFocus,
                 onDrawerFocusChanged = { drawerHasFocus = it },
@@ -198,11 +188,8 @@ internal data class QuickDrawerShellInputs(
     val isCompanionBlackedOut: Boolean,
     val hasExternalDisplay: Boolean,
     val handheldExternalMode: HandheldExternalMode,
-    val xrUi: QuickConsoleXrUiState?,
     val allowRootHardware: Boolean,
     val telemetry: DeviceTelemetrySnapshot?,
-    val mediaController: CompanionMediaController?,
-    val showMediaStrip: Boolean = true,
 )
 
 @Composable
@@ -240,7 +227,12 @@ private fun QuickDrawerShellContent(
                     onExit = { if (ui.isActiveDrawer) cancelFocusChange() }
                 }.focusGroup(),
     ) {
-        QuickDrawerHeaderBar(context = context, telemetry = ui.telemetry, onDismiss = callbacks.onDismiss)
+        QuickDrawerHeaderBar(
+            context = context,
+            telemetry = ui.telemetry,
+            onOpenSettings = callbacks.onOpenSettings,
+            onDismiss = callbacks.onDismiss,
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         QuickDrawerSinglePane(
             ui = ui,
@@ -267,26 +259,17 @@ private fun QuickDrawerSinglePane(
     modifier: Modifier = Modifier,
 ) {
     val effectiveScrape = ui.scrapeProgressFlow?.collectAsStateWithLifecycle()?.value ?: ui.scrapeProgress
-    val mediaSnapshot =
-        ui.mediaController
-            ?.state
-            ?.collectAsStateWithLifecycle()
-            ?.value ?: MediaSessionSnapshot()
     val showWakePc = PluginQuickActionId.WAKE_PC in ui.quickActions
     val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in ui.quickActions
-    val connectedXr = ui.xrUi?.takeIf { it.xrState.isConnected }
-    val showHandheldToggle = ui.hasExternalDisplay || connectedXr != null
+    val showHandheldToggle = ui.hasExternalDisplay
     val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
     val showPcStreaming = showWakePc || showUsbAnywhere
     val showDisplays = showHandheldToggle || showCompanionBlackout
-    val showMedia = ui.mediaController != null && shouldShowQuickConsoleMediaStrip(mediaSnapshot, ui.showMediaStrip)
     val sections =
         resolveQuickConsoleSections(
             isScraping = effectiveScrape.isRunning,
             showPcStreaming = showPcStreaming,
             showDisplays = showDisplays,
-            showMedia = showMedia,
-            showXrControls = connectedXr != null,
         )
 
     val contentScrollState = rememberScrollState()
@@ -334,7 +317,6 @@ private fun QuickDrawerSinglePane(
                 section = section,
                 ui = ui,
                 effectiveScrape = effectiveScrape,
-                mediaSnapshot = mediaSnapshot,
                 deviceState = deviceState,
                 aynState = aynState,
                 firstFocus = firstFocus,
@@ -352,7 +334,6 @@ private fun QuickDrawerSectionItem(
     section: QuickConsoleSection,
     ui: QuickDrawerShellInputs,
     effectiveScrape: LibraryScrapeProgress,
-    mediaSnapshot: MediaSessionSnapshot,
     deviceState: DeviceQuickControlState,
     aynState: AynHardwareState,
     firstFocus: FocusRequester,
@@ -363,8 +344,7 @@ private fun QuickDrawerSectionItem(
 ) {
     val showWakePc = PluginQuickActionId.WAKE_PC in ui.quickActions
     val showUsbAnywhere = PluginQuickActionId.OPEN_USB_ANYWHERE in ui.quickActions
-    val connectedXr = ui.xrUi?.takeIf { it.xrState.isConnected }
-    val showHandheldToggle = ui.hasExternalDisplay || connectedXr != null
+    val showHandheldToggle = ui.hasExternalDisplay
     val showCompanionBlackout = PluginQuickActionId.COMPANION_BLACKOUT in ui.quickActions && ui.hasCompanionDisplay
     when (section) {
         QuickConsoleSection.ACTIVE_SCRAPE ->
@@ -383,21 +363,6 @@ private fun QuickDrawerSectionItem(
                 onFirstFocused = onFirstFocused,
                 actions = deviceActions,
                 callbacks = callbacks,
-            )
-        QuickConsoleSection.XR_CONTROLS ->
-            connectedXr?.let { xrUi ->
-                QuickConsoleXrSection(
-                    ui = xrUi,
-                    onCommand = callbacks.onXrCommand,
-                    onToggleUltraWide = callbacks.onToggleUltraWide,
-                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
-                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
-                )
-            }
-        QuickConsoleSection.MEDIA_NOW_PLAYING ->
-            QuickConsoleMediaStrip(
-                snapshot = mediaSnapshot,
-                mediaController = ui.mediaController,
             )
         QuickConsoleSection.PC_STREAMING ->
             QuickConsolePcStreamingCard(
@@ -419,6 +384,9 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 onLastFocused = onLastFocused,
             )
+        QuickConsoleSection.XR_CONTROLS,
+        QuickConsoleSection.MEDIA_NOW_PLAYING,
+        -> Unit
     }
 }
 
@@ -478,6 +446,7 @@ private fun rememberDevicePaneActions(
 private fun QuickDrawerHeaderBar(
     context: Context,
     telemetry: DeviceTelemetrySnapshot?,
+    onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val clock = remember { runCatching { DateFormat.getTimeFormat(context).format(Date()) }.getOrDefault("--:--") }
@@ -499,7 +468,7 @@ private fun QuickDrawerHeaderBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text("Quick Console", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 text = "$clock · ${batteryPct?.let { "$it%" } ?: "--%"}$extraMeta",
@@ -507,8 +476,23 @@ private fun QuickDrawerHeaderBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        ConsoleTextButton(onClick = onDismiss) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ConsoleGlassPill(
+                selected = false,
+                onClick = onOpenSettings,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = ConsoleGlassTokens.primaryAccent(),
+                )
+                Text("Settings", style = MaterialTheme.typography.labelSmall)
+            }
+            ConsoleTextButton(onClick = onDismiss) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -541,14 +525,6 @@ private fun QuickDrawerIconFooter(
             },
         )
         FooterIconButton(
-            icon = Icons.Rounded.Settings,
-            label = "OdinDeck Settings",
-            onClick = {
-                callbacks.onDismiss()
-                callbacks.onOpenSettings()
-            },
-        )
-        FooterIconButton(
             icon = Icons.Rounded.Android,
             label = "Android Device Settings",
             onClick = {
@@ -570,8 +546,7 @@ private fun FooterIconButton(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
-        color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        color = if (focused) ConsoleGlassTokens.selectedPillSurfaceColor() else ConsoleGlassTokens.pillSurfaceColor(),
         modifier = Modifier.minimumInteractiveComponentSize().size(36.dp).onFocusChanged { focused = it.isFocused },
     ) {
         Box(contentAlignment = Alignment.Center) {

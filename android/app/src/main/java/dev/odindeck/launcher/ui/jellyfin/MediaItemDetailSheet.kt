@@ -1,8 +1,8 @@
 package dev.odindeck.launcher.ui.jellyfin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -30,9 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,12 +51,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,8 +71,12 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import java.util.Locale
@@ -88,8 +94,17 @@ fun MediaItemDetailSheet(
     modifier: Modifier = Modifier,
 ) {
     val swapButtons = LocalSwapNintendoButtons.current
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val initialFocus = remember(item.id) { FocusRequester() }
+    var sheetHasFocus by remember(item.id) { mutableStateOf(false) }
+    BackHandler(enabled = true) { onDismiss() }
     RequestInitialFocus(focusRequester = initialFocus, key = item.id, restoreWithStageEpoch = false)
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = true, overlayRecoveryEpoch, sheetHasFocus)) {
+            acquireFocusWithRetry(initialFocus, inputModeManager)
+        }
+    }
     Box(
         modifier =
             modifier
@@ -118,9 +133,9 @@ fun MediaItemDetailSheet(
                     .widthIn(max = 780.dp)
                     .fillMaxWidth()
                     .heightIn(max = 620.dp)
-                    .pointerInput(Unit) { detectTapGestures { /* consume */ } }
-                    .focusProperties { onExit = { cancelFocusChange() } }
-                    .focusGroup(),
+                    .onFocusChanged { sheetHasFocus = it.hasFocus }
+                    .topmostFocusClamp(true)
+                    .pointerInput(Unit) { detectTapGestures { /* consume */ } },
         ) {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 DetailBackdropHeader(item = item, onDismiss = onDismiss)
@@ -254,7 +269,7 @@ private fun DetailActionButtons(
                 }
             }
             ConsoleOutlinedButton(onClick = { onOpenExternalPlayer(item, false) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Open in External Player")
             }
@@ -349,7 +364,7 @@ private fun EpisodeRow(
                 )
             }
             IconButton(onClick = onExternal, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = "External Player", modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "External Player", modifier = Modifier.size(18.dp))
             }
         }
     }

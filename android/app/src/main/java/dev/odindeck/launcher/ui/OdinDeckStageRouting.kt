@@ -15,6 +15,7 @@ import dev.odindeck.launcher.ui.home.HomeScreen
 import dev.odindeck.launcher.ui.library.SystemLibraryScreen
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
 import dev.odindeck.launcher.ui.systems.SystemsScreen
+import dev.odindeck.launcher.ui.xr.SpatialMediaStage
 import dev.odindeck.launcher.ui.xr.XrCarouselItem
 import dev.odindeck.launcher.ui.xr.XrHomeCategory
 import dev.odindeck.launcher.ui.xr.XrSpatialCarouselActions
@@ -182,12 +183,23 @@ private fun TabRootStage(
                 )
             }
         ConsoleTab.MEDIA ->
-            SpatialGlassIfActive(spatial3dActive) {
-                MediaStage(
+            if (spatial3dActive) {
+                SpatialMediaStage(
                     navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
                     gridColumns = state.effectiveGridColumns,
                     deps = deps,
                     onUpdateNav = onUpdateNav,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
+                )
+            } else {
+                MediaStage(
+                    navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
+                    gridColumns = state.effectiveGridColumns,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
                 )
             }
         ConsoleTab.BIOS ->
@@ -251,7 +263,7 @@ private fun HomeStage(
                 onFocusHero = { url -> deps.launcherViewModel.updateFocusedGame(null, url) },
                 onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
                 onOpenAppsCategory = { cat ->
-                    onUpdateModal(HostModalState(showAppDrawer = true, appDrawerCategory = cat, lastOpenedDrawer = ActiveDrawer.APPS))
+                    onUpdateModal(HostModalState(activeDrawer = ActiveDrawer.APPS, appDrawerCategory = cat))
                 },
                 onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.DOWNLOADS)) },
                 onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },

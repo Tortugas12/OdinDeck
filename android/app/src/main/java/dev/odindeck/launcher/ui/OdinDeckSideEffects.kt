@@ -84,6 +84,11 @@ internal fun rememberHostCallbacks(
         remember(deps) {
             { updated ->
                 val cur = latest.value
+                if (updated.isSettingsOpen && !cur.navState.isSettingsOpen) {
+                    val category = resolveSettingsCategoryForSection(updated.settingsSection)
+                    setters.onModalChanged(HostNavCoordinator.toggleSettingsDrawerModal(cur.modalState, category))
+                    return@remember
+                }
                 if (updated.activeTab != cur.navState.activeTab) deps.launcherViewModel.updateFocusedGame(null)
                 if (!updated.showFilterBar) setters.onFilterEditingChanged(null)
                 setters.onTransformSettingsFocus { currentFocus ->
@@ -96,6 +101,11 @@ internal fun rememberHostCallbacks(
         remember(deps, feedback, rootView) {
             {
                 val cur = latest.value
+                if (!cur.modalState.hasAnyOpen && deps.jellyfinViewModel?.selectedMediaItem?.value != null) {
+                    deps.jellyfinViewModel.selectMediaItem(null)
+                    feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
+                    return@remember
+                }
                 val dismiss = {
                     val overlay =
                         HostNavCoordinator.dismissTopOverlay(
@@ -186,6 +196,14 @@ private fun rememberGamepadActionDispatcher(
                 tabFx,
                 confirmFx,
                 recenterXrAnchor,
+                onMediaPrevTrack = {
+                    deps.launcherViewModel.companionRuntime.mediaController
+                        .skipToPrevious()
+                },
+                onMediaNextTrack = {
+                    deps.launcherViewModel.companionRuntime.mediaController
+                        .skipToNext()
+                },
             )
         }
     }
@@ -254,7 +272,14 @@ internal fun OdinDeckSideEffects(
     BackHandler(enabled = !shellState.navState.showOnboarding) {
         val xr = sessionBus.state.value.xrState
         val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
-        when (resolveSystemBackAction(isXrAnchorActive, hasConnectedPhysicalGamepad())) {
+        val hasJellyfinDetailOpen = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+        when (
+            resolveSystemBackAction(
+                isXrAnchorActive = isXrAnchorActive,
+                hasPhysicalGamepad = hasConnectedPhysicalGamepad(),
+                hasOpenModal = latestShellState.modalState.hasAnyOpen || hasJellyfinDetailOpen,
+            )
+        ) {
             SystemBackAction.RECENTER_XR_ANCHOR -> latestCallbacks.onRecenterXrAnchor()
             SystemBackAction.NAVIGATE_BACK -> latestCallbacks.onBack()
             SystemBackAction.IGNORE -> Unit
@@ -268,9 +293,13 @@ internal fun OdinDeckSideEffects(
                 .map { Unit }
         merge(streams.focusRecoveryEvents, tabChanges).collect {
             val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
-            if (shouldTriggerStageFocusRecovery(latestShellState.modalState.hasAnyOpen, latestMainStageHasFocus, inGameExternal)) {
+            val hasModal = latestShellState.modalState.hasAnyOpen
+            val hasFilterBar = latestShellState.navState.showFilterBar
+            val hasDetailSheet = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+            val hasTopOverlay = hasModal || hasFilterBar || hasDetailSheet
+            if (shouldTriggerStageFocusRecovery(hasTopOverlay, latestMainStageHasFocus, inGameExternal)) {
                 latestCallbacks.onRecoverStageFocus()
-            } else if (shouldTriggerOverlayFocusRecovery(latestShellState.modalState.hasAnyOpen, inGameExternal)) {
+            } else if (shouldTriggerOverlayFocusRecovery(hasModal, inGameExternal, hasFilterBar, hasDetailSheet)) {
                 latestCallbacks.onRecoverOverlayFocus()
             }
         }

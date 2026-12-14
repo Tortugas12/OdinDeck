@@ -14,6 +14,7 @@ import dev.odindeck.launcher.core.display.resolveSbsLaunchSwitchNeeded
 import dev.odindeck.launcher.core.display.resolveWearDebounceDelayMs
 import dev.odindeck.launcher.core.plugin.ImuTelemetryDemandTracker
 import dev.odindeck.launcher.data.pc.ApolloAppDto
+import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.companion.sbsDepthLabel
 import dev.odindeck.launcher.ui.companion.stepSbsDepth
 import dev.odindeck.launcher.ui.components.CYCLABLE_3DOF_MODES
@@ -21,6 +22,7 @@ import dev.odindeck.launcher.ui.components.DISPLAY_SIZE_PRESET_PERCENTS
 import dev.odindeck.launcher.ui.components.QuickConsoleXrUiState
 import dev.odindeck.launcher.ui.components.displaySizeLabel
 import dev.odindeck.launcher.ui.components.nextThreeDofMode
+import dev.odindeck.launcher.ui.components.resolveCarouselTabSlots
 import dev.odindeck.launcher.ui.components.stepDisplaySizePercent
 import dev.odindeck.launcher.ui.components.threeDofLabel
 import dev.odindeck.plugin.Xr3DofMode
@@ -275,5 +277,15 @@ class XrFullFeatureMatrixTest {
         assertEquals(true, tracker.setEnabled(true))
         tracker.reset()
         assertFalse(tracker.isEnabled)
+    }
+
+    @Test
+    fun `XR spatial HUD carousel keeps 5 centered slots when 7 tabs including Media are visible`() {
+        val slots = resolveCarouselTabSlots(ConsoleTab.entries, ConsoleTab.MEDIA, maxVisible = 5)
+        assertEquals(5, slots.size)
+        assertEquals(
+            listOf(ConsoleTab.SYSTEMS, ConsoleTab.STREAMING, ConsoleTab.MEDIA, ConsoleTab.BIOS, ConsoleTab.DOWNLOADS),
+            slots,
+        )
     }
 }

@@ -8,6 +8,7 @@ import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
 import dev.odindeck.launcher.data.pc.StreamingServiceSpec
+import dev.odindeck.launcher.ui.ActiveDrawer
 import dev.odindeck.launcher.ui.ConsoleNavState
 import dev.odindeck.launcher.ui.HostFocusState
 import dev.odindeck.launcher.ui.HostModalState
@@ -55,7 +56,7 @@ class Rev36GlobalSearchAndInputTest {
 
     @Test
     fun `global search modal blocks main stage, closes drawers, and dismisses cleanly`() {
-        val withDrawer = HostModalState(showQuickDrawer = true)
+        val withDrawer = HostModalState(activeDrawer = ActiveDrawer.QUICK_CONSOLE)
         val opened = HostNavCoordinator.toggleGlobalSearchModal(withDrawer)
         assertTrue(opened.showGlobalSearch)
         assertTrue(opened.hasBlockingDialog)
@@ -72,7 +73,7 @@ class Rev36GlobalSearchAndInputTest {
 
     @Test
     fun `handleGlobalGamepadAction toggles global search overlay`() {
-        var modal = HostModalState(showAppDrawer = true)
+        var modal = HostModalState(activeDrawer = ActiveDrawer.APPS)
         var feedbackCount = 0
         HostNavCoordinator.handleGlobalGamepadAction(
             action = GamepadAction.GLOBAL_SEARCH,

@@ -19,9 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward30
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -29,13 +29,16 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,7 +149,7 @@ private fun PlayerTopBar(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ConsoleOutlinedButton(onClick = onOpenExternalPlayer) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
                 Text("External Player")
             }
@@ -156,6 +159,48 @@ private fun PlayerTopBar(
                 Text("Exit")
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSeekBarRow(
+    duration: Long,
+    clampedPos: Long,
+    remaining: Long,
+    onSeekTo: (Long) -> Unit,
+) {
+    val sliderState =
+        remember(duration) {
+            SliderState(
+                value = clampedPos.toFloat() / duration.toFloat(),
+                trackRange = 0f..1f,
+            )
+        }
+    LaunchedEffect(clampedPos, duration, sliderState.isDragging) {
+        if (!sliderState.isDragging) {
+            sliderState.value = clampedPos.toFloat() / duration.toFloat()
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(JellyfinPlayerLogic.formatTimeMs(clampedPos), style = MaterialTheme.typography.labelMedium, color = Color.White)
+        Slider(
+            state = sliderState,
+            onValueChange = { fraction -> sliderState.value = fraction },
+            onValueChangeFinished = { onSeekTo((sliderState.value * duration).toLong()) },
+            colors =
+                SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                ),
+            modifier = Modifier.weight(1f).focusProperties { canFocus = false },
+        )
+        Text("-${JellyfinPlayerLogic.formatTimeMs(remaining)}", style = MaterialTheme.typography.labelMedium, color = Color.White)
     }
 }
 
@@ -179,25 +224,12 @@ private fun PlayerBottomBar(
                 .padding(horizontal = 24.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(JellyfinPlayerLogic.formatTimeMs(clampedPos), style = MaterialTheme.typography.labelMedium, color = Color.White)
-            Slider(
-                value = clampedPos.toFloat() / duration.toFloat(),
-                onValueChange = { fraction -> callbacks.onSeekTo((fraction * duration).toLong()) },
-                colors =
-                    SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-                    ),
-                modifier = Modifier.weight(1f).focusProperties { canFocus = false },
-            )
-            Text("-${JellyfinPlayerLogic.formatTimeMs(remaining)}", style = MaterialTheme.typography.labelMedium, color = Color.White)
-        }
+        PlayerSeekBarRow(
+            duration = duration,
+            clampedPos = clampedPos,
+            remaining = remaining,
+            onSeekTo = callbacks.onSeekTo,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,

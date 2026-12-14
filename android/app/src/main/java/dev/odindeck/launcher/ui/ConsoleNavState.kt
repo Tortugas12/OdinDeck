@@ -76,7 +76,7 @@ data class ConsoleNavState(
             !showOnboarding &&
                 settingsSection == null &&
                 when (val dest = currentDestination) {
-                    is TabDestination.Root -> dest.tab == ConsoleTab.ALL_GAMES
+                    is TabDestination.Root -> dest.tab == ConsoleTab.ALL_GAMES || dest.tab == ConsoleTab.MEDIA
                     is TabDestination.SystemCatalog -> true
                     is TabDestination.GameDetail -> false
                     TabDestination.StatsDashboard -> false

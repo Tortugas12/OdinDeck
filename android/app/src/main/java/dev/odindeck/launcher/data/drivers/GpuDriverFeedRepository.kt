@@ -162,7 +162,7 @@ class GpuDriverFeedRepository
                             SingleFeedOutcome(cached, fromCache = true, rateLimited = false)
                         }
                         HTTP_OK -> {
-                            val bodyStr = resp.body?.string().orEmpty()
+                            val bodyStr = resp.body.string()
                             val etag = resp.header("ETag").orEmpty()
                             etagMap[feed.id] =
                                 GpuDriverEtagEntry(
@@ -203,7 +203,7 @@ class GpuDriverFeedRepository
                     when (resp.code) {
                         HTTP_NOT_MODIFIED -> matcher.parseManifest(existing?.cachedJson.orEmpty())
                         HTTP_OK -> {
-                            val bodyStr = resp.body?.string().orEmpty()
+                            val bodyStr = resp.body.string()
                             val parsed = matcher.parseManifest(bodyStr)
                             if (parsed != null) {
                                 etagMap[MANIFEST_CACHE_KEY] =
