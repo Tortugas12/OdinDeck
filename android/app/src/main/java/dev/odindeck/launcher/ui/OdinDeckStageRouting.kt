@@ -77,10 +77,12 @@ internal fun ConsoleScreenStage(
                         SpatialSystemCatalogStage(
                             platformId = dest.platformId,
                             navState = navState,
+                            filterEditingFieldKey = state.filterEditingFieldKey,
                             gridColumns = state.effectiveGridColumns,
                             deps = deps,
                             onUpdateNav = onUpdateNav,
                             onUpdateModal = onUpdateModal,
+                            onUpdateFilterEditing = onUpdateFilterEditing,
                             onBack = onBack,
                         )
                     } else {
@@ -146,7 +148,16 @@ private fun TabRootStage(
             }
         ConsoleTab.ALL_GAMES ->
             if (spatial3dActive) {
-                SpatialAllGamesStage(navState, state.effectiveGridColumns, deps, onUpdateNav, onUpdateModal, onBack)
+                SpatialAllGamesStage(
+                    navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
+                    gridColumns = state.effectiveGridColumns,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateModal = onUpdateModal,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
+                    onBack = onBack,
+                )
             } else {
                 AllGamesStage(
                     navState = navState,
@@ -511,19 +522,27 @@ private fun SpatialSystemsStage(
 @Composable
 private fun SpatialAllGamesStage(
     navState: ConsoleNavState,
+    filterEditingFieldKey: String?,
     gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
     onBack: () -> Unit,
 ) {
     val games by deps.launcherViewModel.allFilteredGames.collectAsStateWithLifecycle()
+    val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     XrSpatialXmbStage(
         state =
             XrSpatialXmbState(
                 anchor = null,
                 games = games,
                 gridColumns = gridColumns,
+                filter = filter,
+                collections = collections,
+                showFilterBar = navState.showFilterBar,
+                activeFilterEditingFieldKey = filterEditingFieldKey,
             ),
         actions =
             XrSpatialXmbActions(
@@ -532,6 +551,10 @@ private fun SpatialAllGamesStage(
                 onFocusedGameChanged = { g -> deps.launcherViewModel.updateFocusedGame(g) },
                 onBack = onBack,
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+                onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                onFilterChange = deps.launcherViewModel::updateFilter,
+                onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
+                onFilterEditingFieldChange = onUpdateFilterEditing,
             ),
     )
 }
@@ -540,15 +563,19 @@ private fun SpatialAllGamesStage(
 private fun SpatialSystemCatalogStage(
     platformId: String,
     navState: ConsoleNavState,
+    filterEditingFieldKey: String?,
     gridColumns: Int,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
     onBack: () -> Unit,
 ) {
     LaunchedEffect(platformId) { deps.launcherViewModel.selectPlatform(platformId) }
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val games by deps.launcherViewModel.filteredPlatformGames.collectAsStateWithLifecycle()
+    val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
+    val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val activePlatform = platforms.firstOrNull { it.id == platformId }
     XrSpatialXmbStage(
         state =
@@ -562,6 +589,10 @@ private fun SpatialSystemCatalogStage(
                     ),
                 games = games,
                 gridColumns = gridColumns,
+                filter = filter,
+                collections = collections,
+                showFilterBar = navState.showFilterBar,
+                activeFilterEditingFieldKey = filterEditingFieldKey,
             ),
         actions =
             XrSpatialXmbActions(
@@ -570,6 +601,10 @@ private fun SpatialSystemCatalogStage(
                 onFocusedGameChanged = { g -> deps.launcherViewModel.updateFocusedGame(g) },
                 onBack = onBack,
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+                onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                onFilterChange = deps.launcherViewModel::updateFilter,
+                onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
+                onFilterEditingFieldChange = onUpdateFilterEditing,
             ),
     )
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +68,7 @@ import dev.odindeck.launcher.ui.components.ConsoleGlassPill
 import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
 import dev.odindeck.launcher.ui.jellyfin.JellyfinLibraryUiState
 import dev.odindeck.launcher.ui.jellyfin.MediaFilterBar
@@ -226,70 +226,73 @@ private fun SpatialMediaConnectedContent(
         }
     }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .focusRequester(focusRequester)
-                .focusable()
-                .onPreviewKeyEvent { event ->
-                    handleSpatialMediaKey(
-                        event = event,
-                        nav = spatialNav,
-                        itemCount = activeItems.size,
-                        columns = columns,
-                        onUpdateSpatialNav = { spatialNav = it },
-                        onActivateHeader = activateHeader,
-                        onOpenFocusedItem = { activeItems.getOrNull(safeItemIndex)?.let { jellyfinVm?.selectMediaItem(it) } },
-                        onToggleFilter = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
-                    )
-                },
-    ) {
-        Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
-        SpatialMediaCatalogLayer(
-            activeItems = activeItems,
-            columns = columns,
-            safeItemIndex = safeItemIndex,
-            spatialNav = spatialNav,
-            isFilterActive = filterState.isActive,
-            onEmptyAction = {
-                if (filterState.isActive) jellyfinVm?.mediaFilterState?.value = MediaFilterState() else jellyfinVm?.refreshLibrary()
-            },
-            onSelectItem = { idx, item ->
-                if (!spatialNav.headerFocused && idx == safeItemIndex) {
-                    jellyfinVm?.selectMediaItem(item)
-                } else {
-                    spatialNav = spatialNav.copy(headerFocused = false, itemIndex = idx)
-                }
-            },
-        )
-        SpatialMediaHeaderBar(
-            selectedTab = selectedTab,
+    val hasOverlay = navState.showFilterBar || selectedItem != null
+    val overlayModel =
+        SpatialMediaOverlayModel(
             showFilterBar = navState.showFilterBar,
-            isFilterActive = filterState.isActive,
-            isLoading = libraryState.isLoading,
-            nav = spatialNav,
-            onActivateHeader = { idx ->
-                spatialNav = spatialNav.copy(headerFocused = true, headerIndex = idx)
-                activateHeader(idx)
-            },
-            modifier = Modifier.align(Alignment.TopCenter),
+            selectedTab = selectedTab,
+            filterState = filterState,
+            availableGenres = availableGenres,
+            filterEditingFieldKey = filterEditingFieldKey,
+            selectedItem = selectedItem,
+            libraryState = libraryState,
+            useExternalPlayer = useExternalPlayer,
         )
-        SpatialMediaOverlays(
-            model =
-                SpatialMediaOverlayModel(
-                    showFilterBar = navState.showFilterBar,
-                    selectedTab = selectedTab,
-                    filterState = filterState,
-                    availableGenres = availableGenres,
-                    filterEditingFieldKey = filterEditingFieldKey,
-                    selectedItem = selectedItem,
-                    libraryState = libraryState,
-                    useExternalPlayer = useExternalPlayer,
-                ),
-            deps = deps,
-            onUpdateFilterEditing = onUpdateFilterEditing,
-        )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .blockFocusEntry(hasOverlay)
+                    .focusRequester(focusRequester)
+                    .focusable()
+                    .onPreviewKeyEvent { event ->
+                        if (hasOverlay) return@onPreviewKeyEvent false
+                        handleSpatialMediaKey(
+                            event = event,
+                            nav = spatialNav,
+                            itemCount = activeItems.size,
+                            columns = columns,
+                            onUpdateSpatialNav = { spatialNav = it },
+                            onActivateHeader = activateHeader,
+                            onOpenFocusedItem = { activeItems.getOrNull(safeItemIndex)?.let { jellyfinVm?.selectMediaItem(it) } },
+                            onToggleFilter = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                        )
+                    },
+        ) {
+            Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
+            SpatialMediaCatalogLayer(
+                activeItems = activeItems,
+                columns = columns,
+                safeItemIndex = safeItemIndex,
+                spatialNav = spatialNav,
+                isFilterActive = filterState.isActive,
+                onEmptyAction = {
+                    if (filterState.isActive) jellyfinVm?.mediaFilterState?.value = MediaFilterState() else jellyfinVm?.refreshLibrary()
+                },
+                onSelectItem = { idx, item ->
+                    if (!spatialNav.headerFocused && idx == safeItemIndex) {
+                        jellyfinVm?.selectMediaItem(item)
+                    } else {
+                        spatialNav = spatialNav.copy(headerFocused = false, itemIndex = idx)
+                    }
+                },
+            )
+            SpatialMediaHeaderBar(
+                selectedTab = selectedTab,
+                showFilterBar = navState.showFilterBar,
+                isFilterActive = filterState.isActive,
+                isLoading = libraryState.isLoading,
+                nav = spatialNav,
+                onActivateHeader = { idx ->
+                    spatialNav = spatialNav.copy(headerFocused = true, headerIndex = idx)
+                    activateHeader(idx)
+                },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+        SpatialMediaOverlays(model = overlayModel, deps = deps, onUpdateFilterEditing = onUpdateFilterEditing)
     }
 }
 
@@ -444,36 +447,49 @@ private fun SpatialMediaHeaderBar(
     onActivateHeader: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 14.dp).sbsDepthPlane(SbsDepthPlane.HUD_ANCHOR),
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 48.dp, vertical = 14.dp)
+                .sbsDepthPlane(SbsDepthPlane.HUD_ANCHOR),
     ) {
-        MediaSubTab.entries.forEachIndexed { idx, tab ->
-            val pillFocused = nav.headerFocused && nav.headerIndex == idx
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            MediaSubTab.entries.forEachIndexed { idx, tab ->
+                val pillFocused = nav.headerFocused && nav.headerIndex == idx
+                SpatialHeaderPill(
+                    label = tab.label,
+                    selected = tab == selectedTab,
+                    focused = pillFocused,
+                    onClick = { onActivateHeader(idx) },
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) {
             SpatialHeaderPill(
-                label = tab.label,
-                selected = tab == selectedTab,
-                focused = pillFocused,
-                onClick = { onActivateHeader(idx) },
+                label = if (isFilterActive) "Filter •" else "Filter",
+                selected = showFilterBar || isFilterActive,
+                focused = nav.headerFocused && nav.headerIndex == 3,
+                icon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                onClick = { onActivateHeader(3) },
+            )
+            SpatialHeaderPill(
+                label = "Refresh",
+                selected = false,
+                focused = nav.headerFocused && nav.headerIndex == 4,
+                enabled = !isLoading,
+                icon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                onClick = { onActivateHeader(4) },
             )
         }
-        Spacer(Modifier.weight(1f))
-        SpatialHeaderPill(
-            label = if (isFilterActive) "Filter •" else "Filter",
-            selected = showFilterBar || isFilterActive,
-            focused = nav.headerFocused && nav.headerIndex == 3,
-            icon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            onClick = { onActivateHeader(3) },
-        )
-        SpatialHeaderPill(
-            label = "Refresh",
-            selected = false,
-            focused = nav.headerFocused && nav.headerIndex == 4,
-            enabled = !isLoading,
-            icon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            onClick = { onActivateHeader(4) },
-        )
     }
 }
 
@@ -486,12 +502,11 @@ private fun SpatialHeaderPill(
     enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
 ) {
-    val borderMod = if (focused) Modifier.border(2.dp, consoleFocusGradientBrush(), RoundedCornerShape(999.dp)) else Modifier
     ConsoleGlassPill(
-        selected = selected || focused,
+        selected = selected,
+        focusedOverride = focused,
         onClick = onClick,
         enabled = enabled,
-        modifier = borderMod,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
     ) {
         icon?.invoke()

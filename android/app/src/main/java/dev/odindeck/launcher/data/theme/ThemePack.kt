@@ -109,6 +109,7 @@ data class LauncherPreferences(
     val xrWearAutoFlipEnabled: Boolean = true,
     val xrSbsUiDepthStep: Int = DEFAULT_SBS_UI_DEPTH_STEP,
     val xrSpatial3dLayoutEnabled: Boolean = true,
+    val xrDefault3dSbsOnConnect: Boolean = true,
     val sbs3dGameIds: Set<String> = emptySet(),
     val sbs3dAlwaysGameIds: Set<String> = emptySet(),
     val sbs3dNeverPromptGameIds: Set<String> = emptySet(),
@@ -461,6 +462,7 @@ class ThemePackRepository {
     private val keyXrWearAutoFlipEnabled = booleanPreferencesKey("xr_wear_auto_flip_enabled")
     private val keyXrSbsUiDepthStep = intPreferencesKey("xr_sbs_ui_depth_step")
     private val keyXrSpatial3dLayoutEnabled = booleanPreferencesKey("xr_spatial_3d_layout_enabled")
+    private val keyXrDefault3dSbsOnConnect = booleanPreferencesKey("xr_default_3d_sbs_on_connect")
     private val keySbs3dGameIds = stringSetPreferencesKey("sbs3d_game_ids")
     private val keySbs3dAlwaysGameIds = stringSetPreferencesKey("sbs3d_always_game_ids")
     private val keySbs3dNeverPromptGameIds = stringSetPreferencesKey("sbs3d_never_prompt_game_ids")
@@ -658,6 +660,7 @@ class ThemePackRepository {
                 LauncherPreferences.MAX_SBS_UI_DEPTH_STEP,
             )
         p[keyXrSpatial3dLayoutEnabled] = updated.xrSpatial3dLayoutEnabled
+        p[keyXrDefault3dSbsOnConnect] = updated.xrDefault3dSbsOnConnect
         p[keySbs3dGameIds] = updated.sbs3dGameIds
         p[keySbs3dAlwaysGameIds] = updated.sbs3dAlwaysGameIds
         p[keySbs3dNeverPromptGameIds] = updated.sbs3dNeverPromptGameIds
@@ -799,6 +802,7 @@ class ThemePackRepository {
                     .orDefault(keyXrSbsUiDepthStep, LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP)
                     .coerceIn(LauncherPreferences.MIN_SBS_UI_DEPTH_STEP, LauncherPreferences.MAX_SBS_UI_DEPTH_STEP),
             xrSpatial3dLayoutEnabled = p.orDefault(keyXrSpatial3dLayoutEnabled, true),
+            xrDefault3dSbsOnConnect = p.orDefault(keyXrDefault3dSbsOnConnect, true),
             sbs3dGameIds = p.orDefault(keySbs3dGameIds, emptySet()),
             sbs3dAlwaysGameIds = p.orDefault(keySbs3dAlwaysGameIds, emptySet()),
             sbs3dNeverPromptGameIds = p.orDefault(keySbs3dNeverPromptGameIds, emptySet()),

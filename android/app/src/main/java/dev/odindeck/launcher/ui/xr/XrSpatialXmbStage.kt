@@ -10,6 +10,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,18 +41,25 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import dev.odindeck.launcher.ui.components.ConsoleGlassPill
+import dev.odindeck.launcher.ui.components.UnifiedFilterBar
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import kotlin.math.roundToInt
 
 private val XmbCardBg = Color(0xFF141A26)
@@ -62,43 +72,143 @@ fun XrSpatialXmbStage(
 ) {
     val hasAnchor = state.anchor != null
     val columns = resolveXmbColumns(state.gridColumns, hasAnchor)
-    var focusedIndex by remember(state.anchor?.title ?: "all_games") { mutableIntStateOf(0) }
-    val safeIndex = focusedIndex.coerceIn(0, (state.games.size - 1).coerceAtLeast(0))
-    val focusedGame = state.games.getOrNull(safeIndex)
-    val focusRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    var xmbNav by
+        remember(state.anchor?.title ?: "all_games", state.filter.hasActiveFilters) {
+            mutableStateOf(SpatialXmbNavState(filterFocused = state.games.isEmpty()))
+        }
+    val safeIndex = xmbNav.itemIndex.coerceIn(0, (state.games.size - 1).coerceAtLeast(0))
+    val focusedGame = if (xmbNav.filterFocused) null else state.games.getOrNull(safeIndex)
     val focusRequester = remember { FocusRequester() }
     var entered by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit, focusRestoreEpoch) {
-        entered = true
-        runCatching { focusRequester.requestFocus() }
-    }
+    LaunchedEffect(Unit) { entered = true }
+    SpatialXmbFocusEffect(focusRequester = focusRequester, showFilterBar = state.showFilterBar)
     LaunchedEffect(focusedGame?.id) { actions.onFocusedGameChanged(focusedGame) }
 
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .focusRequester(focusRequester)
-                .focusable()
-                .onPreviewKeyEvent { handleXmbKey(it, state.games, safeIndex, columns, actions) { focusedIndex = it } },
-    ) {
-        Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
-        state.anchor?.let { anchor ->
-            XmbLeftAnchorCard(anchor, entered, Modifier.align(Alignment.CenterStart))
-        }
-        if (state.games.isEmpty()) {
-            SpatialEmptyGlassCard(
-                title = state.emptyTitle,
-                actionLabel = state.emptyActionLabel,
-                onAction = actions.onEmptyAction,
-                modifier = Modifier.align(Alignment.Center).padding(start = if (hasAnchor) 180.dp else 0.dp),
-            )
-        } else {
-            XmbContinuousRibbon(state.games, columns, safeIndex, hasAnchor) { idx, game ->
-                if (idx == safeIndex) actions.onOpenGame(game) else focusedIndex = idx
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .blockFocusEntry(state.showFilterBar)
+                    .focusRequester(focusRequester)
+                    .focusable()
+                    .onPreviewKeyEvent { event ->
+                        if (state.showFilterBar) return@onPreviewKeyEvent false
+                        handleXmbKey(
+                            event = event,
+                            nav = xmbNav,
+                            games = state.games,
+                            safeIndex = safeIndex,
+                            columns = columns,
+                            hasActiveFilters = state.filter.hasActiveFilters,
+                            actions = actions,
+                            onUpdateNav = { xmbNav = it },
+                        )
+                    },
+        ) {
+            Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
+            state.anchor?.let { anchor ->
+                XmbLeftAnchorCard(anchor, entered, Modifier.align(Alignment.CenterStart))
             }
+            if (state.games.isEmpty()) {
+                val hasFilters = state.filter.hasActiveFilters
+                SpatialEmptyGlassCard(
+                    title = if (hasFilters) "No matching games" else state.emptyTitle,
+                    actionLabel = if (hasFilters) "Reset Filters" else state.emptyActionLabel,
+                    onAction = {
+                        if (hasFilters) actions.onFilterChange(FilterState()) else actions.onEmptyAction()
+                    },
+                    modifier = Modifier.align(Alignment.Center).padding(start = if (hasAnchor) 180.dp else 0.dp),
+                )
+            } else {
+                XmbContinuousRibbon(
+                    games = state.games,
+                    columns = columns,
+                    focusedIndex = if (xmbNav.filterFocused) -1 else safeIndex,
+                    hasAnchor = hasAnchor,
+                ) { idx, game ->
+                    if (!xmbNav.filterFocused && idx == safeIndex) {
+                        actions.onOpenGame(game)
+                    } else {
+                        xmbNav = xmbNav.copy(filterFocused = false, itemIndex = idx)
+                    }
+                }
+            }
+            SpatialXmbFilterPill(
+                showFilterBar = state.showFilterBar,
+                hasActiveFilters = state.filter.hasActiveFilters,
+                filterFocused = xmbNav.filterFocused,
+                onClick = {
+                    xmbNav = xmbNav.copy(filterFocused = true)
+                    actions.onToggleFilterBar()
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 48.dp),
+            )
         }
+        if (state.showFilterBar) {
+            SpatialXmbFilterOverlay(
+                state = state,
+                actions = actions,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpatialXmbFilterOverlay(
+    state: XrSpatialXmbState,
+    actions: XrSpatialXmbActions,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.padding(start = 48.dp, top = 64.dp, end = 48.dp).sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
+        UnifiedFilterBar(
+            filter = state.filter,
+            onFilterChange = actions.onFilterChange,
+            collections = state.collections,
+            onManageCollections = actions.onManageCollections,
+            activeEditingFieldKey = state.activeFilterEditingFieldKey,
+            onRequestEditField = actions.onFilterEditingFieldChange,
+        )
+    }
+}
+
+@Composable
+private fun SpatialXmbFilterPill(
+    showFilterBar: Boolean,
+    hasActiveFilters: Boolean,
+    filterFocused: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ConsoleGlassPill(
+        selected = showFilterBar || hasActiveFilters,
+        focusedOverride = filterFocused,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+        modifier = modifier.sbsDepthPlane(SbsDepthPlane.HUD_ANCHOR),
+    ) {
+        Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+        Text(
+            text = if (hasActiveFilters) "Filter •" else "Filter",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun SpatialXmbFocusEffect(
+    focusRequester: FocusRequester,
+    showFilterBar: Boolean,
+) {
+    val inputModeManager = LocalInputModeManager.current
+    val focusRestoreEpoch = LocalStageFocusRestoreEpoch.current
+    LaunchedEffect(Unit, focusRestoreEpoch, showFilterBar) {
+        if (!showFilterBar) acquireFocusWithRetry(focusRequester, inputModeManager)
     }
 }
 
@@ -223,21 +333,33 @@ private fun XmbGameTile(
 
 private fun handleXmbKey(
     event: KeyEvent,
+    nav: SpatialXmbNavState,
     games: List<GameItem>,
     safeIndex: Int,
     columns: Int,
+    hasActiveFilters: Boolean,
     actions: XrSpatialXmbActions,
-    onSetIndex: (Int) -> Unit,
+    onUpdateNav: (SpatialXmbNavState) -> Unit,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    val lastIdx = (games.size - 1).coerceAtLeast(0)
     return when (event.key) {
-        Key.DirectionLeft -> true.also { onSetIndex((safeIndex - 1).coerceAtLeast(0)) }
-        Key.DirectionRight -> true.also { onSetIndex((safeIndex + 1).coerceAtMost(lastIdx)) }
-        Key.DirectionUp -> true.also { onSetIndex((safeIndex - columns).coerceAtLeast(0)) }
-        Key.DirectionDown -> true.also { onSetIndex((safeIndex + columns).coerceAtMost(lastIdx)) }
-        Key.Enter, Key.DirectionCenter, Key.ButtonA -> true.also { confirmXmbSelection(games, safeIndex, actions) }
-        Key.ButtonX -> true.also { games.getOrNull(safeIndex)?.let(actions.onQuickActionGame) }
+        Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown -> {
+            onUpdateNav(stepSpatialXmbNav(nav, event.key.nativeKeyCode, games.size, columns))
+            true
+        }
+        Key.Enter, Key.DirectionCenter, Key.ButtonA -> {
+            if (nav.filterFocused) {
+                actions.onToggleFilterBar()
+            } else {
+                confirmXmbSelection(games, safeIndex, hasActiveFilters, actions)
+            }
+            true
+        }
+        Key.ButtonY -> true.also { actions.onToggleFilterBar() }
+        Key.ButtonX -> {
+            if (!nav.filterFocused) games.getOrNull(safeIndex)?.let(actions.onQuickActionGame)
+            true
+        }
         Key.Escape, Key.ButtonB -> true.also { actions.onBack() }
         else -> false
     }
@@ -246,12 +368,13 @@ private fun handleXmbKey(
 private fun confirmXmbSelection(
     games: List<GameItem>,
     safeIndex: Int,
+    hasActiveFilters: Boolean,
     actions: XrSpatialXmbActions,
 ) {
     val game = games.getOrNull(safeIndex)
     if (game != null) {
         actions.onOpenGame(game)
     } else if (games.isEmpty()) {
-        actions.onEmptyAction()
+        if (hasActiveFilters) actions.onFilterChange(FilterState()) else actions.onEmptyAction()
     }
 }

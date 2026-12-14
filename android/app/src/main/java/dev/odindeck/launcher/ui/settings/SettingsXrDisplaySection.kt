@@ -211,6 +211,9 @@ private fun XrWearAndSbsSettingsControls(
                 }
             }
         }
+        ConsoleToggleRow("Default to 3D SBS on Glasses Connect", prefs.xrDefault3dSbsOnConnect) { on ->
+            actions.onUpdatePrefs { it.copy(xrDefault3dSbsOnConnect = on) }
+        }
         ConsoleToggleRow("Spatial 3D Floating Layout (Auto in 3D SBS)", prefs.xrSpatial3dLayoutEnabled) { on ->
             actions.onUpdatePrefs { it.copy(xrSpatial3dLayoutEnabled = on) }
         }

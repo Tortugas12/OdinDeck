@@ -92,6 +92,10 @@ class XrSessionController
 
         @Volatile private var launcherSbsBeforeGame: Boolean? = null
 
+        @Volatile private var sbsSwitchPendingUntilMs: Long = 0L
+
+        private var wasXrConnected: Boolean = false
+
         val pendingGame: StateFlow<GameItem?> = _pendingGame.asStateFlow()
 
         fun start() {
@@ -99,6 +103,10 @@ class XrSessionController
             stateJob =
                 scope.launch {
                     bridge.xrState.collect { state ->
+                        val prevConnected = wasXrConnected
+                        val nowConnected = state?.isConnected == true
+                        wasXrConnected = nowConnected
+                        if (!nowConnected) sbsSwitchPendingUntilMs = 0L
                         sessionBus.updateState { current ->
                             current.copy(
                                 xrState = state,
@@ -110,6 +118,7 @@ class XrSessionController
                                     ),
                             )
                         }
+                        if (nowConnected && !prevConnected) maybeAutoEnable3dSbsOnConnect(state)
                     }
                 }
             glanceJob =
@@ -161,26 +170,67 @@ class XrSessionController
                         }
                     }
                 }
-            displaySyncJob =
-                scope.launch {
-                    combine(
-                        sessionBus.state.map {
-                            Triple(it.isExternalDisplaySbsWide, it.activeGame != null, it.activeExternalDisplayId != null)
-                        },
-                        bridge.xrState.map { it?.isConnected == true },
-                    ) { displayInfo, xrConnected -> displayInfo to xrConnected }
-                        .distinctUntilChanged()
-                        .collect { (displayInfo, xrConnected) ->
-                            val (isSbsWide, hasActiveGame, hasExternal) = displayInfo
-                            if (!xrConnected || !hasExternal || hasActiveGame) return@collect
-                            if (sessionBus.state.value.isSession3dSbsActive != isSbsWide) {
-                                sessionBus.updateState { it.copy(isSession3dSbsActive = isSbsWide) }
-                            }
-                            if (!isSbsWide && bridge.xrState.value?.is3dSbsActive == true) {
-                                bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
-                            }
+            displaySyncJob = launchDisplaySyncJob()
+        }
+
+        private fun launchDisplaySyncJob(): Job =
+            scope.launch {
+                combine(
+                    sessionBus.state.map {
+                        Triple(it.isExternalDisplaySbsWide, it.activeGame != null, it.activeExternalDisplayId != null)
+                    },
+                    bridge.xrState.map { it?.isConnected == true },
+                ) { displayInfo, xrConnected -> displayInfo to xrConnected }
+                    .distinctUntilChanged()
+                    .collect { (displayInfo, xrConnected) ->
+                        val (isSbsWide, hasActiveGame, hasExternal) = displayInfo
+                        if (!xrConnected || !hasExternal || hasActiveGame) return@collect
+                        if (isSbsWide) sbsSwitchPendingUntilMs = 0L
+                        val isPending = System.currentTimeMillis() < sbsSwitchPendingUntilMs
+                        if (!isPending && sessionBus.state.value.isSession3dSbsActive != isSbsWide) {
+                            sessionBus.updateState { it.copy(isSession3dSbsActive = isSbsWide) }
                         }
+                        if (
+                            XrLaunchPolicy.shouldDisplaySyncRevertStaleSbs(
+                                isExternalDisplaySbsWide = isSbsWide,
+                                pluginReportedSbsActive = bridge.xrState.value?.is3dSbsActive == true,
+                                isSbsSwitchPending = isPending,
+                            )
+                        ) {
+                            bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
+                        }
+                    }
+            }
+
+        private fun maybeAutoEnable3dSbsOnConnect(state: XrDeviceStateDto?) {
+            scope.launch {
+                val prefs = themePackRepository.observePreferences().first()
+                val bus = sessionBus.state.value
+                val shouldEnable =
+                    XrLaunchPolicy.shouldAutoEnable3dSbsOnConnect(
+                        wasConnected = false,
+                        isConnected = true,
+                        default3dSbsOnConnect = prefs.xrDefault3dSbsOnConnect,
+                        ultraWideEnabled = prefs.xrUltraWideModeEnabled,
+                        hasActiveGame = bus.activeGame != null,
+                        isAlreadySbsWide = bus.isExternalDisplaySbsWide,
+                        pluginAlreadySbs = state?.is3dSbsActive == true,
+                    )
+                if (!shouldEnable) return@launch
+                sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
+                bridge.sendXrCommand(
+                    XrCommandDto(
+                        type = XrCommandDto.SET_ASPECT_MODE,
+                        stringValue = XrDisplayAspectMode.STANDARD.name,
+                    ),
+                )
+                val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = true))
+                if (result.ok) {
+                    sessionBus.updateState { it.copy(isSession3dSbsActive = true) }
+                } else {
+                    sbsSwitchPendingUntilMs = 0L
                 }
+            }
         }
 
         fun stop() {
@@ -194,6 +244,8 @@ class XrSessionController
             depthPrefJob = null
             displaySyncJob?.cancel()
             displaySyncJob = null
+            wasXrConnected = false
+            sbsSwitchPendingUntilMs = 0L
         }
 
         suspend fun resolveLaunch(game: GameItem): Launch3dResolution {
@@ -255,18 +307,25 @@ class XrSessionController
 
         fun sendCommand(command: XrCommandDto) {
             scope.launch {
-                if (command.type == XrCommandDto.SET_3D_SBS && command.boolValue == true) {
-                    themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = false) }
-                    bridge.sendXrCommand(
-                        XrCommandDto(
-                            type = XrCommandDto.SET_ASPECT_MODE,
-                            stringValue = XrDisplayAspectMode.STANDARD.name,
-                        ),
-                    )
+                if (command.type == XrCommandDto.SET_3D_SBS) {
+                    if (command.boolValue == true) {
+                        sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
+                        themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = false) }
+                        bridge.sendXrCommand(
+                            XrCommandDto(
+                                type = XrCommandDto.SET_ASPECT_MODE,
+                                stringValue = XrDisplayAspectMode.STANDARD.name,
+                            ),
+                        )
+                    } else {
+                        sbsSwitchPendingUntilMs = 0L
+                    }
                 }
                 val result = bridge.sendXrCommand(command)
                 if (result.ok && command.type == XrCommandDto.SET_3D_SBS) {
                     sessionBus.updateState { it.copy(isSession3dSbsActive = command.boolValue == true) }
+                } else if (!result.ok && command.type == XrCommandDto.SET_3D_SBS && command.boolValue == true) {
+                    sbsSwitchPendingUntilMs = 0L
                 }
             }
         }
@@ -275,6 +334,7 @@ class XrSessionController
             scope.launch {
                 themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = enabled) }
                 if (enabled) {
+                    sbsSwitchPendingUntilMs = 0L
                     bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
                     sessionBus.updateState { it.copy(isSession3dSbsActive = false) }
                 }
@@ -338,10 +398,13 @@ class XrSessionController
                 )
             if (!needsSwitch) return
             if (target3dSbs) {
+                sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
                 themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = false) }
                 bridge.sendXrCommand(
                     XrCommandDto(type = XrCommandDto.SET_ASPECT_MODE, stringValue = XrDisplayAspectMode.STANDARD.name),
                 )
+            } else {
+                sbsSwitchPendingUntilMs = 0L
             }
             bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = target3dSbs))
             sessionBus.updateState { it.copy(isSession3dSbsActive = target3dSbs) }
@@ -383,8 +446,14 @@ class XrSessionController
                 )
             if (restoreTarget != null) {
                 scope.launch {
-                    bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = restoreTarget))
-                    sessionBus.updateState { it.copy(isSession3dSbsActive = restoreTarget) }
+                    sbsSwitchPendingUntilMs =
+                        if (restoreTarget) System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS else 0L
+                    val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = restoreTarget))
+                    if (result.ok) {
+                        sessionBus.updateState { it.copy(isSession3dSbsActive = restoreTarget) }
+                    } else if (restoreTarget) {
+                        sbsSwitchPendingUntilMs = 0L
+                    }
                 }
             }
         }

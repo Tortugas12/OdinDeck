@@ -2,6 +2,7 @@ package dev.odindeck.launcher.ui.apps
 
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -36,7 +37,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +77,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
+import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
@@ -229,25 +233,22 @@ private fun AppDrawerHeader(
         ) {
             val showHiddenInteraction = remember { MutableInteractionSource() }
             val showHiddenFocused by showHiddenInteraction.collectIsFocusedAsState()
-            IconButton(
+            Surface(
                 onClick = onToggleShowHidden,
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = if (showHiddenFocused) BorderStroke(2.dp, consoleFocusGradientBrush()) else null,
                 interactionSource = showHiddenInteraction,
-                modifier =
-                    Modifier
-                        .size(32.dp)
-                        .consoleFocusRing(
-                            isFocused = showHiddenFocused,
-                            cornerRadius = 8.dp,
-                            primaryColor = MaterialTheme.colorScheme.primary,
-                            secondaryColor = MaterialTheme.colorScheme.secondary,
-                        ),
+                modifier = Modifier.minimumInteractiveComponentSize().size(32.dp),
             ) {
-                Icon(
-                    imageVector = if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = if (showHidden) "Hide Hidden Apps" else "Show Hidden Apps",
-                    tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = if (showHidden) "Hide Hidden Apps" else "Show Hidden Apps",
+                        tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             IconButton(
                 onClick = onClose,
