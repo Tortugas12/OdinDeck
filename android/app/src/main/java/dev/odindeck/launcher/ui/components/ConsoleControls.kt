@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,8 +18,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +50,6 @@ import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
 private val ButtonCornerRadius = 20.dp
-private val ChipCornerRadius = 10.dp
 private val RowCornerRadius = 14.dp
 
 @Composable
@@ -238,29 +239,20 @@ fun ConsoleFilterChip(
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    LaunchedEffect(focused) {
-        if (focused) onFocused?.invoke()
-    }
-    FilterChip(
+    ConsoleGlassPill(
         selected = selected,
         onClick = onClick,
-        label = label,
+        modifier = modifier,
         enabled = enabled,
-        leadingIcon = leadingIcon,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(ChipCornerRadius),
-        modifier =
-            modifier
-                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = ChipCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
-    )
+        focusRequester = focusRequester,
+        onFocused = onFocused,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        leadingIcon?.invoke()
+        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelMedium) {
+            label()
+        }
+    }
 }
 
 @Composable

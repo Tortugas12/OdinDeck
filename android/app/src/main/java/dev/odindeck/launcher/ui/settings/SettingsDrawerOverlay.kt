@@ -8,7 +8,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,8 +61,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleGlassOverlayCard
-import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
+import dev.odindeck.launcher.ui.components.ConsoleGlassPill
+import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
+import dev.odindeck.launcher.ui.components.consoleSelectedBorderBrush
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import java.util.Locale
 
 private const val SETTINGS_COMPACT_BREAKPOINT_DP = 600
@@ -92,39 +99,46 @@ internal fun BoxScope.SettingsDrawerOverlay(
         val actions = rememberActions()
         val isCompact = LocalConfiguration.current.screenWidthDp < SETTINGS_COMPACT_BREAKPOINT_DP
         val forms = rememberSettingsFormStates(data)
+        val railEntries = remember { buildGroupedRailItems(SettingsCategory.entries) }
+        val railListState = rememberLazyListState()
         val railFocusRequesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
         val railFirstFocus = railFocusRequesters.getValue(SettingsCategory.entries.first())
-        val inputModeManager = LocalInputModeManager.current
+        val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+        var railHasFocus by remember { mutableStateOf(false) }
         var lastSelectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
         var activeEditingFieldKey by remember { mutableStateOf<String?>(null) }
 
-        LaunchedEffect(visible, isActiveDrawer, selectedCategory) {
-            if (!visible || !isActiveDrawer) return@LaunchedEffect
-            if (selectedCategory != null) {
-                lastSelectedCategory = selectedCategory
-            } else {
-                val target = lastSelectedCategory?.let { railFocusRequesters[it] } ?: railFirstFocus
-                acquireFocusWithRetry(target, inputModeManager)
-            }
-        }
+        SettingsRailFocusEffects(
+            visible = visible,
+            isActiveDrawer = isActiveDrawer,
+            selectedCategory = selectedCategory,
+            lastSelectedCategory = lastSelectedCategory,
+            overlayRecoveryEpoch = overlayRecoveryEpoch,
+            railHasFocus = railHasFocus,
+            railEntries = railEntries,
+            railListState = railListState,
+            railFocusRequesters = railFocusRequesters,
+            railFirstFocus = railFirstFocus,
+            onRememberSelectedCategory = { lastSelectedCategory = it },
+        )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier =
                 Modifier
                     .fillMaxHeight()
-                    .focusGroup()
-                    .focusProperties {
-                        onExit = { if (isActiveDrawer) cancelFocusChange() }
-                    },
+                    .topmostFocusClamp(isActiveDrawer),
         ) {
             if (!isCompact || selectedCategory == null) {
                 SettingsDrawerRailCard(
+                    railEntries = railEntries,
+                    railListState = railListState,
                     selectedCategory = selectedCategory,
                     isActiveDrawer = isActiveDrawer,
                     data = data,
                     railFocusRequesters = railFocusRequesters,
                     isCompact = isCompact,
+                    onRailFocusChanged = { railHasFocus = it },
                     onSelectCategory = onSelectCategory,
                     onDismiss = onDismiss,
                 )
@@ -154,24 +168,70 @@ internal fun BoxScope.SettingsDrawerOverlay(
 }
 
 @Composable
+private fun SettingsRailFocusEffects(
+    visible: Boolean,
+    isActiveDrawer: Boolean,
+    selectedCategory: SettingsCategory?,
+    lastSelectedCategory: SettingsCategory?,
+    overlayRecoveryEpoch: Int,
+    railHasFocus: Boolean,
+    railEntries: List<SettingsRailEntry>,
+    railListState: LazyListState,
+    railFocusRequesters: Map<SettingsCategory, FocusRequester>,
+    railFirstFocus: FocusRequester,
+    onRememberSelectedCategory: (SettingsCategory) -> Unit,
+) {
+    val inputModeManager = LocalInputModeManager.current
+    LaunchedEffect(visible, isActiveDrawer, selectedCategory) {
+        if (!visible || !isActiveDrawer) return@LaunchedEffect
+        if (selectedCategory != null) {
+            onRememberSelectedCategory(selectedCategory)
+        } else {
+            val targetCategory = lastSelectedCategory ?: SettingsCategory.entries.first()
+            val targetIndex = railEntries.indexOfFirst { it is SettingsRailEntry.Category && it.category == targetCategory }
+            if (targetIndex >= 0 && railListState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+                railListState.scrollToItem(targetIndex)
+            }
+            val target = railFocusRequesters[targetCategory] ?: railFirstFocus
+            acquireFocusWithRetry(target, inputModeManager)
+        }
+    }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (!shouldRecoverOverlayFocus(visible, isActiveDrawer && selectedCategory == null, overlayRecoveryEpoch, railHasFocus)) {
+            return@LaunchedEffect
+        }
+        val visibleCategory =
+            railListState.layoutInfo.visibleItemsInfo
+                .mapNotNull { info -> (railEntries.getOrNull(info.index) as? SettingsRailEntry.Category)?.category }
+                .firstOrNull()
+        val target = (visibleCategory ?: lastSelectedCategory)?.let { railFocusRequesters[it] } ?: railFirstFocus
+        acquireFocusWithRetry(target, inputModeManager)
+    }
+}
+
+@Composable
 private fun SettingsDrawerRailCard(
+    railEntries: List<SettingsRailEntry>,
+    railListState: LazyListState,
     selectedCategory: SettingsCategory?,
     isActiveDrawer: Boolean,
     data: SettingsScreenData,
     railFocusRequesters: Map<SettingsCategory, FocusRequester>,
     isCompact: Boolean,
+    onRailFocusChanged: (Boolean) -> Unit,
     onSelectCategory: (SettingsCategory) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val railEntries = remember { buildGroupedRailItems(SettingsCategory.entries) }
+    val canReceiveFocus = isActiveDrawer && selectedCategory == null
     val widthModifier = if (isCompact) Modifier.fillMaxWidth(0.92f) else Modifier.width(270.dp)
     ConsoleGlassOverlayCard(
         contentPadding = PaddingValues(0.dp),
         modifier =
             widthModifier
                 .fillMaxHeight()
-                .pointerInput(Unit) { detectTapGestures { } }
-                .focusProperties { canFocus = isActiveDrawer && selectedCategory == null },
+                .onFocusChanged { onRailFocusChanged(it.hasFocus) }
+                .blockFocusEntry(blocked = !canReceiveFocus)
+                .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -179,12 +239,16 @@ private fun SettingsDrawerRailCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(32.dp).focusProperties { canFocus = canReceiveFocus },
+            ) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close Settings", modifier = Modifier.size(18.dp))
             }
         }
         HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
         LazyColumn(
+            state = railListState,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
@@ -196,7 +260,7 @@ private fun SettingsDrawerRailCard(
                             text = entry.group.title.uppercase(Locale.US),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = ConsoleGlassTokens.CyanAccent,
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 2.dp),
@@ -208,6 +272,7 @@ private fun SettingsDrawerRailCard(
                         SettingsDrawerRailItem(
                             category = cat,
                             selected = cat == selectedCategory,
+                            canReceiveFocus = canReceiveFocus,
                             statusDotActive = dotActive,
                             modifier = Modifier.focusRequester(railFocusRequesters.getValue(cat)),
                             onClick = { onSelectCategory(cat) },
@@ -223,21 +288,25 @@ private fun SettingsDrawerRailCard(
 private fun SettingsDrawerRailItem(
     category: SettingsCategory,
     selected: Boolean,
+    canReceiveFocus: Boolean,
     statusDotActive: Boolean?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val primary = MaterialTheme.colorScheme.primary
+    val focusBrush = consoleFocusGradientBrush()
+    val selectedBrush = consoleSelectedBorderBrush()
     val bg =
         when {
-            selected -> ConsoleGlassTokens.SelectedPillSurfaceColor
-            focused -> ConsoleGlassTokens.CyanAccent.copy(alpha = 0.16f)
+            selected -> primary.copy(alpha = 0.24f)
+            focused -> primary.copy(alpha = 0.16f)
             else -> Color.White.copy(alpha = 0.04f)
         }
     val border =
         when {
-            focused -> BorderStroke(1.5.dp, ConsoleGlassTokens.CyanAccent)
-            selected -> BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.65f))
+            focused -> BorderStroke(2.dp, focusBrush)
+            selected -> BorderStroke(1.dp, selectedBrush)
             else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
         }
     Surface(
@@ -245,7 +314,11 @@ private fun SettingsDrawerRailItem(
         shape = RoundedCornerShape(14.dp),
         color = bg,
         border = border,
-        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = canReceiveFocus }
+                .onFocusChanged { focused = it.isFocused },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -255,7 +328,7 @@ private fun SettingsDrawerRailItem(
             Icon(
                 imageVector = category.icon,
                 contentDescription = null,
-                tint = if (selected || focused) ConsoleGlassTokens.CyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (selected || focused) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
             Text(
@@ -301,8 +374,20 @@ private fun SettingsDrawerSubmenuCard(
     val detailFirstFocus = remember(category) { FocusRequester() }
     val backButtonFocus = remember(category) { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    var submenuHasFocus by remember(category) { mutableStateOf(false) }
+
     LaunchedEffect(category, isActiveDrawer) {
         if (!isActiveDrawer) return@LaunchedEffect
+        val acquired = acquireFocusWithRetry(detailFirstFocus, inputModeManager)
+        if (!acquired) {
+            acquireFocusWithRetry(backButtonFocus, inputModeManager)
+        }
+    }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (!shouldRecoverOverlayFocus(isVisible = true, isActiveDrawer, overlayRecoveryEpoch, submenuHasFocus)) {
+            return@LaunchedEffect
+        }
         val acquired = acquireFocusWithRetry(detailFirstFocus, inputModeManager)
         if (!acquired) {
             acquireFocusWithRetry(backButtonFocus, inputModeManager)
@@ -319,41 +404,16 @@ private fun SettingsDrawerSubmenuCard(
         modifier =
             widthModifier
                 .fillMaxHeight()
-                .pointerInput(Unit) { detectTapGestures { } }
-                .focusGroup()
-                .focusProperties {
-                    onExit = { if (isActiveDrawer) cancelFocusChange() }
-                },
+                .onFocusChanged { submenuHasFocus = it.hasFocus }
+                .topmostFocusClamp(isActiveDrawer)
+                .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            IconButton(
-                onClick = onCollapseSubmenu,
-                modifier = Modifier.size(32.dp).focusRequester(backButtonFocus),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Settings categories")
-            }
-            Icon(
-                imageVector = category.icon,
-                contentDescription = null,
-                tint = ConsoleGlassTokens.CyanAccent,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = category.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close Settings", modifier = Modifier.size(18.dp))
-            }
-        }
+        SettingsSubmenuHeader(
+            category = category,
+            backButtonFocus = backButtonFocus,
+            onCollapseSubmenu = onCollapseSubmenu,
+            onDismiss = onDismiss,
+        )
         HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
         Spacer(Modifier.height(4.dp))
         LazyColumn(
@@ -370,6 +430,56 @@ private fun SettingsDrawerSubmenuCard(
                 detailFirstFocus = detailFirstFocus,
                 actions = actions,
             )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSubmenuHeader(
+    category: SettingsCategory,
+    backButtonFocus: FocusRequester,
+    onCollapseSubmenu: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onCollapseSubmenu,
+            focusRequester = backButtonFocus,
+            contentPadding = PaddingValues(6.dp),
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back to Settings categories",
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Icon(
+            imageVector = category.icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = category.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onDismiss,
+            contentPadding = PaddingValues(6.dp),
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Close Settings", modifier = Modifier.size(18.dp))
         }
     }
 }

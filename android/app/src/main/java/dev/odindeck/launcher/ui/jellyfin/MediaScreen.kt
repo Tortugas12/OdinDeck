@@ -2,6 +2,7 @@ package dev.odindeck.launcher.ui.jellyfin
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,8 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Movie
@@ -37,6 +37,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,10 @@ import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 
 @Composable
 fun MediaScreen(
@@ -76,12 +82,34 @@ fun MediaScreen(
             (libraryState.movies + libraryState.tvShows).distinctBy { it.id }
         }
     val availableGenres = remember(allMediaItems) { extractMediaGenres(allMediaItems) }
-    val resetFiltersAction: (() -> Unit)? =
-        if (filterState.isActive) {
-            { filterConfig.onFilterChange(MediaFilterState()) }
-        } else {
-            null
+    val filteredAll =
+        remember(allMediaItems, filterState) {
+            if (filterState.isActive) applyMediaFilters(allMediaItems, filterState) else emptyList()
         }
+    val filteredMovies =
+        remember(libraryState.movies, filterState) {
+            applyMediaFilters(libraryState.movies, filterState.copy(typeFilter = MediaTypeFilter.ALL))
+        }
+    val filteredShows =
+        remember(libraryState.tvShows, filterState) {
+            applyMediaFilters(libraryState.tvShows, filterState.copy(typeFilter = MediaTypeFilter.ALL))
+        }
+    val hasDiscoverItems =
+        libraryState.continueWatching.isNotEmpty() ||
+            libraryState.nextUp.isNotEmpty() ||
+            libraryState.movies.isNotEmpty() ||
+            libraryState.tvShows.isNotEmpty()
+    val hasLibraryItems =
+        when (selectedTab) {
+            MediaSubTab.DISCOVER -> if (filterState.isActive) filteredAll.isNotEmpty() else hasDiscoverItems
+            MediaSubTab.MOVIES -> filteredMovies.isNotEmpty()
+            MediaSubTab.TV_SHOWS -> filteredShows.isNotEmpty()
+        }
+    val libraryFirstFocus = remember { FocusRequester() }
+    val headerFirstFocus = remember { FocusRequester() }
+    MediaScreenFocusEffects(selectedTab, hasLibraryItems, filterConfig.showFilterBar, libraryFirstFocus, headerFirstFocus)
+    val resetFiltersAction: (() -> Unit)? = if (filterState.isActive) ({ filterConfig.onFilterChange(MediaFilterState()) }) else null
+
     Column(modifier = modifier.fillMaxSize()) {
         MediaSubTabHeader(
             selectedTab = selectedTab,
@@ -89,51 +117,104 @@ fun MediaScreen(
             isLoading = libraryState.isLoading,
             showFilterBar = filterConfig.showFilterBar,
             isFilterActive = filterState.isActive,
+            headerFirstFocus = headerFirstFocus,
             onSelectTab = { selectedTab = it },
             onToggleFilterBar = filterConfig.onToggleFilterBar,
             onRefresh = onRefresh,
+            modifier = Modifier.blockFocusEntry(filterConfig.showFilterBar),
         )
-        MediaFilterSection(
-            selectedTab = selectedTab,
-            availableGenres = availableGenres,
-            filterConfig = filterConfig,
-        )
-        if (libraryState.isLoading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
-        }
+        MediaFilterSection(selectedTab = selectedTab, availableGenres = availableGenres, filterConfig = filterConfig)
+        if (libraryState.isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
         libraryState.errorMessage?.let { error ->
-            MediaErrorBanner(
-                message = error,
-                isUnauthorized = libraryState.isUnauthorized,
-                onRetry = onRefresh,
-                onOpenSettings = onOpenSettings,
+            MediaErrorBanner(error, libraryState.isUnauthorized, onRetry = onRefresh, onOpenSettings = onOpenSettings)
+        }
+        Box(modifier = Modifier.weight(1f).blockFocusEntry(filterConfig.showFilterBar)) {
+            MediaTabBody(
+                selectedTab = selectedTab,
+                filterActive = filterState.isActive,
+                libraryState = libraryState,
+                filteredAll = filteredAll,
+                filteredMovies = filteredMovies,
+                filteredShows = filteredShows,
+                gridColumns = gridColumns,
+                firstItemFocusRequester = libraryFirstFocus,
+                onSelectItem = onSelectItem,
+                onRefresh = onRefresh,
+                resetFiltersAction = resetFiltersAction,
             )
         }
-        when (selectedTab) {
-            MediaSubTab.DISCOVER ->
-                if (filterState.isActive) {
-                    val filtered = remember(allMediaItems, filterState) { applyMediaFilters(allMediaItems, filterState) }
-                    MediaPosterGrid(filtered, gridColumns, "No matching movies or shows", onSelectItem, resetFiltersAction)
-                } else {
-                    MediaDiscoverContent(libraryState, onSelectItem, onRefresh)
-                }
-            MediaSubTab.MOVIES -> {
-                val filteredMovies =
-                    remember(libraryState.movies, filterState) {
-                        applyMediaFilters(libraryState.movies, filterState.copy(typeFilter = MediaTypeFilter.ALL))
-                    }
-                val emptyTitle = if (filterState.isActive) "No matching movies" else "No movies in library"
-                MediaPosterGrid(filteredMovies, gridColumns, emptyTitle, onSelectItem, resetFiltersAction)
+    }
+}
+
+@Composable
+private fun MediaScreenFocusEffects(
+    selectedTab: MediaSubTab,
+    hasLibraryItems: Boolean,
+    showFilterBar: Boolean,
+    libraryFirstFocus: FocusRequester,
+    headerFirstFocus: FocusRequester,
+) {
+    val filterCloseEpoch = rememberStageFocusRestoreEpoch(hasOverlayOpen = showFilterBar)
+    RequestInitialFocus(
+        focusRequester = libraryFirstFocus,
+        key = selectedTab,
+        enabled = hasLibraryItems && !showFilterBar,
+        extraRestoreEpoch = filterCloseEpoch,
+    )
+    RequestInitialFocus(
+        focusRequester = headerFirstFocus,
+        key = selectedTab,
+        enabled = !hasLibraryItems && !showFilterBar,
+        extraRestoreEpoch = filterCloseEpoch,
+    )
+}
+
+@Composable
+private fun MediaTabBody(
+    selectedTab: MediaSubTab,
+    filterActive: Boolean,
+    libraryState: JellyfinLibraryUiState,
+    filteredAll: List<JellyfinMediaItem>,
+    filteredMovies: List<JellyfinMediaItem>,
+    filteredShows: List<JellyfinMediaItem>,
+    gridColumns: Int,
+    firstItemFocusRequester: FocusRequester,
+    onSelectItem: (JellyfinMediaItem) -> Unit,
+    onRefresh: () -> Unit,
+    resetFiltersAction: (() -> Unit)?,
+) {
+    when (selectedTab) {
+        MediaSubTab.DISCOVER ->
+            if (filterActive) {
+                MediaPosterGrid(
+                    items = filteredAll,
+                    gridColumns = gridColumns,
+                    emptyTitle = "No matching movies or shows",
+                    firstItemFocusRequester = firstItemFocusRequester,
+                    onSelectItem = onSelectItem,
+                    onResetFilters = resetFiltersAction,
+                )
+            } else {
+                MediaDiscoverContent(libraryState, firstItemFocusRequester, onSelectItem, onRefresh)
             }
-            MediaSubTab.TV_SHOWS -> {
-                val filteredShows =
-                    remember(libraryState.tvShows, filterState) {
-                        applyMediaFilters(libraryState.tvShows, filterState.copy(typeFilter = MediaTypeFilter.ALL))
-                    }
-                val emptyTitle = if (filterState.isActive) "No matching TV shows" else "No TV shows in library"
-                MediaPosterGrid(filteredShows, gridColumns, emptyTitle, onSelectItem, resetFiltersAction)
-            }
-        }
+        MediaSubTab.MOVIES ->
+            MediaPosterGrid(
+                items = filteredMovies,
+                gridColumns = gridColumns,
+                emptyTitle = if (filterActive) "No matching movies" else "No movies in library",
+                firstItemFocusRequester = firstItemFocusRequester,
+                onSelectItem = onSelectItem,
+                onResetFilters = resetFiltersAction,
+            )
+        MediaSubTab.TV_SHOWS ->
+            MediaPosterGrid(
+                items = filteredShows,
+                gridColumns = gridColumns,
+                emptyTitle = if (filterActive) "No matching TV shows" else "No TV shows in library",
+                firstItemFocusRequester = firstItemFocusRequester,
+                onSelectItem = onSelectItem,
+                onResetFilters = resetFiltersAction,
+            )
     }
 }
 
@@ -171,15 +252,17 @@ private fun MediaSubTabHeader(
     isLoading: Boolean,
     showFilterBar: Boolean,
     isFilterActive: Boolean,
+    headerFirstFocus: FocusRequester,
     onSelectTab: (MediaSubTab) -> Unit,
     onToggleFilterBar: () -> Unit,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding, vertical = 10.dp),
     ) {
@@ -187,6 +270,7 @@ private fun MediaSubTabHeader(
             ConsoleFilterChip(
                 selected = tab == selectedTab,
                 onClick = { onSelectTab(tab) },
+                focusRequester = if (tab == selectedTab) headerFirstFocus else null,
                 label = { Text(tab.label, maxLines = 1, softWrap = false) },
             )
         }
@@ -256,15 +340,18 @@ private fun MediaErrorBanner(
 @Composable
 private fun MediaDiscoverContent(
     libraryState: JellyfinLibraryUiState,
+    firstItemFocusRequester: FocusRequester,
     onSelectItem: (JellyfinMediaItem) -> Unit,
     onRefresh: () -> Unit,
 ) {
-    val hasAny =
-        libraryState.continueWatching.isNotEmpty() ||
-            libraryState.nextUp.isNotEmpty() ||
-            libraryState.movies.isNotEmpty() ||
-            libraryState.tvShows.isNotEmpty()
-    if (!hasAny && !libraryState.isLoading) {
+    val shelves =
+        listOf(
+            "Continue Watching" to libraryState.continueWatching,
+            "Next Up" to libraryState.nextUp,
+            "Movies" to libraryState.movies.take(20),
+            "TV Shows" to libraryState.tvShows.take(20),
+        ).filter { it.second.isNotEmpty() }
+    if (shelves.isEmpty() && !libraryState.isLoading) {
         ConsoleEmptyStateCard(
             icon = Icons.Rounded.Movie,
             title = "Your Jellyfin library is empty",
@@ -283,17 +370,15 @@ private fun MediaDiscoverContent(
         verticalArrangement = Arrangement.spacedBy(18.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (libraryState.continueWatching.isNotEmpty()) {
-            item(key = "cw_row") { MediaShelfRow("Continue Watching", libraryState.continueWatching, onSelectItem) }
-        }
-        if (libraryState.nextUp.isNotEmpty()) {
-            item(key = "next_up_row") { MediaShelfRow("Next Up", libraryState.nextUp, onSelectItem) }
-        }
-        if (libraryState.movies.isNotEmpty()) {
-            item(key = "movies_row") { MediaShelfRow("Movies", libraryState.movies.take(20), onSelectItem) }
-        }
-        if (libraryState.tvShows.isNotEmpty()) {
-            item(key = "shows_row") { MediaShelfRow("TV Shows", libraryState.tvShows.take(20), onSelectItem) }
+        shelves.forEachIndexed { shelfIndex, (title, items) ->
+            item(key = title) {
+                MediaShelfRow(
+                    title = title,
+                    items = items,
+                    firstItemFocusRequester = if (shelfIndex == 0) firstItemFocusRequester else null,
+                    onSelectItem = onSelectItem,
+                )
+            }
         }
     }
 }
@@ -302,6 +387,7 @@ private fun MediaDiscoverContent(
 private fun MediaShelfRow(
     title: String,
     items: List<JellyfinMediaItem>,
+    firstItemFocusRequester: FocusRequester?,
     onSelectItem: (JellyfinMediaItem) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,11 +401,17 @@ private fun MediaShelfRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            items(items, key = { it.id }, contentType = { "media_poster" }) { item ->
+            itemsIndexed(items, key = { _, item -> item.id }, contentType = { _, _ -> "media_poster" }) { index, item ->
+                val cardModifier =
+                    if (index == 0 && firstItemFocusRequester != null) {
+                        Modifier.width(136.dp).focusRequester(firstItemFocusRequester)
+                    } else {
+                        Modifier.width(136.dp)
+                    }
                 MediaPosterCard(
                     item = item,
                     onClick = { onSelectItem(item) },
-                    modifier = Modifier.width(136.dp),
+                    modifier = cardModifier,
                 )
             }
         }
@@ -331,6 +423,7 @@ private fun MediaPosterGrid(
     items: List<JellyfinMediaItem>,
     gridColumns: Int,
     emptyTitle: String,
+    firstItemFocusRequester: FocusRequester,
     onSelectItem: (JellyfinMediaItem) -> Unit,
     onResetFilters: (() -> Unit)? = null,
 ) {
@@ -360,8 +453,12 @@ private fun MediaPosterGrid(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(items, key = { it.id }, contentType = { "media_grid_poster" }) { item ->
-            MediaPosterCard(item = item, onClick = { onSelectItem(item) })
+        gridItemsIndexed(items, key = { _, item -> item.id }, contentType = { _, _ -> "media_grid_poster" }) { index, item ->
+            MediaPosterCard(
+                item = item,
+                onClick = { onSelectItem(item) },
+                modifier = if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+            )
         }
     }
 }

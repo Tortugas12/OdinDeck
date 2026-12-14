@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -102,38 +104,71 @@ fun ConsoleGlassOverlayCard(
 }
 
 @Composable
+fun consoleFocusGradientBrush(): Brush {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    return remember(primary, secondary) {
+        Brush.linearGradient(colors = listOf(primary, secondary))
+    }
+}
+
+@Composable
+fun consoleSelectedBorderBrush(): Brush {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    return remember(primary, secondary) {
+        Brush.linearGradient(
+            colors =
+                listOf(
+                    primary.copy(alpha = 0.72f),
+                    secondary.copy(alpha = 0.62f),
+                ),
+        )
+    }
+}
+
+@Composable
 fun ConsoleGlassPill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val themePrimary = MaterialTheme.colorScheme.primary
+    val focusBrush = consoleFocusGradientBrush()
+    val selectedBrush = consoleSelectedBorderBrush()
     val containerColor =
         when {
-            selected -> ConsoleGlassTokens.SelectedPillSurfaceColor
-            focused -> ConsoleGlassTokens.CyanAccent.copy(alpha = 0.18f)
+            selected -> themePrimary.copy(alpha = 0.24f)
+            focused -> themePrimary.copy(alpha = 0.18f)
             else -> ConsoleGlassTokens.PillSurfaceColor
         }
-    val borderColor =
+    val border =
         when {
-            focused -> ConsoleGlassTokens.CyanAccent
-            selected -> ConsoleGlassTokens.CyanAccent.copy(alpha = 0.72f)
-            else -> Color.White.copy(alpha = 0.16f)
+            focused -> BorderStroke(width = 2.dp, brush = focusBrush)
+            selected -> BorderStroke(width = 1.dp, brush = selectedBrush)
+            else -> BorderStroke(width = 1.dp, color = Color.White.copy(alpha = 0.16f))
         }
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier =
             modifier
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
                 .minimumInteractiveComponentSize()
-                .onFocusChanged { focused = it.isFocused },
+                .onFocusChanged { state ->
+                    focused = state.isFocused
+                    if (state.isFocused) onFocused?.invoke()
+                },
         shape = ConsoleGlassTokens.PillShape,
         color = containerColor,
         contentColor = if (selected || focused) Color.White else MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(width = if (focused) 1.5.dp else 1.dp, color = borderColor),
+        border = border,
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),

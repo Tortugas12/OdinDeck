@@ -9,7 +9,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,9 +45,7 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -67,7 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -86,7 +83,10 @@ import dev.odindeck.launcher.core.media.defaultMediaAppLabel
 import dev.odindeck.launcher.core.media.resolveSkipSeconds
 import dev.odindeck.launcher.core.media.skipBySeconds
 import dev.odindeck.launcher.core.media.switchMediaSource
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import kotlinx.coroutines.delay
 
 private const val WAKE_BADGE_TIMEOUT_MS = 1_500L
@@ -202,7 +202,9 @@ private data class MediaCardContentModel(
     val badgeText: String,
     val isWaking: Boolean,
     val skipSeconds: Int,
+    val sourceRowFocus: FocusRequester,
     val playPauseFocus: FocusRequester,
+    val openSourceFocus: FocusRequester,
     val mediaController: CompanionMediaController?,
     val onSelectSource: (MediaSourcePillItem) -> Unit,
     val onEditSources: () -> Unit,
@@ -221,8 +223,10 @@ private fun MediaOverlayCardBody(
     onLaunchSource: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val inputModeManager = LocalInputModeManager.current
+    val sourceRowFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
+    val openSourceFocus = remember { FocusRequester() }
+    var cardHasFocus by remember { mutableStateOf(false) }
     var wakingPackage by remember { mutableStateOf<String?>(null) }
     var wakeTimedOutPackage by remember { mutableStateOf<String?>(null) }
 
@@ -236,31 +240,25 @@ private fun MediaOverlayCardBody(
             ?: "Media"
     val skipSeconds = remember(selectedPkg, skipIntervalsByPackage) { resolveSkipSeconds(selectedPkg, skipIntervalsByPackage) }
 
-    LaunchedEffect(visible, isActiveDrawer) {
-        if (visible && isActiveDrawer) acquireFocusWithRetry(playPauseFocus, inputModeManager)
-    }
-    LaunchedEffect(wakingPackage, activeSession?.packageName) {
-        val target = wakingPackage ?: return@LaunchedEffect
-        if (activeSession?.packageName == target) {
+    MediaOverlayFocusEffects(
+        visible = visible,
+        isActiveDrawer = isActiveDrawer,
+        cardHasFocus = cardHasFocus,
+        playPauseFocus = playPauseFocus,
+        wakingPackage = wakingPackage,
+        activeSessionPackage = activeSession?.packageName,
+        onClearWaking = {
             wakingPackage = null
             wakeTimedOutPackage = null
-        } else {
-            delay(WAKE_BADGE_TIMEOUT_MS)
-            if (wakingPackage == target) {
-                wakingPackage = null
-                wakeTimedOutPackage = target
-            }
-        }
-    }
+        },
+        onWakeTimedOut = { target ->
+            wakingPackage = null
+            wakeTimedOutPackage = target
+        },
+    )
 
-    val badgeText =
-        resolveMediaCardBadgeText(
-            activeSession = activeSession,
-            wakingPackage = wakingPackage,
-            wakingLabel = wakingPackage?.let { pkg -> sourcePills.firstOrNull { it.packageName == pkg }?.label },
-            wakeTimedOutForPackage = wakeTimedOutPackage,
-            targetLabel = activeLabel,
-        )
+    val wakingLabel = wakingPackage?.let { pkg -> sourcePills.firstOrNull { it.packageName == pkg }?.label }
+    val badgeText = resolveMediaCardBadgeText(activeSession, wakingPackage, wakingLabel, wakeTimedOutPackage, activeLabel)
     val model =
         MediaCardContentModel(
             snapshot = snapshot,
@@ -271,7 +269,9 @@ private fun MediaOverlayCardBody(
             badgeText = badgeText,
             isWaking = wakingPackage != null,
             skipSeconds = skipSeconds,
+            sourceRowFocus = sourceRowFocus,
             playPauseFocus = playPauseFocus,
+            openSourceFocus = openSourceFocus,
             mediaController = mediaController,
             onSelectSource = { pill ->
                 wakeTimedOutPackage = null
@@ -280,13 +280,13 @@ private fun MediaOverlayCardBody(
             },
             onEditSources = onEditSources,
             onPlayPause = {
-                when {
-                    activeSession != null -> mediaController?.togglePlayPause()
-                    selectedPkg != null -> {
-                        wakingPackage = selectedPkg
-                        mediaController?.switchMediaSource(context, selectedPkg)
-                    }
-                    else -> mediaController?.playOrResumeHeadless()
+                if (activeSession != null) {
+                    mediaController?.togglePlayPause()
+                } else if (selectedPkg != null) {
+                    wakingPackage = selectedPkg
+                    mediaController?.switchMediaSource(context, selectedPkg)
+                } else {
+                    mediaController?.playOrResumeHeadless()
                 }
             },
             onOpenSource = { selectedPkg?.let(onLaunchSource) },
@@ -297,17 +297,47 @@ private fun MediaOverlayCardBody(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 520.dp)
-                .focusGroup()
-                .pointerInput(Unit) { detectTapGestures { } }
-                .focusProperties {
-                    onExit = { if (isActiveDrawer) cancelFocusChange() }
-                },
+                .onFocusChanged { cardHasFocus = it.hasFocus }
+                .topmostFocusClamp(isActiveDrawer)
+                .pointerInput(Unit) { detectTapGestures { } },
         contentPadding = PaddingValues(16.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             MediaOverlayCardColumn(model)
+        }
+    }
+}
+
+@Composable
+private fun MediaOverlayFocusEffects(
+    visible: Boolean,
+    isActiveDrawer: Boolean,
+    cardHasFocus: Boolean,
+    playPauseFocus: FocusRequester,
+    wakingPackage: String?,
+    activeSessionPackage: String?,
+    onClearWaking: () -> Unit,
+    onWakeTimedOut: (String) -> Unit,
+) {
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    LaunchedEffect(visible, isActiveDrawer) {
+        if (visible && isActiveDrawer) acquireFocusWithRetry(playPauseFocus, inputModeManager)
+    }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, cardHasFocus)) {
+            acquireFocusWithRetry(playPauseFocus, inputModeManager)
+        }
+    }
+    LaunchedEffect(wakingPackage, activeSessionPackage) {
+        val target = wakingPackage ?: return@LaunchedEffect
+        if (activeSessionPackage == target) {
+            onClearWaking()
+        } else {
+            delay(WAKE_BADGE_TIMEOUT_MS)
+            if (wakingPackage == target) {
+                onWakeTimedOut(target)
+            }
         }
     }
 }
@@ -315,7 +345,13 @@ private fun MediaOverlayCardBody(
 @Composable
 private fun MediaOverlayCardColumn(model: MediaCardContentModel) {
     val mediaController = model.mediaController
-    MediaSourceSelectorRow(pills = model.sourcePills, onSelectSource = model.onSelectSource, onEditSources = model.onEditSources)
+    MediaSourceSelectorRow(
+        pills = model.sourcePills,
+        sourceRowFocus = model.sourceRowFocus,
+        playPauseFocus = model.playPauseFocus,
+        onSelectSource = model.onSelectSource,
+        onEditSources = model.onEditSources,
+    )
     if (!model.snapshot.hasNotificationAccess) {
         Spacer(Modifier.height(10.dp))
         NotificationAccessBanner(onGrantAccess = { mediaController?.openNotificationListenerSettings() })
@@ -335,7 +371,9 @@ private fun MediaOverlayCardColumn(model: MediaCardContentModel) {
         isPlaying = model.activeSession?.isPlaying == true,
         hasSession = model.activeSession != null,
         skipSeconds = model.skipSeconds,
+        sourceRowFocus = model.sourceRowFocus,
         playPauseFocusRequester = model.playPauseFocus,
+        openSourceFocus = model.openSourceFocus,
         onPrev = { mediaController?.skipToPrevious() },
         onSkipBack = { mediaController?.skipBySeconds(-model.skipSeconds) },
         onPlayPause = model.onPlayPause,
@@ -343,12 +381,20 @@ private fun MediaOverlayCardColumn(model: MediaCardContentModel) {
         onNext = { mediaController?.skipToNext() },
     )
     Spacer(Modifier.height(10.dp))
-    MediaFooterRow(activeLabel = model.activeLabel, canLaunch = model.selectedPkg != null, onOpenSource = model.onOpenSource)
+    MediaFooterRow(
+        activeLabel = model.activeLabel,
+        canLaunch = model.selectedPkg != null,
+        openSourceFocus = model.openSourceFocus,
+        playPauseFocus = model.playPauseFocus,
+        onOpenSource = model.onOpenSource,
+    )
 }
 
 @Composable
 private fun MediaSourceSelectorRow(
     pills: List<MediaSourcePillItem>,
+    sourceRowFocus: FocusRequester,
+    playPauseFocus: FocusRequester,
     onSelectSource: (MediaSourcePillItem) -> Unit,
     onEditSources: () -> Unit,
 ) {
@@ -361,10 +407,12 @@ private fun MediaSourceSelectorRow(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(pills, key = { it.packageName }) { pill ->
+            itemsIndexed(pills, key = { _, item -> item.packageName }) { index, pill ->
                 ConsoleGlassPill(
                     selected = pill.isSelected,
                     onClick = { onSelectSource(pill) },
+                    focusRequester = if (index == 0) sourceRowFocus else null,
+                    modifier = Modifier.focusProperties { down = playPauseFocus },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     val dotColor =
@@ -393,6 +441,8 @@ private fun MediaSourceSelectorRow(
         ConsoleGlassPill(
             selected = false,
             onClick = onEditSources,
+            focusRequester = if (pills.isEmpty()) sourceRowFocus else null,
+            modifier = Modifier.focusProperties { down = playPauseFocus },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = ConsoleGlassTokens.CyanAccent)
@@ -577,7 +627,7 @@ private fun MediaSeekSliderRow(
                     activeTrackColor = ConsoleGlassTokens.CyanAccent,
                     inactiveTrackColor = Color.White.copy(alpha = 0.16f),
                 ),
-            modifier = Modifier.fillMaxWidth().height(28.dp),
+            modifier = Modifier.fillMaxWidth().height(28.dp).focusProperties { canFocus = false },
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
@@ -599,7 +649,9 @@ private fun MediaTransportRow(
     isPlaying: Boolean,
     hasSession: Boolean,
     skipSeconds: Int,
+    sourceRowFocus: FocusRequester,
     playPauseFocusRequester: FocusRequester,
+    openSourceFocus: FocusRequester,
     onPrev: () -> Unit,
     onSkipBack: () -> Unit,
     onPlayPause: () -> Unit,
@@ -607,35 +659,47 @@ private fun MediaTransportRow(
     onNext: () -> Unit,
 ) {
     val (replayIcon, forwardIcon) = remember(skipSeconds) { resolveSkipIcons(skipSeconds) }
+    var playPauseFocused by remember { mutableStateOf(false) }
+    val verticalNav =
+        Modifier.focusProperties {
+            up = sourceRowFocus
+            down = openSourceFocus
+        }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(onClick = onPrev, enabled = hasSession) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track")
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onPrev,
+            enabled = hasSession,
+            modifier = verticalNav.size(44.dp),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", modifier = Modifier.size(22.dp))
         }
         ConsoleGlassPill(
             selected = false,
             onClick = onSkipBack,
             enabled = hasSession,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = verticalNav.size(44.dp),
+            contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(replayIcon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Text("-${skipSeconds}s", style = MaterialTheme.typography.labelSmall)
+            Icon(replayIcon, contentDescription = "Skip back $skipSeconds seconds", modifier = Modifier.size(22.dp))
         }
-        FilledTonalIconButton(
+        ConsoleGlassPill(
+            selected = false,
             onClick = onPlayPause,
-            colors =
-                IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = ConsoleGlassTokens.CyanAccent,
-                    contentColor = Color(0xFF06111F),
-                ),
-            modifier = Modifier.size(52.dp).focusRequester(playPauseFocusRequester),
+            enabled = true,
+            focusRequester = playPauseFocusRequester,
+            modifier = verticalNav.size(52.dp).onFocusChanged { playPauseFocused = it.isFocused },
+            contentPadding = PaddingValues(0.dp),
         ) {
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = if (playPauseFocused) Color.White else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
         }
@@ -643,13 +707,19 @@ private fun MediaTransportRow(
             selected = false,
             onClick = onSkipForward,
             enabled = hasSession,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = verticalNav.size(44.dp),
+            contentPadding = PaddingValues(0.dp),
         ) {
-            Text("+${skipSeconds}s", style = MaterialTheme.typography.labelSmall)
-            Icon(forwardIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(forwardIcon, contentDescription = "Skip forward $skipSeconds seconds", modifier = Modifier.size(22.dp))
         }
-        FilledTonalIconButton(onClick = onNext, enabled = hasSession) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track")
+        ConsoleGlassPill(
+            selected = false,
+            onClick = onNext,
+            enabled = hasSession,
+            modifier = verticalNav.size(44.dp),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -658,6 +728,8 @@ private fun MediaTransportRow(
 private fun MediaFooterRow(
     activeLabel: String,
     canLaunch: Boolean,
+    openSourceFocus: FocusRequester,
+    playPauseFocus: FocusRequester,
     onOpenSource: () -> Unit,
 ) {
     Row(
@@ -669,6 +741,8 @@ private fun MediaFooterRow(
             selected = false,
             onClick = onOpenSource,
             enabled = canLaunch,
+            focusRequester = openSourceFocus,
+            modifier = Modifier.focusProperties { up = playPauseFocus },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))

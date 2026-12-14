@@ -357,36 +357,30 @@ private fun HudKeycapPill(
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = ConsoleGlassTokens.PillShape,
-        color = Color(0xB80E1626),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier =
             Modifier
                 .minimumInteractiveComponentSize()
-                .clip(ConsoleGlassTokens.PillShape)
+                .clip(RoundedCornerShape(8.dp))
                 .focusProperties { canFocus = false }
-                .pointerInput(label, onClick) { detectTapGestures { onClick() } },
+                .pointerInput(label, onClick) { detectTapGestures { onClick() } }
+                .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = ConsoleGlassTokens.CyanAccent.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.45f)),
         ) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = ConsoleGlassTokens.CyanAccent.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, ConsoleGlassTokens.CyanAccent.copy(alpha = 0.45f)),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = ConsoleGlassTokens.CyanAccent,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = ConsoleGlassTokens.CyanAccent,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            )
         }
     }
 }

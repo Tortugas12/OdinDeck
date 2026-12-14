@@ -16,11 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -29,7 +33,10 @@ import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.ui.AppsDrawerActions
 import dev.odindeck.launcher.ui.apps.AppDrawerContent
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 
 private const val COMPACT_WIDTH_THRESHOLD_DP = 600
 
@@ -60,9 +67,16 @@ fun BoxScope.AppDrawerOverlay(
     ) {
         val drawerFirstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current
+        val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+        var drawerHasFocus by remember { mutableStateOf(false) }
         val gridColumns = if (LocalConfiguration.current.screenWidthDp >= COMPACT_WIDTH_THRESHOLD_DP) 5 else 4
         LaunchedEffect(visible, isActiveDrawer) {
             if (visible && isActiveDrawer) {
+                acquireFocusWithRetry(drawerFirstFocus, inputModeManager)
+            }
+        }
+        LaunchedEffect(overlayRecoveryEpoch) {
+            if (shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, drawerHasFocus)) {
                 acquireFocusWithRetry(drawerFirstFocus, inputModeManager)
             }
         }
@@ -85,13 +99,9 @@ fun BoxScope.AppDrawerOverlay(
                 onDismissExternalMenu = onDismissExternalMenu,
                 initialFocusRequester = drawerFirstFocus,
                 modifier =
-                    Modifier.focusProperties {
-                        onExit = {
-                            if (isActiveDrawer) {
-                                cancelFocusChange()
-                            }
-                        }
-                    },
+                    Modifier
+                        .onFocusChanged { drawerHasFocus = it.hasFocus }
+                        .topmostFocusClamp(isActiveDrawer),
             )
         }
     }

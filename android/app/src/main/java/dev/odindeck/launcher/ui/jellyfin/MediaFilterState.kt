@@ -53,6 +53,11 @@ data class MediaFilterState(
         val entries = MediaSortMode.entries
         return entries[(entries.indexOf(sortMode) + 1) % entries.size]
     }
+
+    fun nextWatchFilter(): MediaWatchFilter {
+        val entries = MediaWatchFilter.entries
+        return entries[(entries.indexOf(watchFilter) + 1) % entries.size]
+    }
 }
 
 @Immutable

@@ -765,78 +765,70 @@ private fun GamepadHintItem(
     val secondaryAction = hint.secondaryAction
 
     if (secondaryLabel != null && primaryAction != null && secondaryAction != null) {
-        Surface(
-            shape = ConsoleGlassTokens.PillShape,
-            color = Color(0xB80E1626),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-            modifier = Modifier.heightIn(min = 30.dp).focusProperties { canFocus = false },
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier =
+                Modifier
+                    .heightIn(min = 30.dp)
+                    .focusProperties { canFocus = false }
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            ) {
-                GamepadKeycapBadge(
-                    label = primaryLabel,
-                    onClick = { onHintAction(primaryAction) },
-                )
-                Text(
-                    text = "/",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                GamepadKeycapBadge(
-                    label = secondaryLabel,
-                    onClick = { onHintAction(secondaryAction) },
-                )
-                Text(
-                    text = hint.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .focusProperties { canFocus = false }
-                            .pointerInput(secondaryAction) { detectTapGestures { onHintAction(secondaryAction) } }
-                            .padding(horizontal = 3.dp, vertical = 2.dp),
-                )
-            }
+            GamepadKeycapBadge(
+                label = primaryLabel,
+                onClick = { onHintAction(primaryAction) },
+            )
+            Text(
+                text = "/",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            GamepadKeycapBadge(
+                label = secondaryLabel,
+                onClick = { onHintAction(secondaryAction) },
+            )
+            Text(
+                text = hint.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .focusProperties { canFocus = false }
+                        .pointerInput(secondaryAction) { detectTapGestures { onHintAction(secondaryAction) } }
+                        .padding(horizontal = 3.dp, vertical = 2.dp),
+            )
         }
     } else {
-        val pillModifier =
+        val rowModifier =
             if (primaryAction != null) {
                 Modifier
                     .heightIn(min = 30.dp)
-                    .clip(ConsoleGlassTokens.PillShape)
+                    .clip(RoundedCornerShape(6.dp))
                     .focusProperties { canFocus = false }
                     .pointerInput(primaryAction) { detectTapGestures { onHintAction(primaryAction) } }
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
             } else {
                 Modifier
                     .heightIn(min = 30.dp)
                     .focusProperties { canFocus = false }
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
             }
-        Surface(
-            shape = ConsoleGlassTokens.PillShape,
-            color = Color(0xB80E1626),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-            modifier = pillModifier,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = rowModifier,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-            ) {
-                GamepadKeycapBadge(label = primaryLabel, onClick = null)
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = hint.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            GamepadKeycapBadge(label = primaryLabel, onClick = null)
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = hint.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

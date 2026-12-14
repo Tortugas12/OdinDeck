@@ -10,7 +10,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -64,7 +64,10 @@ import dev.odindeck.launcher.core.media.defaultMediaAppLabel
 import dev.odindeck.launcher.core.media.resolveInstalledMediaLabels
 import dev.odindeck.launcher.core.media.resolvePinnedMediaPackages
 import dev.odindeck.launcher.core.media.resolveSkipSeconds
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import kotlinx.coroutines.delay
 
 @Immutable
@@ -193,7 +196,9 @@ private fun EditMediaSourcesPopupBody(
 ) {
     val context = LocalContext.current
     val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val closeFocus = remember { FocusRequester() }
+    var popupHasFocus by remember { mutableStateOf(false) }
     val installedLabels = remember(context, storedPinnedPackages) { resolveInstalledMediaLabels(context, storedPinnedPackages) }
     val enabledPackages =
         remember(storedPinnedPackages, installedLabels) {
@@ -208,6 +213,11 @@ private fun EditMediaSourcesPopupBody(
     LaunchedEffect(visible) {
         if (visible) acquireFocusWithRetry(closeFocus, inputModeManager)
     }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (shouldRecoverOverlayFocus(visible, isActiveLayer = true, overlayRecoveryEpoch, popupHasFocus)) {
+            acquireFocusWithRetry(closeFocus, inputModeManager)
+        }
+    }
     LaunchedEffect(lastSourceGuardHintVisible) {
         if (lastSourceGuardHintVisible) {
             delay(2_500L)
@@ -221,9 +231,9 @@ private fun EditMediaSourcesPopupBody(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 460.dp)
-                .focusGroup()
-                .pointerInput(Unit) { detectTapGestures { } }
-                .focusProperties { onExit = { cancelFocusChange() } },
+                .onFocusChanged { popupHasFocus = it.hasFocus }
+                .topmostFocusClamp(true)
+                .pointerInput(Unit) { detectTapGestures { } },
         contentPadding = PaddingValues(18.dp),
     ) {
         EditMediaSourcesPopupHeader(closeFocus = closeFocus, onDismiss = onDismiss)

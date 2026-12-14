@@ -293,9 +293,13 @@ internal fun OdinDeckSideEffects(
                 .map { Unit }
         merge(streams.focusRecoveryEvents, tabChanges).collect {
             val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
-            if (shouldTriggerStageFocusRecovery(latestShellState.modalState.hasAnyOpen, latestMainStageHasFocus, inGameExternal)) {
+            val hasModal = latestShellState.modalState.hasAnyOpen
+            val hasFilterBar = latestShellState.navState.showFilterBar
+            val hasDetailSheet = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+            val hasTopOverlay = hasModal || hasFilterBar || hasDetailSheet
+            if (shouldTriggerStageFocusRecovery(hasTopOverlay, latestMainStageHasFocus, inGameExternal)) {
                 latestCallbacks.onRecoverStageFocus()
-            } else if (shouldTriggerOverlayFocusRecovery(latestShellState.modalState.hasAnyOpen, inGameExternal)) {
+            } else if (shouldTriggerOverlayFocusRecovery(hasModal, inGameExternal, hasFilterBar, hasDetailSheet)) {
                 latestCallbacks.onRecoverOverlayFocus()
             }
         }

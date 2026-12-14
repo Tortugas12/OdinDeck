@@ -112,7 +112,37 @@ internal fun shouldTriggerStageFocusRecovery(
 internal fun shouldTriggerOverlayFocusRecovery(
     hasOverlayOpen: Boolean,
     isInGameOnExternalDisplay: Boolean,
-): Boolean = hasOverlayOpen && !isInGameOnExternalDisplay
+    hasFilterBarOpen: Boolean = false,
+    hasDetailSheetOpen: Boolean = false,
+): Boolean = (hasOverlayOpen || hasFilterBarOpen || hasDetailSheetOpen) && !isInGameOnExternalDisplay
+
+internal fun shouldRecoverOverlayFocus(
+    isVisible: Boolean,
+    isActiveLayer: Boolean,
+    recoveryEpoch: Int,
+    layerHasFocus: Boolean,
+): Boolean = isVisible && isActiveLayer && recoveryEpoch > 0 && !layerHasFocus
+
+internal fun Modifier.topmostFocusClamp(enabled: Boolean = true): Modifier =
+    this
+        .focusProperties {
+            onExit = {
+                if (enabled) {
+                    cancelFocusChange()
+                }
+            }
+        }.focusGroup()
+
+internal fun Modifier.blockFocusEntry(blocked: Boolean): Modifier =
+    this
+        .focusProperties {
+            canFocus = false
+            onEnter = {
+                if (blocked) {
+                    cancelFocusChange()
+                }
+            }
+        }.focusGroup()
 
 internal fun isDirectionalNavigationKey(keyCode: Int): Boolean =
     keyCode == KeyEvent.KEYCODE_DPAD_UP ||
@@ -214,5 +244,5 @@ internal fun Modifier.mainStageFocusBarrier(
             }
         }.focusGroup()
 
-private const val MAX_FOCUS_ATTACH_RETRIES = 6
+private const val MAX_FOCUS_ATTACH_RETRIES = 24
 private const val ANALOG_RECOVERY_THRESHOLD = 0.5f
