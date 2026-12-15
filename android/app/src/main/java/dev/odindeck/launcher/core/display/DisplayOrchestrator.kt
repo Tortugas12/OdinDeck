@@ -200,7 +200,10 @@ class DisplayOrchestrator
         private val disconnectGrace = ExternalDisconnectGraceController(scope, xrSession)
         internal var latestPrefs: LauncherPreferences = LauncherPreferences()
         private val companionSurface = CompanionSurfaceHost(context)
-        internal val externalMainHost = ExternalMainHost(context, sessionBus, scope) { refreshDisplays() }
+        internal val externalMainHost =
+            ExternalMainHost(context, sessionBus, scope, { xrSession.isLaunchPreparationInProgress }) {
+                refreshDisplays()
+            }
         private var hostActivityRef: WeakReference<Activity>? = null
         private var lastKnownDisplayShapes: Map<Int, Pair<Int, Int>> = emptyMap()
         private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
@@ -494,7 +497,17 @@ class DisplayOrchestrator
         }
 
         fun returnToBrowsingMode(forceEndExternalSession: Boolean = false) {
-            if (!shouldReturnToBrowsingOnResume(sessionBus.state.value, forceEndExternalSession)) return
+            val launchOrModeSwitch = xrSession.isLaunchPreparationInProgress || xrSession.isModeSwitchInProgress
+            if (!shouldReturnToBrowsingOnResume(sessionBus.state.value, forceEndExternalSession, launchOrModeSwitch)) {
+                if (!forceEndExternalSession && launchOrModeSwitch) {
+                    Log.d(
+                        TAG_DISPLAY,
+                        "returnToBrowsingMode suppressed launchPrep=${xrSession.isLaunchPreparationInProgress} " +
+                            "modeSwitch=${xrSession.isModeSwitchInProgress}",
+                    )
+                }
+                return
+            }
             externalGameExitWatcherJob?.cancel()
             externalGameExitWatcherJob = null
             xrSession.onGameExited()
@@ -741,6 +754,7 @@ internal class ExternalMainHost(
     private val context: Context,
     private val sessionBus: CompanionSessionBus,
     private val scope: CoroutineScope? = null,
+    private val isLaunchPreparationInProgress: () -> Boolean = { false },
     private val onAttachRecoveryNeeded: ((Int) -> Unit)? = null,
 ) {
     private var activePresentation: ExternalMainPresentation? = null
@@ -873,6 +887,7 @@ internal class ExternalMainHost(
                 autoRouteEnabled = autoRouteEnabled,
                 hasActiveGame = snapshot.activeGame != null || snapshot.activeExternalAppPackage != null,
                 isGlassesWorn = snapshot.isGlassesWornDebounced,
+                isLaunchPreparationInProgress = isLaunchPreparationInProgress(),
             )
         if (!shouldShowActivity || externalDisplayId == null) {
             stop()
@@ -990,6 +1005,7 @@ internal class ExternalMainHost(
                 hasActiveGame = snapshot.activeGame != null || snapshot.activeExternalAppPackage != null,
                 hasActiveCompanionApp = snapshot.activeCompanionAppPackage != null,
                 isGlassesWorn = snapshot.isGlassesWornDebounced,
+                isLaunchPreparationInProgress = isLaunchPreparationInProgress(),
             )
         if (!shouldShow) {
             dismissPresentationOnly()
@@ -1085,7 +1101,8 @@ private fun toDescriptor(display: Display): DisplayDescriptor {
 internal fun shouldReturnToBrowsingOnResume(
     state: CompanionDisplayState,
     forceEndExternalSession: Boolean,
-): Boolean = forceEndExternalSession || !state.isInGameOnExternalDisplay
+    isLaunchOrModeSwitchInProgress: Boolean = false,
+): Boolean = forceEndExternalSession || (!isLaunchOrModeSwitchInProgress && !state.isInGameOnExternalDisplay)
 
 internal fun isDoubleWideSbsDisplay(
     widthPx: Int,
@@ -1097,7 +1114,8 @@ internal fun shouldShowExternalMainActivity(
     autoRouteEnabled: Boolean,
     hasActiveGame: Boolean,
     isGlassesWorn: Boolean = true,
-): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && isGlassesWorn
+    isLaunchPreparationInProgress: Boolean = false,
+): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && isGlassesWorn && !isLaunchPreparationInProgress
 
 internal fun shouldShowExternalMainPresentation(
     externalDisplayId: Int?,
@@ -1105,7 +1123,14 @@ internal fun shouldShowExternalMainPresentation(
     hasActiveGame: Boolean,
     hasActiveCompanionApp: Boolean = false,
     isGlassesWorn: Boolean = true,
-): Boolean = externalDisplayId != null && autoRouteEnabled && !hasActiveGame && !hasActiveCompanionApp && isGlassesWorn
+    isLaunchPreparationInProgress: Boolean = false,
+): Boolean =
+    externalDisplayId != null &&
+        autoRouteEnabled &&
+        !hasActiveGame &&
+        !hasActiveCompanionApp &&
+        isGlassesWorn &&
+        !isLaunchPreparationInProgress
 
 private fun CompanionDisplayState.withExternalDisplay(
     inventory: DisplayInventorySnapshot,

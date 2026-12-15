@@ -111,6 +111,8 @@ class XrSessionController
 
         @Volatile internal var modeSwitchGraceUntilMs: Long = 0L
 
+        @Volatile var isLaunchPreparationInProgress: Boolean = false
+
         val isModeSwitchInProgress: Boolean
             get() = System.currentTimeMillis() < modeSwitchGraceUntilMs
 
@@ -303,6 +305,7 @@ class XrSessionController
             wasXrConnected = false
             sbsSwitchPendingUntilMs = 0L
             modeSwitchGraceUntilMs = 0L
+            isLaunchPreparationInProgress = false
             savedDisplayModeBeforeExternal = null
             mediaPlaybackPausedSbs = false
         }
@@ -540,6 +543,10 @@ class XrSessionController
 
         /** Restores the pre-launch XR display mode snapshot and notifies plugins when an XR-aware session ends. */
         fun onGameExited() {
+            if (isLaunchPreparationInProgress) {
+                Log.d(TAG_XR, "onGameExited suppressed during launch preparation")
+                return
+            }
             if (!sessionActive) return
             sessionActive = false
             val snapshot = savedDisplayModeBeforeExternal

@@ -95,12 +95,17 @@ class ExternalAppSessionCoordinator internal constructor(
         use3dSbs: Boolean,
     ): Job =
         scope.launch {
-            xrSession.prepareSbsBeforeLaunch(target3dSbs = use3dSbs, markSessionActive = true)
-            val targetDisplayId = orchestrator.resolveGameLaunchDisplayId()
-            val launchIntent = prepareApplicationLaunchIntent(intent)
-            withContext(mainDispatcher) {
-                orchestrator.enterInGameMode(game, targetPackage, use3dSbs)
-                intentStarter(context, launchIntent, targetDisplayId)
+            xrSession.isLaunchPreparationInProgress = true
+            try {
+                xrSession.prepareSbsBeforeLaunch(target3dSbs = use3dSbs, markSessionActive = true)
+                val targetDisplayId = orchestrator.resolveGameLaunchDisplayId()
+                val launchIntent = prepareApplicationLaunchIntent(intent)
+                withContext(mainDispatcher) {
+                    orchestrator.enterInGameMode(game, targetPackage, use3dSbs)
+                    intentStarter(context, launchIntent, targetDisplayId)
+                }
+            } finally {
+                xrSession.isLaunchPreparationInProgress = false
             }
         }
 
@@ -109,12 +114,17 @@ class ExternalAppSessionCoordinator internal constructor(
         targetPackage: String?,
     ): Job =
         scope.launch {
-            xrSession.prepareSbsBeforeLaunch(target3dSbs = false, markSessionActive = true)
-            val targetDisplayId = orchestrator.resolveGameLaunchDisplayId()
-            val launchIntent = prepareApplicationLaunchIntent(intent)
-            withContext(mainDispatcher) {
-                orchestrator.enterExternalAppMode(targetPackage)
-                intentStarter(context, launchIntent, targetDisplayId)
+            xrSession.isLaunchPreparationInProgress = true
+            try {
+                xrSession.prepareSbsBeforeLaunch(target3dSbs = false, markSessionActive = true)
+                val targetDisplayId = orchestrator.resolveGameLaunchDisplayId()
+                val launchIntent = prepareApplicationLaunchIntent(intent)
+                withContext(mainDispatcher) {
+                    orchestrator.enterExternalAppMode(targetPackage)
+                    intentStarter(context, launchIntent, targetDisplayId)
+                }
+            } finally {
+                xrSession.isLaunchPreparationInProgress = false
             }
         }
 }
