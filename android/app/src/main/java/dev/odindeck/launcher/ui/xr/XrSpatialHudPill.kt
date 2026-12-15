@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -51,9 +52,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-private val HudPillContainerColor = Color(0xCC111622)
 private val HudBadgeColor = Color(0x3340C4FF)
-private val CategoryPillContainerColor = Color(0xB80E1420)
 private const val CLOCK_REFRESH_INTERVAL_MS = 30_000L
 private const val XR_HUD_MAX_VISIBLE_TABS = 5
 
@@ -91,7 +90,7 @@ fun XrSpatialHudPill(
                     .graphicsLayer { alpha = animatedAlpha }
                     .height(48.dp)
                     .clip(pillShape)
-                    .background(HudPillContainerColor)
+                    .background(ConsoleGlassTokens.surfaceColor())
                     .border(BorderStroke(1.dp, borderColor), pillShape)
                     .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -102,7 +101,7 @@ fun XrSpatialHudPill(
                 targetState = activeTab,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.width(340.dp),
+                modifier = Modifier.widthIn(min = 340.dp, max = 440.dp),
                 label = "xr_hud_tab_carousel",
             ) { currentActive ->
                 val slots = resolveCarouselTabSlots(tabs, currentActive, XR_HUD_MAX_VISIBLE_TABS)
@@ -155,7 +154,7 @@ fun XrHomeCategoryPillRow(
             modifier
                 .sbsDepthPlane(SbsDepthPlane.FOCUSED_ROW)
                 .clip(rowShape)
-                .background(CategoryPillContainerColor)
+                .background(ConsoleGlassTokens.pillSurfaceColor())
                 .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)), rowShape)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -183,6 +182,7 @@ private fun SpatialTabPill(
                 .alpha(itemAlpha)
                 .clip(shape)
                 .background(bgColor)
+                .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
                 .padding(horizontal = 11.dp, vertical = 5.dp),
     ) {
@@ -206,8 +206,12 @@ private fun ShoulderHintChip(
     Surface(
         shape = ConsoleGlassTokens.PillShape,
         color = ConsoleGlassTokens.pillSurfaceColor(),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-        modifier = Modifier.clip(ConsoleGlassTokens.PillShape).clickable(onClick = onClick),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        modifier =
+            Modifier
+                .clip(ConsoleGlassTokens.PillShape)
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick),
     ) {
         Text(
             text = label,
@@ -235,6 +239,7 @@ private fun XrMediaPlayingPill(
                 .clip(shape)
                 .background(HudBadgeColor)
                 .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)), shape)
+                .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
                 .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {

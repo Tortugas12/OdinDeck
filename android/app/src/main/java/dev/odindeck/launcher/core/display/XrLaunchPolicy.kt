@@ -44,4 +44,26 @@ object XrLaunchPolicy {
                 app.uuid.isNotBlank() && ULTRAWIDE_APP_TOKENS.any { name.contains(it) }
             }?.uuid
     }
+
+    fun shouldAutoEnable3dSbsOnConnect(
+        wasConnected: Boolean,
+        isConnected: Boolean,
+        default3dSbsOnConnect: Boolean,
+        ultraWideEnabled: Boolean,
+        hasActiveGame: Boolean,
+        isAlreadySbsWide: Boolean,
+        pluginAlreadySbs: Boolean,
+    ): Boolean =
+        !wasConnected &&
+            isConnected &&
+            default3dSbsOnConnect &&
+            !ultraWideEnabled &&
+            !hasActiveGame &&
+            !(isAlreadySbsWide && pluginAlreadySbs)
+
+    fun shouldDisplaySyncRevertStaleSbs(
+        isExternalDisplaySbsWide: Boolean,
+        pluginReportedSbsActive: Boolean,
+        isSbsSwitchPending: Boolean,
+    ): Boolean = !isExternalDisplaySbsWide && pluginReportedSbsActive && !isSbsSwitchPending
 }

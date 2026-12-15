@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -63,7 +64,7 @@ fun CompanionBrowsingInspector(
     Surface(
         color = Color.Black,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().focusProperties { canFocus = false },
     ) {
         if (game == null) {
             CompanionEmptyInspector(

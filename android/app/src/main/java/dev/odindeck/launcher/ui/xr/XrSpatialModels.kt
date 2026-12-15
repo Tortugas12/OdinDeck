@@ -1,6 +1,8 @@
 package dev.odindeck.launcher.ui.xr
 
 import androidx.compose.runtime.Immutable
+import dev.odindeck.launcher.core.model.FilterState
+import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
@@ -94,6 +96,11 @@ data class XrSpatialXmbState(
     val gridColumns: Int,
     val emptyTitle: String = "No games in this library",
     val emptyActionLabel: String = "Open Settings",
+    val filter: FilterState = FilterState(),
+    val collections: List<GameCollection> = emptyList(),
+    val showFilterBar: Boolean = false,
+    val activeFilterEditingFieldKey: String? = null,
+    val isFilterBarActiveLayer: Boolean = true,
 )
 
 @Immutable
@@ -103,7 +110,47 @@ data class XrSpatialXmbActions(
     val onFocusedGameChanged: (GameItem?) -> Unit = {},
     val onBack: () -> Unit = {},
     val onEmptyAction: () -> Unit = {},
+    val onToggleFilterBar: () -> Unit = {},
+    val onFilterChange: (FilterState) -> Unit = {},
+    val onManageCollections: (() -> Unit)? = null,
+    val onFilterEditingFieldChange: ((String?) -> Unit)? = null,
 )
+
+internal data class SpatialXmbNavState(
+    val filterFocused: Boolean = false,
+    val itemIndex: Int = 0,
+)
+
+internal fun stepSpatialXmbNav(
+    state: SpatialXmbNavState,
+    direction: Int,
+    itemCount: Int,
+    columns: Int,
+): SpatialXmbNavState {
+    val safeCols = columns.coerceAtLeast(1)
+    if (itemCount <= 0) return state.copy(filterFocused = true, itemIndex = 0)
+    val lastIdx = itemCount - 1
+    val clampedItem = state.itemIndex.coerceIn(0, lastIdx)
+    if (state.filterFocused) {
+        return if (direction == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
+            state.copy(filterFocused = false, itemIndex = clampedItem)
+        } else {
+            state.copy(itemIndex = clampedItem)
+        }
+    }
+    return when (direction) {
+        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> state.copy(itemIndex = (clampedItem - 1).coerceAtLeast(0))
+        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> state.copy(itemIndex = (clampedItem + 1).coerceAtMost(lastIdx))
+        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> state.copy(itemIndex = (clampedItem + safeCols).coerceAtMost(lastIdx))
+        android.view.KeyEvent.KEYCODE_DPAD_UP ->
+            if (clampedItem < safeCols) {
+                state.copy(filterFocused = true, itemIndex = clampedItem)
+            } else {
+                state.copy(itemIndex = (clampedItem - safeCols).coerceAtLeast(0))
+            }
+        else -> state.copy(itemIndex = clampedItem)
+    }
+}
 
 fun resolveXmbColumns(
     gridColumns: Int,
@@ -115,7 +162,7 @@ fun computeCarouselCardPose(
     isFocused: Boolean,
 ): XrCarouselCardPose {
     if (isFocused || offset == 0) {
-        return XrCarouselCardPose(1.12f, 0f, 1f, SbsDepthPlane.FOCUSED_ROW)
+        return XrCarouselCardPose(1.12f, 0f, 1f, SbsDepthPlane.FOCUSED_GAME)
     }
     val absOffset = abs(offset)
     val rotationY = (offset * -16f).coerceIn(-36f, 36f)

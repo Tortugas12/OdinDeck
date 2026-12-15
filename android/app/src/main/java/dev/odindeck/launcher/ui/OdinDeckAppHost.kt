@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +40,9 @@ import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.resolveCouchModeScale
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
+import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
+import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
@@ -52,11 +56,13 @@ import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.edgeSwipeDrawerGestures
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.shouldShowGamepadHintBar
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
@@ -171,9 +177,10 @@ private fun OdinDeckLoadedHost(
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val (activePlaybackPlan, activePlaybackItem) = collectActiveJellyfinPlayback(deps.jellyfinViewModel)
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
-    var navState by remember {
+    val navStateStore = deps.launcherViewModel.companionRuntime.navStateStore
+    var navState by rememberSaveable(stateSaver = ConsoleNavStateSaver) {
         val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds)
-        mutableStateOf(ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs))
+        mutableStateOf(navStateStore.resolveOrInit { ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs) })
     }
     var modalState by remember { mutableStateOf(HostModalState()) }
     var fromPcStream by remember { mutableStateOf(false) }
@@ -193,13 +200,15 @@ private fun OdinDeckLoadedHost(
         )
     val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, recoveryCount)
     val shellState = collectShellUiState(navState, prefs, effectiveModalState, settingsFocusState, filterEditingFieldKey, trackedDeps)
+    val applyNav: (ConsoleNavState) -> Unit = { updated ->
+        navState = updated
+        navStateStore.update(updated)
+    }
     LaunchedEffect(shellState.visibleTabs) {
-        ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) navState = it }
+        ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) applyNav(it) }
     }
     LaunchedEffect(openGpuDriverEvents) {
-        openGpuDriverEvents.collect {
-            navState = ConsoleNavReducer.openGpuDriverManager(navState)
-        }
+        openGpuDriverEvents.collect { applyNav(ConsoleNavReducer.openGpuDriverManager(navState)) }
     }
     val setters =
         remember {
@@ -210,7 +219,7 @@ private fun OdinDeckLoadedHost(
                         focusedPlatform = null
                         focusedApp = null
                     }
-                    navState = updated
+                    applyNav(updated)
                 },
                 onModalChanged = { modalState = it },
                 onSettingsFocusChanged = { settingsFocusState = it },
@@ -352,25 +361,31 @@ private fun OdinDeckShell(
                         spatial3dActive,
                     )
                 }
-                ShellHintBar(navState, state, prefs, spatial3dActive, cb.onGamepadAction)
+                val mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state
+                ShellHintBar(navState, state, prefs, spatial3dActive, mediaStateFlow, cb.onGamepadAction)
             }
-            ShellOverlays(
-                state = state,
-                prefs = prefs,
-                deps = deps,
-                onUpdateNav = cb.onUpdateNav,
-                onUpdateModal = setters.onModalChanged,
-                onFocusApp = setters.onFocusApp,
-                onDismissModal = {
-                    if (state.modalState.hasPending3dDialog) {
-                        deps.launcherViewModel.companionRuntime.xrSession
-                            .clearPrompt()
-                    } else {
-                        setters.onModalChanged(HostNavCoordinator.dismissTopModalLayer(state.modalState))
-                    }
-                },
-                onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
-            )
+            Box(modifier = Modifier.fillMaxSize().blockFocusEntry(activePlaybackPlan != null)) {
+                ShellOverlays(
+                    state = state,
+                    prefs = prefs,
+                    deps = deps,
+                    onUpdateNav = cb.onUpdateNav,
+                    onUpdateModal = setters.onModalChanged,
+                    onFocusApp = setters.onFocusApp,
+                    onDismissModal = {
+                        if (state.modalState.hasPending3dDialog) {
+                            deps.launcherViewModel.companionRuntime.xrSession
+                                .clearPrompt()
+                        } else {
+                            if (state.modalState.hasMediaDetailOpen) {
+                                deps.jellyfinViewModel?.selectMediaItem(null)
+                            }
+                            setters.onModalChanged(HostNavCoordinator.dismissTopModalLayer(state.modalState))
+                        }
+                    },
+                    onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+                )
+            }
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
         }
     }
@@ -385,14 +400,25 @@ private fun HostJellyfinPlayerOverlay(
 ) {
     val jfVm = deps.jellyfinViewModel ?: return
     if (activePlaybackPlan != null) {
-        dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
-            plan = activePlaybackPlan,
-            item = activePlaybackItem,
-            jellyfinViewModel = jfVm,
-            gamepadActions = gamepadActions,
-            onLaunchIntent = deps.onLaunchIntent,
-            onDismiss = jfVm::clearPlayback,
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
+                        .background(Color.Black),
+            )
+            Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY).topmostFocusClamp(true)) {
+                dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
+                    plan = activePlaybackPlan,
+                    item = activePlaybackItem,
+                    jellyfinViewModel = jfVm,
+                    gamepadActions = gamepadActions,
+                    onLaunchIntent = deps.onLaunchIntent,
+                    onDismiss = jfVm::clearPlayback,
+                )
+            }
+        }
     }
 }
 
@@ -421,12 +447,14 @@ private fun ShellHintBar(
     state: ShellUiState,
     prefs: LauncherPreferences,
     spatial3dActive: Boolean,
+    mediaStateFlow: kotlinx.coroutines.flow.StateFlow<dev.odindeck.launcher.core.media.MediaSessionSnapshot>?,
     onGamepadAction: (GamepadAction) -> Unit,
 ) {
     val hasPhysicalGamepad = rememberHasPhysicalGamepad()
     if (shouldShowHintBar(navState, spatial3dActive) &&
         shouldShowGamepadHintBar(prefs.hideControlHintsWithGamepad, hasPhysicalGamepad)
     ) {
+        val hasActiveMedia = mediaStateFlow?.collectAsStateWithLifecycle()?.value?.activeSession != null
         val hintLayout =
             resolveHintBarLayout(
                 navState = navState,
@@ -434,7 +462,12 @@ private fun ShellHintBar(
                 filterEditingFieldKey = state.filterEditingFieldKey,
                 hasDownloads = state.hasDownloadTasks,
             )
-        GamepadHintBar(state.swapNintendoButtons, hintLayout, onGamepadAction)
+        GamepadHintBar(
+            swapNintendoButtons = state.swapNintendoButtons,
+            layout = hintLayout,
+            onHintAction = onGamepadAction,
+            hasActiveMedia = hasActiveMedia,
+        )
     }
 }
 

@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -97,7 +96,8 @@ private fun ExpandedMiniPlayerBar(
     val bmp = remember(session.artworkBitmap) { session.artworkBitmap?.asImageBitmap() }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xE6111827),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth().focusProperties { canFocus = false },
     ) {
@@ -117,7 +117,11 @@ private fun ExpandedMiniPlayerBar(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1D293F)),
+                    modifier =
+                        Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     if (bmp != null) {
                         Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -129,6 +133,7 @@ private fun ExpandedMiniPlayerBar(
                     Text(
                         text = session.title,
                         style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -166,7 +171,8 @@ private fun CollapsedMiniPlayerPill(
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = Color(0xE6111827),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
         modifier = modifier.focusProperties { canFocus = false },
     ) {
@@ -179,6 +185,7 @@ private fun CollapsedMiniPlayerPill(
             Text(
                 text = session.title,
                 style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -154,6 +154,7 @@ data class SettingsActions(
     val onToggleExternalPlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onRefreshExternalPlugins: () -> Unit = {},
     val onSetUltraWide: (Boolean) -> Unit = {},
+    val onSet3dSbsActive: (Boolean) -> Unit = {},
     val onSetImuTelemetryEnabled: (Boolean) -> Unit = {},
     val onTestRetroArchUdp: (port: Int) -> Unit = {},
     val onRefreshDisplays: () -> Unit = {},

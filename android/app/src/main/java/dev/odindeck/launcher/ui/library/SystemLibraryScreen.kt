@@ -78,16 +78,13 @@ fun SystemLibraryScreen(
     onOpenQuickActions: ((GameItem) -> Unit)? = null,
     activeFilterEditingFieldKey: String? = null,
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
+    isActiveLayer: Boolean = true,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
     val filterCloseEpoch = rememberStageFocusRestoreEpoch(showFilterBar)
     val installedCount = remember(games) { games.count { it.isInstalled } }
-    val subtitle =
-        if (platform == null) {
-            "$installedCount installed • ${games.size} shown • RomM, Local & Streaming"
-        } else {
-            "$installedCount installed • ${games.size} shown"
-        }
+    val subtitleSuffix = if (platform == null) " • RomM, Local & Streaming" else ""
+    val subtitle = "$installedCount installed • ${games.size} shown$subtitleSuffix"
 
     Column(
         modifier =
@@ -102,16 +99,8 @@ fun SystemLibraryScreen(
             onBack = if (showBackButton) onBack else null,
             modifier = Modifier.blockFocusEntry(showFilterBar),
             leadingBadge =
-                if (platform != null) {
-                    {
-                        SystemIconBadge(
-                            slug = platform.fsSlug.ifBlank { platform.slug },
-                            customIconPath = platform.customIconPath,
-                            size = 40.dp,
-                        )
-                    }
-                } else {
-                    null
+                platform?.let { p ->
+                    { SystemIconBadge(slug = p.fsSlug.ifBlank { p.slug }, customIconPath = p.customIconPath, size = 40.dp) }
                 },
             trailingContent = {
                 LibraryHeaderActions(
@@ -130,6 +119,7 @@ fun SystemLibraryScreen(
             filter = filter,
             collections = collections,
             activeFilterEditingFieldKey = activeFilterEditingFieldKey,
+            isActiveLayer = isActiveLayer,
             onFilterChange = onFilterChange,
             onToggleFilterBar = onToggleFilterBar,
             onManageCollections = onManageCollections,
@@ -152,6 +142,8 @@ fun SystemLibraryScreen(
                 LibrarySingleRowCarousel(
                     screenKey = screenKey,
                     games = games,
+                    showFilterBar = showFilterBar,
+                    isActiveLayer = isActiveLayer,
                     extraRestoreEpoch = filterCloseEpoch,
                     onOpenGame = onOpenGame,
                     onFocusGame = onFocusGame,
@@ -162,6 +154,8 @@ fun SystemLibraryScreen(
                     screenKey = screenKey,
                     games = games,
                     gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
+                    showFilterBar = showFilterBar,
+                    isActiveLayer = isActiveLayer,
                     extraRestoreEpoch = filterCloseEpoch,
                     onOpenGame = onOpenGame,
                     onFocusGame = onFocusGame,
@@ -213,6 +207,7 @@ private fun LibraryFilterSection(
     filter: FilterState,
     collections: List<GameCollection>,
     activeFilterEditingFieldKey: String?,
+    isActiveLayer: Boolean,
     onFilterChange: (FilterState) -> Unit,
     onToggleFilterBar: () -> Unit,
     onManageCollections: (() -> Unit)?,
@@ -228,6 +223,7 @@ private fun LibraryFilterSection(
                 onManageCollections = onManageCollections,
                 activeEditingFieldKey = activeFilterEditingFieldKey,
                 onRequestEditField = onFilterEditingFieldChange,
+                isActiveLayer = isActiveLayer,
             )
         }
     }
@@ -287,11 +283,27 @@ private fun LibraryHeaderActions(
     )
 }
 
+internal fun resolveVisibleFocusTargetIndex(
+    preferredIndex: Int,
+    visibleIndices: List<Int>,
+    firstVisibleIndex: Int,
+    itemCount: Int,
+): Int {
+    if (itemCount <= 0) return -1
+    val clampedPreferred = preferredIndex.coerceIn(0, itemCount - 1)
+    if (visibleIndices.isEmpty()) return clampedPreferred
+    if (clampedPreferred in visibleIndices) return clampedPreferred
+    return visibleIndices.firstOrNull { it in 0 until itemCount }
+        ?: firstVisibleIndex.coerceIn(0, itemCount - 1)
+}
+
 @Composable
 private fun LibraryGamesGrid(
     screenKey: String,
     games: List<GameItem>,
     gridColumns: Int,
+    showFilterBar: Boolean,
+    isActiveLayer: Boolean,
     extraRestoreEpoch: Int,
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
@@ -315,15 +327,22 @@ private fun LibraryGamesGrid(
         }
     }
     val gameIds = remember(games) { games.map { it.id } }
-    val targetIndex =
+    val preferredIndex =
         remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
             focusMemory.resolveTargetIndex(screenKey, gameIds)
         }
+    val targetIndex =
+        resolveVisibleFocusTargetIndex(
+            preferredIndex = preferredIndex,
+            visibleIndices = gridState.layoutInfo.visibleItemsInfo.map { it.index },
+            firstVisibleIndex = gridState.firstVisibleItemIndex,
+            itemCount = games.size,
+        )
     val initialFocus = remember(screenKey) { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = screenKey,
-        enabled = games.isNotEmpty(),
+        enabled = games.isNotEmpty() && !showFilterBar && isActiveLayer,
         extraRestoreEpoch = extraRestoreEpoch,
     )
 
@@ -355,6 +374,8 @@ private fun LibraryGamesGrid(
 private fun LibrarySingleRowCarousel(
     screenKey: String,
     games: List<GameItem>,
+    showFilterBar: Boolean,
+    isActiveLayer: Boolean,
     extraRestoreEpoch: Int,
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
@@ -378,15 +399,22 @@ private fun LibrarySingleRowCarousel(
         }
     }
     val gameIds = remember(games) { games.map { it.id } }
-    val targetIndex =
+    val preferredIndex =
         remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
             focusMemory.resolveTargetIndex(screenKey, gameIds)
         }
+    val targetIndex =
+        resolveVisibleFocusTargetIndex(
+            preferredIndex = preferredIndex,
+            visibleIndices = rowState.layoutInfo.visibleItemsInfo.map { it.index },
+            firstVisibleIndex = rowState.firstVisibleItemIndex,
+            itemCount = games.size,
+        )
     val initialFocus = remember(screenKey) { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = screenKey,
-        enabled = games.isNotEmpty(),
+        enabled = games.isNotEmpty() && !showFilterBar && isActiveLayer,
         extraRestoreEpoch = extraRestoreEpoch,
     )
 

@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Forward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forward10
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
@@ -158,7 +158,7 @@ internal fun resolveSkipIcons(skipSeconds: Int): Pair<ImageVector, ImageVector> 
     when (skipSeconds) {
         10 -> Icons.Rounded.Replay10 to Icons.Rounded.Forward10
         30 -> Icons.Rounded.Replay30 to Icons.Rounded.Forward30
-        else -> Icons.Rounded.Replay to Icons.AutoMirrored.Rounded.Forward
+        else -> Icons.Rounded.Replay to Icons.Rounded.Refresh
     }
 
 internal fun dispatchMediaTransportOrWake(
@@ -213,6 +213,7 @@ private data class MediaCardContentModel(
     val isWaking: Boolean,
     val skipSeconds: Int,
     val sourceRowFocus: FocusRequester,
+    val editSourcesFocus: FocusRequester,
     val playPauseFocus: FocusRequester,
     val openSourceFocus: FocusRequester,
     val mediaController: CompanionMediaController?,
@@ -234,9 +235,11 @@ private fun MediaOverlayCardBody(
 ) {
     val context = LocalContext.current
     val sourceRowFocus = remember { FocusRequester() }
+    val editSourcesFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
     val openSourceFocus = remember { FocusRequester() }
     var cardHasFocus by remember { mutableStateOf(false) }
+    var restoreToEditButton by remember { mutableStateOf(false) }
     var wakingPackage by remember { mutableStateOf<String?>(null) }
     var wakeTimedOutPackage by remember { mutableStateOf<String?>(null) }
 
@@ -254,7 +257,10 @@ private fun MediaOverlayCardBody(
         visible = visible,
         isActiveDrawer = isActiveDrawer,
         cardHasFocus = cardHasFocus,
+        restoreToEditButton = restoreToEditButton,
+        onClearRestoreToEditButton = { restoreToEditButton = false },
         playPauseFocus = playPauseFocus,
+        editSourcesFocus = editSourcesFocus,
         wakingPackage = wakingPackage,
         activeSessionPackage = activeSession?.packageName,
         onClearWaking = {
@@ -280,6 +286,7 @@ private fun MediaOverlayCardBody(
             isWaking = wakingPackage != null,
             skipSeconds = skipSeconds,
             sourceRowFocus = sourceRowFocus,
+            editSourcesFocus = editSourcesFocus,
             playPauseFocus = playPauseFocus,
             openSourceFocus = openSourceFocus,
             mediaController = mediaController,
@@ -288,7 +295,7 @@ private fun MediaOverlayCardBody(
                 if (!pill.hasLiveSession) wakingPackage = pill.packageName
                 mediaController?.switchMediaSource(context, pill.packageName)
             },
-            onEditSources = onEditSources,
+            onEditSources = { restoreToEditButton = true.also { onEditSources() } },
             onPlayPause = {
                 if (activeSession != null) {
                     mediaController?.togglePlayPause()
@@ -323,7 +330,10 @@ private fun MediaOverlayFocusEffects(
     visible: Boolean,
     isActiveDrawer: Boolean,
     cardHasFocus: Boolean,
+    restoreToEditButton: Boolean,
+    onClearRestoreToEditButton: () -> Unit,
     playPauseFocus: FocusRequester,
+    editSourcesFocus: FocusRequester,
     wakingPackage: String?,
     activeSessionPackage: String?,
     onClearWaking: () -> Unit,
@@ -332,7 +342,11 @@ private fun MediaOverlayFocusEffects(
     val inputModeManager = LocalInputModeManager.current
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     LaunchedEffect(visible, isActiveDrawer) {
-        if (visible && isActiveDrawer) acquireFocusWithRetry(playPauseFocus, inputModeManager)
+        if (visible && isActiveDrawer) {
+            val target = if (restoreToEditButton) editSourcesFocus else playPauseFocus
+            if (restoreToEditButton) onClearRestoreToEditButton()
+            acquireFocusWithRetry(target, inputModeManager)
+        }
     }
     LaunchedEffect(overlayRecoveryEpoch) {
         if (shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, cardHasFocus)) {
@@ -358,6 +372,7 @@ private fun MediaOverlayCardColumn(model: MediaCardContentModel) {
     MediaSourceSelectorRow(
         pills = model.sourcePills,
         sourceRowFocus = model.sourceRowFocus,
+        editSourcesFocus = model.editSourcesFocus,
         playPauseFocus = model.playPauseFocus,
         onSelectSource = model.onSelectSource,
         onEditSources = model.onEditSources,
@@ -404,6 +419,7 @@ private fun MediaOverlayCardColumn(model: MediaCardContentModel) {
 private fun MediaSourceSelectorRow(
     pills: List<MediaSourcePillItem>,
     sourceRowFocus: FocusRequester,
+    editSourcesFocus: FocusRequester,
     playPauseFocus: FocusRequester,
     onSelectSource: (MediaSourcePillItem) -> Unit,
     onEditSources: () -> Unit,
@@ -429,7 +445,7 @@ private fun MediaSourceSelectorRow(
                         when {
                             pill.isPlaying -> PlayingBadgeGreen
                             pill.isSelected -> ConsoleGlassTokens.primaryAccent()
-                            else -> Color.White.copy(alpha = 0.35f)
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
                         }
                     Box(
                         modifier =
@@ -451,7 +467,7 @@ private fun MediaSourceSelectorRow(
         ConsoleGlassPill(
             selected = false,
             onClick = onEditSources,
-            focusRequester = if (pills.isEmpty()) sourceRowFocus else null,
+            focusRequester = editSourcesFocus,
             modifier = Modifier.focusProperties { down = playPauseFocus },
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
@@ -536,7 +552,7 @@ private fun MediaHeroSection(
                 }
                 Surface(
                     shape = ConsoleGlassTokens.PillShape,
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                 ) {
                     Text(
                         text = "Skip: ±${skipSeconds}s",
@@ -640,7 +656,7 @@ private fun MediaSeekSliderRow(
                 SliderDefaults.colors(
                     thumbColor = ConsoleGlassTokens.primaryAccent(),
                     activeTrackColor = ConsoleGlassTokens.primaryAccent(),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                    inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                 ),
             modifier = Modifier.fillMaxWidth().height(28.dp).focusProperties { canFocus = false },
         )
@@ -732,7 +748,7 @@ private fun MediaTransportRow(
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = if (isPlaying) "Pause" else "Play",
-                tint = if (playPauseFocused) Color.White else MaterialTheme.colorScheme.primary,
+                tint = if (playPauseFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
         }

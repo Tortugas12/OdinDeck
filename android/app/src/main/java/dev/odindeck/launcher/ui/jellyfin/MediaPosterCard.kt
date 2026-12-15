@@ -44,25 +44,29 @@ internal fun MediaPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val pack = dev.odindeck.launcher.ui.theme.LocalThemePack.current
+    val cornerRadius = pack.cardCornerRadiusDp.dp
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val subtitle = remember(item) { buildMediaCardSubtitle(item) }
     Column(
         modifier =
-            modifier
-                .consoleClickable(interactionSource = interactionSource, onClick = onClick)
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = 12.dp,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
+            modifier.consoleClickable(interactionSource = interactionSource, onClick = onClick),
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(cornerRadius),
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-            modifier = Modifier.fillMaxWidth().aspectRatio(0.68f),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.68f)
+                    .consoleFocusRing(
+                        isFocused = focused,
+                        cornerRadius = cornerRadius,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                    ),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (item.primaryImageUrl != null) {

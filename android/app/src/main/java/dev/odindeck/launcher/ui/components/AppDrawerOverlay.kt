@@ -98,6 +98,7 @@ fun BoxScope.AppDrawerOverlay(
                 onRequestAppOptions = onRequestAppOptions,
                 onDismissExternalMenu = onDismissExternalMenu,
                 initialFocusRequester = drawerFirstFocus,
+                renderOptionsDialogInline = false,
                 modifier =
                     Modifier
                         .onFocusChanged { drawerHasFocus = it.hasFocus }

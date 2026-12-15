@@ -73,14 +73,23 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
+import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
+
+private const val SBS_DRAWER_MIN_HORIZONTAL_PADDING_DP = 24
+
+internal fun resolveDrawerStereoHorizontalPaddingDp(
+    sbsStereoActive: Boolean,
+    defaultDp: Int,
+): Int = if (sbsStereoActive) maxOf(defaultDp, SBS_DRAWER_MIN_HORIZONTAL_PADDING_DP) else defaultDp
 
 internal enum class QuickDrawerScrollExitAction {
     SCROLL_UP,
@@ -116,9 +125,11 @@ fun BoxScope.QuickConsoleDrawer(
     isCompanionBlackedOut: Boolean = false,
     hasExternalDisplay: Boolean = false,
     handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
+    xrUiState: QuickConsoleXrUiState? = null,
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
 ) {
+    val endPadding = resolveDrawerStereoHorizontalPaddingDp(LocalSbsStereoActive.current, 12).dp
     AnimatedVisibility(
         visible = visible,
         enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
@@ -126,7 +137,7 @@ fun BoxScope.QuickConsoleDrawer(
         modifier =
             modifier
                 .align(Alignment.CenterEnd)
-                .padding(top = 12.dp, bottom = 12.dp, end = 12.dp)
+                .padding(top = 12.dp, bottom = 12.dp, end = endPadding)
                 .fillMaxHeight()
                 .width(340.dp),
     ) {
@@ -139,7 +150,7 @@ fun BoxScope.QuickConsoleDrawer(
             if (canReceiveFocus) acquireFocusWithRetry(firstFocus, inputModeManager)
         }
         LaunchedEffect(overlayRecoveryEpoch) {
-            if (canReceiveFocus && overlayRecoveryEpoch > 0 && !drawerHasFocus) {
+            if (shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, drawerHasFocus)) {
                 acquireFocusWithRetry(firstFocus, inputModeManager)
             }
         }
@@ -165,6 +176,7 @@ fun BoxScope.QuickConsoleDrawer(
                         isCompanionBlackedOut = isCompanionBlackedOut,
                         hasExternalDisplay = hasExternalDisplay,
                         handheldExternalMode = handheldExternalMode,
+                        xrUiState = xrUiState,
                         allowRootHardware = allowRootHardware,
                         telemetry = telemetry,
                     ),
@@ -188,6 +200,7 @@ internal data class QuickDrawerShellInputs(
     val isCompanionBlackedOut: Boolean,
     val hasExternalDisplay: Boolean,
     val handheldExternalMode: HandheldExternalMode,
+    val xrUiState: QuickConsoleXrUiState? = null,
     val allowRootHardware: Boolean,
     val telemetry: DeviceTelemetrySnapshot?,
 )
@@ -268,6 +281,7 @@ private fun QuickDrawerSinglePane(
     val sections =
         resolveQuickConsoleSections(
             isScraping = effectiveScrape.isRunning,
+            showXrControls = ui.xrUiState != null,
             showPcStreaming = showPcStreaming,
             showDisplays = showDisplays,
         )
@@ -364,6 +378,16 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 callbacks = callbacks,
             )
+        QuickConsoleSection.XR_CONTROLS ->
+            ui.xrUiState?.let { xrUi ->
+                QuickConsoleXrSection(
+                    ui = xrUi,
+                    onCommand = callbacks.onXrCommand,
+                    onToggleUltraWide = callbacks.onToggleUltraWide,
+                    onToggleGlanceDown = callbacks.onToggleGlanceDown,
+                    onSetSbsDepthStep = callbacks.onSetSbsDepthStep,
+                )
+            }
         QuickConsoleSection.PC_STREAMING ->
             QuickConsolePcStreamingCard(
                 showWakePc = showWakePc,
@@ -384,9 +408,7 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 onLastFocused = onLastFocused,
             )
-        QuickConsoleSection.XR_CONTROLS,
-        QuickConsoleSection.MEDIA_NOW_PLAYING,
-        -> Unit
+        QuickConsoleSection.MEDIA_NOW_PLAYING -> Unit
     }
 }
 

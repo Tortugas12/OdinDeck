@@ -54,6 +54,7 @@ import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
+import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
 
 internal fun formatStatsDashboardSubtitle(
     totalGames: Int,
@@ -152,6 +153,7 @@ fun StatsDashboardScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatsSummaryGrid(snapshot: StatsDashboardSnapshot) {
+    val semanticColors = LocalOdinSemanticColors.current
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -167,12 +169,12 @@ private fun StatsSummaryGrid(snapshot: StatsDashboardSnapshot) {
         StatsMetricCard(
             title = "Beaten / 100%",
             value = snapshot.completedGames.toString(),
-            accent = Color(0xFF34D399),
+            accent = semanticColors.statusCompleted,
         )
         StatsMetricCard(
             title = "RetroAchievements",
             value = "${snapshot.totalRaEarned} / ${snapshot.totalRaPossible}",
-            accent = Color(0xFFFFD54F),
+            accent = semanticColors.trophyGold,
         )
     }
 }
@@ -201,10 +203,11 @@ private fun NextAchievementChaseCard(
     focusRequester: FocusRequester,
     onOpenGame: () -> Unit,
 ) {
+    val trophyGold = LocalOdinSemanticColors.current.trophyGold
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, Color(0xFFFFD54F).copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, trophyGold.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -222,12 +225,12 @@ private fun NextAchievementChaseCard(
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color(0xFFFFD54F), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = trophyGold, modifier = Modifier.size(16.dp))
                     Text(
                         text = "Next Achievement to Chase",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFFD54F),
+                        color = trophyGold,
                     )
                 }
                 Text(
@@ -255,6 +258,7 @@ private fun NextAchievementChaseCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatsCompletionBreakdownRow(snapshot: StatsDashboardSnapshot) {
+    val semanticColors = LocalOdinSemanticColors.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -265,9 +269,9 @@ private fun StatsCompletionBreakdownRow(snapshot: StatsDashboardSnapshot) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(14.dp),
         ) {
-            BreakdownPill(label = "Playing: ${snapshot.playingCount}", color = Color(0xFF38BDF8))
-            BreakdownPill(label = "Backlog: ${snapshot.backlogCount}", color = Color(0xFFF59E0B))
-            BreakdownPill(label = "Completed: ${snapshot.completedGames}", color = Color(0xFF34D399))
+            BreakdownPill(label = "Playing: ${snapshot.playingCount}", color = semanticColors.statusPlaying)
+            BreakdownPill(label = "Backlog: ${snapshot.backlogCount}", color = semanticColors.statusBacklog)
+            BreakdownPill(label = "Completed: ${snapshot.completedGames}", color = semanticColors.statusCompleted)
         }
     }
 }

@@ -7,13 +7,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -21,26 +21,39 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
+import dev.odindeck.launcher.ui.companion.SbsDepthPlane
+import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 
 val LocalXrAnchorRecenter = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -91,7 +104,13 @@ fun Modifier.consoleDialogKeys(
 @Composable
 fun rememberDialogInitialFocusRequester(key: Any? = Unit): FocusRequester {
     val requester = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = requester, key = key, restoreWithStageEpoch = false)
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    RequestInitialFocus(
+        focusRequester = requester,
+        key = key,
+        restoreWithStageEpoch = false,
+        extraRestoreEpoch = overlayRecoveryEpoch,
+    )
     return requester
 }
 
@@ -100,6 +119,7 @@ fun rememberDialogInitialFocusRequester(key: Any? = Unit): FocusRequester {
  * Delegates to `AlertDialog` in 2D mode and renders an in-tree focus-trapped overlay
  * when `LocalSbsStereoActive.current` is true so `SbsStereoViewport` mirrors it to both eyes.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ConsoleAlertDialog(
     onDismissRequest: () -> Unit,
@@ -114,14 +134,13 @@ fun ConsoleAlertDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     if (!LocalSbsStereoActive.current) {
-        AlertDialog(
+        Frosted2dAlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
             modifier = modifier,
             dismissButton = dismissButton,
             title = title,
             text = text,
-            containerColor = containerColor,
             titleContentColor = titleContentColor,
             textContentColor = textContentColor,
             properties = properties,
@@ -144,6 +163,48 @@ fun ConsoleAlertDialog(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
+private fun Frosted2dAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier,
+    dismissButton: (@Composable () -> Unit)?,
+    title: (@Composable () -> Unit)?,
+    text: (@Composable () -> Unit)?,
+    titleContentColor: Color,
+    textContentColor: Color,
+    properties: DialogProperties,
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = properties,
+    ) {
+        ConsoleGlassOverlayCard(
+            elevated = true,
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = PaddingValues(24.dp),
+            modifier =
+                Modifier
+                    .widthIn(min = 280.dp, max = 560.dp)
+                    .then(modifier)
+                    .focusProperties {
+                        canFocus = false
+                        onExit = { cancelFocusChange() }
+                    }.focusGroup(),
+        ) {
+            ConsoleDialogContent(
+                title = title,
+                text = text,
+                confirmButton = confirmButton,
+                dismissButton = dismissButton,
+                titleContentColor = titleContentColor,
+                textContentColor = textContentColor,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
 private fun InTreeSbsAlertDialog(
     onDismissRequest: () -> Unit,
     confirmButton: @Composable () -> Unit,
@@ -156,26 +217,44 @@ private fun InTreeSbsAlertDialog(
     textContentColor: Color,
     dismissOnClickOutside: Boolean,
 ) {
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    val inputModeManager = LocalInputModeManager.current
+    val focusManager = LocalFocusManager.current
+    var dialogHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = true, overlayRecoveryEpoch, dialogHasFocus)) {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
+            focusManager.moveFocus(FocusDirection.Next)
+        }
+    }
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .zIndex(100f)
-                .background(Color.Black.copy(alpha = 0.68f))
-                .pointerInput(dismissOnClickOutside) {
-                    detectTapGestures {
-                        if (dismissOnClickOutside) onDismissRequest()
-                    }
-                }.focusProperties { canFocus = false },
+                .zIndex(100f),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .pointerInput(dismissOnClickOutside) {
+                        detectTapGestures {
+                            if (dismissOnClickOutside) onDismissRequest()
+                        }
+                    }.focusProperties { canFocus = false },
+        )
         Surface(
             modifier =
                 Modifier
-                    .padding(24.dp)
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .sbsDepthPlane(SbsDepthPlane.OVERLAY)
                     .widthIn(min = 280.dp, max = 560.dp)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .then(modifier)
+                    .onFocusChanged { dialogHasFocus = it.hasFocus }
                     .focusProperties {
                         canFocus = false
                         onExit = { cancelFocusChange() }
@@ -184,35 +263,53 @@ private fun InTreeSbsAlertDialog(
             color = containerColor,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (title != null) {
-                    CompositionLocalProvider(LocalContentColor provides titleContentColor) {
-                        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
-                            title()
-                        }
-                    }
-                }
-                if (text != null) {
-                    CompositionLocalProvider(LocalContentColor provides textContentColor) {
-                        ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                            text()
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (dismissButton != null) {
-                        dismissButton()
-                    }
-                    confirmButton()
+            Column(modifier = Modifier.padding(24.dp)) {
+                ConsoleDialogContent(
+                    title = title,
+                    text = text,
+                    confirmButton = confirmButton,
+                    dismissButton = dismissButton,
+                    titleContentColor = titleContentColor,
+                    textContentColor = textContentColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleDialogContent(
+    title: (@Composable () -> Unit)?,
+    text: (@Composable () -> Unit)?,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)?,
+    titleContentColor: Color,
+    textContentColor: Color,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (title != null) {
+            CompositionLocalProvider(LocalContentColor provides titleContentColor) {
+                ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                    title()
                 }
             }
+        }
+        if (text != null) {
+            CompositionLocalProvider(LocalContentColor provides textContentColor) {
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                    text()
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (dismissButton != null) {
+                dismissButton()
+            }
+            confirmButton()
         }
     }
 }

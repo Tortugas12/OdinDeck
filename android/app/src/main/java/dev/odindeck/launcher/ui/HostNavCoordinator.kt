@@ -32,6 +32,7 @@ internal data class HostModalState(
     val hasPending3dDialog: Boolean = false,
     val hasActiveConflict: Boolean = false,
     val hasActiveMediaPlayer: Boolean = false,
+    val hasMediaDetailOpen: Boolean = false,
 ) {
     val showAppDrawer: Boolean get() = activeDrawer == ActiveDrawer.APPS
     val showQuickDrawer: Boolean get() = activeDrawer == ActiveDrawer.QUICK_CONSOLE
@@ -45,7 +46,8 @@ internal data class HostModalState(
                 showGlobalSearch ||
                 hasPending3dDialog ||
                 hasActiveConflict ||
-                hasActiveMediaPlayer
+                hasActiveMediaPlayer ||
+                hasMediaDetailOpen
 
     val hasDrawerOpen: Boolean get() = activeDrawer != null
     val hasAnyOpen: Boolean get() = hasBlockingDialog || hasDrawerOpen
@@ -170,6 +172,7 @@ internal object HostNavCoordinator {
             modal.showEditMediaSources -> modal.copy(showEditMediaSources = false)
             modal.settingsSubmenuCategory != null -> modal.copy(settingsSubmenuCategory = null)
             modal.showGlobalSearch && modal.isGlobalSearchEditing -> modal.copy(isGlobalSearchEditing = false)
+            modal.hasMediaDetailOpen -> modal.copy(hasMediaDetailOpen = false)
             modal.hasBlockingDialog ->
                 modal.copy(
                     quickActionsGame = null,
@@ -180,6 +183,7 @@ internal object HostNavCoordinator {
                     showGlobalSearch = false,
                     isGlobalSearchEditing = false,
                     hasPending3dDialog = false,
+                    hasMediaDetailOpen = false,
                 )
             modal.activeDrawer != null -> modal.clearDrawers()
             else -> HostModalState()

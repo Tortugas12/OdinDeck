@@ -166,8 +166,8 @@ fun ConsoleHeaderIconButton(
     Surface(
         shape = CircleShape,
         color = ConsoleGlassTokens.pillSurfaceColor(),
-        contentColor = Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         modifier =
             modifier
                 .size(40.dp)

@@ -68,7 +68,6 @@ import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
-import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
@@ -101,71 +100,73 @@ fun GameDetailScreen(
         if (showRetroAchievements && game.raGameId != null) actions.onRefreshRa()
     }
 
-    LazyColumn(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-        contentPadding = ConsoleScreenChrome.ListContentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "detail_header", contentType = "detail_header") {
-            ConsoleTabHeader(
-                title = game.title,
-                subtitle = "${game.platformSlug.uppercase()} • ${game.sourceType.name.replace('_', ' ')}",
-                onBack = actions.onBack,
-            )
-        }
-        item(key = "detail_hero", contentType = "detail_hero") {
-            GameDetailHeroSection(
-                game = game,
-                is3dSbsCapable = is3dSbsCapable,
-                isXrConnected = isXrConnected,
-                primaryFocusRequester = primaryFocus,
-                actions = actions,
-            )
-        }
-        if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
-            item(key = "emulator_selector", contentType = "emulator_selector") {
-                EmulatorSelectorCard(
-                    state = emulatorState,
-                    onClick = { showEmulatorPicker = true },
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                    .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+            contentPadding = ConsoleScreenChrome.ListContentPadding,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "detail_header", contentType = "detail_header") {
+                ConsoleTabHeader(
+                    title = game.title,
+                    subtitle = "${game.platformSlug.uppercase()} • ${game.sourceType.name.replace('_', ' ')}",
+                    onBack = actions.onBack,
                 )
             }
-        }
-        if (artworkCandidates.isNotEmpty()) {
-            item(key = "artwork_picker", contentType = "artwork_picker") {
-                ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork)
-            }
-        }
-        if (showRetroAchievements && achievements.isNotEmpty()) {
-            item(key = "ra_header", contentType = "section_header") {
-                Text(
-                    text = "RetroAchievements (${game.raEarnedCount}/${game.raTotalCount})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+            item(key = "detail_hero", contentType = "detail_hero") {
+                GameDetailHeroSection(
+                    game = game,
+                    is3dSbsCapable = is3dSbsCapable,
+                    isXrConnected = isXrConnected,
+                    primaryFocusRequester = primaryFocus,
+                    actions = actions,
                 )
             }
-            items(achievements.take(20), key = { it.key }, contentType = { "achievement_row" }) { ach ->
-                AchievementRow(ach)
+            if (game.sourceType != SourceType.PLAYNITE_PC && emulatorState != null) {
+                item(key = "emulator_selector", contentType = "emulator_selector") {
+                    EmulatorSelectorCard(
+                        state = emulatorState,
+                        onClick = { showEmulatorPicker = true },
+                    )
+                }
+            }
+            if (artworkCandidates.isNotEmpty()) {
+                item(key = "artwork_picker", contentType = "artwork_picker") {
+                    ArtworkPickerRow(artworkCandidates, actions.onSelectArtwork)
+                }
+            }
+            if (showRetroAchievements && achievements.isNotEmpty()) {
+                item(key = "ra_header", contentType = "section_header") {
+                    Text(
+                        text = "RetroAchievements (${game.raEarnedCount}/${game.raTotalCount})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                items(achievements.take(20), key = { it.key }, contentType = { "achievement_row" }) { ach ->
+                    AchievementRow(ach)
+                }
             }
         }
-    }
 
-    if (showEmulatorPicker && emulatorState != null) {
-        SelectEmulatorDialog(
-            state = emulatorState,
-            onUseSystemDefault = {
-                actions.onResetEmulatorToDefault()
-                showEmulatorPicker = false
-            },
-            onSelectEmulator = { emu ->
-                actions.onSelectEmulator(emu)
-                showEmulatorPicker = false
-            },
-            onDismiss = { showEmulatorPicker = false },
-        )
+        if (showEmulatorPicker && emulatorState != null) {
+            SelectEmulatorDialog(
+                state = emulatorState,
+                onUseSystemDefault = {
+                    actions.onResetEmulatorToDefault()
+                    showEmulatorPicker = false
+                },
+                onSelectEmulator = { emu ->
+                    actions.onSelectEmulator(emu)
+                    showEmulatorPicker = false
+                },
+                onDismiss = { showEmulatorPicker = false },
+            )
+        }
     }
 }
 
@@ -256,11 +257,73 @@ private fun GameDetailMetadataColumn(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             CompletionStatus.entries.forEach { status ->
-                ConsoleSelectableButton(
+                CompletionStatusPill(
+                    label = status.label,
                     selected = game.completionStatus == status,
                     onClick = { actions.onSetCompletionStatus(status) },
-                ) { Text(status.label) }
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun CompletionStatusPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val pillShape = RoundedCornerShape(999.dp)
+    Surface(
+        shape = pillShape,
+        color =
+            if (selected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f)
+            },
+        border =
+            if (!focused) {
+                BorderStroke(
+                    width = if (selected) 1.25.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                )
+            } else {
+                null
+            },
+        modifier =
+            Modifier
+                .consoleClickable(interactionSource = interactionSource, onClick = onClick)
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = 999.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }
@@ -274,6 +337,7 @@ private fun GameDetailActionRow(
     primaryFocusRequester: FocusRequester,
     actions: GameDetailActions,
 ) {
+    var showArtworkMenu by remember(game.id) { mutableStateOf(false) }
     FlowRow(
         modifier = Modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -286,7 +350,7 @@ private fun GameDetailActionRow(
             ) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Spacer(Modifier.width(6.dp))
-                Text(if (game.isInstalled) "Launch via Artemis / Moonlight" else "Install & Stream (Artemis)")
+                Text(if (game.isInstalled) "Launch via Artemis" else "Install & Stream")
             }
         } else {
             ConsoleButton(
@@ -296,13 +360,6 @@ private fun GameDetailActionRow(
                 Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
                 Spacer(Modifier.width(6.dp))
                 Text(primaryButtonLabel(game))
-            }
-        }
-        if (game.isInstalled && game.sourceType == SourceType.ROMM) {
-            ConsoleOutlinedButton(onClick = actions.onDeleteLocalRom) {
-                Icon(Icons.Rounded.Delete, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Delete Local ROM")
             }
         }
         ConsoleTonalButton(onClick = actions.onToggleFavorite) {
@@ -319,40 +376,110 @@ private fun GameDetailActionRow(
             Spacer(Modifier.width(6.dp))
             Text("Collections")
         }
-        ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.SQUARE_COVER) }) {
-            Icon(Icons.Rounded.Image, null)
-            Spacer(Modifier.width(6.dp))
-            Text("Scrape Cover")
-        }
-        ConsoleTonalButton(onClick = { actions.onSearchArtwork(ArtworkKind.HERO_BANNER) }) {
-            Icon(Icons.Rounded.Image, null)
-            Spacer(Modifier.width(6.dp))
-            Text("Scrape Hero")
-        }
-        ConsoleTonalButton(onClick = actions.onAutoScrape) {
-            Text("Auto-Scrape")
-        }
-        if (game.platformSlug.isNotBlank()) {
-            val platformLabel =
-                dev.odindeck.launcher.core.model.PlatformCanonicalizer
-                    .displayNameAndAbbreviation(game.platformSlug)
-                    .second
-            ConsoleOutlinedButton(onClick = actions.onScrapeSystem) {
-                Text("Scrape $platformLabel System")
-            }
-        }
-        ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
-            Text(if (game.isHidden) "Unhide" else "Hide")
-        }
-        if (isXrConnected) {
+        if (isXrConnected || is3dSbsCapable) {
             ConsoleTonalButton(onClick = actions.onLaunchIn3dSbs) {
                 Text("Launch in 3D SBS")
             }
         }
-        ConsoleOutlinedButton(onClick = actions.onToggle3dSbsCapable) {
-            Text(if (is3dSbsCapable) "3D SBS Capable: On" else "3D SBS Capable: Off")
+        ConsoleTonalButton(onClick = { showArtworkMenu = true }) {
+            Icon(Icons.Rounded.Image, null)
+            Spacer(Modifier.width(6.dp))
+            Text("Artwork…")
         }
     }
+    if (showArtworkMenu) {
+        GameDetailArtworkMenuDialog(
+            game = game,
+            is3dSbsCapable = is3dSbsCapable,
+            actions = actions,
+            onDismiss = { showArtworkMenu = false },
+        )
+    }
+}
+
+@Composable
+private fun GameDetailArtworkMenuDialog(
+    game: GameItem,
+    is3dSbsCapable: Boolean,
+    actions: GameDetailActions,
+    onDismiss: () -> Unit,
+) {
+    val swapNintendo = LocalSwapNintendoButtons.current
+    val initialFocus = rememberDialogInitialFocusRequester("artwork_menu:${game.id}")
+    ConsoleAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
+        title = { Text("Artwork & Options") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ConsoleTonalButton(
+                    onClick = {
+                        onDismiss()
+                        actions.onAutoScrape()
+                    },
+                    focusRequester = initialFocus,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Auto-Scrape") }
+                ConsoleTonalButton(
+                    onClick = {
+                        onDismiss()
+                        actions.onSearchArtwork(ArtworkKind.SQUARE_COVER)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Scrape Cover") }
+                ConsoleTonalButton(
+                    onClick = {
+                        onDismiss()
+                        actions.onSearchArtwork(ArtworkKind.HERO_BANNER)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Scrape Hero") }
+                if (game.platformSlug.isNotBlank()) {
+                    val platformLabel =
+                        dev.odindeck.launcher.core.model.PlatformCanonicalizer
+                            .displayNameAndAbbreviation(game.platformSlug)
+                            .second
+                    ConsoleOutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            actions.onScrapeSystem()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Scrape $platformLabel System") }
+                }
+                ConsoleOutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        actions.onToggle3dSbsCapable()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (is3dSbsCapable) "3D SBS Capable: On" else "3D SBS Capable: Off") }
+                ConsoleOutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        actions.onToggleHidden()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (game.isHidden) "Unhide Game" else "Hide Game") }
+                if (game.isInstalled && game.sourceType == SourceType.ROMM) {
+                    ConsoleOutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            actions.onDeleteLocalRom()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.Delete, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Delete Local ROM")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }
 
 @Composable

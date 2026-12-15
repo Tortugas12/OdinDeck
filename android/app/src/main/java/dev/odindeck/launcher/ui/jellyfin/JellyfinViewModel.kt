@@ -13,6 +13,7 @@ import dev.odindeck.launcher.data.jellyfin.JellyfinAuthManager
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaType
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
+import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackSessionStore
 import dev.odindeck.launcher.data.jellyfin.JellyfinRepository
 import dev.odindeck.launcher.data.jellyfin.JellyfinResult
 import dev.odindeck.launcher.data.jellyfin.JellyfinSession
@@ -63,13 +64,15 @@ class JellyfinViewModel(
     private val repository: JellyfinRepository,
     private val themeRepository: ThemePackRepository,
     private val ioDispatcher: CoroutineDispatcher,
+    private val playbackStore: JellyfinPlaybackSessionStore = JellyfinPlaybackSessionStore(),
 ) : ViewModel() {
     @Inject
     constructor(
         authManager: JellyfinAuthManager,
         repository: JellyfinRepository,
         themeRepository: ThemePackRepository,
-    ) : this(authManager, repository, themeRepository, Dispatchers.IO)
+        playbackStore: JellyfinPlaybackSessionStore,
+    ) : this(authManager, repository, themeRepository, Dispatchers.IO, playbackStore)
 
     private val _connectionState = MutableStateFlow(JellyfinConnectionUiState())
     val connectionState: StateFlow<JellyfinConnectionUiState> = _connectionState.asStateFlow()
@@ -77,11 +80,9 @@ class JellyfinViewModel(
     private val _libraryState = MutableStateFlow(JellyfinLibraryUiState())
     val libraryState: StateFlow<JellyfinLibraryUiState> = _libraryState.asStateFlow()
 
-    private val _activePlaybackPlan = MutableStateFlow<JellyfinPlaybackPlan?>(null)
-    val activePlaybackPlan: StateFlow<JellyfinPlaybackPlan?> = _activePlaybackPlan.asStateFlow()
+    val activePlaybackPlan: StateFlow<JellyfinPlaybackPlan?> = playbackStore.activePlaybackPlan
 
-    private val _activePlaybackItem = MutableStateFlow<JellyfinMediaItem?>(null)
-    val activePlaybackItem: StateFlow<JellyfinMediaItem?> = _activePlaybackItem.asStateFlow()
+    val activePlaybackItem: StateFlow<JellyfinMediaItem?> = playbackStore.activePlaybackItem
 
     private val _selectedMediaItem = MutableStateFlow<JellyfinMediaItem?>(null)
     val selectedMediaItem: StateFlow<JellyfinMediaItem?> = _selectedMediaItem.asStateFlow()
@@ -256,8 +257,7 @@ class JellyfinViewModel(
         viewModelScope.launch(ioDispatcher) {
             authManager.disconnect()
             _libraryState.value = JellyfinLibraryUiState()
-            _activePlaybackPlan.value = null
-            _activePlaybackItem.value = null
+            playbackStore.clearSession()
             _selectedMediaItem.value = null
             _connectionState.value = JellyfinConnectionUiState(statusMessage = "Disconnected from Jellyfin.")
         }
@@ -329,8 +329,7 @@ class JellyfinViewModel(
             val resumeMs = if (startOver) 0L else item.resumePositionMs
             when (val res = repository.resolvePlaybackPlan(item.id, resumeMs)) {
                 is JellyfinResult.Success -> {
-                    _activePlaybackItem.value = item
-                    _activePlaybackPlan.value = res.data
+                    playbackStore.startSession(res.data, item)
                     val seriesId = item.seriesId
                     if (item.type == JellyfinMediaType.EPISODE &&
                         !seriesId.isNullOrBlank() &&
@@ -348,8 +347,7 @@ class JellyfinViewModel(
     }
 
     fun clearPlayback() {
-        _activePlaybackPlan.value = null
-        _activePlaybackItem.value = null
+        playbackStore.clearSession()
     }
 
     suspend fun buildPlayerOkHttpClient(): okhttp3.OkHttpClient? = repository.buildPlayerOkHttpClient()

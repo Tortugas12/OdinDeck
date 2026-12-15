@@ -78,7 +78,7 @@ fun CompanionMediaTab(
     val session = snapshot.activeSession
     Surface(
         shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
-        color = Color(0xFF0A0E16),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxSize().focusProperties { canFocus = false },
     ) {

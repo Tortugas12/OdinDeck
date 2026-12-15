@@ -123,6 +123,16 @@ object ConsoleGlassTokens {
         Brush.linearGradient(
             colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
         )
+
+    @Composable
+    fun surfaceHighlightBrush(): Brush =
+        Brush.verticalGradient(
+            colors =
+                listOf(
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                    Color.Transparent,
+                ),
+        )
 }
 
 @Composable
@@ -149,7 +159,7 @@ fun ConsoleGlassOverlayCard(
         Column(
             modifier =
                 Modifier
-                    .background(ConsoleGlassTokens.SurfaceHighlightBrush)
+                    .background(ConsoleGlassTokens.surfaceHighlightBrush())
                     .padding(contentPadding),
             content = content,
         )
@@ -186,26 +196,28 @@ fun ConsoleGlassPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    focusedOverride: Boolean = false,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val isFocused = focused || focusedOverride
     val themePrimary = MaterialTheme.colorScheme.primary
     val focusBrush = consoleFocusGradientBrush()
     val selectedBrush = consoleSelectedBorderBrush()
     val containerColor =
         when {
             selected -> ConsoleGlassTokens.selectedPillSurfaceColor()
-            focused -> themePrimary.copy(alpha = 0.18f)
+            isFocused -> themePrimary.copy(alpha = 0.18f)
             else -> ConsoleGlassTokens.pillSurfaceColor()
         }
     val border =
         when {
-            focused -> BorderStroke(width = 2.dp, brush = focusBrush)
+            isFocused -> BorderStroke(width = 2.dp, brush = focusBrush)
             selected -> BorderStroke(width = 1.dp, brush = selectedBrush)
-            else -> BorderStroke(width = 1.dp, color = Color.White.copy(alpha = 0.16f))
+            else -> BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
         }
     Surface(
         onClick = onClick,
@@ -220,7 +232,7 @@ fun ConsoleGlassPill(
                 },
         shape = ConsoleGlassTokens.PillShape,
         color = containerColor,
-        contentColor = if (selected || focused) Color.White else MaterialTheme.colorScheme.onSurface,
+        contentColor = if (selected || isFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         border = border,
     ) {
         Row(

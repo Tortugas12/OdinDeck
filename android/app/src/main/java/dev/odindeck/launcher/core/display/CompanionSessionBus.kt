@@ -67,8 +67,10 @@ data class CompanionDisplayState(
     val isExternalDisplaySbsWide: Boolean = false,
     val isGlassesWornDebounced: Boolean = true,
     val xrSbsUiDepthStep: Int = LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP,
+    val activeExternalAppPackage: String? = null,
 ) {
-    val isInGameOnExternalDisplay: Boolean get() = activeExternalDisplayId != null && activeGame != null
+    val isInGameOnExternalDisplay: Boolean
+        get() = activeExternalDisplayId != null && (activeGame != null || activeExternalAppPackage != null)
     val isExternalMainActive: Boolean get() = isExternalMainActivityShowing || isExternalMainPresentationShowing
     val isHandheldExternalOverlayActive: Boolean get() = isInGameOnExternalDisplay || isExternalMainActive
 }

@@ -29,16 +29,11 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +49,7 @@ import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import java.util.Locale
 
 @Composable
@@ -63,11 +59,20 @@ fun JellyfinPlayerHud(
     hasPrevEpisode: Boolean,
     hasNextEpisode: Boolean,
     callbacks: JellyfinPlayerHudCallbacks,
+    scrubState: JellyfinScrubState,
+    onScrubStateChange: (JellyfinScrubState) -> Unit,
+    onBumpHud: () -> Unit,
     modifier: Modifier = Modifier,
+    hudWakeEpoch: Int = 0,
 ) {
     val playPauseFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = playPauseFocus, key = item?.id ?: "player_hud", restoreWithStageEpoch = false)
-    Box(modifier = modifier.fillMaxSize()) {
+    RequestInitialFocus(
+        focusRequester = playPauseFocus,
+        key = item?.id ?: "player_hud",
+        restoreWithStageEpoch = false,
+        extraRestoreEpoch = hudWakeEpoch,
+    )
+    Box(modifier = modifier.fillMaxSize().topmostFocusClamp(true)) {
         PlayerTopBar(
             item = item,
             isHlsFallback = uiState.isHlsFallbackActive,
@@ -96,6 +101,9 @@ fun JellyfinPlayerHud(
             hasNextEpisode = hasNextEpisode,
             playPauseFocus = playPauseFocus,
             callbacks = callbacks,
+            scrubState = scrubState,
+            onScrubStateChange = onScrubStateChange,
+            onBumpHud = onBumpHud,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -162,48 +170,6 @@ private fun PlayerTopBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PlayerSeekBarRow(
-    duration: Long,
-    clampedPos: Long,
-    remaining: Long,
-    onSeekTo: (Long) -> Unit,
-) {
-    val sliderState =
-        remember(duration) {
-            SliderState(
-                value = clampedPos.toFloat() / duration.toFloat(),
-                trackRange = 0f..1f,
-            )
-        }
-    LaunchedEffect(clampedPos, duration, sliderState.isDragging) {
-        if (!sliderState.isDragging) {
-            sliderState.value = clampedPos.toFloat() / duration.toFloat()
-        }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(JellyfinPlayerLogic.formatTimeMs(clampedPos), style = MaterialTheme.typography.labelMedium, color = Color.White)
-        Slider(
-            state = sliderState,
-            onValueChange = { fraction -> sliderState.value = fraction },
-            onValueChangeFinished = { onSeekTo((sliderState.value * duration).toLong()) },
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-                ),
-            modifier = Modifier.weight(1f).focusProperties { canFocus = false },
-        )
-        Text("-${JellyfinPlayerLogic.formatTimeMs(remaining)}", style = MaterialTheme.typography.labelMedium, color = Color.White)
-    }
-}
-
 @Composable
 private fun PlayerBottomBar(
     uiState: JellyfinPlayerUiState,
@@ -211,11 +177,11 @@ private fun PlayerBottomBar(
     hasNextEpisode: Boolean,
     playPauseFocus: FocusRequester,
     callbacks: JellyfinPlayerHudCallbacks,
+    scrubState: JellyfinScrubState,
+    onScrubStateChange: (JellyfinScrubState) -> Unit,
+    onBumpHud: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val duration = uiState.durationMs.coerceAtLeast(1L)
-    val clampedPos = uiState.positionMs.coerceIn(0L, duration)
-    val remaining = (uiState.durationMs - clampedPos).coerceAtLeast(0L)
     Column(
         modifier =
             modifier
@@ -224,11 +190,13 @@ private fun PlayerBottomBar(
                 .padding(horizontal = 24.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        PlayerSeekBarRow(
-            duration = duration,
-            clampedPos = clampedPos,
-            remaining = remaining,
+        JellyfinPlayerSeekBar(
+            durationMs = uiState.durationMs,
+            positionMs = uiState.positionMs,
+            scrubState = scrubState,
+            onScrubStateChange = onScrubStateChange,
             onSeekTo = callbacks.onSeekTo,
+            onBumpHud = onBumpHud,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -268,7 +236,7 @@ private fun PlayerBottomBar(
             }
         }
         Text(
-            text = "A Play/Pause · ◄/► -10s/+30s · L1/R1 Episode · Y Tracks · B Exit",
+            text = "A Play/Pause · ◄/► -10s/+30s · ▲ Scrub Bar · L1/R1 Episode · Y Tracks · B Exit",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.68f),
             modifier = Modifier.align(Alignment.CenterHorizontally),

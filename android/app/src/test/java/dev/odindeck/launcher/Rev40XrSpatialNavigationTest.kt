@@ -29,7 +29,7 @@ class Rev40XrSpatialNavigationTest {
         assertEquals(1.12f, focused.scale, 0.001f)
         assertEquals(0f, focused.rotationYDeg, 0.001f)
         assertEquals(1f, focused.alpha, 0.001f)
-        assertEquals(SbsDepthPlane.FOCUSED_ROW, focused.depthPlane)
+        assertEquals(SbsDepthPlane.FOCUSED_GAME, focused.depthPlane)
 
         val rightNeighbor = computeCarouselCardPose(offset = 1, isFocused = false)
         assertEquals(0.92f, rightNeighbor.scale, 0.001f)

@@ -148,3 +148,16 @@ Run through these seven checks in order:
   - OdinDeck only engages `SbsStereoViewport` once Android reports a double-wide external display (`3840×1080` or `3840×1200`). Toggle **3D SBS** off and back on, or verify your USB-C cable/port supports full DP Alt-Mode bandwidth.
 - **Quick Console toggles update on screen, but the glasses' physical lenses/3DoF don't change:**
   - This is expected in default **`ADAPTER_FALLBACK`** mode (no proprietary VITURE SDK bundled). Follow **Optional: Enabling Live VITURE SDK Hardware Control** above.
+
+---
+
+## Automatic 3D SBS Connect Default, Disconnect Grace & Return-to-Mode (`rev_61+`)
+
+- **Connect Default:** Plugging in VITURE Beast XR glasses with **Default to 3D SBS on Glasses Connect** enabled automatically activates **3D SBS (`3840×1080`) + Anchored (`3DoF`)** mode.
+- **Zero-Flicker Mode Switches:** Switching `3D SBS` or `UltraWide 32:9` holds the external display session for up to **5 seconds** (3 seconds on physical unplug or temple-button toggles) so the momentary USB-C DisplayPort EDID renegotiation does not flash your handheld screen back to the primary launcher.
+- **One-Click Launch & Exact Mode Restore:** Launching any game, emulator, App Drawer app, Media Drawer app, Streaming app, or built-in Jellyfin video automatically exits 3D SBS in a singleton coordinator, launches directly onto the 2D glasses display in one click, and restores the exact display mode (`3D SBS`, `2D`, or `UltraWide 32:9` + `3DoF` mode) you were using when you return to OdinDeck.
+- **Monotonic Display-ID Handoff & Anti-Mirroring Watchdog (`rev_62+`):** Android increments the external display ID (`#1 → #2 → … → #12`) on every 2D ↔ 3D SBS EDID renegotiation or physical replug. OdinDeck now evicts any stale display-bound `ExternalMainActivity` before launching onto the new display ID, guards against Display #0 reparenting, and runs a 700 ms attach watchdog with automatic `ExternalMainPresentation` fallback so Display #0 never mirrors 2D onto SBS glasses.
+- **Hardware-Proven Wear-Sensor & SBS-to-2D Launch Hardening (`rev_63+`):**
+  - **Wear Auto-Flip Default Off + Live-Callback Guard:** `xrWearAutoFlipEnabled` now defaults to `false`, and `viture_beast_jni.cpp` ignores the static initial `xr_device_provider_get_wear_status() == 0` USB-open poll until a live `WEAR_STATUS` hardware callback actually fires—eliminating the 17ms post-launch `ExternalMainActivity` teardown that caused Android to mirror 2D onto `3840×1080` SBS glasses on replug.
+  - **Single-Authoritative Pre-Launch SBS → 2D Switch:** `XrSessionController.prepareSbsBeforeLaunch()` triggers whenever the physical external display (`3840×1080`) disagrees with the game's target mode (even if `xrState.isConnected` is stale) and waits strictly for a **new** 2D display ID before calling `startActivity()`. `VitureBeastPluginService.onLifecycleEvent(GAME_LAUNCHED)` no longer calls `hardware.set3dSbs()` asynchronously after launch, preventing mid-launch display disconnects that reparented emulators onto Display #0.
+  - **Multi-Display Exit Watcher & Telemetry:** Removed the `rev_62` Display #0 `MainActivity` resumed heuristic that false-triggered on Android 15 handhelds, verified live display IDs in `resolveGameLaunchDisplayId()`, and added `OdinDeckDisplay` / `OdinDeckXr` logcat telemetry.

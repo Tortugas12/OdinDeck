@@ -59,7 +59,7 @@ internal fun ShellOverlays(
     onDismissDrawers: () -> Unit,
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
-    Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         state.activeConflict?.let { conflict ->
             SaveConflictDialog(
                 conflict = conflict,
@@ -83,45 +83,48 @@ internal fun ShellOverlays(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
                         .background(ConsoleGlassTokens.ScrimColor)
                         .pointerInput(Unit) { detectTapGestures { onDismissDrawers() } }
                         .focusProperties { canFocus = false },
             )
         }
-        HostEdgeDrawersOverlay(
-            state = state,
-            prefs = prefs,
-            deps = deps,
-            activeDrawer = activeDrawer,
-            onUpdateNav = onUpdateNav,
-            onUpdateModal = onUpdateModal,
-            onFocusApp = onFocusApp,
-            onDismissDrawers = onDismissDrawers,
-        )
-        if (state.modalState.showGlobalSearch) {
-            GlobalSearchOverlay(
-                deps = deps,
-                navState = state.navState,
+        Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
+            HostEdgeDrawersOverlay(
+                state = state,
                 prefs = prefs,
-                isEditingSearch = state.modalState.isGlobalSearchEditing,
-                onEditingSearchChange = { editing ->
-                    onUpdateModal(state.modalState.copy(isGlobalSearchEditing = editing))
-                },
+                deps = deps,
+                activeDrawer = activeDrawer,
                 onUpdateNav = onUpdateNav,
-                onDismiss = {
-                    onUpdateModal(state.modalState.copy(showGlobalSearch = false, isGlobalSearchEditing = false))
-                },
+                onUpdateModal = onUpdateModal,
+                onFocusApp = onFocusApp,
+                onDismissDrawers = onDismissDrawers,
             )
-        }
-        state.activeBanner?.let { banner ->
-            ConsoleSnackbarOverlay(
-                banner = banner,
-                onDismiss = {
-                    deps.launcherViewModel.postBanner(null)
-                    deps.settingsViewModel.emitBanner(null)
-                },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
-            )
+            if (state.modalState.showGlobalSearch) {
+                GlobalSearchOverlay(
+                    deps = deps,
+                    navState = state.navState,
+                    prefs = prefs,
+                    isEditingSearch = state.modalState.isGlobalSearchEditing,
+                    onEditingSearchChange = { editing ->
+                        onUpdateModal(state.modalState.copy(isGlobalSearchEditing = editing))
+                    },
+                    onUpdateNav = onUpdateNav,
+                    onDismiss = {
+                        onUpdateModal(state.modalState.copy(showGlobalSearch = false, isGlobalSearchEditing = false))
+                    },
+                )
+            }
+            state.activeBanner?.let { banner ->
+                ConsoleSnackbarOverlay(
+                    banner = banner,
+                    onDismiss = {
+                        deps.launcherViewModel.postBanner(null)
+                        deps.settingsViewModel.emitBanner(null)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+                )
+            }
         }
     }
 }
@@ -255,6 +258,24 @@ private fun HostDialogOverlays(
     state.modalState.editingPlatform?.let { target ->
         HostSystemIconActionDialog(target, prefs, deps, onDismissModal)
     }
+    state.modalState.menuApp?.let { target ->
+        HostAppOptionsDialog(target, deps) { onUpdateModal(state.modalState.copy(menuApp = null)) }
+    }
+}
+
+@Composable
+private fun HostAppOptionsDialog(
+    target: InstalledAppItem,
+    deps: HostDeps,
+    onDismiss: () -> Unit,
+) {
+    dev.odindeck.launcher.ui.apps.AppOptionsDialog(
+        app = target,
+        onDismiss = onDismiss,
+        onTogglePin = { deps.settingsViewModel.updateAppMetadata(target.packageName, togglePin = true).also { onDismiss() } },
+        onToggleHidden = { deps.settingsViewModel.updateAppMetadata(target.packageName, toggleHidden = true).also { onDismiss() } },
+        onSelectCategory = { cat -> deps.settingsViewModel.updateAppMetadata(target.packageName, category = cat).also { onDismiss() } },
+    )
 }
 
 @Composable
@@ -317,7 +338,12 @@ private fun BoxScope.HostAppDrawerOverlay(
         initialCategory = state.modalState.appDrawerCategory,
         actions =
             AppsDrawerActions(
-                onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
+                onLaunchApp = { pkg ->
+                    deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let { intent ->
+                        deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
+                            .launchExternalApp(intent, pkg)
+                    }
+                },
                 onTogglePin = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, togglePin = true) },
                 onToggleHidden = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, toggleHidden = true) },
                 onSetCategory = { pkg, cat -> deps.settingsViewModel.updateAppMetadata(pkg, category = cat) },
@@ -336,6 +362,8 @@ private data class QuickDrawerCompanionSlice(
     val hasExternalDisplay: Boolean = false,
     val handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
     val connectedXrState: XrDeviceStateDto? = null,
+    val xrGlanceDownEnabled: Boolean = true,
+    val xrSbsUiDepthStep: Int = LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP,
 )
 
 @Composable
@@ -362,11 +390,23 @@ private fun BoxScope.HostQuickDrawerOverlay(
                             hasExternalDisplay = bus.activeExternalDisplayId != null,
                             handheldExternalMode = bus.handheldExternalMode,
                             connectedXrState = bus.xrState?.takeIf { it.isConnected },
+                            xrGlanceDownEnabled = bus.xrGlanceDownEnabled,
+                            xrSbsUiDepthStep = bus.xrSbsUiDepthStep,
                         )
                     }.distinctUntilChanged()
             }.collectAsStateWithLifecycle(initialValue = QuickDrawerCompanionSlice()).value
         } else {
             QuickDrawerCompanionSlice()
+        }
+    val xrUiState =
+        companionSlice.connectedXrState?.let { xrState ->
+            dev.odindeck.launcher.ui.components.QuickConsoleXrUiState(
+                xrState = xrState,
+                ultraWideEnabled = prefs.xrUltraWideModeEnabled,
+                handheldMode = companionSlice.handheldExternalMode,
+                glanceDownEnabled = companionSlice.xrGlanceDownEnabled,
+                sbsDepthStep = companionSlice.xrSbsUiDepthStep,
+            )
         }
     QuickConsoleDrawer(
         visible = state.modalState.showQuickDrawer,
@@ -375,6 +415,7 @@ private fun BoxScope.HostQuickDrawerOverlay(
         isCompanionBlackedOut = companionSlice.isCompanionBlackedOut,
         hasExternalDisplay = companionSlice.hasExternalDisplay || companionSlice.connectedXrState != null,
         handheldExternalMode = companionSlice.handheldExternalMode,
+        xrUiState = xrUiState,
         tailscaleConnected = state.tailscaleConnected,
         quickActions = quickActions,
         scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
@@ -439,8 +480,13 @@ private fun BoxScope.HostMediaDrawerOverlay(
         skipIntervalsByPackage = prefs.mediaSkipIntervalsByPackage,
         onEditSources = { onUpdateModal(state.modalState.copy(showEditMediaSources = true)) },
         onLaunchSource = { pkg ->
-            deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent)
-                ?: mediaController.launchPinnedApp(pkg)
+            val intent = deps.settingsViewModel.buildAppLaunchIntent(pkg)
+            if (intent != null) {
+                deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
+                    .launchExternalApp(intent, pkg)
+            } else {
+                mediaController.launchPinnedApp(pkg)
+            }
         },
     )
     EditMediaSourcesPopup(

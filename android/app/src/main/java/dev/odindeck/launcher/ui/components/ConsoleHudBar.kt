@@ -211,10 +211,12 @@ private fun TabStrip(
     onOpenAppDrawer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val isCompactScale = isCompactPortrait || fontScale >= 1.2f
     val maxVisible = if (isCompactPortrait) 3 else 5
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isCompactScale) 6.dp else 8.dp),
         modifier = modifier,
     ) {
         HudTouchIconButton(
@@ -231,14 +233,14 @@ private fun TabStrip(
                     if (isCompactPortrait) {
                         Modifier.fillMaxWidth()
                     } else {
-                        Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                        Modifier.widthIn(max = if (isCompactScale) 580.dp else 520.dp).fillMaxWidth()
                     },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!isCompactPortrait) {
                     HudKeycapPill(label = "L1", onClick = onPrevTab)
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(if (isCompactScale) 6.dp else 10.dp))
                 }
                 AnimatedContent(
                     targetState = activeTab,
@@ -253,7 +255,7 @@ private fun TabStrip(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement =
                             Arrangement.spacedBy(
-                                if (isCompactPortrait) 2.dp else 4.dp,
+                                if (isCompactScale) 2.dp else 4.dp,
                                 Alignment.CenterHorizontally,
                             ),
                     ) {
@@ -270,14 +272,14 @@ private fun TabStrip(
                                 tab = tab,
                                 selected = selected,
                                 itemAlpha = itemAlpha,
-                                isCompactPortrait = isCompactPortrait,
+                                isCompactScale = isCompactScale,
                                 onClick = { onSelectTab(tab) },
                             )
                         }
                     }
                 }
                 if (!isCompactPortrait) {
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(if (isCompactScale) 6.dp else 10.dp))
                     HudKeycapPill(label = "R1", onClick = onNextTab)
                 }
             }
@@ -290,7 +292,7 @@ private fun CarouselTabItem(
     tab: ConsoleTab,
     selected: Boolean,
     itemAlpha: Float,
-    isCompactPortrait: Boolean,
+    isCompactScale: Boolean,
     onClick: () -> Unit,
 ) {
     val textColor by animateColorAsState(
@@ -323,11 +325,11 @@ private fun CarouselTabItem(
                     }
                 }.focusProperties { canFocus = false }
                 .pointerInput(tab) { detectTapGestures { onClick() } }
-                .padding(horizontal = if (isCompactPortrait) 10.dp else 12.dp, vertical = 5.dp),
+                .padding(horizontal = if (isCompactScale) 7.dp else 12.dp, vertical = 5.dp),
     ) {
         Text(
             text = tab.label,
-            style = MaterialTheme.typography.labelMedium,
+            style = if (isCompactScale) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = textColor,
             maxLines = 1,
@@ -490,7 +492,7 @@ private fun HudMediaNowPlayingPill(
                 text = "♪",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -553,7 +555,7 @@ private fun HudTouchIconButton(
     Surface(
         shape = ConsoleGlassTokens.PillShape,
         color = ConsoleGlassTokens.pillSurfaceColor(),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.primaryAccent().copy(alpha = 0.45f)),
         modifier =
             Modifier
                 .minimumInteractiveComponentSize()
@@ -563,20 +565,14 @@ private fun HudTouchIconButton(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = ConsoleGlassTokens.primaryAccent().copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, ConsoleGlassTokens.primaryAccent().copy(alpha = 0.45f)),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = ConsoleGlassTokens.primaryAccent(),
-                    modifier = Modifier.padding(4.dp).size(16.dp),
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = ConsoleGlassTokens.primaryAccent(),
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

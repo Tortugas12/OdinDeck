@@ -8,8 +8,8 @@ pluginManagement {
             }
         }
         maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
-        mavenCentral()
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 
@@ -18,8 +18,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
+        maven(url = "https://jitpack.io") {
+            content {
+                includeGroupByRegex("com\\.github\\..*")
+            }
+        }
         mavenCentral()
-        maven(url = "https://jitpack.io")
     }
 }
 

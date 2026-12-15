@@ -2,6 +2,7 @@ package dev.odindeck.launcher.ui.apps
 
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -36,7 +37,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +77,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTextButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
+import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
@@ -100,6 +104,7 @@ fun AppDrawerContent(
     onRequestAppOptions: ((InstalledAppItem) -> Unit)? = null,
     onDismissExternalMenu: () -> Unit = {},
     initialFocusRequester: FocusRequester? = null,
+    renderOptionsDialogInline: Boolean = true,
 ) {
     var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var showHidden by remember { mutableStateOf(false) }
@@ -119,74 +124,69 @@ fun AppDrawerContent(
         }
     val heading = selectedCategory?.displayName ?: "Apps"
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .focusGroup()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        AppDrawerHeader(
-            heading = heading,
-            count = visibleApps.size,
-            apps = apps,
-            selectedCategory = selectedCategory,
-            showHidden = showHidden,
-            onSelectCategory = { selectedCategory = it },
-            firstChipFocusRequester = if (visibleApps.isEmpty()) initialFocusRequester else null,
-            onToggleShowHidden = { showHidden = !showHidden },
-            onClose = actions.onBack,
-        )
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-        Spacer(Modifier.height(6.dp))
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .focusGroup()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            AppDrawerHeader(
+                heading = heading,
+                count = visibleApps.size,
+                apps = apps,
+                selectedCategory = selectedCategory,
+                showHidden = showHidden,
+                onSelectCategory = { selectedCategory = it },
+                firstChipFocusRequester = if (visibleApps.isEmpty()) initialFocusRequester else null,
+                onToggleShowHidden = { showHidden = !showHidden },
+                onClose = actions.onBack,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            Spacer(Modifier.height(6.dp))
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (visibleApps.isEmpty()) {
-                ConsoleEmptyStateCard(
-                    icon = Icons.Rounded.Apps,
-                    title = "No Apps in $heading",
-                    message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
-                    primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
-                    onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
-                )
-            } else {
-                AppsGrid(
-                    apps = visibleApps,
-                    gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceAtMost(4),
-                    onLaunchApp = actions.onLaunchApp,
-                    onOpenOptions = openOptions,
-                    onFocusApp = onFocusApp,
-                    externalInitialFocus = initialFocusRequester,
-                )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (visibleApps.isEmpty()) {
+                    ConsoleEmptyStateCard(
+                        icon = Icons.Rounded.Apps,
+                        title = "No Apps in $heading",
+                        message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
+                        primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
+                        onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
+                    )
+                } else {
+                    val effectiveCols =
+                        resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceAtMost(4)
+                    AppsGrid(
+                        apps = visibleApps,
+                        gridColumns = effectiveCols,
+                        onLaunchApp = actions.onLaunchApp,
+                        onOpenOptions = openOptions,
+                        onFocusApp = onFocusApp,
+                        externalInitialFocus = initialFocusRequester,
+                    )
+                }
             }
+            Text(
+                text = "A Launch · X Options · L3 / B Close",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp, bottom = 2.dp),
+            )
         }
-        Text(
-            text = "A Launch · X Options · Select Close",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp, bottom = 2.dp),
-        )
-    }
 
-    activeMenuApp?.let { target ->
-        AppOptionsDialog(
-            app = target,
-            onDismiss = closeOptions,
-            onTogglePin = {
-                actions.onTogglePin(target.packageName)
-                closeOptions()
-            },
-            onToggleHidden = {
-                actions.onToggleHidden(target.packageName)
-                closeOptions()
-            },
-            onSelectCategory = { category ->
-                actions.onSetCategory(target.packageName, category)
-                closeOptions()
-            },
-        )
+        if (renderOptionsDialogInline && activeMenuApp != null) {
+            AppOptionsDialog(
+                app = activeMenuApp,
+                onDismiss = closeOptions,
+                onTogglePin = { actions.onTogglePin(activeMenuApp.packageName).also { closeOptions() } },
+                onToggleHidden = { actions.onToggleHidden(activeMenuApp.packageName).also { closeOptions() } },
+                onSelectCategory = { cat -> actions.onSetCategory(activeMenuApp.packageName, cat).also { closeOptions() } },
+            )
+        }
     }
 }
 
@@ -229,25 +229,22 @@ private fun AppDrawerHeader(
         ) {
             val showHiddenInteraction = remember { MutableInteractionSource() }
             val showHiddenFocused by showHiddenInteraction.collectIsFocusedAsState()
-            IconButton(
+            Surface(
                 onClick = onToggleShowHidden,
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = if (showHiddenFocused) BorderStroke(2.dp, consoleFocusGradientBrush()) else null,
                 interactionSource = showHiddenInteraction,
-                modifier =
-                    Modifier
-                        .size(32.dp)
-                        .consoleFocusRing(
-                            isFocused = showHiddenFocused,
-                            cornerRadius = 8.dp,
-                            primaryColor = MaterialTheme.colorScheme.primary,
-                            secondaryColor = MaterialTheme.colorScheme.secondary,
-                        ),
+                modifier = Modifier.minimumInteractiveComponentSize().size(32.dp),
             ) {
-                Icon(
-                    imageVector = if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = if (showHidden) "Hide Hidden Apps" else "Show Hidden Apps",
-                    tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = if (showHidden) "Hide Hidden Apps" else "Show Hidden Apps",
+                        tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             IconButton(
                 onClick = onClose,
@@ -495,7 +492,7 @@ fun AppIconBadge(
 }
 
 @Composable
-private fun AppOptionsDialog(
+internal fun AppOptionsDialog(
     app: InstalledAppItem,
     onDismiss: () -> Unit,
     onTogglePin: () -> Unit,

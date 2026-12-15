@@ -207,7 +207,7 @@ private fun HomeScreenList(
                 horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
                 vertical = ConsoleScreenChrome.ScreenTopPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "hero_overview_row", contentType = "hero_overview") {
             HomeHeroOverviewRow(
@@ -327,14 +327,14 @@ private fun HomeHeroOverviewRow(
         if (isCompactPortrait) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                spotlightBanner(Modifier.fillMaxWidth().height(178.dp))
-                overviewPanel(Modifier.fillMaxWidth().height(168.dp))
+                spotlightBanner(Modifier.fillMaxWidth().height(162.dp))
+                overviewPanel(Modifier.fillMaxWidth().height(156.dp))
             }
         } else {
             Row(
-                modifier = Modifier.fillMaxWidth().height(178.dp),
+                modifier = Modifier.fillMaxWidth().height(162.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 spotlightBanner(Modifier.weight(0.56f).fillMaxHeight())

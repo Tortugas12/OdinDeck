@@ -9,7 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -53,7 +56,7 @@ internal fun stepSbsDepth(
 val LocalSbsStereoActive = compositionLocalOf { false }
 
 /**
- * Renders a single interactive Compose tree into a 6-plane Full-SBS stereo viewport
+ * Renders a single interactive Compose tree into a 7-plane Full-SBS stereo viewport
  * (left eye + right eye with per-plane symmetric parallax) without duplicating focus nodes.
  */
 @Composable
@@ -63,12 +66,14 @@ fun SbsStereoViewport(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val currentContent by rememberUpdatedState(content)
+    val movableContent = remember { movableContentOf { currentContent() } }
     if (!active) {
         CompositionLocalProvider(
             LocalSbsStereoActive provides false,
             LocalSbsLayerController provides null,
         ) {
-            content()
+            movableContent()
         }
         return
     }
@@ -139,7 +144,7 @@ fun SbsStereoViewport(
                     LocalSbsStereoActive provides true,
                     LocalSbsLayerController provides controller,
                 ) {
-                    content()
+                    movableContent()
                 }
             }
         }

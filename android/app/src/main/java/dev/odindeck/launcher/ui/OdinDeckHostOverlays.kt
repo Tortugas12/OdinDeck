@@ -180,7 +180,7 @@ internal fun resolveHintBarLayout(
                 contextual =
                     listOf(
                         GamepadHint("CONFIRM", "Select"),
-                        GamepadHint("X", "Quick Actions", GamepadAction.QUICK_ACTIONS),
+                        GamepadHint("X", "Actions", GamepadAction.QUICK_ACTIONS),
                     ),
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
@@ -225,7 +225,7 @@ private fun resolveFilterableHintBarLayout(navState: ConsoleNavState): GamepadHi
                         ),
                     )
                 }
-                add(GamepadHint("X", "Quick Actions", GamepadAction.QUICK_ACTIONS))
+                add(GamepadHint("X", "Actions", GamepadAction.QUICK_ACTIONS))
                 add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
             },
         rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
@@ -354,7 +354,16 @@ internal fun buildHostSettingsActions(
         onTestPcConnection = settingsVm::testPcStreamingConnection,
         onLaunchStreamingService = { service ->
             val onBanner: (String, Boolean) -> Unit = { msg, err -> settingsVm.emitBanner(msg, err) }
-            deps.streamingServicesViewModel.launchService(service, deps.onLaunchIntent, onBanner)
+            deps.streamingServicesViewModel.launchService(
+                service = service,
+                onLaunchIntent = { intent ->
+                    companion.externalLaunchCoordinator.launchExternalApp(
+                        intent = intent,
+                        targetPackage = intent.component?.packageName ?: intent.`package`,
+                    )
+                },
+                onBanner = onBanner,
+            )
         },
         onOpenUsbAnywhere = { launcherVm.launchUsbAnywhere(deps.onLaunchIntent) },
         onConnectTailscale = { settingsVm.manageTailscale("connect", deps.onLaunchIntent) },
@@ -392,30 +401,22 @@ internal fun buildHostSettingsActions(
         },
         onRefreshExternalPlugins = companion.externalPluginBridge::refresh,
         onSetUltraWide = companion.xrSession::setUltraWide,
+        onSet3dSbsActive = {
+            companion.xrSession.sendCommand(dev.odindeck.plugin.XrCommandDto(dev.odindeck.plugin.XrCommandDto.SET_3D_SBS, boolValue = it))
+        },
         onSetImuTelemetryEnabled = companion.externalPluginBridge::setImuTelemetryEnabled,
         onTestRetroArchUdp = { port ->
             scope.launch {
                 val st = companion.retroArchUdpClient.queryStatus(port)
-                val offline = st.state == RetroArchPlayState.OFFLINE
-                launcherVm.postBanner("RetroArch UDP :$port → ${st.state.name}", isError = offline)
+                launcherVm.postBanner("RetroArch UDP :$port → ${st.state.name}", isError = st.state == RetroArchPlayState.OFFLINE)
             }
         },
         onRefreshDisplays = companion.orchestrator::refreshDisplays,
-        onConnectJellyfin = { url, user, pass, trust ->
-            deps.jellyfinViewModel?.connectWithPassword(url, user, pass, trust)
-        },
-        onStartJellyfinQuickConnect = { url, trust ->
-            deps.jellyfinViewModel?.startQuickConnect(url, trust)
-        },
-        onCancelJellyfinQuickConnect = {
-            deps.jellyfinViewModel?.cancelQuickConnect()
-        },
-        onTestJellyfin = {
-            deps.jellyfinViewModel?.testConnection()
-        },
-        onDisconnectJellyfin = {
-            deps.jellyfinViewModel?.disconnect()
-        },
+        onConnectJellyfin = { url, user, pass, trust -> deps.jellyfinViewModel?.connectWithPassword(url, user, pass, trust) },
+        onStartJellyfinQuickConnect = { url, trust -> deps.jellyfinViewModel?.startQuickConnect(url, trust) },
+        onCancelJellyfinQuickConnect = { deps.jellyfinViewModel?.cancelQuickConnect() },
+        onTestJellyfin = { deps.jellyfinViewModel?.testConnection() },
+        onDisconnectJellyfin = { deps.jellyfinViewModel?.disconnect() },
         onBack = onBack,
     )
 }

@@ -247,6 +247,7 @@ private fun MediaFilterSection(
             onRequestEditField = filterConfig.onEditingFieldChange,
             onFilterChange = filterConfig.onFilterChange,
             modifier = Modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding, vertical = 4.dp),
+            isActiveLayer = filterConfig.isActiveLayer,
         )
     } else if (filterConfig.filterState.isActive) {
         ActiveMediaFilterSummaryStrip(

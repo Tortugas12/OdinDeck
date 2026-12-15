@@ -93,6 +93,18 @@ fun AssignGameCollectionsDialog(
     )
 }
 
+internal enum class AssignCollectionsInitialFocusTarget {
+    NEW_NAME_FIELD,
+    FIRST_COLLECTION_TOGGLE,
+}
+
+internal fun resolveAssignCollectionsInitialFocusTarget(hasCollections: Boolean): AssignCollectionsInitialFocusTarget =
+    if (hasCollections) {
+        AssignCollectionsInitialFocusTarget.FIRST_COLLECTION_TOGGLE
+    } else {
+        AssignCollectionsInitialFocusTarget.NEW_NAME_FIELD
+    }
+
 @Composable
 private fun AssignCollectionsBody(
     game: GameItem,
@@ -105,6 +117,7 @@ private fun AssignCollectionsBody(
     onToggle: (collectionId: String, gameId: String) -> Unit,
     onCreate: () -> Unit,
 ) {
+    val initialFocusTarget = resolveAssignCollectionsInitialFocusTarget(collections.isNotEmpty())
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -118,12 +131,13 @@ private fun AssignCollectionsBody(
                 placeholder = "New collection name...",
                 activeEditingFieldKey = editingKey,
                 onRequestEdit = onEditingKeyChange,
+                focusRequester =
+                    if (initialFocusTarget == AssignCollectionsInitialFocusTarget.NEW_NAME_FIELD) primaryFocus else null,
                 modifier = Modifier.weight(1f),
             )
             ConsoleTonalButton(
                 onClick = onCreate,
                 enabled = newName.isNotBlank(),
-                focusRequester = if (collections.isEmpty()) primaryFocus else null,
             ) {
                 Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -146,7 +160,12 @@ private fun AssignCollectionsBody(
                     ConsoleSelectableButton(
                         selected = inCollection,
                         onClick = { onToggle(col.id, game.id) },
-                        focusRequester = if (index == 0) primaryFocus else null,
+                        focusRequester =
+                            if (index == 0 && initialFocusTarget == AssignCollectionsInitialFocusTarget.FIRST_COLLECTION_TOGGLE) {
+                                primaryFocus
+                            } else {
+                                null
+                            },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(

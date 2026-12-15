@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.odindeck.launcher.data.theme.ThemePack
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.parseHexColor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,17 +90,23 @@ fun ThemeSwatchCard(
     val secondary = parseHexColor(pack.secondaryAccentHex, Color(0xFF7CE8FF))
     val onSurface = parseHexColor(pack.onSurfaceHex, Color.White)
     val isOled = pack.backgroundHex.equals("#000000", ignoreCase = true)
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (focused) 1.04f else 1f,
+        animationSpec = dev.odindeck.launcher.ui.motion.OdinDeckMotion.focusScaleSpring,
+        label = "swatch_focus_scale",
+    )
 
     val border =
-        if (focused || selected) {
-            BorderStroke(2.dp, Brush.linearGradient(listOf(accent, secondary)))
-        } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+        when {
+            focused -> null
+            selected -> BorderStroke(1.5.dp, accent.copy(alpha = 0.72f))
+            else -> BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
         }
 
     val cardModifier =
         Modifier
             .width(156.dp)
+            .height(76.dp)
             .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
             .onFocusChanged { focused = it.isFocused }
             .focusable()
@@ -115,15 +123,25 @@ fun ThemeSwatchCard(
                     false
                 }
             }.clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }.consoleFocusRing(
+                isFocused = focused,
+                cornerRadius = 14.dp,
+                primaryColor = accent,
+                secondaryColor = secondary,
+            )
 
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = bgColor,
         border = border,
+        shadowElevation = if (focused) 10.dp else 0.dp,
         modifier = cardModifier,
     ) {
         ThemeSwatchPreviewContent(
-            name = pack.name,
+            name = resolveCompactThemeSwatchLabel(pack.name),
             surfaceColor = surfaceColor,
             accent = accent,
             secondary = secondary,
@@ -134,6 +152,8 @@ fun ThemeSwatchCard(
         )
     }
 }
+
+internal fun resolveCompactThemeSwatchLabel(name: String): String = name.removePrefix("OdinDeck ").trim().ifBlank { name }
 
 @Composable
 private fun ThemeSwatchPreviewContent(
@@ -146,7 +166,10 @@ private fun ThemeSwatchPreviewContent(
     selected: Boolean,
     focused: Boolean,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxWidth().height(76.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
         Box(
             modifier =
                 Modifier

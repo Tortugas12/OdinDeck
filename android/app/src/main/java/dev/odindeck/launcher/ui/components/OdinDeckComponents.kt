@@ -59,7 +59,9 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,7 +70,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
-import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.ui.GamepadHintBarLayout
@@ -304,7 +305,7 @@ private fun SquareTileArtwork(
             } else {
                 PlaceholderCoverArt(game = game, alpha = visual.alpha)
             }
-            TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge)
+            TileOverlayBadges(game = game, showCloudBadge = visual.showCloudBadge, isFocused = isFocused)
         }
     }
 }
@@ -357,8 +358,10 @@ private fun PlaceholderCoverArt(
 private fun TileOverlayBadges(
     game: GameItem,
     showCloudBadge: Boolean,
+    isFocused: Boolean = false,
 ) {
-    Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        val compactBadges = maxWidth < 160.dp && !isFocused
         TileTopStartBadges(game = game, modifier = Modifier.align(Alignment.TopStart))
         TileTopEndBadges(
             game = game,
@@ -367,6 +370,7 @@ private fun TileOverlayBadges(
         )
         TileBottomOverlayRow(
             game = game,
+            compactPlaytime = compactBadges,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
         )
     }
@@ -412,6 +416,7 @@ private fun TileTopEndBadges(
 @Composable
 private fun TileBottomOverlayRow(
     game: GameItem,
+    compactPlaytime: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val hasPlaytime = game.playtimeSeconds > 0L
@@ -426,20 +431,23 @@ private fun TileBottomOverlayRow(
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = Color.Black.copy(alpha = 0.74f),
-                modifier = Modifier.weight(1f, fill = false),
             ) {
                 Text(
-                    text = ParsingUtils.formatPlaytime(game.playtimeSeconds),
+                    text = formatTilePlaytime(game.playtimeSeconds, compact = compactPlaytime),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         } else {
             Spacer(Modifier.width(0.dp))
+        }
+        if (hasPlaytime && hasRa) {
+            Spacer(Modifier.width(4.dp))
         }
         if (hasRa) {
             Surface(
@@ -463,6 +471,7 @@ private fun TileBottomOverlayRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -553,7 +562,7 @@ fun SystemIconTile(
         animationSpec = OdinDeckMotion.focusScaleSpring,
         label = "sys_tile_scale",
     )
-    val cornerRadius = ConsoleScreenChrome.TileCornerRadius
+    val cornerRadius = pack.cardCornerRadiusDp.dp
     val iconSlug = platform.fsSlug.ifBlank { platform.slug }
     val countText =
         if (platform.installedCount == platform.romCount) {
@@ -691,17 +700,55 @@ fun GamepadHintBar(
     )
 }
 
+private const val HINT_BAR_WIDE_BREAKPOINT_DP = 900
+private const val HINT_BAR_LARGE_FONT_SCALE = 1.2f
+private const val HINT_BAR_MAX_LARGE_FONT = 3
+private const val HINT_BAR_MAX_STANDARD = 4
+private const val HINT_BAR_MAX_WIDE = 6
+
+internal fun resolveContextualHintBudget(
+    screenWidthDp: Int,
+    fontScale: Float,
+): Int =
+    when {
+        fontScale >= HINT_BAR_LARGE_FONT_SCALE -> HINT_BAR_MAX_LARGE_FONT
+        screenWidthDp >= HINT_BAR_WIDE_BREAKPOINT_DP -> HINT_BAR_MAX_WIDE
+        else -> HINT_BAR_MAX_STANDARD
+    }
+
+internal fun resolveVisibleContextualHints(
+    contextual: List<GamepadHint>,
+    maxContextualHints: Int,
+): List<GamepadHint> = contextual.take(maxContextualHints.coerceAtLeast(0))
+
 @Composable
 fun GamepadHintBar(
     swapNintendoButtons: Boolean,
     layout: GamepadHintBarLayout,
     onHintAction: (GamepadAction) -> Unit = {},
     modifier: Modifier = Modifier,
+    hasActiveMedia: Boolean = false,
 ) {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val fontScale = LocalDensity.current.fontScale
+    val visibleRightPinned =
+        resolveRightPinnedHints(
+            rightPinned = layout.rightPinned,
+            screenWidthDp = screenWidthDp,
+            fontScale = fontScale,
+            hasActiveMedia = hasActiveMedia,
+        )
+    val maxContextualHints =
+        resolveContextualHintBudgetForPinned(
+            screenWidthDp = screenWidthDp,
+            fontScale = fontScale,
+            pinnedCount = layout.leftPinned.size + visibleRightPinned.size,
+        )
+    val visibleContextual = resolveVisibleContextualHints(layout.contextual, maxContextualHints)
     Surface(
         color = ConsoleGlassTokens.surfaceColor(),
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier =
             modifier
                 .fillMaxWidth()
@@ -713,6 +760,7 @@ fun GamepadHintBar(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (layout.leftPinned.isNotEmpty()) {
@@ -731,20 +779,20 @@ fun GamepadHintBar(
                         .weight(1f)
                         .clipToBounds()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                layout.contextual.forEach { hint ->
+                visibleContextual.forEach { hint ->
                     GamepadHintItem(hint, swapNintendoButtons, onHintAction)
                 }
             }
-            if (layout.rightPinned.isNotEmpty()) {
+            if (visibleRightPinned.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    layout.rightPinned.forEach { hint ->
+                    visibleRightPinned.forEach { hint ->
                         GamepadHintItem(hint, swapNintendoButtons, onHintAction)
                     }
                 }

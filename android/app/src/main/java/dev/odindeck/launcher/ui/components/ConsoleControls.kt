@@ -49,7 +49,6 @@ import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
-private val ButtonCornerRadius = 20.dp
 private val RowCornerRadius = 14.dp
 
 @Composable
@@ -69,16 +68,9 @@ fun ConsoleButton(
     Button(
         onClick = onClick,
         enabled = enabled,
+        border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         interactionSource = interactionSource,
-        modifier =
-            modifier
-                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = ButtonCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
+        modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
         content = content,
     )
 }
@@ -121,16 +113,9 @@ fun ConsoleSelectableButton(
         onClick = onClick,
         enabled = enabled,
         colors = colors,
+        border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         interactionSource = interactionSource,
-        modifier =
-            modifier
-                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = ButtonCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
+        modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
         content = content,
     )
 }
@@ -152,16 +137,9 @@ fun ConsoleTonalButton(
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
+        border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         interactionSource = interactionSource,
-        modifier =
-            modifier
-                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = ButtonCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
+        modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
         content = content,
     )
 }
@@ -183,16 +161,9 @@ fun ConsoleOutlinedButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
+        border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else ButtonDefaults.outlinedButtonBorder(enabled),
         interactionSource = interactionSource,
-        modifier =
-            modifier
-                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = ButtonCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
+        modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
         content = content,
     )
 }
@@ -214,16 +185,9 @@ fun ConsoleTextButton(
     TextButton(
         onClick = onClick,
         enabled = enabled,
+        border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         interactionSource = interactionSource,
-        modifier =
-            modifier
-                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = ButtonCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
+        modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
         content = content,
     )
 }

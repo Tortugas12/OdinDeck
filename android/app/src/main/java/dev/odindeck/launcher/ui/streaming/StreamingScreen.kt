@@ -273,7 +273,7 @@ private fun StreamingServiceTile(
         if (focused) onFocused()
     }
 
-    val cornerRadius = ConsoleScreenChrome.TileCornerRadius
+    val cornerRadius = pack.cardCornerRadiusDp.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

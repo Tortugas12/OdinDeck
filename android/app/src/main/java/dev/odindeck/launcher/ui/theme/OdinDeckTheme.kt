@@ -1,14 +1,16 @@
+@file:Suppress("MatchingDeclarationName")
+
 package dev.odindeck.launcher.ui.theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -17,6 +19,35 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
+
+@Immutable
+data class OdinSemanticColors(
+    val trophyGold: Color,
+    val statusCompleted: Color,
+    val statusPlaying: Color,
+    val statusBacklog: Color,
+    val statusOnline: Color,
+)
+
+val DarkOdinSemanticColors =
+    OdinSemanticColors(
+        trophyGold = Color(0xFFFFD54F),
+        statusCompleted = Color(0xFF34D399),
+        statusPlaying = Color(0xFF38BDF8),
+        statusBacklog = Color(0xFFF59E0B),
+        statusOnline = Color(0xFF4ADE80),
+    )
+
+val LightOdinSemanticColors =
+    OdinSemanticColors(
+        trophyGold = Color(0xFF9A6700),
+        statusCompleted = Color(0xFF047857),
+        statusPlaying = Color(0xFF0369A1),
+        statusBacklog = Color(0xFFB45309),
+        statusOnline = Color(0xFF15803D),
+    )
+
+val LocalOdinSemanticColors = staticCompositionLocalOf { DarkOdinSemanticColors }
 
 val LocalThemePack = staticCompositionLocalOf { ThemePack(id = "default", name = "Default") }
 
@@ -253,10 +284,15 @@ fun OdinDeckTheme(
         } else {
             Density(baseDensity.density, baseDensity.fontScale * themePack.fontScale)
         }
-    CompositionLocalProvider(LocalThemePack provides themePack, LocalDensity provides density) {
+    val semanticColors = if (themePack.isDark) DarkOdinSemanticColors else LightOdinSemanticColors
+    CompositionLocalProvider(
+        LocalThemePack provides themePack,
+        LocalDensity provides density,
+        LocalOdinSemanticColors provides semanticColors,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography(),
+            typography = OdinDeckTypography,
             content = content,
         )
     }

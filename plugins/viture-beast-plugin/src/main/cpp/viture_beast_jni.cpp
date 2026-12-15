@@ -49,8 +49,7 @@ void query_initial_wear_status_locked() {
     uint8_t worn = 0;
     const int rc = fn(g_handle, &worn);
     if (rc == VITURE_GLASSES_SUCCESS) {
-        g_wear_status.store(worn != 0 ? 1 : 0, std::memory_order_release);
-        LOGI("Initial Beast wear status=%u", static_cast<unsigned>(worn));
+        LOGI("Initial Beast wear status=%u (deferred until live WEAR_STATUS callback)", static_cast<unsigned>(worn));
     }
 }
 
