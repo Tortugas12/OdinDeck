@@ -27,6 +27,7 @@ import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.core.display.isValidExternalHostedDisplayId
 import dev.odindeck.launcher.core.display.onExternalMainActivityAttached
 import dev.odindeck.launcher.core.display.onExternalMainActivityDetached
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -95,6 +96,7 @@ class ExternalMainActivity : ComponentActivity() {
     private var swapNintendoButtons: Boolean = false
     private var autoRouteEnabled: Boolean = true
     private var hostedDisplayId: Int = Display.DEFAULT_DISPLAY
+    private var didAttachToExternalDisplay: Boolean = false
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
     private val pickRomFolderLauncher =
@@ -136,10 +138,16 @@ class ExternalMainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hostedDisplayId = currentDisplayId()
+        val expectedExternalId = companionRuntime.sessionBus.state.value.activeExternalDisplayId
+        if (!isValidExternalHostedDisplayId(hostedDisplayId, expectedExternalId)) {
+            finishAndRemoveTask()
+            return
+        }
+        didAttachToExternalDisplay = true
         configureImmersiveEdgeToEdge(this)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
-        hostedDisplayId = currentDisplayId()
         launcherViewModel.bindCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId, this)
@@ -218,6 +226,15 @@ class ExternalMainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val currentId = currentDisplayId()
+        val expectedExternalId = companionRuntime.sessionBus.state.value.activeExternalDisplayId
+        if (!isValidExternalHostedDisplayId(currentId, expectedExternalId)) {
+            finishSafely()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         applyImmersiveFullscreen(window)
@@ -237,8 +254,10 @@ class ExternalMainActivity : ComponentActivity() {
     override fun onDestroy() {
         pendingSystemIconTarget = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        companionRuntime.sessionBus.releaseCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
-        companionRuntime.orchestrator.onExternalMainActivityDetached(hostedDisplayId, this)
+        if (didAttachToExternalDisplay) {
+            companionRuntime.sessionBus.releaseCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
+            companionRuntime.orchestrator.onExternalMainActivityDetached(hostedDisplayId, this)
+        }
         findViewById<ViewGroup>(android.R.id.content)?.let { contentRoot ->
             for (i in 0 until contentRoot.childCount) {
                 (contentRoot.getChildAt(i) as? AbstractComposeView)?.disposeComposition()
@@ -355,6 +374,6 @@ class ExternalMainActivity : ComponentActivity() {
         }
 
     private fun finishSafely() {
-        if (!isFinishing && !isDestroyed) finish()
+        if (!isFinishing && !isDestroyed) finishAndRemoveTask()
     }
 }

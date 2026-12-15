@@ -33,7 +33,7 @@ class Rev30ExternalGameExitAnrFixTest {
     @Test
     fun `shouldEndExternalGameOnConsecutiveMisses requires threshold misses and preserves timing defaults`() {
         assertEquals(3_000L, EXTERNAL_GAME_WATCHER_GRACE_MS)
-        assertEquals(1_000L, EXTERNAL_GAME_WATCHER_POLL_MS)
+        assertEquals(350L, EXTERNAL_GAME_WATCHER_POLL_MS)
         assertEquals(2, EXTERNAL_GAME_EXIT_MISS_THRESHOLD)
         assertFalse(shouldEndExternalGameOnConsecutiveMisses(0))
         assertFalse(shouldEndExternalGameOnConsecutiveMisses(1))
