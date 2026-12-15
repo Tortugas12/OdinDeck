@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.core.display
 
 import android.content.Intent
+import android.util.Log
 import android.view.Display
 
 internal const val EXTERNAL_MAIN_ATTACH_TIMEOUT_MS = 700L
@@ -36,21 +37,30 @@ internal fun isExternalMainActivityHealthyOnDisplay(
     isActivityAlive: Boolean,
 ): Boolean = trackedDisplayId == targetDisplayId && isActivityAlive
 
-internal fun isLauncherResumedWithoutExternalApp(
-    dumpOutput: String,
-    launcherPackage: String,
-    expectedPackage: String,
+internal fun isSbsDisplayReadyForLaunch(
+    activeDisplayId: Int?,
+    preSwitchDisplayId: Int?,
+    isExternalDisplaySbsWide: Boolean,
+    target3dSbs: Boolean,
+    switchedMode: Boolean,
 ): Boolean {
-    if (dumpOutput.isBlank() || launcherPackage.isBlank() || expectedPackage.isBlank()) return false
-    val resumedLines =
-        dumpOutput
-            .lineSequence()
-            .filter { line ->
-                line.contains("ResumedActivity", ignoreCase = false) ||
-                    line.contains("topResumedActivity", ignoreCase = false)
-            }.toList()
-    if (resumedLines.isEmpty()) return false
-    val launcherToken = "$launcherPackage/"
-    val launcherResumed = resumedLines.any { it.contains(launcherToken, ignoreCase = false) }
-    return launcherResumed && !isPackageResumedInActivityDump(dumpOutput, expectedPackage)
+    if (activeDisplayId == null) return false
+    if (isExternalDisplaySbsWide != target3dSbs) return false
+    if (switchedMode && preSwitchDisplayId != null && activeDisplayId == preSwitchDisplayId) return false
+    return true
+}
+
+internal fun logExternalDisplayChangeIfNeeded(
+    tag: String,
+    prevId: Int?,
+    extDesc: DisplayDescriptor?,
+) {
+    val extId = extDesc?.displayId
+    if (extId == prevId) return
+    val isSbsWide = extDesc?.let { isDoubleWideSbsDisplay(it.widthPx, it.heightPx) } == true
+    val dims = extDesc?.let { "${it.widthPx}x${it.heightPx}" } ?: "none"
+    Log.d(
+        tag,
+        "external display changed prevDisplayId=$prevId nextDisplayId=$extId size=$dims isSbsWide=$isSbsWide",
+    )
 }

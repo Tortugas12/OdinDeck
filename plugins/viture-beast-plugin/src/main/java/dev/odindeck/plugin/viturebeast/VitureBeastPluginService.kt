@@ -232,17 +232,10 @@ class VitureBeastPluginService : Service() {
         when (event.eventType) {
             PluginLifecycleEventDto.GAME_LAUNCHED -> {
                 synchronized(lock) {
-                    val current = hardware.currentState()
-                    if (sbsStateBeforeGame == null) {
-                        sbsStateBeforeGame = current.is3dSbsActive
-                    }
-                    val desiredSbs = VitureGameSessionSbsPolicy.resolveTargetSbsOnLaunch(event.launchIn3dSbs)
-                    if (current.is3dSbsActive != desiredSbs) {
-                        hardware.set3dSbs(desiredSbs)
-                    }
-                    if (event.ultraWideRequested) {
-                        revertAspectOnExit = current.aspectMode != XrDisplayAspectMode.ULTRAWIDE_32_9
-                        hardware.setAspectMode(XrDisplayAspectMode.ULTRAWIDE_32_9)
+                    val result = VitureLifecyclePolicy.onGameLaunched(hardware, event, sbsStateBeforeGame)
+                    sbsStateBeforeGame = result.sbsStateBeforeGame
+                    if (result.revertAspectOnExit) {
+                        revertAspectOnExit = true
                     }
                 }
             }

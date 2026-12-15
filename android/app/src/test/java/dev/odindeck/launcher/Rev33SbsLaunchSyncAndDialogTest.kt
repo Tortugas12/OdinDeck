@@ -46,13 +46,21 @@ class Rev33SbsLaunchSyncAndDialogTest {
     }
 
     @Test
-    fun `resolveSbsLaunchSwitchNeeded returns false when XR is disconnected`() {
+    fun `resolveSbsLaunchSwitchNeeded handles disconnected XR for matching 2D and mismatched SBS displays`() {
         assertFalse(
             resolveSbsLaunchSwitchNeeded(
                 isXrConnected = false,
                 isExternalDisplaySbsWide = false,
                 pluginReportedSbsActive = false,
-                target3dSbs = true,
+                target3dSbs = false,
+            ),
+        )
+        assertTrue(
+            resolveSbsLaunchSwitchNeeded(
+                isXrConnected = false,
+                isExternalDisplaySbsWide = true,
+                pluginReportedSbsActive = false,
+                target3dSbs = false,
             ),
         )
     }

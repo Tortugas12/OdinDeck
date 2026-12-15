@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.core.display
 
+import android.util.Log
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackSessionStore
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val TAG_XR = "OdinDeckXr"
 internal const val WEAR_OFF_DEBOUNCE_MS = 1_500L
 internal const val WEAR_ON_DEBOUNCE_MS = 400L
 
@@ -48,7 +50,12 @@ internal fun resolveSbsLaunchSwitchNeeded(
     isExternalDisplaySbsWide: Boolean,
     pluginReportedSbsActive: Boolean,
     target3dSbs: Boolean,
-): Boolean = isXrConnected && (isExternalDisplaySbsWide != target3dSbs || pluginReportedSbsActive != target3dSbs)
+): Boolean =
+    if (isExternalDisplaySbsWide != target3dSbs) {
+        true
+    } else {
+        isXrConnected && pluginReportedSbsActive != target3dSbs
+    }
 
 internal fun resolveSbsExitRestoreTarget(
     savedLauncherSbs: Boolean?,
@@ -445,6 +452,7 @@ class XrSessionController
             val xrConnected = bridge.xrState.value?.isConnected == true
             val busState = sessionBus.state.value
             val pluginSbs = bridge.xrState.value?.is3dSbsActive == true
+            val preSwitchDisplayId = busState.activeExternalDisplayId
             if (markSessionActive && xrConnected) {
                 sessionActive = true
             }
@@ -464,6 +472,12 @@ class XrSessionController
                     pluginReportedSbsActive = pluginSbs,
                     target3dSbs = target3dSbs,
                 )
+            Log.d(
+                TAG_XR,
+                "prepareSbsBeforeLaunch target3dSbs=$target3dSbs needsSwitch=$needsSwitch " +
+                    "preSwitchDisplayId=$preSwitchDisplayId sbsWide=${busState.isExternalDisplaySbsWide} " +
+                    "xrConnected=$xrConnected pluginSbs=$pluginSbs",
+            )
             if (!needsSwitch) return
             modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
             if (target3dSbs) {
@@ -477,10 +491,31 @@ class XrSessionController
             }
             bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = target3dSbs))
             sessionBus.updateState { it.copy(isSession3dSbsActive = target3dSbs) }
-            withTimeoutOrNull(SBS_MODE_SWITCH_TIMEOUT_MS) {
-                sessionBus.state.first { state ->
-                    state.activeExternalDisplayId != null && state.isExternalDisplaySbsWide == target3dSbs
+            val matched =
+                withTimeoutOrNull(SBS_MODE_SWITCH_TIMEOUT_MS) {
+                    sessionBus.state.first { state ->
+                        isSbsDisplayReadyForLaunch(
+                            activeDisplayId = state.activeExternalDisplayId,
+                            preSwitchDisplayId = preSwitchDisplayId,
+                            isExternalDisplaySbsWide = state.isExternalDisplaySbsWide,
+                            target3dSbs = target3dSbs,
+                            switchedMode = true,
+                        )
+                    }
                 }
+            if (matched == null) {
+                Log.w(
+                    TAG_XR,
+                    "prepareSbsBeforeLaunch timed out waiting for display switch " +
+                        "preSwitchDisplayId=$preSwitchDisplayId target3dSbs=$target3dSbs " +
+                        "currentDisplayId=${sessionBus.state.value.activeExternalDisplayId}",
+                )
+            } else {
+                Log.d(
+                    TAG_XR,
+                    "prepareSbsBeforeLaunch switched display $preSwitchDisplayId -> " +
+                        "${matched.activeExternalDisplayId} sbsWide=${matched.isExternalDisplaySbsWide}",
+                )
             }
             delay(SBS_MODE_SETTLE_DELAY_MS)
         }
@@ -509,6 +544,11 @@ class XrSessionController
             sessionActive = false
             val snapshot = savedDisplayModeBeforeExternal
             savedDisplayModeBeforeExternal = null
+            Log.d(
+                TAG_XR,
+                "onGameExited displayId=${sessionBus.state.value.activeExternalDisplayId} " +
+                    "restoreSbs=${snapshot?.is3dSbs}",
+            )
             bridge.onGameExited()
             if (snapshot == null) return
             val commands =

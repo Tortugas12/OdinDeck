@@ -13,8 +13,9 @@ import dev.odindeck.launcher.core.display.EXTERNAL_GAME_WATCHER_POLL_MS
 import dev.odindeck.launcher.core.display.EXTERNAL_MAIN_ATTACH_TIMEOUT_MS
 import dev.odindeck.launcher.core.display.ExternalMainHost
 import dev.odindeck.launcher.core.display.isExternalMainActivityHealthyOnDisplay
-import dev.odindeck.launcher.core.display.isLauncherResumedWithoutExternalApp
+import dev.odindeck.launcher.core.display.isPackageResumedInActivityDump
 import dev.odindeck.launcher.core.display.isValidExternalHostedDisplayId
+import dev.odindeck.launcher.core.display.shouldEndExternalGameOnConsecutiveMisses
 import dev.odindeck.launcher.core.display.shouldEvictStaleExternalActivity
 import dev.odindeck.launcher.ui.jellyfin.DirectSeekKeyAction
 import dev.odindeck.launcher.ui.jellyfin.beginScrub
@@ -160,24 +161,26 @@ class Rev62XrHandoffAndPlayerSeekTest {
         }
 
     @Test
-    fun `fast exit watcher uses 350ms poll and short-circuits immediately when launcher is resumed without external app`() {
+    fun `exit watcher uses 350ms poll and does not prematurely end session when MainActivity is resumed on Display 0`() {
         assertEquals(350L, EXTERNAL_GAME_WATCHER_POLL_MS)
 
+        val dualDisplayDump =
+            """
+            mResumedActivity: ActivityRecord{abc u0 dev.odindeck.launcher/.MainActivity t12}
+            topResumedActivity=ActivityRecord{abc u0 dev.odindeck.launcher/.MainActivity t12}
+            mResumedActivity: ActivityRecord{def u0 com.armsx2/.Main t44}
+            """.trimIndent()
         val launcherOnlyDump =
             """
             mResumedActivity: ActivityRecord{abc u0 dev.odindeck.launcher/.MainActivity t12}
             topResumedActivity=ActivityRecord{abc u0 dev.odindeck.launcher/.MainActivity t12}
             """.trimIndent()
-        val bothResumedDump =
-            """
-            mResumedActivity: ActivityRecord{abc u0 dev.odindeck.launcher/.MainActivity t12}
-            mResumedActivity: ActivityRecord{def u0 com.armsx2.app/.MainActivity t44}
-            """.trimIndent()
 
-        assertTrue(isLauncherResumedWithoutExternalApp(launcherOnlyDump, "dev.odindeck.launcher", "com.armsx2.app"))
-        assertFalse(isLauncherResumedWithoutExternalApp(bothResumedDump, "dev.odindeck.launcher", "com.armsx2.app"))
-        assertFalse(isLauncherResumedWithoutExternalApp("", "dev.odindeck.launcher", "com.armsx2.app"))
-        assertFalse(isLauncherResumedWithoutExternalApp("   ", "dev.odindeck.launcher", "com.armsx2.app"))
+        assertTrue(isPackageResumedInActivityDump(dualDisplayDump, "com.armsx2"))
+        assertFalse(shouldEndExternalGameOnConsecutiveMisses(consecutiveMisses = 0))
+        assertFalse(isPackageResumedInActivityDump(launcherOnlyDump, "com.armsx2"))
+        assertFalse(shouldEndExternalGameOnConsecutiveMisses(consecutiveMisses = 1))
+        assertTrue(shouldEndExternalGameOnConsecutiveMisses(consecutiveMisses = 2))
     }
 
     @Test

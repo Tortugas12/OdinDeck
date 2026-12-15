@@ -106,7 +106,7 @@ data class LauncherPreferences(
     val xrGlanceDownEnabled: Boolean = true,
     val xrGlanceDownTriggerPitchDeg: Int = DEFAULT_GLANCE_DOWN_PITCH_DEG,
     val xrGlanceDownDebounceMs: Int = DEFAULT_GLANCE_DOWN_DEBOUNCE_MS,
-    val xrWearAutoFlipEnabled: Boolean = true,
+    val xrWearAutoFlipEnabled: Boolean = false,
     val xrSbsUiDepthStep: Int = DEFAULT_SBS_UI_DEPTH_STEP,
     val xrSpatial3dLayoutEnabled: Boolean = true,
     val xrDefault3dSbsOnConnect: Boolean = true,
@@ -796,7 +796,7 @@ class ThemePackRepository {
                 p.orDefault(keyXrGlanceDownTriggerPitchDeg, LauncherPreferences.DEFAULT_GLANCE_DOWN_PITCH_DEG),
             xrGlanceDownDebounceMs =
                 p.orDefault(keyXrGlanceDownDebounceMs, LauncherPreferences.DEFAULT_GLANCE_DOWN_DEBOUNCE_MS),
-            xrWearAutoFlipEnabled = p.orDefault(keyXrWearAutoFlipEnabled, true),
+            xrWearAutoFlipEnabled = p.orDefault(keyXrWearAutoFlipEnabled, false),
             xrSbsUiDepthStep =
                 p
                     .orDefault(keyXrSbsUiDepthStep, LauncherPreferences.DEFAULT_SBS_UI_DEPTH_STEP)
