@@ -53,7 +53,9 @@ import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import java.util.Locale
 
 @Composable
@@ -67,13 +69,14 @@ fun JellyfinPlayerHud(
     hudWakeEpoch: Int = 0,
 ) {
     val playPauseFocus = remember { FocusRequester() }
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     RequestInitialFocus(
         focusRequester = playPauseFocus,
         key = item?.id ?: "player_hud",
         restoreWithStageEpoch = false,
-        extraRestoreEpoch = hudWakeEpoch,
+        extraRestoreEpoch = hudWakeEpoch + overlayRecoveryEpoch * 32,
     )
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().topmostFocusClamp(true)) {
         PlayerTopBar(
             item = item,
             isHlsFallback = uiState.isHlsFallbackActive,

@@ -148,3 +148,11 @@ Run through these seven checks in order:
   - OdinDeck only engages `SbsStereoViewport` once Android reports a double-wide external display (`3840×1080` or `3840×1200`). Toggle **3D SBS** off and back on, or verify your USB-C cable/port supports full DP Alt-Mode bandwidth.
 - **Quick Console toggles update on screen, but the glasses' physical lenses/3DoF don't change:**
   - This is expected in default **`ADAPTER_FALLBACK`** mode (no proprietary VITURE SDK bundled). Follow **Optional: Enabling Live VITURE SDK Hardware Control** above.
+
+---
+
+## Automatic 3D SBS Connect Default, Disconnect Grace & Return-to-Mode (`rev_61+`)
+
+- **Connect Default:** Plugging in VITURE Beast XR glasses with **Default to 3D SBS on Glasses Connect** enabled automatically activates **3D SBS (`3840×1080`) + Anchored (`3DoF`)** mode.
+- **Zero-Flicker Mode Switches:** Switching `3D SBS` or `UltraWide 32:9` holds the external display session for up to **5 seconds** (3 seconds on physical unplug or temple-button toggles) so the momentary USB-C DisplayPort EDID renegotiation does not flash your handheld screen back to the primary launcher.
+- **One-Click Launch & Exact Mode Restore:** Launching any game, emulator, App Drawer app, Media Drawer app, Streaming app, or built-in Jellyfin video automatically exits 3D SBS in a singleton coordinator, launches directly onto the 2D glasses display in one click, and restores the exact display mode (`3D SBS`, `2D`, or `UltraWide 32:9` + `3DoF` mode) you were using when you return to OdinDeck.

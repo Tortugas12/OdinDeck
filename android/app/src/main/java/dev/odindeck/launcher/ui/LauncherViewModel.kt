@@ -8,7 +8,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.CompanionSessionBus
-import dev.odindeck.launcher.core.display.DisplayOrchestrator
 import dev.odindeck.launcher.core.display.Launch3dResolution
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.FilterState
@@ -64,7 +63,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
@@ -444,7 +442,7 @@ class LauncherViewModel
          */
         fun launchGame(
             game: GameItem,
-            onLaunchIntent: (Intent) -> Unit,
+            @Suppress("UNUSED_PARAMETER") onLaunchIntent: (Intent) -> Unit,
             launchIn3dSbs: Boolean? = null,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -464,14 +462,12 @@ class LauncherViewModel
                         playSessionTracker.startSession(game)
                         val targetPackage = result.intent.component?.packageName ?: result.intent.`package`
                         result.bannerMessage?.let { postBanner(it) }
-                        xr.prepareSbsBeforeLaunch(use3d)
-                        companionRuntime.orchestrator.resolveGameLaunchDisplayId()?.let {
-                            result.intent.putExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, it)
-                        }
-                        withContext(Dispatchers.Main) {
-                            companionRuntime.orchestrator.enterInGameMode(game, targetPackage, use3d)
-                            onLaunchIntent(result.intent)
-                        }
+                        companionRuntime.externalLaunchCoordinator.launchGame(
+                            game = game,
+                            intent = result.intent,
+                            targetPackage = targetPackage,
+                            use3dSbs = use3d,
+                        )
                     }
                     is LaunchActionResult.Info -> postBanner(result.message)
                     is LaunchActionResult.Error -> postBanner(result.message, isError = true)

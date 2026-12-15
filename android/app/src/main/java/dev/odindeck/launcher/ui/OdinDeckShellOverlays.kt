@@ -338,7 +338,12 @@ private fun BoxScope.HostAppDrawerOverlay(
         initialCategory = state.modalState.appDrawerCategory,
         actions =
             AppsDrawerActions(
-                onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
+                onLaunchApp = { pkg ->
+                    deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let { intent ->
+                        deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
+                            .launchExternalApp(intent, pkg)
+                    }
+                },
                 onTogglePin = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, togglePin = true) },
                 onToggleHidden = { pkg -> deps.settingsViewModel.updateAppMetadata(pkg, toggleHidden = true) },
                 onSetCategory = { pkg, cat -> deps.settingsViewModel.updateAppMetadata(pkg, category = cat) },
@@ -475,8 +480,13 @@ private fun BoxScope.HostMediaDrawerOverlay(
         skipIntervalsByPackage = prefs.mediaSkipIntervalsByPackage,
         onEditSources = { onUpdateModal(state.modalState.copy(showEditMediaSources = true)) },
         onLaunchSource = { pkg ->
-            deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent)
-                ?: mediaController.launchPinnedApp(pkg)
+            val intent = deps.settingsViewModel.buildAppLaunchIntent(pkg)
+            if (intent != null) {
+                deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
+                    .launchExternalApp(intent, pkg)
+            } else {
+                mediaController.launchPinnedApp(pkg)
+            }
         },
     )
     EditMediaSourcesPopup(

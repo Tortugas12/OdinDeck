@@ -28,10 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -42,6 +44,10 @@ import androidx.media3.ui.PlayerView
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
@@ -68,12 +74,45 @@ fun JellyfinPlayerOverlay(
     val libraryState by jellyfinViewModel.libraryState.collectAsStateWithLifecycle()
     val prevEpisode = remember(item, libraryState.episodes) { JellyfinPlayerLogic.resolveAdjacentEpisode(item, libraryState.episodes, -1) }
     val nextEpisode = remember(item, libraryState.episodes) { JellyfinPlayerLogic.resolveAdjacentEpisode(item, libraryState.episodes, 1) }
-
     val controller = rememberJellyfinPlayerController(context, plan, jellyfinViewModel)
+    val uiState by (controller?.uiState?.collectAsState() ?: remember { mutableStateOf(JellyfinPlayerUiState()) })
+
+    PlayerKeepScreenOnEffect(context = context, isPlaying = uiState.isPlaying)
+    PlayerLifecyclePauseEffect(lifecycleOwner = lifecycleOwner, onPause = { controller?.pause() })
+    JellyfinPlayerInteractiveLayer(
+        plan = plan,
+        item = item,
+        jellyfinViewModel = jellyfinViewModel,
+        controller = controller,
+        uiState = uiState,
+        prevEpisode = prevEpisode,
+        nextEpisode = nextEpisode,
+        gamepadActions = gamepadActions,
+        onLaunchIntent = onLaunchIntent,
+        onDismiss = onDismiss,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun JellyfinPlayerInteractiveLayer(
+    plan: JellyfinPlaybackPlan,
+    item: JellyfinMediaItem?,
+    jellyfinViewModel: JellyfinViewModel,
+    controller: JellyfinPlayerController?,
+    uiState: JellyfinPlayerUiState,
+    prevEpisode: JellyfinMediaItem?,
+    nextEpisode: JellyfinMediaItem?,
+    gamepadActions: SharedFlow<GamepadAction>,
+    onLaunchIntent: (Intent) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var hudVisible by remember { mutableStateOf(true) }
     var hudInteractionToken by remember { mutableIntStateOf(0) }
     var hudWakeEpoch by remember { mutableIntStateOf(0) }
     var showTrackPicker by remember { mutableStateOf(false) }
+    var playerHasFocus by remember { mutableStateOf(false) }
     val rootFocus = remember { FocusRequester() }
 
     val bumpHud: () -> Unit = {
@@ -99,38 +138,33 @@ fun JellyfinPlayerOverlay(
             exitPlayer()
         }
     }
-
-    val uiState by (controller?.uiState?.collectAsState() ?: remember { mutableStateOf(JellyfinPlayerUiState()) })
-    PlayerKeepScreenOnEffect(context = context, isPlaying = uiState.isPlaying)
-    PlayerLifecyclePauseEffect(lifecycleOwner = lifecycleOwner, onPause = { controller?.pause() })
-    PlayerHudAutoHideEffect(hudVisible, hudInteractionToken, uiState.isPlaying, showTrackPicker, uiState.errorMessage) {
-        hudVisible = false
-    }
-    LaunchedEffect(hudVisible, showTrackPicker) {
-        if (!hudVisible && !showTrackPicker) runCatching { rootFocus.requestFocus() }
-    }
-    BackHandler(enabled = true, onBack = handleBack)
     val toggleTrackPicker = {
         showTrackPicker = !showTrackPicker
         bumpHud()
     }
+
+    PlayerHudAutoHideEffect(hudVisible, hudInteractionToken, uiState.isPlaying, showTrackPicker, uiState.errorMessage) {
+        hudVisible = false
+    }
+    PlayerFocusRecoveryEffect(hudVisible, showTrackPicker, playerHasFocus, rootFocus) { hudWakeEpoch += 1 }
+    BackHandler(enabled = true, onBack = handleBack)
     PlayerGamepadEffect(gamepadActions, handleBack, { switchEpisode(prevEpisode) }, { switchEpisode(nextEpisode) }, toggleTrackPicker)
     val hudCallbacks =
         buildHudCallbacks(
-            controller,
-            plan,
-            item,
-            jellyfinViewModel,
-            prevEpisode,
-            nextEpisode,
-            bumpHud,
-            {
+            controller = controller,
+            plan = plan,
+            item = item,
+            jellyfinViewModel = jellyfinViewModel,
+            prevEpisode = prevEpisode,
+            nextEpisode = nextEpisode,
+            onBumpHud = bumpHud,
+            onOpenTrackPicker = {
                 showTrackPicker = true
                 bumpHud()
             },
-            switchEpisode,
-            onLaunchIntent,
-            exitPlayer,
+            onSwitchEpisode = switchEpisode,
+            onLaunchIntent = onLaunchIntent,
+            onExit = exitPlayer,
         )
     PlayerOverlayContent(
         controller = controller,
@@ -149,6 +183,7 @@ fun JellyfinPlayerOverlay(
         onToggleTrackPicker = toggleTrackPicker,
         onBack = handleBack,
         onShowHud = bumpHud,
+        onFocusChanged = { playerHasFocus = it },
         modifier = modifier,
     )
 }
@@ -242,6 +277,7 @@ private fun PlayerOverlayContent(
     onToggleTrackPicker: () -> Unit,
     onBack: () -> Unit,
     onShowHud: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -249,6 +285,8 @@ private fun PlayerOverlayContent(
             modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .onFocusChanged { onFocusChanged(it.hasFocus) }
+                .topmostFocusClamp(!flags.showTrackPicker)
                 .focusRequester(rootFocus)
                 .focusable()
                 .pointerInput(Unit) { detectTapGestures { onTapSurface() } }
@@ -344,6 +382,39 @@ private fun PlayerHudAutoHideEffect(
         if (canHide && errorMessage == null) {
             delay(JellyfinPlayerLogic.HUD_AUTO_HIDE_MS)
             onHide()
+        }
+    }
+}
+
+@Composable
+private fun PlayerFocusRecoveryEffect(
+    hudVisible: Boolean,
+    showTrackPicker: Boolean,
+    playerHasFocus: Boolean,
+    rootFocus: FocusRequester,
+    onWakeHud: () -> Unit,
+) {
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    LaunchedEffect(hudVisible, showTrackPicker) {
+        if (!hudVisible && !showTrackPicker) {
+            acquireFocusWithRetry(rootFocus, inputModeManager)
+        }
+    }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (
+            shouldRecoverOverlayFocus(
+                isVisible = true,
+                isActiveLayer = !showTrackPicker,
+                recoveryEpoch = overlayRecoveryEpoch,
+                layerHasFocus = playerHasFocus,
+            )
+        ) {
+            if (hudVisible) {
+                onWakeHud()
+            } else {
+                acquireFocusWithRetry(rootFocus, inputModeManager)
+            }
         }
     }
 }

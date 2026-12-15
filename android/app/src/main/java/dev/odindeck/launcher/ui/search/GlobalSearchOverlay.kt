@@ -208,13 +208,23 @@ private fun dispatchSearchSelection(
     when (selected) {
         is GlobalSearchResult.GameResult -> deps.launchOrDownload(selected.game)
         is GlobalSearchResult.AppResult ->
-            deps.settingsViewModel.buildAppLaunchIntent(selected.app.packageName)?.let(deps.onLaunchIntent)
-        is GlobalSearchResult.StreamingResult ->
+            deps.settingsViewModel.buildAppLaunchIntent(selected.app.packageName)?.let { intent ->
+                deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
+                    .launchExternalApp(intent, selected.app.packageName)
+            }
+        is GlobalSearchResult.StreamingResult -> {
+            val coordinator = deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
             deps.streamingServicesViewModel.launchService(
                 service = selected.service,
-                onLaunchIntent = deps.onLaunchIntent,
+                onLaunchIntent = { intent ->
+                    coordinator.launchExternalApp(
+                        intent = intent,
+                        targetPackage = intent.component?.packageName ?: intent.`package`,
+                    )
+                },
                 onBanner = { msg, isError -> deps.launcherViewModel.postBanner(msg, isError) },
             )
+        }
         is GlobalSearchResult.MediaResult -> {
             deps.jellyfinViewModel?.selectMediaItem(selected.item)
             onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))

@@ -102,8 +102,18 @@ internal fun StreamingStage(
                     )
                 },
                 onOpenPcSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_PC_STREAMING)) },
-                onLaunchStreamingService = {
-                    deps.streamingServicesViewModel.launchService(it, deps.onLaunchIntent, deps.settingsViewModel::emitBanner)
+                onLaunchStreamingService = { service ->
+                    val coordinator = deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
+                    deps.streamingServicesViewModel.launchService(
+                        service = service,
+                        onLaunchIntent = { intent ->
+                            coordinator.launchExternalApp(
+                                intent = intent,
+                                targetPackage = intent.component?.packageName ?: intent.`package`,
+                            )
+                        },
+                        onBanner = deps.settingsViewModel::emitBanner,
+                    )
                 },
             ),
     )

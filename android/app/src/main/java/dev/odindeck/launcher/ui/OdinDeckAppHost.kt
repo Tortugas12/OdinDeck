@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -57,11 +56,13 @@ import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.edgeSwipeDrawerGestures
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.shouldShowGamepadHintBar
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.settings.SettingsFocusState
@@ -363,26 +364,28 @@ private fun OdinDeckShell(
                 val mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state
                 ShellHintBar(navState, state, prefs, spatial3dActive, mediaStateFlow, cb.onGamepadAction)
             }
-            ShellOverlays(
-                state = state,
-                prefs = prefs,
-                deps = deps,
-                onUpdateNav = cb.onUpdateNav,
-                onUpdateModal = setters.onModalChanged,
-                onFocusApp = setters.onFocusApp,
-                onDismissModal = {
-                    if (state.modalState.hasPending3dDialog) {
-                        deps.launcherViewModel.companionRuntime.xrSession
-                            .clearPrompt()
-                    } else {
-                        if (state.modalState.hasMediaDetailOpen) {
-                            deps.jellyfinViewModel?.selectMediaItem(null)
+            Box(modifier = Modifier.fillMaxSize().blockFocusEntry(activePlaybackPlan != null)) {
+                ShellOverlays(
+                    state = state,
+                    prefs = prefs,
+                    deps = deps,
+                    onUpdateNav = cb.onUpdateNav,
+                    onUpdateModal = setters.onModalChanged,
+                    onFocusApp = setters.onFocusApp,
+                    onDismissModal = {
+                        if (state.modalState.hasPending3dDialog) {
+                            deps.launcherViewModel.companionRuntime.xrSession
+                                .clearPrompt()
+                        } else {
+                            if (state.modalState.hasMediaDetailOpen) {
+                                deps.jellyfinViewModel?.selectMediaItem(null)
+                            }
+                            setters.onModalChanged(HostNavCoordinator.dismissTopModalLayer(state.modalState))
                         }
-                        setters.onModalChanged(HostNavCoordinator.dismissTopModalLayer(state.modalState))
-                    }
-                },
-                onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
-            )
+                    },
+                    onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+                )
+            }
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
         }
     }
@@ -396,18 +399,6 @@ private fun HostJellyfinPlayerOverlay(
     gamepadActions: SharedFlow<GamepadAction>,
 ) {
     val jfVm = deps.jellyfinViewModel ?: return
-    val isPlaying = activePlaybackPlan != null
-    val xrSession = deps.launcherViewModel.companionRuntime.xrSession
-    DisposableEffect(isPlaying) {
-        if (isPlaying) {
-            xrSession.setMediaPlayback2dOverride(true)
-        }
-        onDispose {
-            if (isPlaying) {
-                xrSession.setMediaPlayback2dOverride(false)
-            }
-        }
-    }
     if (activePlaybackPlan != null) {
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -417,7 +408,7 @@ private fun HostJellyfinPlayerOverlay(
                         .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
                         .background(Color.Black),
             )
-            Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
+            Box(modifier = Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY).topmostFocusClamp(true)) {
                 dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerOverlay(
                     plan = activePlaybackPlan,
                     item = activePlaybackItem,

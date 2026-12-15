@@ -2,6 +2,7 @@ package dev.odindeck.launcher.core.display
 
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
+import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackSessionStore
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.plugin.XrCommandDto
@@ -85,6 +86,7 @@ class XrSessionController
         private val bridge: ExternalPluginBridge,
         private val themePackRepository: ThemePackRepository,
         private val sessionBus: CompanionSessionBus,
+        private val jellyfinPlaybackStore: JellyfinPlaybackSessionStore = JellyfinPlaybackSessionStore(),
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val _pendingGame = MutableStateFlow<GameItem?>(null)
@@ -93,11 +95,17 @@ class XrSessionController
         private var wearJob: Job? = null
         private var depthPrefJob: Job? = null
         private var displaySyncJob: Job? = null
+        private var mediaPlaybackJob: Job? = null
         private var sessionActive = false
 
-        @Volatile private var launcherSbsBeforeGame: Boolean? = null
+        @Volatile private var savedDisplayModeBeforeExternal: XrDisplayModeSnapshot? = null
 
         @Volatile private var sbsSwitchPendingUntilMs: Long = 0L
+
+        @Volatile internal var modeSwitchGraceUntilMs: Long = 0L
+
+        val isModeSwitchInProgress: Boolean
+            get() = System.currentTimeMillis() < modeSwitchGraceUntilMs
 
         @Volatile private var mediaPlaybackPausedSbs: Boolean = false
 
@@ -174,26 +182,31 @@ class XrSessionController
                     combine(
                         bridge.xrState,
                         themePackRepository.observePreferences().map { it.xrWearAutoFlipEnabled }.distinctUntilChanged(),
-                        sessionBus.state.map { it.activeGame != null }.distinctUntilChanged(),
+                        sessionBus.state.map { it.activeGame != null || it.activeExternalAppPackage != null }.distinctUntilChanged(),
                     ) { xrState, enabled, hasActiveGame ->
                         Triple(resolveEffectiveWornState(xrState, enabled), hasActiveGame, enabled)
                     }.distinctUntilChanged().collectLatest { (desiredWorn, hasActiveGame, _) ->
                         if (hasActiveGame) return@collectLatest
                         if (desiredWorn == sessionBus.state.value.isGlassesWornDebounced) return@collectLatest
                         delay(resolveWearDebounceDelayMs(desiredWorn))
-                        if (sessionBus.state.value.activeGame == null) {
+                        if (sessionBus.state.value.activeGame == null && sessionBus.state.value.activeExternalAppPackage == null) {
                             sessionBus.updateState { it.copy(isGlassesWornDebounced = desiredWorn) }
                         }
                     }
                 }
             displaySyncJob = launchDisplaySyncJob()
+            mediaPlaybackJob = scope.observeJellyfinPlayback2dOverride(jellyfinPlaybackStore, ::setMediaPlayback2dOverride)
         }
 
         private fun launchDisplaySyncJob(): Job =
             scope.launch {
                 combine(
                     sessionBus.state.map {
-                        Triple(it.isExternalDisplaySbsWide, it.activeGame != null, it.activeExternalDisplayId != null)
+                        Triple(
+                            it.isExternalDisplaySbsWide,
+                            it.activeGame != null || it.activeExternalAppPackage != null,
+                            it.activeExternalDisplayId != null,
+                        )
                     },
                     bridge.xrState.map { it?.isConnected == true },
                 ) { displayInfo, xrConnected -> displayInfo to xrConnected }
@@ -234,29 +247,35 @@ class XrSessionController
             scope.launch {
                 val prefs = themePackRepository.observePreferences().first()
                 val bus = sessionBus.state.value
-                val shouldEnable =
-                    XrLaunchPolicy.shouldAutoEnable3dSbsOnConnect(
-                        wasConnected = false,
-                        isConnected = true,
+                if (bus.activeGame != null || bus.activeExternalAppPackage != null) return@launch
+                val commands =
+                    resolveConnectDefaultCommands(
                         default3dSbsOnConnect = prefs.xrDefault3dSbsOnConnect,
                         ultraWideEnabled = prefs.xrUltraWideModeEnabled,
-                        hasActiveGame = bus.activeGame != null,
-                        isAlreadySbsWide = bus.isExternalDisplaySbsWide,
-                        pluginAlreadySbs = state?.is3dSbsActive == true,
+                        currentXrState = state,
+                        isExternalDisplaySbsWide = bus.isExternalDisplaySbsWide,
                     )
-                if (!shouldEnable) return@launch
-                sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
-                bridge.sendXrCommand(
-                    XrCommandDto(
-                        type = XrCommandDto.SET_ASPECT_MODE,
-                        stringValue = XrDisplayAspectMode.STANDARD.name,
-                    ),
-                )
-                val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = true))
-                if (result.ok) {
-                    sessionBus.updateState { it.copy(isSession3dSbsActive = true) }
-                } else {
-                    sbsSwitchPendingUntilMs = 0L
+                if (commands.isEmpty()) return@launch
+                if (commands.any { it.isDisplayModeSwitchCommand() }) {
+                    modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
+                }
+                val enablesSbs = commands.any { it.type == XrCommandDto.SET_3D_SBS && it.boolValue == true }
+                if (enablesSbs) {
+                    sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
+                }
+                var sbsOk = true
+                for (cmd in commands) {
+                    val result = bridge.sendXrCommand(cmd)
+                    if (cmd.type == XrCommandDto.SET_3D_SBS && !result.ok) {
+                        sbsOk = false
+                    }
+                }
+                if (enablesSbs) {
+                    if (sbsOk) {
+                        sessionBus.updateState { it.copy(isSession3dSbsActive = true) }
+                    } else {
+                        sbsSwitchPendingUntilMs = 0L
+                    }
                 }
             }
         }
@@ -272,8 +291,12 @@ class XrSessionController
             depthPrefJob = null
             displaySyncJob?.cancel()
             displaySyncJob = null
+            mediaPlaybackJob?.cancel()
+            mediaPlaybackJob = null
             wasXrConnected = false
             sbsSwitchPendingUntilMs = 0L
+            modeSwitchGraceUntilMs = 0L
+            savedDisplayModeBeforeExternal = null
             mediaPlaybackPausedSbs = false
         }
 
@@ -336,6 +359,9 @@ class XrSessionController
 
         fun sendCommand(command: XrCommandDto) {
             scope.launch {
+                if (command.isDisplayModeSwitchCommand()) {
+                    modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
+                }
                 if (command.type == XrCommandDto.SET_3D_SBS) {
                     if (command.boolValue == true) {
                         sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
@@ -361,6 +387,7 @@ class XrSessionController
 
         fun setUltraWide(enabled: Boolean) {
             scope.launch {
+                modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
                 themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = enabled) }
                 if (enabled) {
                     sbsSwitchPendingUntilMs = 0L
@@ -411,12 +438,24 @@ class XrSessionController
             }
         }
 
-        suspend fun prepareSbsBeforeLaunch(target3dSbs: Boolean) {
+        suspend fun prepareSbsBeforeLaunch(
+            target3dSbs: Boolean,
+            markSessionActive: Boolean = false,
+        ) {
             val xrConnected = bridge.xrState.value?.isConnected == true
             val busState = sessionBus.state.value
             val pluginSbs = bridge.xrState.value?.is3dSbsActive == true
-            if (launcherSbsBeforeGame == null) {
-                launcherSbsBeforeGame = busState.isExternalDisplaySbsWide || pluginSbs
+            if (markSessionActive && xrConnected) {
+                sessionActive = true
+            }
+            if (savedDisplayModeBeforeExternal == null) {
+                val prefs = themePackRepository.observePreferences().first()
+                savedDisplayModeBeforeExternal =
+                    captureXrDisplayModeSnapshot(
+                        xrState = bridge.xrState.value,
+                        isExternalDisplaySbsWide = busState.isExternalDisplaySbsWide,
+                        ultraWidePrefEnabled = prefs.xrUltraWideModeEnabled,
+                    )
             }
             val needsSwitch =
                 resolveSbsLaunchSwitchNeeded(
@@ -426,6 +465,7 @@ class XrSessionController
                     target3dSbs = target3dSbs,
                 )
             if (!needsSwitch) return
+            modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
             if (target3dSbs) {
                 sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
                 themePackRepository.updatePreferences { it.copy(xrUltraWideModeEnabled = false) }
@@ -452,42 +492,47 @@ class XrSessionController
             ultraWideRequested: Boolean,
         ) {
             sessionActive = true
-            if (launcherSbsBeforeGame == null) {
-                launcherSbsBeforeGame =
-                    sessionBus.state.value.isExternalDisplaySbsWide ||
-                    (bridge.xrState.value?.is3dSbsActive == true)
+            if (savedDisplayModeBeforeExternal == null) {
+                savedDisplayModeBeforeExternal =
+                    captureXrDisplayModeSnapshot(
+                        xrState = bridge.xrState.value,
+                        isExternalDisplaySbsWide = sessionBus.state.value.isExternalDisplaySbsWide,
+                        ultraWidePrefEnabled = ultraWideRequested,
+                    )
             }
             bridge.onGameLaunched(game, targetPackage, launchIn3dSbs, ultraWideRequested)
         }
 
-        /** Reverts 3D SBS to 2D 1200p and notifies plugins when an XR-aware session ends. */
+        /** Restores the pre-launch XR display mode snapshot and notifies plugins when an XR-aware session ends. */
         fun onGameExited() {
             if (!sessionActive) return
             sessionActive = false
-            val savedLauncherSbs = launcherSbsBeforeGame
-            launcherSbsBeforeGame = null
+            val snapshot = savedDisplayModeBeforeExternal
+            savedDisplayModeBeforeExternal = null
             bridge.onGameExited()
-            val restoreTarget =
-                resolveSbsExitRestoreTarget(
-                    savedLauncherSbs = savedLauncherSbs,
+            if (snapshot == null) return
+            val commands =
+                resolveRestoreCommands(
+                    snapshot = snapshot,
+                    currentXrState = bridge.xrState.value,
                     isExternalDisplaySbsWide = sessionBus.state.value.isExternalDisplaySbsWide,
-                    pluginReportedSbsActive = bridge.xrState.value?.is3dSbsActive == true,
                 )
-            if (restoreTarget != null) {
-                scope.launch {
-                    sbsSwitchPendingUntilMs =
-                        if (restoreTarget) System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS else 0L
-                    if (restoreTarget) {
-                        bridge.sendXrCommand(
-                            XrCommandDto(type = XrCommandDto.SET_ASPECT_MODE, stringValue = XrDisplayAspectMode.STANDARD.name),
-                        )
-                    }
-                    val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = restoreTarget))
-                    if (result.ok) {
-                        sessionBus.updateState { it.copy(isSession3dSbsActive = restoreTarget) }
-                    } else if (restoreTarget) {
-                        sbsSwitchPendingUntilMs = 0L
-                    }
+            if (commands.isEmpty()) return
+            scope.launch {
+                if (commands.any { it.isDisplayModeSwitchCommand() }) {
+                    modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
+                }
+                sbsSwitchPendingUntilMs =
+                    if (snapshot.is3dSbs) System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS else 0L
+                var sbsOk = true
+                for (cmd in commands) {
+                    val result = bridge.sendXrCommand(cmd)
+                    if (cmd.type == XrCommandDto.SET_3D_SBS && !result.ok) sbsOk = false
+                }
+                if (sbsOk) {
+                    sessionBus.updateState { it.copy(isSession3dSbsActive = snapshot.is3dSbs) }
+                } else if (snapshot.is3dSbs) {
+                    sbsSwitchPendingUntilMs = 0L
                 }
             }
         }
@@ -497,7 +542,16 @@ class XrSessionController
                 val xrConnected = bridge.xrState.value?.isConnected == true
                 if (!xrConnected || !sessionBus.state.value.isSession3dSbsActive || mediaPlaybackPausedSbs) return
                 mediaPlaybackPausedSbs = true
+                if (savedDisplayModeBeforeExternal == null) {
+                    savedDisplayModeBeforeExternal =
+                        captureXrDisplayModeSnapshot(
+                            xrState = bridge.xrState.value,
+                            isExternalDisplaySbsWide = sessionBus.state.value.isExternalDisplaySbsWide,
+                            ultraWidePrefEnabled = false,
+                        )
+                }
                 sbsSwitchPendingUntilMs = 0L
+                modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
                 scope.launch {
                     val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = false))
                     if (result.ok) {
@@ -507,15 +561,32 @@ class XrSessionController
             } else {
                 if (!mediaPlaybackPausedSbs) return
                 mediaPlaybackPausedSbs = false
-                sbsSwitchPendingUntilMs = System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS
-                scope.launch {
-                    bridge.sendXrCommand(
-                        XrCommandDto(type = XrCommandDto.SET_ASPECT_MODE, stringValue = XrDisplayAspectMode.STANDARD.name),
+                val snapshot =
+                    savedDisplayModeBeforeExternal ?: captureXrDisplayModeSnapshot(
+                        xrState = bridge.xrState.value,
+                        isExternalDisplaySbsWide = true,
+                        ultraWidePrefEnabled = false,
                     )
-                    val result = bridge.sendXrCommand(XrCommandDto(type = XrCommandDto.SET_3D_SBS, boolValue = true))
-                    if (result.ok) {
-                        sessionBus.updateState { it.copy(isSession3dSbsActive = true) }
-                    } else {
+                savedDisplayModeBeforeExternal = null
+                val commands =
+                    resolveRestoreCommands(
+                        snapshot = snapshot,
+                        currentXrState = bridge.xrState.value,
+                        isExternalDisplaySbsWide = sessionBus.state.value.isExternalDisplaySbsWide,
+                    )
+                if (commands.isEmpty()) return
+                modeSwitchGraceUntilMs = System.currentTimeMillis() + EXTERNAL_DISCONNECT_MODE_SWITCH_GRACE_MS
+                sbsSwitchPendingUntilMs =
+                    if (snapshot.is3dSbs) System.currentTimeMillis() + SBS_MODE_SWITCH_TIMEOUT_MS else 0L
+                scope.launch {
+                    var sbsOk = true
+                    for (cmd in commands) {
+                        val result = bridge.sendXrCommand(cmd)
+                        if (cmd.type == XrCommandDto.SET_3D_SBS && !result.ok) sbsOk = false
+                    }
+                    if (sbsOk) {
+                        sessionBus.updateState { it.copy(isSession3dSbsActive = snapshot.is3dSbs) }
+                    } else if (snapshot.is3dSbs) {
                         sbsSwitchPendingUntilMs = 0L
                     }
                 }

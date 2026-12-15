@@ -160,6 +160,8 @@ class ShizukuAdapter
             path: String,
             bytes: ByteArray,
         ): Boolean = if (!isAvailable()) false else fileClient.writeBytesAtomically(path, bytes)
+
+        fun queryResumedActivities(): String = if (!isAvailable()) "" else fileClient.queryResumedActivities()
     }
 
 @Singleton

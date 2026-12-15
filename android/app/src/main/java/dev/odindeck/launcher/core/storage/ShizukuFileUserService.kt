@@ -4,7 +4,11 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import androidx.annotation.Keep
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
+
+private const val DUMPSYS_TIMEOUT_MS = 2_000L
+private const val MAX_RESUMED_DUMP_BYTES = 8 * 1024
 
 /**
  * Remote Shizuku UserService executing file I/O in Shizuku's privileged uid=2000 (shell) process.
@@ -62,4 +66,25 @@ class ShizukuFileUserService() : IShizukuFileService.Stub() {
             val target = File(path)
             if (target.exists()) target.deleteRecursively() else true
         }.getOrDefault(false)
+
+    override fun queryResumedActivities(): String =
+        runCatching {
+            val process = ProcessBuilder("dumpsys", "activity", "activities").redirectErrorStream(true).start()
+            try {
+                val output = StringBuilder()
+                process.inputStream.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        if (line.contains("ResumedActivity") || line.contains("topResumedActivity")) {
+                            if (output.length + line.length + 1 > MAX_RESUMED_DUMP_BYTES) break
+                            if (output.isNotEmpty()) output.append('\n')
+                            output.append(line)
+                        }
+                    }
+                }
+                process.waitFor(DUMPSYS_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                output.toString()
+            } finally {
+                process.destroyForcibly()
+            }
+        }.getOrDefault("")
 }

@@ -61,6 +61,7 @@ internal fun shouldFinishExternalMainActivity(
 ): Boolean =
     !autoRouteEnabled ||
         state.activeGame != null ||
+        state.activeExternalAppPackage != null ||
         state.activeExternalDisplayId == null ||
         state.activeExternalDisplayId != hostedDisplayId ||
         !state.isGlassesWornDebounced

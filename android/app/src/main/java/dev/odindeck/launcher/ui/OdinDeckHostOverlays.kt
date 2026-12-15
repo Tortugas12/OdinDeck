@@ -354,7 +354,16 @@ internal fun buildHostSettingsActions(
         onTestPcConnection = settingsVm::testPcStreamingConnection,
         onLaunchStreamingService = { service ->
             val onBanner: (String, Boolean) -> Unit = { msg, err -> settingsVm.emitBanner(msg, err) }
-            deps.streamingServicesViewModel.launchService(service, deps.onLaunchIntent, onBanner)
+            deps.streamingServicesViewModel.launchService(
+                service = service,
+                onLaunchIntent = { intent ->
+                    companion.externalLaunchCoordinator.launchExternalApp(
+                        intent = intent,
+                        targetPackage = intent.component?.packageName ?: intent.`package`,
+                    )
+                },
+                onBanner = onBanner,
+            )
         },
         onOpenUsbAnywhere = { launcherVm.launchUsbAnywhere(deps.onLaunchIntent) },
         onConnectTailscale = { settingsVm.manageTailscale("connect", deps.onLaunchIntent) },
