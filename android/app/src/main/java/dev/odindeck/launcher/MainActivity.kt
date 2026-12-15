@@ -4,13 +4,17 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.app.role.RoleManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -32,6 +36,7 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.core.display.ExternalHomeDoublePressTracker
 import dev.odindeck.launcher.core.display.shouldPreserveExternalSessionOnHomeIntent
 import dev.odindeck.launcher.core.display.verifyExternalGameStillActive
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -108,6 +113,18 @@ class MainActivity : ComponentActivity() {
     private var swapNintendoButtons: Boolean = false
     private var lastExternalRefocusMs: Long = 0L
     private var pendingSystemIconTarget: Pair<String, String>? = null
+    private val externalHomeDoublePressTracker = ExternalHomeDoublePressTracker()
+    private val homeKeyReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?,
+            ) {
+                if (intent?.getStringExtra("reason") == "homekey") {
+                    handleHomeKeyPress(source = "close_system_dialogs")
+                }
+            }
+        }
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* OS state updated */ }
@@ -201,6 +218,14 @@ class MainActivity : ComponentActivity() {
         companionRuntime.externalPluginBridge.start()
         companionRuntime.orchestrator.attachHostActivity(this)
         registerPresentationFactories()
+        @Suppress("DEPRECATION")
+        val closeSystemDialogsFilter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        ContextCompat.registerReceiver(
+            this,
+            homeKeyReceiver,
+            closeSystemDialogsFilter,
+            ContextCompat.RECEIVER_EXPORTED,
+        )
 
         lifecycleScope.launch {
             val rawCadence = themePackRepository.observePreferences().first().gpuDriverUpdateCadence
@@ -404,6 +429,7 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(homeKeyReceiver) }
         companionRuntime.orchestrator.detachHostActivity(this)
         companionRuntime.orchestrator.stop()
         companionRuntime.externalPluginBridge.stop()
@@ -430,15 +456,29 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            val snapshot = companionRuntime.sessionBus.state.value
-            if (shouldPreserveExternalSessionOnHomeIntent(snapshot)) {
-                companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
-                return
-            }
-            if (snapshot.isInGameOnExternalDisplay) {
+            handleHomeKeyPress(source = "new_intent")
+        }
+    }
+
+    private fun handleHomeKeyPress(source: String) {
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (shouldPreserveExternalSessionOnHomeIntent(snapshot)) {
+            companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
+            externalHomeDoublePressTracker.reset()
+            return
+        }
+        if (snapshot.isInGameOnExternalDisplay) {
+            val triggered = externalHomeDoublePressTracker.onHomePress(SystemClock.elapsedRealtime())
+            Log.d("OdinDeckDisplay", "Home key ($source) during external session triggered=$triggered")
+            if (triggered) {
                 companionRuntime.orchestrator.endExternalDisplaySession()
                 resumeEvents.tryEmit(System.currentTimeMillis())
+                gamepadActions.tryEmit(GamepadAction.GO_HOME)
             }
+            return
+        }
+        externalHomeDoublePressTracker.reset()
+        if (source == "new_intent") {
             gamepadActions.tryEmit(GamepadAction.GO_HOME)
         }
     }

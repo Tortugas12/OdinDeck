@@ -6,6 +6,31 @@ import android.view.Display
 
 internal const val EXTERNAL_MAIN_ATTACH_TIMEOUT_MS = 700L
 internal const val EXTERNAL_MAIN_MAX_ATTACH_RETRIES = 1
+internal const val EXTERNAL_HOME_PRESS_DEDUPE_MS = 120L
+internal const val EXTERNAL_HOME_DOUBLE_PRESS_WINDOW_MS = 1_500L
+
+internal class ExternalHomeDoublePressTracker {
+    private var lastPressMs: Long = 0L
+
+    fun onHomePress(nowMs: Long): Boolean {
+        if (lastPressMs > 0L) {
+            val elapsed = nowMs - lastPressMs
+            if (elapsed in 0L until EXTERNAL_HOME_PRESS_DEDUPE_MS) {
+                return false
+            }
+            if (elapsed in EXTERNAL_HOME_PRESS_DEDUPE_MS..EXTERNAL_HOME_DOUBLE_PRESS_WINDOW_MS) {
+                lastPressMs = 0L
+                return true
+            }
+        }
+        lastPressMs = nowMs
+        return false
+    }
+
+    fun reset() {
+        lastPressMs = 0L
+    }
+}
 
 internal const val EXTERNAL_MAIN_LAUNCH_FLAGS: Int =
     Intent.FLAG_ACTIVITY_NEW_TASK or

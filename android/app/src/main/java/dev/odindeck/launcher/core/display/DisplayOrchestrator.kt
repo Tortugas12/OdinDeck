@@ -76,9 +76,9 @@ internal fun launchExternalGameExitWatcher(
         delay(EXTERNAL_GAME_WATCHER_GRACE_MS)
         val elevatedReady =
             withContext(Dispatchers.IO) {
-                (orchestrator.latestPrefs.allowRootSaves && orchestrator.rootAdapter.isAvailable()) ||
-                    (orchestrator.latestPrefs.allowShizukuSaves && orchestrator.shizukuAdapter.isAvailable())
+                orchestrator.rootAdapter.isAvailable() || orchestrator.shizukuAdapter.isAvailable()
             }
+        Log.d(TAG_DISPLAY, "exitWatcher start pkg=$expectedPackage elevatedReady=$elevatedReady")
         if (!elevatedReady) return@launch
         var consecutiveMisses = 0
         while (true) {
@@ -89,15 +89,13 @@ internal fun launchExternalGameExitWatcher(
             }
             val dump =
                 queryVisibleWindowDump(
-                    allowRootSaves = orchestrator.latestPrefs.allowRootSaves,
                     rootAdapter = orchestrator.rootAdapter,
-                    allowShizukuSaves = orchestrator.latestPrefs.allowShizukuSaves,
                     shizukuAdapter = orchestrator.shizukuAdapter,
                 )
             consecutiveMisses =
                 if (isPackageResumedInActivityDump(dump, expectedPackage)) 0 else consecutiveMisses + 1
             if (shouldEndExternalGameOnConsecutiveMisses(consecutiveMisses)) {
-                Log.d(TAG_DISPLAY, "exitWatcher ending session package=$expectedPackage misses=$consecutiveMisses")
+                Log.d(TAG_DISPLAY, "exitWatcher exit detected pkg=$expectedPackage misses=$consecutiveMisses")
                 onExitDetected()
                 return@launch
             }
@@ -105,19 +103,17 @@ internal fun launchExternalGameExitWatcher(
         }
     }
 
-private suspend fun queryVisibleWindowDump(
-    allowRootSaves: Boolean,
+internal suspend fun queryVisibleWindowDump(
     rootAdapter: RootLibsuAdapter,
-    allowShizukuSaves: Boolean,
     shizukuAdapter: ShizukuAdapter,
 ): String =
     withContext(Dispatchers.IO) {
         when {
-            allowRootSaves && rootAdapter.isAvailable() -> {
+            rootAdapter.isAvailable() -> {
                 val result = Shell.cmd(EXTERNAL_WINDOW_DUMP_CMD).exec()
                 if (result.isSuccess) result.out.joinToString("\n") else ""
             }
-            allowShizukuSaves && shizukuAdapter.isAvailable() -> shizukuAdapter.queryResumedActivities()
+            shizukuAdapter.isAvailable() -> shizukuAdapter.queryResumedActivities()
             else -> ""
         }
     }
@@ -737,9 +733,7 @@ fun DisplayOrchestrator.verifyExternalGameStillActive(onStillActive: () -> Unit)
     scope.launch {
         val dump =
             queryVisibleWindowDump(
-                allowRootSaves = latestPrefs.allowRootSaves,
                 rootAdapter = rootAdapter,
-                allowShizukuSaves = latestPrefs.allowShizukuSaves,
                 shizukuAdapter = shizukuAdapter,
             )
         if (!isPackageResumedInActivityDump(dump, expectedPkg)) {
