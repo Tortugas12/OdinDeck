@@ -148,7 +148,7 @@ class LauncherViewModel
                         -> companionRuntime.pcInputDispatcher.dispatchCommand(viewModelScope, cmd) { postBanner(it, true) }
                         CompanionCommand.WakePc -> wakePcHost()
                         CompanionCommand.ReturnToLauncher -> {
-                            companionRuntime.orchestrator.endExternalDisplaySession()
+                            companionRuntime.orchestrator.endExternalDisplaySession(closeExternalApp = true)
                             _companionEffects.tryEmit(CompanionHostEffect.ReturnToLauncher)
                         }
                         CompanionCommand.ToggleBlackout -> companionRuntime.orchestrator.toggleBlackout()

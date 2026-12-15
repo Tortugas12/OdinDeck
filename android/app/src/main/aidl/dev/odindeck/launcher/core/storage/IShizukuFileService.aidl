@@ -10,4 +10,5 @@ interface IShizukuFileService {
     boolean writeFromFdAtomically(String destPath, in ParcelFileDescriptor inputFd) = 4;
     boolean deleteRecursively(String path) = 5;
     String queryResumedActivities() = 6;
+    boolean forceStopPackage(String packageName) = 7;
 }

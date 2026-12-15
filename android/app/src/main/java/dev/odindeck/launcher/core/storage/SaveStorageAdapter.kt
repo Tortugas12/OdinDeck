@@ -162,6 +162,8 @@ class ShizukuAdapter
         ): Boolean = if (!isAvailable()) false else fileClient.writeBytesAtomically(path, bytes)
 
         fun queryResumedActivities(): String = if (!isAvailable()) "" else fileClient.queryResumedActivities()
+
+        fun forceStopPackage(packageName: String): Boolean = if (!isAvailable()) false else fileClient.forceStopPackage(packageName)
     }
 
 @Singleton

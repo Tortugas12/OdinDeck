@@ -69,6 +69,9 @@ class ShizukuFileServiceClient
 
         fun queryResumedActivities(): String = runCatching { ensureService()?.queryResumedActivities().orEmpty() }.getOrDefault("")
 
+        fun forceStopPackage(packageName: String): Boolean =
+            runCatching { ensureService()?.forceStopPackage(packageName) == true }.getOrDefault(false)
+
         private fun ensureService(): IShizukuFileService? {
             val existing = boundService?.takeIf { it.asBinder().isBinderAlive }
             if (existing != null) return existing

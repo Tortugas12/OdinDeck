@@ -471,7 +471,7 @@ class MainActivity : ComponentActivity() {
             val triggered = externalHomeDoublePressTracker.onHomePress(SystemClock.elapsedRealtime())
             Log.d("OdinDeckDisplay", "Home key ($source) during external session triggered=$triggered")
             if (triggered) {
-                companionRuntime.orchestrator.endExternalDisplaySession()
+                companionRuntime.orchestrator.endExternalDisplaySession(closeExternalApp = true)
                 resumeEvents.tryEmit(System.currentTimeMillis())
                 gamepadActions.tryEmit(GamepadAction.GO_HOME)
             }

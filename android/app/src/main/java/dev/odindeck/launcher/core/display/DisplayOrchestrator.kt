@@ -193,6 +193,8 @@ class DisplayOrchestrator
         private var prefsJob: Job? = null
         private var wearSyncJob: Job? = null
         internal var externalGameExitWatcherJob: Job? = null
+        private var userExitJob: Job? = null
+        private var defaultDisplayResurfaceJob: Job? = null
         private val disconnectGrace = ExternalDisconnectGraceController(scope, xrSession)
         internal var latestPrefs: LauncherPreferences = LauncherPreferences()
         private val companionSurface = CompanionSurfaceHost(context)
@@ -313,6 +315,10 @@ class DisplayOrchestrator
             wearSyncJob = null
             externalGameExitWatcherJob?.cancel()
             externalGameExitWatcherJob = null
+            userExitJob?.cancel()
+            userExitJob = null
+            defaultDisplayResurfaceJob?.cancel()
+            defaultDisplayResurfaceJob = null
             disconnectGrace.cancel()
             companionSurface.stop()
             externalMainHost.stop()
@@ -419,6 +425,10 @@ class DisplayOrchestrator
                 "enterInGameMode targetPackage=$targetPackage " +
                     "targetDisplayId=${sessionBus.state.value.activeExternalDisplayId} launchIn3dSbs=$launchIn3dSbs",
             )
+            userExitJob?.cancel()
+            userExitJob = null
+            defaultDisplayResurfaceJob?.cancel()
+            defaultDisplayResurfaceJob = null
             xrSession.onGameLaunched(game, targetPackage, launchIn3dSbs, latestPrefs.xrUltraWideModeEnabled)
             val companionId = sessionBus.state.value.activeCompanionDisplayId
             if (companionId == null && sessionBus.state.value.activeExternalDisplayId == null) return
@@ -443,7 +453,7 @@ class DisplayOrchestrator
                             sessionBus = sessionBus,
                             expectedPackage = targetPackage,
                             orchestrator = this,
-                            onExitDetected = ::endExternalDisplaySession,
+                            onExitDetected = { endExternalDisplaySession() },
                         )
                     } else {
                         null
@@ -535,14 +545,62 @@ class DisplayOrchestrator
             scope.launch { refreshDisplays() }
         }
 
-        fun endExternalDisplaySession() {
+        fun endExternalDisplaySession(closeExternalApp: Boolean = false) {
             val snapshot = sessionBus.state.value
+            val targetPackage = snapshot.activeEmulatorPackage ?: snapshot.activeExternalAppPackage
+            val targetDisplayId = snapshot.activeExternalDisplayId
             Log.d(
                 TAG_DISPLAY,
-                "endExternalDisplaySession targetPackage=${snapshot.activeEmulatorPackage ?: snapshot.activeExternalAppPackage} " +
-                    "targetDisplayId=${snapshot.activeExternalDisplayId}",
+                "endExternalDisplaySession closeExternalApp=$closeExternalApp " +
+                    "targetPackage=$targetPackage targetDisplayId=$targetDisplayId",
             )
-            returnToBrowsingMode(forceEndExternalSession = true)
+            if (!closeExternalApp) {
+                returnToBrowsingMode(forceEndExternalSession = true)
+                return
+            }
+            if (userExitJob?.isActive == true) return
+            val expectSbsSwitch =
+                snapshot.isExternalDisplaySbsWide ||
+                    snapshot.xrState?.is3dSbsActive == true ||
+                    !snapshot.isSession3dSbsActive
+            externalGameExitWatcherJob?.cancel()
+            externalGameExitWatcherJob = null
+            userExitJob =
+                scope.launch {
+                    if (targetDisplayId != null) {
+                        bringExternalMainToFrontForStop(context, targetDisplayId)
+                    }
+                    val canForceStop =
+                        isSafeForceStopPackage(targetPackage, launcherPackageName) &&
+                            withContext(Dispatchers.IO) {
+                                rootAdapter.isAvailable() || shizukuAdapter.isAvailable()
+                            }
+                    var forceStopped = false
+                    if (canForceStop) {
+                        delay(EXTERNAL_APP_STOP_GRACE_MS)
+                        forceStopped =
+                            forceStopExternalPackage(
+                                packageName = targetPackage,
+                                launcherPackageName = launcherPackageName,
+                                rootAdapter = rootAdapter,
+                                shizukuAdapter = shizukuAdapter,
+                            )
+                        Log.d(TAG_DISPLAY, "endExternalDisplaySession forceStop pkg=$targetPackage ok=$forceStopped")
+                    }
+                    returnToBrowsingMode(forceEndExternalSession = true)
+                    if (!forceStopped || expectSbsSwitch) {
+                        defaultDisplayResurfaceJob?.cancel()
+                        defaultDisplayResurfaceJob =
+                            scheduleDefaultDisplayResurface(
+                                scope = scope,
+                                shouldResurface = {
+                                    !sessionBus.state.value.isInGameOnExternalDisplay &&
+                                        !xrSession.isLaunchPreparationInProgress
+                                },
+                                resurface = { bringMainActivityToFrontOnDefaultDisplay(context) },
+                            )
+                    }
+                }
         }
 
         fun toggleBlackout() {

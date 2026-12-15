@@ -27,6 +27,7 @@ import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
+import dev.odindeck.launcher.core.display.EXTRA_EXIT_STOP_SURFACE
 import dev.odindeck.launcher.core.display.isValidExternalHostedDisplayId
 import dev.odindeck.launcher.core.display.onExternalMainActivityAttached
 import dev.odindeck.launcher.core.display.onExternalMainActivityDetached
@@ -59,10 +60,10 @@ internal fun shouldFinishExternalMainActivity(
     state: CompanionDisplayState,
     hostedDisplayId: Int,
     autoRouteEnabled: Boolean,
+    allowWhileInGame: Boolean = false,
 ): Boolean =
     !autoRouteEnabled ||
-        state.activeGame != null ||
-        state.activeExternalAppPackage != null ||
+        (!allowWhileInGame && (state.activeGame != null || state.activeExternalAppPackage != null)) ||
         state.activeExternalDisplayId == null ||
         state.activeExternalDisplayId != hostedDisplayId ||
         !state.isGlassesWornDebounced
@@ -97,6 +98,7 @@ class ExternalMainActivity : ComponentActivity() {
     private var autoRouteEnabled: Boolean = true
     private var hostedDisplayId: Int = Display.DEFAULT_DISPLAY
     private var didAttachToExternalDisplay: Boolean = false
+    private var isExitStopSurface: Boolean = false
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
     private val pickRomFolderLauncher =
@@ -138,6 +140,7 @@ class ExternalMainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isExitStopSurface = intent?.getBooleanExtra(EXTRA_EXIT_STOP_SURFACE, false) == true
         hostedDisplayId = currentDisplayId()
         val expectedExternalId = companionRuntime.sessionBus.state.value.activeExternalDisplayId
         if (!isValidExternalHostedDisplayId(hostedDisplayId, expectedExternalId)) {
@@ -151,28 +154,7 @@ class ExternalMainActivity : ComponentActivity() {
         launcherViewModel.bindCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         companionRuntime.orchestrator.onExternalMainActivityAttached(hostedDisplayId, this)
-
-        lifecycleScope.launch {
-            themePackRepository.observePreferences().collect { prefs ->
-                swapNintendoButtons = prefs.swapNintendoButtons
-                autoRouteEnabled = prefs.externalDisplayAutoRoute
-                if (shouldFinishExternalMainActivity(companionRuntime.sessionBus.state.value, hostedDisplayId, autoRouteEnabled)) {
-                    finishSafely()
-                }
-            }
-        }
-        lifecycleScope.launch {
-            companionRuntime.sessionBus.state.collect { state ->
-                if (state.isInGameOnExternalDisplay) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-                if (shouldFinishExternalMainActivity(state, hostedDisplayId, autoRouteEnabled)) {
-                    finishSafely()
-                }
-            }
-        }
+        observeSessionFinishGuards()
 
         val sessionBus = companionRuntime.sessionBus
         val initialSbsSlice =
@@ -305,6 +287,47 @@ class ExternalMainActivity : ComponentActivity() {
             focusRecoveryEvents.tryEmit(Unit)
         }
         return super.dispatchGenericMotionEvent(ev)
+    }
+
+    private fun observeSessionFinishGuards() {
+        lifecycleScope.launch {
+            themePackRepository.observePreferences().collect { prefs ->
+                swapNintendoButtons = prefs.swapNintendoButtons
+                autoRouteEnabled = prefs.externalDisplayAutoRoute
+                if (
+                    shouldFinishExternalMainActivity(
+                        companionRuntime.sessionBus.state.value,
+                        hostedDisplayId,
+                        autoRouteEnabled,
+                        allowWhileInGame = isExitStopSurface,
+                    )
+                ) {
+                    finishSafely()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            companionRuntime.sessionBus.state.collect { state ->
+                if (state.activeGame == null && state.activeExternalAppPackage == null) {
+                    isExitStopSurface = false
+                }
+                if (state.isInGameOnExternalDisplay) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                if (
+                    shouldFinishExternalMainActivity(
+                        state,
+                        hostedDisplayId,
+                        autoRouteEnabled,
+                        allowWhileInGame = isExitStopSurface,
+                    )
+                ) {
+                    finishSafely()
+                }
+            }
+        }
     }
 
     private fun launchExternalIntentSafely(intent: Intent) {

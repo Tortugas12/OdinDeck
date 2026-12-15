@@ -60,7 +60,7 @@ class ArtemisLauncher
         ): Intent =
             Intent(Intent.ACTION_MAIN).apply {
                 component = ComponentName(artemisPackage, TRAMPOLINE_CLASS)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(TRAMPOLINE_LAUNCH_FLAGS)
                 putExtra(EXTRA_UUID, target.hostUuid)
                 putExtra(EXTRA_NAME, target.hostName)
                 if (!target.appUuid.isNullOrBlank()) {
@@ -219,6 +219,7 @@ class ArtemisLauncher
                     "com.limelight.noirdebug",
                 )
             const val TRAMPOLINE_CLASS = "com.limelight.ShortcutTrampoline"
+            const val TRAMPOLINE_LAUNCH_FLAGS = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             const val EXTRA_UUID = "UUID"
             const val EXTRA_NAME = "Name"
             const val EXTRA_APP_UUID = "AppUUID"

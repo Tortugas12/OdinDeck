@@ -9,6 +9,9 @@ import kotlin.system.exitProcess
 
 private const val DUMPSYS_TIMEOUT_MS = 2_000L
 private const val MAX_RESUMED_DUMP_BYTES = 8 * 1024
+private val SAFE_PKG_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")
+private val PROTECTED_SHIZUKU_PREFIXES = listOf("dev.odindeck.", "com.odin.")
+private val PROTECTED_SHIZUKU_EXACT_PACKAGES = setOf("android", "com.android.systemui", "com.android.settings")
 
 /**
  * Remote Shizuku UserService executing file I/O in Shizuku's privileged uid=2000 (shell) process.
@@ -87,4 +90,20 @@ class ShizukuFileUserService() : IShizukuFileService.Stub() {
                 process.destroyForcibly()
             }
         }.getOrDefault("")
+
+    override fun forceStopPackage(packageName: String?): Boolean {
+        val pkg = packageName?.trim().orEmpty()
+        val isProtected =
+            pkg in PROTECTED_SHIZUKU_EXACT_PACKAGES ||
+                PROTECTED_SHIZUKU_PREFIXES.any { pkg.startsWith(it) }
+        if (!SAFE_PKG_REGEX.matches(pkg) || isProtected) return false
+        return runCatching {
+            val process = ProcessBuilder("am", "force-stop", pkg).redirectErrorStream(true).start()
+            try {
+                process.waitFor(DUMPSYS_TIMEOUT_MS, TimeUnit.MILLISECONDS) && process.exitValue() == 0
+            } finally {
+                process.destroyForcibly()
+            }
+        }.getOrDefault(false)
+    }
 }
