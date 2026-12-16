@@ -46,7 +46,6 @@ import javax.inject.Singleton
 
 private const val TAG_DISPLAY = "OdinDeckDisplay"
 private const val LAUNCH_COOLDOWN_MS = 1_500L
-internal const val COMPANION_IN_GAME_ATTACH_DELAY_MS = 250L
 internal const val EXTERNAL_GAME_WATCHER_GRACE_MS = 3_000L
 internal const val EXTERNAL_GAME_WATCHER_POLL_MS = 350L
 internal const val EXTERNAL_GAME_EXIT_MISS_THRESHOLD = 2
@@ -463,9 +462,7 @@ class DisplayOrchestrator
                 companionSurface.stop()
                 return
             }
-            val deferCompanionAttach = sessionBus.state.value.activeExternalDisplayId == null
             scope.launch {
-                if (deferCompanionAttach) delay(COMPANION_IN_GAME_ATTACH_DELAY_MS)
                 val display = displayManager?.getDisplay(companionId) ?: return@launch
                 val snapshot = sessionBus.state.value
                 if (snapshot.activeGame == null || snapshot.yieldReason != null) return@launch
