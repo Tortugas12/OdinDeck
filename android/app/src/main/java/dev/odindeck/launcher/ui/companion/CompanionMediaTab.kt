@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.companion
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,7 +40,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -60,11 +63,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.media.CompanionMediaController
+import dev.odindeck.launcher.core.media.MEDIA_PROGRESS_TICK_MS
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.media.MediaTrackSession
 import dev.odindeck.launcher.core.media.PinnedMediaApp
+import dev.odindeck.launcher.core.media.resolveLiveMediaPositionMs
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
@@ -212,6 +218,22 @@ private fun ActiveMediaNowPlayingCard(
     onSeek: (Long) -> Unit,
 ) {
     val bmp = remember(session.artworkBitmap) { session.artworkBitmap?.asImageBitmap() }
+    var livePosMs by remember(session.packageName, session.title) {
+        mutableLongStateOf(resolveLiveMediaPositionMs(session, SystemClock.elapsedRealtime()))
+    }
+    LaunchedEffect(
+        session.isPlaying,
+        session.positionMs,
+        session.positionUpdateTimeElapsedMs,
+        session.playbackSpeed,
+        session.durationMs,
+    ) {
+        livePosMs = resolveLiveMediaPositionMs(session, SystemClock.elapsedRealtime())
+        while (session.isPlaying) {
+            delay(MEDIA_PROGRESS_TICK_MS)
+            livePosMs = resolveLiveMediaPositionMs(session, SystemClock.elapsedRealtime())
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
@@ -255,15 +277,19 @@ private fun ActiveMediaNowPlayingCard(
             }
         }
         if (session.durationMs > 0L) {
-            val fraction = (session.positionMs.toFloat() / session.durationMs.toFloat()).coerceIn(0f, 1f)
+            val fraction = (livePosMs.toFloat() / session.durationMs.toFloat()).coerceIn(0f, 1f)
             TouchDragProgressBar(
                 fraction = fraction,
                 enabled = session.canSeek,
-                onFractionChange = { f -> onSeek((f * session.durationMs).toLong()) },
+                onFractionChange = { f ->
+                    val targetMs = (f * session.durationMs).toLong().coerceIn(0L, session.durationMs)
+                    livePosMs = targetMs
+                    onSeek(targetMs)
+                },
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    formatMediaTime(session.positionMs),
+                    formatMediaTime(livePosMs),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

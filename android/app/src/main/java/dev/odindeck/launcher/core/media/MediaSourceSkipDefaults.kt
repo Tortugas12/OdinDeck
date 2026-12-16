@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.core.media
 
 import android.content.Context
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,7 +78,8 @@ fun computeSkippedPositionMs(
 
 fun CompanionMediaController.skipBySeconds(deltaSeconds: Int) {
     val session = state.value.activeSession ?: return
-    val targetMs = computeSkippedPositionMs(session.positionMs, session.durationMs, deltaSeconds)
+    val livePosMs = resolveLiveMediaPositionMs(session, SystemClock.elapsedRealtime())
+    val targetMs = computeSkippedPositionMs(currentPositionMs = livePosMs, durationMs = session.durationMs, deltaSeconds = deltaSeconds)
     seekTo(targetMs)
 }
 

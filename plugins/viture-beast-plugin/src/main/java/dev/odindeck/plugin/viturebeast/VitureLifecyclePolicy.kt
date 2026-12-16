@@ -14,6 +14,17 @@ internal data class GameLaunchLifecycleResult(
  * 3D SBS mode (XrSessionController.prepareSbsBeforeLaunch is the sole authoritative pre-launch switcher).
  */
 internal object VitureLifecyclePolicy {
+    const val USB_PERMISSION_ATTACH_DEBOUNCE_MS = 2_500L
+
+    fun shouldDeferUsbPermissionRequest(
+        nowElapsedMs: Long,
+        firstSeenWithoutPermissionElapsedMs: Long,
+        debounceMs: Long = USB_PERMISSION_ATTACH_DEBOUNCE_MS,
+    ): Boolean {
+        if (firstSeenWithoutPermissionElapsedMs <= 0L) return true
+        return (nowElapsedMs - firstSeenWithoutPermissionElapsedMs) in 0L until debounceMs
+    }
+
     fun onGameLaunched(
         hardware: VitureHardwareAdapter,
         event: PluginLifecycleEventDto,
