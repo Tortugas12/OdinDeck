@@ -45,6 +45,33 @@ object DisplayClassifier {
     private val SIMULATED_OVERLAY_NAME_REGEX = Regex("^Overlay #\\d+$", RegexOption.IGNORE_CASE)
     private val VIRTUAL_NAME_TOKENS = listOf("virtual", "overlay", "scrcpy", "mirror", "cast")
     private val EXTERNAL_NAME_TOKENS = listOf("hdmi", "displayport", "viture", "beast", "external")
+    private val EXTERNAL_WORD_TOKENS = setOf("dp", "tv", "monitor", "dock")
+    private val BUILTIN_COMPANION_NAME_TOKENS =
+        listOf("screen-2", "secondary oled", "secondary display", "sub screen", "bottom screen")
+    private val WORD_SPLIT_REGEX = Regex("[^a-z0-9]+")
+    private const val MIN_EXTERNAL_STANDARD_WIDTH_PX = 1920
+
+    private fun hasExternalNameToken(lowerName: String): Boolean {
+        if (EXTERNAL_NAME_TOKENS.any { token -> lowerName.contains(token) }) return true
+        val words = lowerName.split(WORD_SPLIT_REGEX)
+        return words.any { it in EXTERNAL_WORD_TOKENS }
+    }
+
+    private fun isBuiltInCompanionCandidate(
+        descriptor: DisplayDescriptor,
+        lowerName: String,
+        isThorDevice: Boolean,
+    ): Boolean {
+        if (!isThorDevice) return false
+        if (descriptor.isDirectExternalSink == true) return false
+        if (hasExternalNameToken(lowerName)) return false
+        val isThorInternalSize =
+            descriptor.widthPx in 1000..1400 &&
+                descriptor.heightPx in 900..1400
+        if (isThorInternalSize) return true
+        val hasBuiltInCompanionName = BUILTIN_COMPANION_NAME_TOKENS.any { token -> lowerName.contains(token) }
+        return hasBuiltInCompanionName && descriptor.widthPx < MIN_EXTERNAL_STANDARD_WIDTH_PX
+    }
 
     private fun isDebugSimulatedExternalOverlay(
         descriptor: DisplayDescriptor,
@@ -64,19 +91,15 @@ object DisplayClassifier {
         val lowerName = descriptor.name.lowercase()
         val isPrivateFlag = (descriptor.flags and DISPLAY_FLAG_PRIVATE) != 0
         val isThorDevice = deviceModel.contains("Thor", ignoreCase = true)
-        val isThorInternalSize =
-            isThorDevice &&
-                descriptor.widthPx in 1000..1400 &&
-                descriptor.heightPx in 900..1400
         return when {
             descriptor.displayId == 0 -> DisplayRole.MAIN
             isDebugSimulatedExternalOverlay(descriptor, isPrivateFlag, allowDebugSimulatedOverlays) ->
                 DisplayRole.EXTERNAL_DISPLAY
             isPrivateFlag || VIRTUAL_NAME_TOKENS.any { token -> lowerName.contains(token) } ->
                 DisplayRole.VIRTUAL_OVERLAY
-            EXTERNAL_NAME_TOKENS.any { token -> lowerName.contains(token) } ->
+            descriptor.isDirectExternalSink == true || hasExternalNameToken(lowerName) ->
                 DisplayRole.EXTERNAL_DISPLAY
-            (descriptor.isInternalSink == true && isThorDevice) || isThorInternalSize ->
+            isBuiltInCompanionCandidate(descriptor, lowerName, isThorDevice) ->
                 DisplayRole.BUILTIN_COMPANION
             else -> DisplayRole.EXTERNAL_DISPLAY
         }
@@ -187,3 +210,36 @@ object DualScreenAutoYieldPolicy {
         }
     }
 }
+
+private const val ROTATION_90 = 1
+private const val ROTATION_270 = 3
+
+internal fun resolvePhysicalDisplayDimensions(
+    physicalWidthPx: Int,
+    physicalHeightPx: Int,
+    rotation: Int,
+    fallbackWidthPx: Int,
+    fallbackHeightPx: Int,
+): Pair<Int, Int> {
+    if (physicalWidthPx <= 0 || physicalHeightPx <= 0) {
+        return fallbackWidthPx to fallbackHeightPx
+    }
+    return if (rotation == ROTATION_90 || rotation == ROTATION_270) {
+        physicalHeightPx to physicalWidthPx
+    } else {
+        physicalWidthPx to physicalHeightPx
+    }
+}
+
+internal fun shouldAllowBuiltInCompanion(
+    pluginEnabled: Boolean,
+    dualScreenAutoLaunch: Boolean,
+    selectedCompanion: ClassifiedDisplay?,
+    selectedExternal: ClassifiedDisplay?,
+): Boolean {
+    if (!pluginEnabled || !dualScreenAutoLaunch || selectedCompanion == null) return false
+    return selectedExternal == null || selectedCompanion.role == DisplayRole.BUILTIN_COMPANION
+}
+
+internal fun shouldForceHandheldOledBlack(state: CompanionDisplayState): Boolean =
+    state.activeExternalDisplayId != null && state.activeCompanionDisplayId != null

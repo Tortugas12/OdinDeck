@@ -60,8 +60,8 @@ internal fun buildRootDisplayFocusCommand(
 
 internal fun resolveCompanionTargetDisplayId(state: CompanionDisplayState): Int? =
     when {
-        state.isHandheldExternalOverlayActive -> Display.DEFAULT_DISPLAY
         state.activeCompanionDisplayId != null -> state.activeCompanionDisplayId
+        state.isHandheldExternalOverlayActive -> Display.DEFAULT_DISPLAY
         else -> null
     }
 
