@@ -4,4 +4,48 @@
     <string name="download_channel_desc">Active multi-GB ROM download progress</string>
     <string name="sync_channel_name">Library &amp; Save Sync</string>
     <string name="sync_channel_desc">Background RomM catalog and save synchronization</string>
+
+    <!-- First-Run Onboarding -->
+    <string name="onboarding_welcome_title">Welcome to %1$s</string>
+    <string name="onboarding_welcome_subtitle">Quickly set up your device. You only grant access to the folder you pick — no full-storage access needed.</string>
+    <string name="onboarding_emulators_detected">• Found %1$d installed emulators.</string>
+    <string name="onboarding_step1_title">1. Set as Home Screen</string>
+    <string name="onboarding_step1_done_subtitle">Default home screen active</string>
+    <string name="onboarding_step1_todo_subtitle">Tap to replace your default launcher</string>
+    <string name="onboarding_step2_title">2. Choose Game Folder</string>
+    <string name="onboarding_step2_done_fallback">Game folder selected</string>
+    <string name="onboarding_step2_todo_subtitle">Pick your ROMs folder to get started</string>
+    <string name="onboarding_step3_title">3. Connect Server or PC</string>
+    <string name="onboarding_step3_done_fallback">Server or PC connected</string>
+    <string name="onboarding_step3_todo_subtitle">Optional — open RomM Server setup</string>
+    <string name="onboarding_action_done">Done</string>
+    <string name="onboarding_action_set">Set</string>
+    <string name="onboarding_action_change">Change</string>
+    <string name="onboarding_action_pick">Pick</string>
+    <string name="onboarding_action_connect">Connect</string>
+    <string name="onboarding_scan_idle">Scan for Local Games</string>
+    <string name="onboarding_scan_running">Scanning for Local Games…</string>
+    <string name="onboarding_scan_with_count">Scan for Local Games (%1$d found)</string>
+    <string name="onboarding_steps_ready">%1$d/3 steps ready</string>
+    <string name="onboarding_controller_hint">D-pad to move · A to select · B to skip</string>
+    <string name="onboarding_enter_app">Enter %1$s</string>
+    <string name="onboarding_status_completed">Completed</string>
+    <string name="onboarding_status_pending">Pending</string>
+
+    <!-- Settings Categories -->
+    <string name="settings_category_storage">Storage &amp; Library</string>
+    <string name="settings_category_emulators">Emulators</string>
+    <string name="settings_category_scrapers">Artwork Scrapers</string>
+    <string name="settings_category_romm">RomM Server</string>
+    <string name="settings_category_pc_streaming">PC Streaming</string>
+    <string name="settings_category_streaming_services">Streaming Services</string>
+    <string name="settings_category_jellyfin">Jellyfin Media</string>
+    <string name="settings_category_tailscale">Tailscale VPN</string>
+    <string name="settings_category_retroachievements">RetroAchievements</string>
+    <string name="settings_category_dual_screen">Dual-Screen</string>
+    <string name="settings_category_xr_display">External &amp; XR</string>
+    <string name="settings_category_appearance">Appearance &amp; Audio</string>
+    <string name="settings_category_root_shizuku">Root &amp; Shizuku</string>
+    <string name="settings_category_system">System &amp; Device</string>
+    <string name="settings_category_external_plugins">External Plugins</string>
 </resources>

@@ -534,7 +534,7 @@ internal fun OnboardingStage(
         onOpenSettings = {
             deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
             val finished = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs)
-            onUpdateNav(ConsoleNavReducer.openSettings(finished))
+            onUpdateNav(ConsoleNavReducer.openSettings(finished, ConsoleNavState.SECTION_ROMM))
         },
         onScanLocalRoms = { deps.launcherViewModel.syncAllLibraries(localOnly = true) },
         onFinish = {
