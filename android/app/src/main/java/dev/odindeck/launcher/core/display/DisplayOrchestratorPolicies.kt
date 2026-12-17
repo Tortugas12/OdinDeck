@@ -117,6 +117,11 @@ internal fun isDoubleWideSbsDisplay(
     heightPx: Int,
 ): Boolean = widthPx >= 3200 && heightPx > 0 && widthPx >= heightPx * 2.5f
 
+internal fun shouldExpectSbsSwitchOnExit(state: CompanionDisplayState): Boolean =
+    state.isExternalDisplaySbsWide ||
+        state.xrState?.is3dSbsActive == true ||
+        (state.xrState?.isConnected == true && !state.isSession3dSbsActive)
+
 internal fun shouldShowExternalMainActivity(
     externalDisplayId: Int?,
     autoRouteEnabled: Boolean,

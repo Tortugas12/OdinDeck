@@ -117,8 +117,6 @@ sealed interface CompanionCommand {
 
     data object ToggleDim : CompanionCommand
 
-    data object WakeFromYield : CompanionCommand
-
     data class SendXrCommand(
         val command: XrCommandDto,
     ) : CompanionCommand

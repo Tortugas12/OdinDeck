@@ -12,9 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +31,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -67,7 +64,6 @@ import dev.odindeck.launcher.data.telemetry.RetroArchStatus
 import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePackRepository
-import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
 import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
 import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
@@ -506,11 +502,7 @@ internal fun CompanionRootScreen(
         when (state.mode) {
             CompanionMode.BLACKOUT, CompanionMode.DISCONNECTED ->
                 CompanionBlackoutSurface(onTapToWake = { onCommand(CompanionCommand.ToggleBlackout) })
-            CompanionMode.YIELDED ->
-                CompanionYieldedSurface(
-                    reason = state.yieldReason ?: "Yielded for dual-screen emulator",
-                    onWakeOverride = { onCommand(CompanionCommand.WakeFromYield) },
-                )
+            CompanionMode.YIELDED -> Unit
             CompanionMode.BROWSING -> {
                 val focusedGame = focusedGameFlow?.collectAsStateWithLifecycle()?.value
                 CompanionBrowsingHost(
@@ -563,32 +555,6 @@ internal fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
                 color = Color.White.copy(alpha = 0.15f),
                 modifier = Modifier.padding(bottom = 16.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun CompanionYieldedSurface(
-    reason: String,
-    onWakeOverride: () -> Unit,
-) {
-    Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = reason,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.45f),
-            )
-            Box(modifier = Modifier.padding(top = 12.dp)) {
-                ConsoleOutlinedButton(onClick = onWakeOverride) {
-                    Text("Show Deck Anyway")
-                }
-            }
         }
     }
 }

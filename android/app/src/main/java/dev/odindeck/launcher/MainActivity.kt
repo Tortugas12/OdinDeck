@@ -431,8 +431,15 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(homeKeyReceiver) }
         companionRuntime.orchestrator.detachHostActivity(this)
-        companionRuntime.orchestrator.stop()
-        companionRuntime.externalPluginBridge.stop()
+        if (
+            shouldStopCompanionRuntimeOnHostDestroy(
+                isChangingConfigurations = isChangingConfigurations,
+                isExternalMainActivityShowing = companionRuntime.sessionBus.state.value.isExternalMainActivityShowing,
+            )
+        ) {
+            companionRuntime.orchestrator.stop()
+            companionRuntime.externalPluginBridge.stop()
+        }
         super.onDestroy()
     }
 
@@ -603,6 +610,11 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_GPU_DRIVERS = "dev.odindeck.launcher.OPEN_GPU_DRIVERS"
     }
 }
+
+internal fun shouldStopCompanionRuntimeOnHostDestroy(
+    isChangingConfigurations: Boolean,
+    isExternalMainActivityShowing: Boolean,
+): Boolean = !isChangingConfigurations && !isExternalMainActivityShowing
 
 internal fun isHostActivityOnExternalDisplay(
     hostDisplayId: Int,

@@ -60,8 +60,8 @@ val LocalXrAnchorRecenter = staticCompositionLocalOf<() -> Unit> { {} }
 /**
  * Dialog-window gamepad key handler.
  * Android Dialog windows bypass MainActivity.dispatchKeyEvent, so dialogs attach this modifier
- * to symmetrically remap confirm (`A`/swapped `B`) to DPAD_CENTER, dismiss cleanly on `B`/Escape,
- * and route the dedicated bottom-right button exclusively to XR Anchor recenter.
+ * to symmetrically remap confirm (`A`/swapped `B`) to DPAD_CENTER and dismiss cleanly on
+ * `B`/Escape/`KEYCODE_BACK` (`RECENTER_XR_ANCHOR`).
  */
 fun Modifier.consoleDialogKeys(
     swapNintendoButtons: Boolean,
@@ -69,7 +69,6 @@ fun Modifier.consoleDialogKeys(
 ): Modifier =
     composed {
         val rootView = LocalView.current.rootView
-        val onRecenterXrAnchor = LocalXrAnchorRecenter.current
         this.onPreviewKeyEvent { keyEvent ->
             val native = keyEvent.nativeKeyEvent
             when (
@@ -89,8 +88,7 @@ fun Modifier.consoleDialogKeys(
                 is KeyDispatchDecision.EmitAndConsume -> {
                     if (decision.shouldEmit) {
                         when (decision.action) {
-                            GamepadAction.BACK -> onDismiss()
-                            GamepadAction.RECENTER_XR_ANCHOR -> onRecenterXrAnchor()
+                            GamepadAction.BACK, GamepadAction.RECENTER_XR_ANCHOR -> onDismiss()
                             else -> Unit
                         }
                     }

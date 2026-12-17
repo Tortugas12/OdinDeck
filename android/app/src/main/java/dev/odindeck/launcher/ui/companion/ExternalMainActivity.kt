@@ -260,6 +260,7 @@ class ExternalMainActivity : ComponentActivity() {
                     action = event.action,
                     repeatCount = event.repeatCount,
                     swapNintendoButtons = swapNintendoButtons,
+                    isCtrlPressed = event.isCtrlPressed,
                 )
         ) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
