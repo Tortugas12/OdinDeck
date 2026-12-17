@@ -114,10 +114,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureImmersiveEdgeToEdge(this)
-        window.addFlags(
+        // Keep SecondaryDisplayActivity focusable at all times to prevent 5s InputDispatcher
+        // "Application does not have a focused window" ANRs on Android 13+ secondary displays.
+        window.clearFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
         )
+        window.decorView.isFocusable = true
+        window.decorView.isFocusableInTouchMode = true
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
@@ -138,7 +142,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
         setContent {
             var touchUpEpoch by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             LaunchedEffect(touchUpEpoch) {
-                if (touchUpEpoch > 0 && sessionBus.state.value.isExternalMainActive) {
+                val s = sessionBus.state.value
+                if (touchUpEpoch > 0 && (s.isExternalMainActive || s.mode == CompanionMode.IN_GAME)) {
                     delay(150L)
                     companionAppLauncher.refocusActiveMainDisplay()
                 }

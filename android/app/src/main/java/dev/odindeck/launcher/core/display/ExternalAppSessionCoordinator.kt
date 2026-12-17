@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.view.Display
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.GameItem
 import kotlinx.coroutines.CoroutineDispatcher
@@ -42,19 +43,20 @@ internal fun prepareApplicationLaunchIntent(intent: Intent): Intent =
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+internal fun resolveLaunchTargetDisplayId(externalDisplayId: Int?): Int = externalDisplayId ?: Display.DEFAULT_DISPLAY
+
 internal fun startExternalIntentOnDisplay(
     context: Context,
     intent: Intent,
     targetDisplayId: Int?,
 ) {
-    val allowedDisplayId =
-        targetDisplayId?.takeIf { displayId ->
-            context
-                .getSystemService(ActivityManager::class.java)
-                ?.isActivityStartAllowedOnDisplay(context, displayId, intent) == true
-        }
-    if (allowedDisplayId != null) {
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(allowedDisplayId)
+    val resolvedDisplayId = resolveLaunchTargetDisplayId(targetDisplayId)
+    val am = context.getSystemService(ActivityManager::class.java)
+    val allowed =
+        resolvedDisplayId == Display.DEFAULT_DISPLAY ||
+            am?.isActivityStartAllowedOnDisplay(context, resolvedDisplayId, intent) == true
+    if (allowed) {
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(resolvedDisplayId)
         if (runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess) return
     }
     runCatching { context.startActivity(intent) }
@@ -102,7 +104,9 @@ class ExternalAppSessionCoordinator internal constructor(
                 val launchIntent = prepareApplicationLaunchIntent(intent)
                 withContext(mainDispatcher) {
                     orchestrator.enterInGameMode(game, targetPackage, use3dSbs)
-                    intentStarter(context, launchIntent, targetDisplayId)
+                    val launchContext =
+                        if (targetDisplayId == null) orchestrator.activeHostActivity ?: context else context
+                    intentStarter(launchContext, launchIntent, targetDisplayId)
                 }
             } finally {
                 xrSession.isLaunchPreparationInProgress = false
@@ -121,7 +125,9 @@ class ExternalAppSessionCoordinator internal constructor(
                 val launchIntent = prepareApplicationLaunchIntent(intent)
                 withContext(mainDispatcher) {
                     orchestrator.enterExternalAppMode(targetPackage)
-                    intentStarter(context, launchIntent, targetDisplayId)
+                    val launchContext =
+                        if (targetDisplayId == null) orchestrator.activeHostActivity ?: context else context
+                    intentStarter(launchContext, launchIntent, targetDisplayId)
                 }
             } finally {
                 xrSession.isLaunchPreparationInProgress = false

@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.HandheldExternalMode
+import dev.odindeck.launcher.core.display.shouldForceHandheldOledBlack
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
@@ -33,11 +34,18 @@ import kotlinx.coroutines.flow.map
 private const val BLACKOUT_AUTO_SLEEP_MS = 30_000L
 private const val TOUCH_REFOCUS_DEBOUNCE_MS = 150L
 
+private data class OverlayDisplaySlice(
+    val isActive: Boolean = false,
+    val isInGameExternal: Boolean = false,
+    val handheldMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
+    val forceOledBlack: Boolean = false,
+)
+
 /**
  * Covers the handheld's built-in screen while an external display is active
  * (HDMI / XR glasses). Either pure OLED black (tap to wake for 30s of touch activity)
- * or the companion deck. Renders nothing in all other situations, so AYN Thor Pro
- * dual-screen behavior is untouched.
+ * or the companion deck. On 3-display Thor Pro setups where the built-in bottom OLED
+ * is actively hosting the companion deck, Display #0 stays locked to pure OLED black.
  */
 @Composable
 internal fun HandheldExternalScreenOverlay(
@@ -50,18 +58,21 @@ internal fun HandheldExternalScreenOverlay(
     mediaController: CompanionMediaController? = null,
     onRefocusMainDisplay: () -> Unit = {},
 ) {
-    val overlaySlice by
+    val slice by
         remember(sessionBus) {
             sessionBus.state
-                .map { Triple(it.isHandheldExternalOverlayActive, it.isInGameOnExternalDisplay, it.handheldExternalMode) }
-                .distinctUntilChanged()
-        }.collectAsStateWithLifecycle(
-            initialValue = Triple(false, false, HandheldExternalMode.COMPANION_DECK),
-        )
-    val (isOverlayActive, isInGameExternal, handheldExternalMode) = overlaySlice
-    if (!isOverlayActive) return
-    val modeOverride = if (isInGameExternal) CompanionMode.IN_GAME else CompanionMode.BROWSING
-    var temporarilyAwake by remember(handheldExternalMode, isOverlayActive) { mutableStateOf(false) }
+                .map {
+                    OverlayDisplaySlice(
+                        isActive = it.isHandheldExternalOverlayActive,
+                        isInGameExternal = it.isInGameOnExternalDisplay,
+                        handheldMode = it.handheldExternalMode,
+                        forceOledBlack = shouldForceHandheldOledBlack(it),
+                    )
+                }.distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = OverlayDisplaySlice())
+    if (!slice.isActive) return
+    val modeOverride = if (slice.isInGameExternal) CompanionMode.IN_GAME else CompanionMode.BROWSING
+    var temporarilyAwake by remember(slice.handheldMode, slice.isActive) { mutableStateOf(false) }
     var wakeTick by remember { mutableIntStateOf(0) }
     var touchUpEpoch by remember { mutableIntStateOf(0) }
     LaunchedEffect(temporarilyAwake, wakeTick) {
@@ -91,42 +102,46 @@ internal fun HandheldExternalScreenOverlay(
                     }
                 },
     ) {
-        if (handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT && !temporarilyAwake) {
-            CompanionBlackoutSurface(
-                onTapToWake = {
-                    temporarilyAwake = true
-                    wakeTick += 1
-                },
-            )
-        } else {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .focusProperties { canFocus = false }
-                        .pointerInput(temporarilyAwake) {
-                            if (!temporarilyAwake) return@pointerInput
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial)
-                                    wakeTick += 1
-                                }
-                            }
-                        },
-            ) {
-                CompanionScreenHost(
-                    sessionBus = sessionBus,
-                    themePackRepository = themePackRepository,
-                    database = database,
-                    telemetryReader = telemetryReader,
-                    retroArchUdpClient = retroArchUdpClient,
-                    installedAppsRepository = installedAppsRepository,
-                    mediaController = mediaController,
-                    isActivityHost = false,
-                    onDisconnectFinish = {},
-                    modeOverride = modeOverride,
-                    onBlackoutNow = if (temporarilyAwake) ({ temporarilyAwake = false }) else null,
+        when {
+            slice.forceOledBlack -> Unit
+            slice.handheldMode == HandheldExternalMode.OLED_BLACKOUT && !temporarilyAwake -> {
+                CompanionBlackoutSurface(
+                    onTapToWake = {
+                        temporarilyAwake = true
+                        wakeTick += 1
+                    },
                 )
+            }
+            else -> {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .focusProperties { canFocus = false }
+                            .pointerInput(temporarilyAwake) {
+                                if (!temporarilyAwake) return@pointerInput
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Initial)
+                                        wakeTick += 1
+                                    }
+                                }
+                            },
+                ) {
+                    CompanionScreenHost(
+                        sessionBus = sessionBus,
+                        themePackRepository = themePackRepository,
+                        database = database,
+                        telemetryReader = telemetryReader,
+                        retroArchUdpClient = retroArchUdpClient,
+                        installedAppsRepository = installedAppsRepository,
+                        mediaController = mediaController,
+                        isActivityHost = false,
+                        onDisconnectFinish = {},
+                        modeOverride = modeOverride,
+                        onBlackoutNow = if (temporarilyAwake) ({ temporarilyAwake = false }) else null,
+                    )
+                }
             }
         }
     }

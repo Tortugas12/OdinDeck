@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.components
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -57,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,9 +81,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.media.CompanionMediaController
+import dev.odindeck.launcher.core.media.MEDIA_PROGRESS_TICK_MS
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.media.MediaTrackSession
 import dev.odindeck.launcher.core.media.defaultMediaAppLabel
+import dev.odindeck.launcher.core.media.resolveLiveMediaPositionMs
 import dev.odindeck.launcher.core.media.resolveSkipSeconds
 import dev.odindeck.launcher.core.media.skipBySeconds
 import dev.odindeck.launcher.core.media.switchMediaSource
@@ -630,21 +634,42 @@ private fun MediaSeekSliderRow(
     onSeekTo: (Long) -> Unit,
 ) {
     val durationMs = activeSession?.durationMs?.coerceAtLeast(0L) ?: 0L
-    val sessionPosMs = activeSession?.positionMs?.coerceIn(0L, durationMs.coerceAtLeast(1L)) ?: 0L
+    var livePosMs by remember(activeSession?.packageName, activeSession?.title) {
+        mutableLongStateOf(resolveLiveMediaPositionMs(activeSession, SystemClock.elapsedRealtime()))
+    }
+    LaunchedEffect(
+        activeSession?.isPlaying,
+        activeSession?.positionMs,
+        activeSession?.positionUpdateTimeElapsedMs,
+        activeSession?.playbackSpeed,
+        activeSession?.durationMs,
+    ) {
+        livePosMs = resolveLiveMediaPositionMs(activeSession, SystemClock.elapsedRealtime())
+        while (activeSession?.isPlaying == true) {
+            delay(MEDIA_PROGRESS_TICK_MS)
+            livePosMs = resolveLiveMediaPositionMs(activeSession, SystemClock.elapsedRealtime())
+        }
+    }
+    val clampedLivePosMs = if (durationMs > 0L) livePosMs.coerceIn(0L, durationMs) else livePosMs.coerceAtLeast(0L)
     val maxRange = durationMs.coerceAtLeast(1L).toFloat()
     val sliderState =
         remember(maxRange) {
             SliderState(
-                value = sessionPosMs.toFloat(),
+                value = clampedLivePosMs.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat(),
                 trackRange = 0f..maxRange,
             )
         }
-    LaunchedEffect(sessionPosMs, sliderState.isDragging) {
+    LaunchedEffect(clampedLivePosMs, sliderState.isDragging) {
         if (!sliderState.isDragging) {
-            sliderState.value = sessionPosMs.toFloat()
+            sliderState.value = clampedLivePosMs.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat()
         }
     }
-    val displayPosMs = sliderState.value.toLong().coerceIn(0L, durationMs.coerceAtLeast(1L))
+    val displayPosMs =
+        if (sliderState.isDragging) {
+            sliderState.value.toLong().coerceIn(0L, durationMs.coerceAtLeast(1L))
+        } else {
+            clampedLivePosMs
+        }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Slider(

@@ -60,8 +60,8 @@ internal fun buildRootDisplayFocusCommand(
 
 internal fun resolveCompanionTargetDisplayId(state: CompanionDisplayState): Int? =
     when {
-        state.isHandheldExternalOverlayActive -> Display.DEFAULT_DISPLAY
         state.activeCompanionDisplayId != null -> state.activeCompanionDisplayId
+        state.isHandheldExternalOverlayActive -> Display.DEFAULT_DISPLAY
         else -> null
     }
 
@@ -323,6 +323,7 @@ class CompanionAppLauncher
                             ?.let { context.packageManager.getLaunchIntentForPackage(it) }
                     snapshot.isExternalMainActivityShowing ->
                         Intent(context, ExternalMainActivity::class.java)
+                    displayId == Display.DEFAULT_DISPLAY && snapshot.mode == CompanionMode.IN_GAME -> null
                     displayId == Display.DEFAULT_DISPLAY ->
                         Intent(context, MainActivity::class.java).apply {
                             putExtra(MainActivity.EXTRA_REFOCUS_MAIN_DISPLAY, true)

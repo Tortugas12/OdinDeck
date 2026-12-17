@@ -203,6 +203,8 @@ class DisplayOrchestrator
                 refreshDisplays()
             }
         private var hostActivityRef: WeakReference<Activity>? = null
+        internal val activeHostActivity: Activity?
+            get() = hostActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
         private var lastKnownDisplayShapes: Map<Int, Pair<Int, Int>> = emptyMap()
         private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
 
@@ -362,16 +364,17 @@ class DisplayOrchestrator
             }
             val pluginEnabled = PluginId.DUAL_SCREEN_COMPANION in latestPrefs.enabledPluginIds
             val selected = inventory.selectedCompanion
-            val companionAllowed = pluginEnabled && latestPrefs.dualScreenAutoLaunch && inventory.selectedExternal == null
+            val companionAllowed =
+                shouldAllowBuiltInCompanion(
+                    pluginEnabled = pluginEnabled,
+                    dualScreenAutoLaunch = latestPrefs.dualScreenAutoLaunch,
+                    selectedCompanion = selected,
+                    selectedExternal = inventory.selectedExternal,
+                )
             if (!companionAllowed || selected == null) {
                 companionSurface.stop()
                 applyDisconnectedCompanionState(sessionBus, inventory, latestPrefs, cachedElevatedReady)
-                externalMainHost.sync(
-                    dm = dm,
-                    externalDisplayId = inventory.selectedExternal?.descriptor?.displayId,
-                    autoRouteEnabled = latestPrefs.externalDisplayAutoRoute,
-                    hostActivity = hostActivityRef?.get(),
-                )
+                externalMainHost.sync(dm, extId, latestPrefs.externalDisplayAutoRoute, hostActivityRef?.get())
                 return
             }
 
@@ -401,12 +404,7 @@ class DisplayOrchestrator
                         elevatedInputAvailable = cachedElevatedReady,
                     ).withExternalDisplay(inventory, latestPrefs)
             }
-            externalMainHost.sync(
-                dm = dm,
-                externalDisplayId = inventory.selectedExternal?.descriptor?.displayId,
-                autoRouteEnabled = latestPrefs.externalDisplayAutoRoute,
-                hostActivity = hostActivityRef?.get(),
-            )
+            externalMainHost.sync(dm, extId, latestPrefs.externalDisplayAutoRoute, hostActivityRef?.get())
             companionSurface.attachIfNeeded(
                 targetDisplay = targetDisplay,
                 desiredSurface =
@@ -467,9 +465,10 @@ class DisplayOrchestrator
             scope.launch {
                 val display = displayManager?.getDisplay(companionId) ?: return@launch
                 val snapshot = sessionBus.state.value
+                if (snapshot.activeGame == null || snapshot.yieldReason != null) return@launch
                 companionSurface.attachIfNeeded(
                     targetDisplay = display,
-                    desiredSurface = resolveDesiredCompanionSurface(snapshot.mode, snapshot.activeGame != null),
+                    desiredSurface = resolveDesiredCompanionSurface(snapshot.mode, hasActiveGame = true),
                     hostActivity = hostActivityRef?.get(),
                 )
             }
@@ -1130,6 +1129,15 @@ private fun resolveUnblackedMode(
 private fun toDescriptor(display: Display): DisplayDescriptor {
     val metrics = DisplayMetrics()
     display.getRealMetrics(metrics)
+    val mode = runCatching { display.mode }.getOrNull()
+    val (widthPx, heightPx) =
+        resolvePhysicalDisplayDimensions(
+            physicalWidthPx = mode?.physicalWidth ?: 0,
+            physicalHeightPx = mode?.physicalHeight ?: 0,
+            rotation = runCatching { display.rotation }.getOrDefault(0),
+            fallbackWidthPx = metrics.widthPixels,
+            fallbackHeightPx = metrics.heightPixels,
+        )
     var isInternalSink: Boolean? = null
     var isDirectExternal: Boolean? = null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1141,8 +1149,8 @@ private fun toDescriptor(display: Display): DisplayDescriptor {
     return DisplayDescriptor(
         displayId = display.displayId,
         name = display.name.orEmpty(),
-        widthPx = metrics.widthPixels,
-        heightPx = metrics.heightPixels,
+        widthPx = widthPx,
+        heightPx = heightPx,
         refreshHz = display.refreshRate,
         flags = display.flags,
         isInternalSink = isInternalSink,

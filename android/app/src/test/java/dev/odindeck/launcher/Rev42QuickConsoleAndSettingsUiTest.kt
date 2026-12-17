@@ -178,7 +178,7 @@ class Rev42QuickConsoleAndSettingsUiTest {
             prefsState.value = transform(prefsState.value)
         }
 
-        val vm = GpuDriverViewModel(context, hardwareDetector, feedRepo, installer, prefsRepo)
+        val vm = GpuDriverViewModel(context, hardwareDetector, feedRepo, installer, prefsRepo, testDispatcher)
         advanceUntilIdle()
         assertEquals(GpuDriverUpdateCadence.DAILY, vm.uiState.value.updateCadence)
 

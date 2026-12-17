@@ -559,13 +559,13 @@ class MainActivity : ComponentActivity() {
                 .takeIf { it != NO_DISPLAY }
         intent.removeExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID)
         // Never mutate lockscreen/system wallpaper before launching an emulator or Artemis.
-        val allowedDisplayId =
-            targetDisplayId?.takeIf {
-                getSystemService(ActivityManager::class.java)
-                    ?.isActivityStartAllowedOnDisplay(this, it, intent) == true
-            }
-        if (allowedDisplayId != null) {
-            val options = ActivityOptions.makeBasic().setLaunchDisplayId(allowedDisplayId)
+        val resolvedDisplayId = targetDisplayId ?: Display.DEFAULT_DISPLAY
+        val am = getSystemService(ActivityManager::class.java)
+        val allowed =
+            resolvedDisplayId == Display.DEFAULT_DISPLAY ||
+                am?.isActivityStartAllowedOnDisplay(this, resolvedDisplayId, intent) == true
+        if (allowed) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(resolvedDisplayId)
             if (runCatching { startActivity(intent, options.toBundle()) }.isSuccess) return
         }
         runCatching { startActivity(intent) }

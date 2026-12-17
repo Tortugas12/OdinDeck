@@ -340,6 +340,7 @@ private fun BoxScope.HostAppDrawerOverlay(
             AppsDrawerActions(
                 onLaunchApp = { pkg ->
                     deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let { intent ->
+                        onUpdateModal(state.modalState.clearDrawers())
                         deps.launcherViewModel.companionRuntime.externalLaunchCoordinator
                             .launchExternalApp(intent, pkg)
                     }

@@ -27,6 +27,8 @@ data class MediaTrackSession(
     val durationMs: Long = 0L,
     val canSeek: Boolean = false,
     val isRemotePlayback: Boolean = false,
+    val playbackSpeed: Float = 1f,
+    val positionUpdateTimeElapsedMs: Long = 0L,
 )
 
 @Immutable
@@ -49,6 +51,24 @@ data class MediaControllerCandidate(
 enum class VolumeRoute {
     LOCAL_STREAM_MUSIC,
     REMOTE_MEDIA_CONTROLLER,
+}
+
+const val MEDIA_PROGRESS_TICK_MS = 500L
+
+fun resolveLiveMediaPositionMs(
+    session: MediaTrackSession?,
+    nowElapsedMs: Long,
+): Long {
+    if (session == null) return 0L
+    val maxPos = session.durationMs.coerceAtLeast(0L)
+    val basePos = session.positionMs.coerceAtLeast(0L)
+    if (!session.isPlaying || session.positionUpdateTimeElapsedMs <= 0L) {
+        return if (maxPos > 0L) basePos.coerceIn(0L, maxPos) else basePos
+    }
+    val elapsedMs = (nowElapsedMs - session.positionUpdateTimeElapsedMs).coerceAtLeast(0L)
+    val speed = session.playbackSpeed.takeIf { it > 0f } ?: 1f
+    val computed = basePos + (elapsedMs * speed).toLong()
+    return if (maxPos > 0L) computed.coerceIn(0L, maxPos) else computed
 }
 
 fun selectActiveMediaSessions(

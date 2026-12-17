@@ -6,6 +6,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.net.Uri
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -102,6 +103,8 @@ internal suspend fun extractMediaTrackSession(
         durationMs = durationMs,
         canSeek = (actions and PlaybackState.ACTION_SEEK_TO) != 0L && durationMs > 0L,
         isRemotePlayback = controller.playbackInfo.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE,
+        playbackSpeed = playback?.playbackSpeed ?: 1f,
+        positionUpdateTimeElapsedMs = playback?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime(),
     )
 }
 

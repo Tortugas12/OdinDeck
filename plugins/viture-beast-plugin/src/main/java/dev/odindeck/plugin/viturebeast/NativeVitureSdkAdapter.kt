@@ -51,6 +51,8 @@ class NativeVitureSdkAdapter(
 
     private var imuPollTask: ScheduledFuture<*>? = null
     private var hardwareEventPollTask: ScheduledFuture<*>? = null
+    private var pendingPermissionTask: ScheduledFuture<*>? = null
+    private var firstMissingPermElapsedMs: Long = 0L
     private var permissionReceiverRegistered = false
 
     private val permissionReceiver =
@@ -61,13 +63,23 @@ class NativeVitureSdkAdapter(
             ) {
                 when (intent?.action) {
                     ACTION_USB_PERMISSION -> {
+                        synchronized(lock) {
+                            pendingPermissionTask?.cancel(false)
+                            pendingPermissionTask = null
+                            firstMissingPermElapsedMs = 0L
+                        }
                         val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
                         if (granted) {
-                            executor.execute(::ensureNativeSession)
+                            executor.execute { ensureNativeSession() }
                         }
                     }
                     UsbAttachTrampolineActivity.ACTION_USB_ATTACHED_PING -> {
-                        executor.execute(::ensureNativeSession)
+                        synchronized(lock) {
+                            pendingPermissionTask?.cancel(false)
+                            pendingPermissionTask = null
+                            firstMissingPermElapsedMs = 0L
+                        }
+                        executor.execute { ensureNativeSession() }
                     }
                 }
             }
@@ -79,7 +91,7 @@ class NativeVitureSdkAdapter(
             clientOnStateChanged = value
             fallback.onStateChanged = {
                 if (fallback.currentState().isConnected) {
-                    executor.execute(::ensureNativeSession)
+                    executor.execute { ensureNativeSession() }
                 } else {
                     executor.execute(::closeNativeSession)
                 }
@@ -91,7 +103,7 @@ class NativeVitureSdkAdapter(
         registerPermissionReceiver()
         fallback.connect()
         if (VitureNativeBridge.isAvailable) {
-            executor.execute(::ensureNativeSession)
+            executor.execute { ensureNativeSession() }
         }
     }
 
@@ -212,16 +224,16 @@ class NativeVitureSdkAdapter(
         }
     }
 
-    private fun ensureNativeSession() {
+    private fun ensureNativeSession(allowFallbackPermission: Boolean = false) {
         if (!VitureNativeBridge.isAvailable) return
         synchronized(lock) {
             if (!nativeSessionOpen) {
-                openNativeSessionLocked()
+                openNativeSessionLocked(allowFallbackPermission)
             }
         }
     }
 
-    private fun openNativeSessionLocked() {
+    private fun openNativeSessionLocked(allowFallbackPermission: Boolean = false) {
         val manager = context.getSystemService(UsbManager::class.java) ?: return
         val device =
             runCatching {
@@ -231,10 +243,31 @@ class NativeVitureSdkAdapter(
             }.getOrNull() ?: return
         if (!manager.hasPermission(device)) {
             backingStatus = "VITURE_SDK_NO_USB_PERM"
-            requestUsbPermission(manager, device)
+            val nowMs = SystemClock.elapsedRealtime()
+            if (firstMissingPermElapsedMs == 0L) {
+                firstMissingPermElapsedMs = nowMs
+            }
+            if (
+                allowFallbackPermission ||
+                !VitureLifecyclePolicy.shouldDeferUsbPermissionRequest(nowMs, firstMissingPermElapsedMs)
+            ) {
+                pendingPermissionTask?.cancel(false)
+                pendingPermissionTask = null
+                requestUsbPermission(manager, device)
+            } else if (pendingPermissionTask == null || pendingPermissionTask?.isDone == true) {
+                pendingPermissionTask =
+                    executor.schedule(
+                        { ensureNativeSession(allowFallbackPermission = true) },
+                        VitureLifecyclePolicy.USB_PERMISSION_ATTACH_DEBOUNCE_MS,
+                        TimeUnit.MILLISECONDS,
+                    )
+            }
             clientOnStateChanged?.invoke()
             return
         }
+        pendingPermissionTask?.cancel(false)
+        pendingPermissionTask = null
+        firstMissingPermElapsedMs = 0L
         val conn = manager.openDevice(device)
         if (conn == null) {
             backingStatus = "VITURE_SDK_OPEN_FAILED"
@@ -280,6 +313,9 @@ class NativeVitureSdkAdapter(
 
     private fun closeNativeSession() {
         synchronized(lock) {
+            pendingPermissionTask?.cancel(false)
+            pendingPermissionTask = null
+            firstMissingPermElapsedMs = 0L
             imuPollTask?.cancel(false)
             imuPollTask = null
             hardwareEventPollTask?.cancel(false)
