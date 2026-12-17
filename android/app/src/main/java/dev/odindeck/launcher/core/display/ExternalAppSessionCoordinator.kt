@@ -4,9 +4,11 @@ import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.view.Display
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val TAG = "ExternalAppSession"
 
 internal fun isPackageResumedInActivityDump(
     dumpOutput: String,
@@ -57,9 +61,14 @@ internal fun startExternalIntentOnDisplay(
             am?.isActivityStartAllowedOnDisplay(context, resolvedDisplayId, intent) == true
     if (allowed) {
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(resolvedDisplayId)
-        if (runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess) return
+        val started =
+            runCatchingCancellable { context.startActivity(intent, options.toBundle()) }
+                .onFailure { err -> Log.w(TAG, "startActivity failed on displayId=$resolvedDisplayId", err) }
+                .isSuccess
+        if (started) return
     }
-    runCatching { context.startActivity(intent) }
+    runCatchingCancellable { context.startActivity(intent) }
+        .onFailure { err -> Log.w(TAG, "fallback startActivity failed", err) }
 }
 
 /**
