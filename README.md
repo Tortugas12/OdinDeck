@@ -100,6 +100,9 @@ OdinDeck builds with **JDK 21** and the Android SDK (`local.properties`):
 
 MIT License — Copyright (c) 2026 Tortugas12. See [LICENSE](LICENSE).
 
+### What's New in `rev_70` (Deterministic `GpuDriverViewModel` CI Test Fix)
+- **Injectable `ioDispatcher` in `GpuDriverViewModel` (`GpuDriverViewModel.kt`, `Rev42QuickConsoleAndSettingsUiTest.kt`):** Replaced hardcoded `withContext(Dispatchers.IO)` in `GpuDriverViewModel.refresh()` with an injectable `CoroutineDispatcher` primary constructor and `@Inject` secondary constructor delegating to `Dispatchers.IO` (matching `JellyfinViewModel`), eliminating the `StandardTestDispatcher` / `Dispatchers.IO` race that caused intermittent `Rev42QuickConsoleAndSettingsUiTest` CI failures.
+
 ### What's New in `rev_69` (Thor Companion Zero-ANR Fix)
 - **Zero-ANR Secondary Companion Activity (`SecondaryDisplayActivity.kt`, `DisplayOrchestrator.kt`):** Cleared `FLAG_NOT_FOCUSABLE` / `FLAG_ALT_FOCUSABLE_IM` on `SecondaryDisplayActivity` (keeping `SecondaryDisplayPresentation` unchanged) to eliminate Android 13's 5-second `InputDispatcher` `"Application does not have a focused window"` ANR on AYN Thor Pro Display `#4`, and removed the `250 ms` `enterInGameMode()` companion attach delay so `#4` attaches immediately alongside explicit Display `#0` game launches.
 - **Safe Standalone `IN_GAME` Touch-Up Refocus (`SecondaryDisplayActivity.kt`, `CompanionAppLauncher.kt`):** Broadened `touchUpEpoch` refocus to cover standalone `IN_GAME` mode (refocusing `#0` cleanly when Shizuku/Root input dispatch is available) while returning `null` in `refocusMainDisplayViaActivityFallback` for `DEFAULT_DISPLAY` + `IN_GAME` so unrooted devices never launch `MainActivity` or an emulator trampoline over a running game.
