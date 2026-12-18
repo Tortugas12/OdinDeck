@@ -19,7 +19,7 @@ Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **O
 - **OdinDeck `v1.3.6+`** installed on your handheld (AYN Odin 3 Pro, AYN Thor Pro, or another USB-C DisplayPort Alt-Mode Android handheld).
 - **VITURE Beast XR glasses** (or a USB-C / HDMI monitor or TV + USB-C hub/cable that supports video out).
 - **The `viture-beast-plugin` APK** (`viture-beast-plugin-release.apk` or `viture-beast-plugin-debug.apk`), built from this repository or downloaded from the GitHub Actions workflow artifact (`odindeck-apk-<run_number>`).
-- *(Optional, for UltraWide 32:9 PC streaming)* **PC Streaming** already set up with Apollo/Sunshine and Artemis (see [PC Streaming Setup Guide](pc-streaming.md)).
+- *(Optional, for UltraWide 32:9 PC streaming)* **PC Streaming** already set up with Apollo/Sunshine and Artemis (configured in **Settings → Streaming**).
 
 ---
 
@@ -151,13 +151,13 @@ Run through these seven checks in order:
 
 ---
 
-## Automatic 3D SBS Connect Default, Disconnect Grace & Return-to-Mode (`rev_61+`)
+## Automatic 3D SBS Connect Default, Disconnect Grace & Return-to-Mode
 
 - **Connect Default:** Plugging in VITURE Beast XR glasses with **Default to 3D SBS on Glasses Connect** enabled automatically activates **3D SBS (`3840×1080`) + Anchored (`3DoF`)** mode.
 - **Zero-Flicker Mode Switches:** Switching `3D SBS` or `UltraWide 32:9` holds the external display session for up to **5 seconds** (3 seconds on physical unplug or temple-button toggles) so the momentary USB-C DisplayPort EDID renegotiation does not flash your handheld screen back to the primary launcher.
 - **One-Click Launch & Exact Mode Restore:** Launching any game, emulator, App Drawer app, Media Drawer app, Streaming app, or built-in Jellyfin video automatically exits 3D SBS in a singleton coordinator, launches directly onto the 2D glasses display in one click, and restores the exact display mode (`3D SBS`, `2D`, or `UltraWide 32:9` + `3DoF` mode) you were using when you return to OdinDeck.
-- **Monotonic Display-ID Handoff & Anti-Mirroring Watchdog (`rev_62+`):** Android increments the external display ID (`#1 → #2 → … → #12`) on every 2D ↔ 3D SBS EDID renegotiation or physical replug. OdinDeck now evicts any stale display-bound `ExternalMainActivity` before launching onto the new display ID, guards against Display #0 reparenting, and runs a 700 ms attach watchdog with automatic `ExternalMainPresentation` fallback so Display #0 never mirrors 2D onto SBS glasses.
-- **Hardware-Proven Wear-Sensor & SBS-to-2D Launch Hardening (`rev_63+`):**
+- **Monotonic Display-ID Handoff & Anti-Mirroring Watchdog:** Android increments the external display ID (`#1 → #2 → … → #12`) on every 2D ↔ 3D SBS EDID renegotiation or physical replug. OdinDeck now evicts any stale display-bound `ExternalMainActivity` before launching onto the new display ID, guards against Display #0 reparenting, and runs a 700 ms attach watchdog with automatic `ExternalMainPresentation` fallback so Display #0 never mirrors 2D onto SBS glasses.
+- **Wear-Sensor & SBS-to-2D Launch Hardening:**
   - **Wear Auto-Flip Default Off + Live-Callback Guard:** `xrWearAutoFlipEnabled` now defaults to `false`, and `viture_beast_jni.cpp` ignores the static initial `xr_device_provider_get_wear_status() == 0` USB-open poll until a live `WEAR_STATUS` hardware callback actually fires—eliminating the 17ms post-launch `ExternalMainActivity` teardown that caused Android to mirror 2D onto `3840×1080` SBS glasses on replug.
   - **Single-Authoritative Pre-Launch SBS → 2D Switch:** `XrSessionController.prepareSbsBeforeLaunch()` triggers whenever the physical external display (`3840×1080`) disagrees with the game's target mode (even if `xrState.isConnected` is stale) and waits strictly for a **new** 2D display ID before calling `startActivity()`. `VitureBeastPluginService.onLifecycleEvent(GAME_LAUNCHED)` no longer calls `hardware.set3dSbs()` asynchronously after launch, preventing mid-launch display disconnects that reparented emulators onto Display #0.
-  - **Multi-Display Exit Watcher & Telemetry:** Removed the `rev_62` Display #0 `MainActivity` resumed heuristic that false-triggered on Android 15 handhelds, verified live display IDs in `resolveGameLaunchDisplayId()`, and added `OdinDeckDisplay` / `OdinDeckXr` logcat telemetry.
+  - **Multi-Display Exit Watcher & Telemetry:** Removed the older Display #0 `MainActivity` resumed heuristic that false-triggered on Android 15 handhelds, verified live display IDs in `resolveGameLaunchDisplayId()`, and added `OdinDeckDisplay` / `OdinDeckXr` logcat telemetry.
