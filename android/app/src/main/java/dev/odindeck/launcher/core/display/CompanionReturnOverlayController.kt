@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
@@ -29,11 +30,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.MainActivity
 import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayActivity
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
 
+private const val TAG = "CompanionReturnOverlay"
 private const val RETURN_CHANNEL_ID = "odindeck_companion_return"
 private const val RETURN_NOTIFICATION_ID = 4207
 private const val DRAG_SLOP_PX = 14f
@@ -85,9 +88,11 @@ class CompanionReturnOverlayController
             activeWindowManager = null
             activeOverlayView = null
             if (wm != null && view != null) {
-                runCatching { wm.removeViewImmediate(view) }
+                runCatchingCancellable { wm.removeViewImmediate(view) }
+                    .onFailure { err -> Log.w(TAG, "removeViewImmediate failed", err) }
             }
-            runCatching { NotificationManagerCompat.from(context).cancel(RETURN_NOTIFICATION_ID) }
+            runCatchingCancellable { NotificationManagerCompat.from(context).cancel(RETURN_NOTIFICATION_ID) }
+                .onFailure { err -> Log.w(TAG, "cancel return notification failed", err) }
         }
 
         private fun attachFloatingPill(
@@ -127,12 +132,13 @@ class CompanionReturnOverlayController
                     onRefocusMainDisplay = onRefocusMainDisplay,
                     onOutsideTouch = onOutsideTouch,
                 )
-            return runCatching {
+            return runCatchingCancellable {
                 wm.addView(pillView, params)
                 activeWindowManager = wm
                 activeOverlayView = pillView
                 true
-            }.getOrDefault(false)
+            }.onFailure { err -> Log.w(TAG, "addView overlay failed displayId=$targetDisplayId", err) }
+                .getOrDefault(false)
         }
 
         private fun resolveDisplayOverlayContext(display: Display): Context =
@@ -239,7 +245,8 @@ class CompanionReturnOverlayController
                         if (abs(deltaY) > DRAG_SLOP_PX) dragged = true
                         if (dragged) {
                             params.y = startY + deltaY.toInt()
-                            runCatching { wm.updateViewLayout(v.parent as View, params) }
+                            runCatchingCancellable { wm.updateViewLayout(v.parent as View, params) }
+                                .onFailure { err -> Log.w(TAG, "updateViewLayout failed", err) }
                         }
                         true
                     }
@@ -293,7 +300,8 @@ class CompanionReturnOverlayController
                 val refocusPi = buildRefocusGamePendingIntent()
                 builder.addAction(0, refocusActionLabel, refocusPi)
             }
-            runCatching { NotificationManagerCompat.from(context).notify(RETURN_NOTIFICATION_ID, builder.build()) }
+            runCatchingCancellable { NotificationManagerCompat.from(context).notify(RETURN_NOTIFICATION_ID, builder.build()) }
+                .onFailure { err -> Log.w(TAG, "notify return notification failed", err) }
         }
 
         private fun buildReturnActivityPendingIntent(targetDisplayId: Int): PendingIntent {

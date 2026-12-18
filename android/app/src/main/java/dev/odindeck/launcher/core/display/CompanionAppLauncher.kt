@@ -4,9 +4,11 @@ import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.view.Display
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.MainActivity
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
@@ -23,6 +25,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val TAG = "CompanionAppLauncher"
 internal val POST_LAUNCH_REFOCUS_STEP_DELAYS_MS: List<Long> = listOf(700L, 800L)
 internal const val OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS = 350L
 internal const val RESUME_REFOCUS_FOLLOWUP_DELAY_MS = 200L
@@ -133,7 +136,10 @@ class CompanionAppLauncher
             }
 
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId)
-            val started = runCatching { context.startActivity(launchIntent, options.toBundle()) }.isSuccess
+            val started =
+                runCatchingCancellable { context.startActivity(launchIntent, options.toBundle()) }
+                    .onFailure { err -> Log.w(TAG, "launchOnCompanionDisplay failed displayId=$targetDisplayId", err) }
+                    .isSuccess
             if (!started) {
                 displayOrchestrator.resumeFromCompanionApp()
                 return false
@@ -246,7 +252,8 @@ class CompanionAppLauncher
                                 Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
                         )
                     }
-                runCatching { context.startActivity(intent) }
+                runCatchingCancellable { context.startActivity(intent) }
+                    .onFailure { err -> Log.w(TAG, "returnToCompanionDeck default launch failed", err) }
             } else {
                 displayOrchestrator.resumeFromCompanionApp()
                 if (snapshot.mode == CompanionMode.IN_GAME) {
@@ -259,7 +266,8 @@ class CompanionAppLauncher
                             )
                         }
                     val options = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId)
-                    runCatching { context.startActivity(intent, options.toBundle()) }
+                    runCatchingCancellable { context.startActivity(intent, options.toBundle()) }
+                        .onFailure { err -> Log.w(TAG, "returnToCompanionDeck IN_GAME launch failed displayId=$targetDisplayId", err) }
                 }
             }
         }
@@ -342,7 +350,8 @@ class CompanionAppLauncher
                     ?.isActivityStartAllowedOnDisplay(context, displayId, intent) == true
             if (allowed) {
                 val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
-                runCatching { context.startActivity(intent, options.toBundle()) }
+                runCatchingCancellable { context.startActivity(intent, options.toBundle()) }
+                    .onFailure { err -> Log.w(TAG, "refocusMainDisplayViaActivityFallback failed displayId=$displayId", err) }
             }
         }
     }

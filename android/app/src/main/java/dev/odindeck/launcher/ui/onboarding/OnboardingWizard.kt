@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package dev.odindeck.launcher.ui.onboarding
 
 import android.app.role.RoleManager
@@ -37,10 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
@@ -48,8 +51,7 @@ import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
-
-private val ChecklistDoneColor = Color(0xFF34D399)
+import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
 
 @Immutable
 data class OnboardingChecklistStatus(
@@ -129,19 +131,33 @@ fun OnboardingWizard(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "${checklist.completedStepsCount}/3 steps ready",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_steps_ready, checklist.completedStepsCount),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.onboarding_controller_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     ConsoleButton(
                         onClick = onFinish,
                         focusRequester = enterFocus,
                     ) {
-                        Text("Enter ${BrandConfig.appName}")
+                        Text(stringResource(R.string.onboarding_enter_app, BrandConfig.appName))
                     }
                 }
             }
@@ -164,56 +180,77 @@ private fun OnboardingChecklistBody(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Welcome to ${BrandConfig.appName}",
+            text = stringResource(R.string.onboarding_welcome_title, BrandConfig.appName),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
         )
         Text(
-            text = "Set up your handheld or phone with least-privilege SAF folder access — no All Files permission required.",
+            text = stringResource(R.string.onboarding_welcome_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "• Auto-detected $detectedEmulatorCount installed emulators.",
+            text = stringResource(R.string.onboarding_emulators_detected, detectedEmulatorCount),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
         )
         OnboardingChecklistRow(
-            title = "1. Set Default Home",
-            subtitle = if (checklist.isDefaultHome) "Default Home active" else "Tap to set as launcher",
+            title = stringResource(R.string.onboarding_step1_title),
+            subtitle =
+                if (checklist.isDefaultHome) {
+                    stringResource(R.string.onboarding_step1_done_subtitle)
+                } else {
+                    stringResource(R.string.onboarding_step1_todo_subtitle)
+                },
             completed = checklist.isDefaultHome,
-            actionLabel = if (checklist.isDefaultHome) "Done" else "Set",
+            actionLabel =
+                if (checklist.isDefaultHome) {
+                    stringResource(R.string.onboarding_action_done)
+                } else {
+                    stringResource(R.string.onboarding_action_set)
+                },
             onClick = onRequestHomeRole,
         )
         OnboardingChecklistRow(
-            title = "2. Base ROM Folder",
+            title = stringResource(R.string.onboarding_step2_title),
             subtitle =
                 if (checklist.hasRomFolder) {
-                    checklist.selectedRomFolder.ifBlank { "SAF folder selected" }
+                    checklist.selectedRomFolder.ifBlank { stringResource(R.string.onboarding_step2_done_fallback) }
                 } else {
-                    "Pick SAF folder (no All Files permission)"
+                    stringResource(R.string.onboarding_step2_todo_subtitle)
                 },
             completed = checklist.hasRomFolder,
-            actionLabel = if (checklist.hasRomFolder) "Change" else "Pick",
+            actionLabel =
+                if (checklist.hasRomFolder) {
+                    stringResource(R.string.onboarding_action_change)
+                } else {
+                    stringResource(R.string.onboarding_action_pick)
+                },
             onClick = onPickRomFolder,
         )
         OnboardingChecklistRow(
-            title = "3. Pair RomM / PC",
+            title = stringResource(R.string.onboarding_step3_title),
             subtitle =
                 if (checklist.isServerPaired) {
-                    checklist.serverSummary.ifBlank { "RomM / PC connected" }
+                    checklist.serverSummary.ifBlank { stringResource(R.string.onboarding_step3_done_fallback) }
                 } else {
-                    "Optional — pair in Settings"
+                    stringResource(R.string.onboarding_step3_todo_subtitle)
                 },
             completed = checklist.isServerPaired,
-            actionLabel = if (checklist.isServerPaired) "Done" else "Pair",
+            actionLabel =
+                if (checklist.isServerPaired) {
+                    stringResource(R.string.onboarding_action_done)
+                } else {
+                    stringResource(R.string.onboarding_action_connect)
+                },
             onClick = onOpenSettings,
         )
         val scanLabel =
             when {
-                checklist.isScanningLocalRoms -> "Scanning Local ROMs..."
-                checklist.localGamesCount > 0 -> "Scan Local ROMs Now (${checklist.localGamesCount} found)"
-                else -> "Scan Local ROMs Now"
+                checklist.isScanningLocalRoms -> stringResource(R.string.onboarding_scan_running)
+                checklist.localGamesCount > 0 ->
+                    stringResource(R.string.onboarding_scan_with_count, checklist.localGamesCount)
+                else -> stringResource(R.string.onboarding_scan_idle)
             }
         ConsoleTonalButton(
             onClick = onScanLocalRoms,
@@ -237,13 +274,14 @@ private fun OnboardingChecklistRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val doneColor = LocalOdinSemanticColors.current.statusCompleted
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border =
             BorderStroke(
                 width = 1.dp,
-                color = if (completed) ChecklistDoneColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
+                color = if (completed) doneColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
             ),
         modifier =
             Modifier
@@ -262,8 +300,13 @@ private fun OnboardingChecklistRow(
         ) {
             Icon(
                 imageVector = if (completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = if (completed) "Completed" else "Pending",
-                tint = if (completed) ChecklistDoneColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                contentDescription =
+                    if (completed) {
+                        stringResource(R.string.onboarding_status_completed)
+                    } else {
+                        stringResource(R.string.onboarding_status_pending)
+                    },
+                tint = if (completed) doneColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -286,7 +329,7 @@ private fun OnboardingChecklistRow(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = if (completed) ChecklistDoneColor else MaterialTheme.colorScheme.primary,
+                color = if (completed) doneColor else MaterialTheme.colorScheme.primary,
             )
         }
     }

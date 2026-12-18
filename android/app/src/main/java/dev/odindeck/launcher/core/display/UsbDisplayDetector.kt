@@ -2,6 +2,10 @@ package dev.odindeck.launcher.core.display
 
 import android.content.Context
 import android.hardware.usb.UsbManager
+import android.util.Log
+import dev.odindeck.launcher.core.model.runCatchingCancellable
+
+private const val TAG = "UsbDisplayDetector"
 
 /** Pure VID/PID + display-name detector for VITURE Beast XR glasses, TVs and generic USB-C monitors. */
 object UsbDisplayDetector {
@@ -43,10 +47,11 @@ object UsbDisplayDetector {
     /** Reads attached USB VID/PIDs. Requires no runtime permission. */
     fun queryAttachedUsbVidPids(context: Context): Set<Pair<Int, Int>> {
         val manager = context.getSystemService(UsbManager::class.java) ?: return emptySet()
-        return runCatching {
+        return runCatchingCancellable {
             manager.deviceList.values
                 .map { it.vendorId to it.productId }
                 .toSet()
-        }.getOrDefault(emptySet())
+        }.onFailure { err -> Log.w(TAG, "queryAttachedUsbVidPids failed", err) }
+            .getOrDefault(emptySet())
     }
 }

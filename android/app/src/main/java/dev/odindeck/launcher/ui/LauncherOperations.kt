@@ -14,7 +14,6 @@ import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.session.GameLaunchCoordinator
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 sealed interface ArtworkCommand {
@@ -237,7 +236,7 @@ fun LauncherViewModel.launchUsbAnywhere(onLaunchIntent: (Intent) -> Unit) {
 }
 
 fun LauncherViewModel.triggerUsbAnywhereUndoIfNeeded() {
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(ioDispatcher) {
         usbAnywhereClient.triggerHandoffUndoIfEnabled()
     }
 }

@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.ui.settings
 
 import android.view.KeyEvent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -62,10 +63,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
 import dev.odindeck.launcher.core.network.TailscaleStatus
@@ -99,24 +102,45 @@ import java.util.Locale
 
 internal enum class SettingsCategory(
     val title: String,
+    @StringRes val titleRes: Int,
     val icon: ImageVector,
     val pluginId: String? = null,
 ) {
-    STORAGE("Storage & Library", Icons.Rounded.Folder),
-    EMULATORS("Emulators", Icons.Rounded.Memory),
-    SCRAPERS("Artwork Scrapers", Icons.Rounded.Image),
-    ROMM("RomM Server", Icons.Rounded.Cloud, PluginId.ROMM),
-    PC_STREAMING("PC Streaming", Icons.Rounded.Computer, PluginId.PC_STREAMING),
-    STREAMING_SERVICES("Streaming Services", Icons.Rounded.LiveTv, PluginId.STREAMING_HUB),
-    JELLYFIN("Jellyfin Media", Icons.Rounded.Movie, PluginId.JELLYFIN),
-    TAILSCALE("Tailscale VPN", Icons.Rounded.VpnKey, PluginId.TAILSCALE),
-    RETROACHIEVEMENTS("RetroAchievements", Icons.Rounded.Star, PluginId.RETROACHIEVEMENTS),
-    DUAL_SCREEN("Dual-Screen", Icons.Rounded.Splitscreen, PluginId.DUAL_SCREEN_COMPANION),
-    XR_DISPLAY("External & XR", Icons.Rounded.Tv),
-    APPEARANCE("Appearance & Audio", Icons.Rounded.Palette),
-    ROOT_SHIZUKU("Root & Shizuku", Icons.Rounded.AdminPanelSettings),
-    SYSTEM("System & Device", Icons.Rounded.Gamepad),
-    EXTERNAL_PLUGINS("External Plugins", Icons.Rounded.Extension),
+    STORAGE("Storage & Library", R.string.settings_category_storage, Icons.Rounded.Folder),
+    EMULATORS("Emulators", R.string.settings_category_emulators, Icons.Rounded.Memory),
+    SCRAPERS("Artwork Scrapers", R.string.settings_category_scrapers, Icons.Rounded.Image),
+    ROMM("RomM Server", R.string.settings_category_romm, Icons.Rounded.Cloud, PluginId.ROMM),
+    PC_STREAMING(
+        "PC Streaming",
+        R.string.settings_category_pc_streaming,
+        Icons.Rounded.Computer,
+        PluginId.PC_STREAMING,
+    ),
+    STREAMING_SERVICES(
+        "Streaming Services",
+        R.string.settings_category_streaming_services,
+        Icons.Rounded.LiveTv,
+        PluginId.STREAMING_HUB,
+    ),
+    JELLYFIN("Jellyfin Media", R.string.settings_category_jellyfin, Icons.Rounded.Movie, PluginId.JELLYFIN),
+    TAILSCALE("Tailscale VPN", R.string.settings_category_tailscale, Icons.Rounded.VpnKey, PluginId.TAILSCALE),
+    RETROACHIEVEMENTS(
+        "RetroAchievements",
+        R.string.settings_category_retroachievements,
+        Icons.Rounded.Star,
+        PluginId.RETROACHIEVEMENTS,
+    ),
+    DUAL_SCREEN(
+        "Dual-Screen",
+        R.string.settings_category_dual_screen,
+        Icons.Rounded.Splitscreen,
+        PluginId.DUAL_SCREEN_COMPANION,
+    ),
+    XR_DISPLAY("External & XR", R.string.settings_category_xr_display, Icons.Rounded.Tv),
+    APPEARANCE("Appearance & Audio", R.string.settings_category_appearance, Icons.Rounded.Palette),
+    ROOT_SHIZUKU("Root & Shizuku", R.string.settings_category_root_shizuku, Icons.Rounded.AdminPanelSettings),
+    SYSTEM("System & Device", R.string.settings_category_system, Icons.Rounded.Gamepad),
+    EXTERNAL_PLUGINS("External Plugins", R.string.settings_category_external_plugins, Icons.Rounded.Extension),
 }
 
 internal data class SettingsScreenData(
@@ -361,12 +385,12 @@ private fun SettingsScreenLayout(
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
         ConsoleTabHeader(
-            title = if (isCompactPortrait && showingDetail) selectedCategory.title else "Settings",
+            title = if (isCompactPortrait && showingDetail) stringResource(selectedCategory.titleRes) else "Settings",
             subtitle =
                 when {
                     isCompactPortrait && showingDetail -> "Settings"
                     isCompactPortrait -> "Select a category"
-                    else -> "${selectedCategory.title} • Press L1 / R1 to switch pages"
+                    else -> "${stringResource(selectedCategory.titleRes)} • Press L1 / R1 to switch pages"
                 },
             onBack =
                 if (isCompactPortrait && showingDetail) {
@@ -870,7 +894,7 @@ private fun SettingsRailRowContent(
             modifier = Modifier.size(18.dp).alpha(contentAlpha),
         )
         Text(
-            text = category.title,
+            text = stringResource(category.titleRes),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             color =

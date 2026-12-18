@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Allow cleartext HTTP for self-hosted LAN RomM & Playnite Bridge servers; trust system CAs only -->
+    <!--
+        Allow cleartext HTTP for user-configured self-hosted LAN & Tailscale servers
+        (RomM, Playnite Bridge, Jellyfin, Apollo, USB Anywhere).
+        Android's network_security_config XML does not support CIDR ranges or IP wildcards
+        (e.g., 192.168.0.0/16, 10.0.0.0/8, 100.64.0.0/10), so base-config must permit
+        cleartext while trusting system CAs only.
+    -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
 
-    <!-- Enforce HTTPS + system CAs only for all public internet APIs -->
+    <!-- Enforce HTTPS + system CAs only for all public internet APIs & CDNs -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">api.github.com</domain>
         <domain includeSubdomains="false">github.com</domain>
@@ -21,7 +27,10 @@
         <domain includeSubdomains="false">api.screenscraper.fr</domain>
         <domain includeSubdomains="false">neoclone.screenscraper.fr</domain>
         <domain includeSubdomains="false">api.igdb.com</domain>
+        <domain includeSubdomains="false">images.igdb.com</domain>
         <domain includeSubdomains="false">id.twitch.tv</domain>
+        <domain includeSubdomains="false">thumbnails.libretro.com</domain>
+        <domain includeSubdomains="false">www.xbox.com</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

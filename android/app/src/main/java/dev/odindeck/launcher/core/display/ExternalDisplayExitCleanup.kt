@@ -3,9 +3,11 @@ package dev.odindeck.launcher.core.display
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.view.Display
 import com.topjohnwu.superuser.Shell
 import dev.odindeck.launcher.MainActivity
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.storage.RootLibsuAdapter
 import dev.odindeck.launcher.core.storage.ShizukuAdapter
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val TAG = "ExternalDisplayExit"
 internal const val EXTERNAL_APP_STOP_GRACE_MS = 400L
 internal const val EXTRA_EXIT_STOP_SURFACE = "dev.odindeck.launcher.extra.EXIT_STOP_SURFACE"
 internal val DEFAULT_DISPLAY_RESURFACE_DELAYS_MS = longArrayOf(650L, 1_800L)
@@ -53,7 +56,7 @@ internal fun bringExternalMainToFrontForStop(
     context: Context,
     displayId: Int,
 ): Boolean =
-    runCatching {
+    runCatchingCancellable {
         val intent =
             Intent().apply {
                 setClassName(context.packageName, DisplayOrchestrator.EXTERNAL_MAIN_ACTIVITY_CLASS)
@@ -64,10 +67,11 @@ internal fun bringExternalMainToFrontForStop(
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
         context.startActivity(intent, options.toBundle())
         true
-    }.getOrDefault(false)
+    }.onFailure { err -> Log.w(TAG, "bringExternalMainToFrontForStop failed displayId=$displayId", err) }
+        .getOrDefault(false)
 
 internal fun bringMainActivityToFrontOnDefaultDisplay(context: Context): Boolean =
-    runCatching {
+    runCatchingCancellable {
         val intent =
             Intent(context, MainActivity::class.java).apply {
                 addFlags(
@@ -79,7 +83,8 @@ internal fun bringMainActivityToFrontOnDefaultDisplay(context: Context): Boolean
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY)
         context.startActivity(intent, options.toBundle())
         true
-    }.getOrDefault(false)
+    }.onFailure { err -> Log.w(TAG, "bringMainActivityToFrontOnDefaultDisplay failed", err) }
+        .getOrDefault(false)
 
 internal fun scheduleDefaultDisplayResurface(
     scope: CoroutineScope,

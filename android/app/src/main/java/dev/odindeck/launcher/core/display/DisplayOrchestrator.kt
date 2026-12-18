@@ -20,6 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.storage.RootLibsuAdapter
@@ -733,7 +734,10 @@ private class CompanionSurfaceHost(
         activePresentation = null
         if (allowedOnDisplay) {
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplay.displayId)
-            val started = runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess
+            val started =
+                runCatchingCancellable { context.startActivity(intent, options.toBundle()) }
+                    .onFailure { err -> Log.w(TAG_DISPLAY, "startActivity failed displayId=${targetDisplay.displayId}", err) }
+                    .isSuccess
             activeActivityDisplayId = if (started) targetDisplay.displayId else null
             if (!started) showPresentationFallback(targetDisplay, hostActivity)
         } else {
@@ -752,9 +756,10 @@ private class CompanionSurfaceHost(
         val activity = hostActivity?.takeIf { !it.isFinishing && !it.isDestroyed } ?: return
         activePresentation?.dismiss()
         activePresentation =
-            runCatching {
+            runCatchingCancellable {
                 presentationFactory?.invoke(activity, targetDisplay)?.also { it.show() }
-            }.getOrNull()
+            }.onFailure { err -> Log.w(TAG_DISPLAY, "showPresentationFallback failed displayId=${targetDisplay.displayId}", err) }
+                .getOrNull()
     }
 
     fun stop() {
@@ -987,7 +992,10 @@ internal class ExternalMainHost(
         pendingLaunchDisplayId = externalDisplayId
         dismissPresentationOnly()
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(externalDisplayId)
-        val started = runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess
+        val started =
+            runCatchingCancellable { context.startActivity(intent, options.toBundle()) }
+                .onFailure { err -> Log.w(TAG_DISPLAY, "ExternalMainActivity launch failed displayId=$externalDisplayId", err) }
+                .isSuccess
         Log.d(TAG_DISPLAY, "ExternalMainActivity launch displayId=$externalDisplayId started=$started")
         if (started) {
             scheduleAttachWatchdog(externalDisplayId)
@@ -1010,7 +1018,8 @@ internal class ExternalMainHost(
                     pendingLaunchDisplayId = null
                     return@launch
                 }
-                runCatching { activeActivityRef?.get()?.finishAndRemoveTask() }
+                runCatchingCancellable { activeActivityRef?.get()?.finishAndRemoveTask() }
+                    .onFailure { err -> Log.w(TAG_DISPLAY, "attach watchdog finishAndRemoveTask failed", err) }
                 activeActivityRef = null
                 activeActivityDisplayId = null
                 pendingLaunchDisplayId = null
@@ -1028,7 +1037,8 @@ internal class ExternalMainHost(
     }
 
     private fun evictTrackedActivityOnly() {
-        runCatching { activeActivityRef?.get()?.finishAndRemoveTask() }
+        runCatchingCancellable { activeActivityRef?.get()?.finishAndRemoveTask() }
+            .onFailure { err -> Log.w(TAG_DISPLAY, "evictTrackedActivityOnly finishAndRemoveTask failed", err) }
         activeActivityRef = null
         activeActivityDisplayId = null
         attachWatchdogJob?.cancel()
@@ -1073,9 +1083,10 @@ internal class ExternalMainHost(
         val targetDisplay = dm.getDisplay(externalDisplayId) ?: return
         dismissPresentationOnly()
         val created =
-            runCatching {
+            runCatchingCancellable {
                 factory?.invoke(activity, targetDisplay)?.also { it.show() }
-            }.getOrNull()
+            }.onFailure { err -> Log.w(TAG_DISPLAY, "ExternalMainPresentation fallback failed displayId=$externalDisplayId", err) }
+                .getOrNull()
         activePresentation = created
         if (created?.isShowing == true) {
             Log.d(TAG_DISPLAY, "ExternalMainPresentation fallback showing displayId=$externalDisplayId")
@@ -1084,7 +1095,8 @@ internal class ExternalMainHost(
     }
 
     private fun dismissPresentationOnly() {
-        runCatching { activePresentation?.dismiss() }
+        runCatchingCancellable { activePresentation?.dismiss() }
+            .onFailure { err -> Log.w(TAG_DISPLAY, "dismissPresentationOnly failed", err) }
         activePresentation = null
         sessionBus.updateState {
             if (!it.isExternalMainPresentationShowing) it else it.copy(isExternalMainPresentationShowing = false)
@@ -1097,7 +1109,8 @@ internal class ExternalMainHost(
         pendingLaunchDisplayId = null
         attachRetryCountForDisplay = 0
         presentationFallbackDisplayId = null
-        runCatching { activePresentation?.dismiss() }
+        runCatchingCancellable { activePresentation?.dismiss() }
+            .onFailure { err -> Log.w(TAG_DISPLAY, "dismiss all presentation failed", err) }
         activePresentation = null
         activeActivityDisplayId = null
         activeActivityRef = null
@@ -1129,12 +1142,19 @@ private fun resolveUnblackedMode(
 private fun toDescriptor(display: Display): DisplayDescriptor {
     val metrics = DisplayMetrics()
     display.getRealMetrics(metrics)
-    val mode = runCatching { display.mode }.getOrNull()
+    val mode =
+        runCatchingCancellable { display.mode }
+            .onFailure { err -> Log.d(TAG_DISPLAY, "display.mode unavailable displayId=${display.displayId}", err) }
+            .getOrNull()
+    val rotation =
+        runCatchingCancellable { display.rotation }
+            .onFailure { err -> Log.d(TAG_DISPLAY, "display.rotation unavailable displayId=${display.displayId}", err) }
+            .getOrDefault(0)
     val (widthPx, heightPx) =
         resolvePhysicalDisplayDimensions(
             physicalWidthPx = mode?.physicalWidth ?: 0,
             physicalHeightPx = mode?.physicalHeight ?: 0,
-            rotation = runCatching { display.rotation }.getOrDefault(0),
+            rotation = rotation,
             fallbackWidthPx = metrics.widthPixels,
             fallbackHeightPx = metrics.heightPixels,
         )
