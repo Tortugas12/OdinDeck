@@ -17,14 +17,6 @@ internal const val EXTERNAL_GAME_EXIT_MISS_THRESHOLD = 2
 private const val EXTERNAL_WINDOW_DUMP_CMD =
     "dumpsys activity activities | grep -E \"mResumedActivity|topResumedActivity|ResumedActivity\""
 
-internal fun isPackageVisibleInWindowDump(
-    dumpOutput: String,
-    packageName: String,
-): Boolean {
-    if (dumpOutput.isBlank() || packageName.isBlank()) return true
-    return dumpOutput.contains(packageName, ignoreCase = false)
-}
-
 internal fun shouldEndExternalGameOnConsecutiveMisses(
     consecutiveMisses: Int,
     threshold: Int = EXTERNAL_GAME_EXIT_MISS_THRESHOLD,

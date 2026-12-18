@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -111,7 +112,21 @@ class XrSessionController
 
         @Volatile internal var modeSwitchGraceUntilMs: Long = 0L
 
-        @Volatile var isLaunchPreparationInProgress: Boolean = false
+        private val launchPreparationCount = AtomicInteger(0)
+
+        /**
+         * Ref-counted guard held across concurrent external launch preparations.
+         * Assigning `true` increments the count; assigning `false` decrements it (clamped at 0).
+         */
+        var isLaunchPreparationInProgress: Boolean
+            get() = launchPreparationCount.get() > 0
+            set(value) {
+                if (value) {
+                    launchPreparationCount.incrementAndGet()
+                } else {
+                    launchPreparationCount.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+                }
+            }
 
         val isModeSwitchInProgress: Boolean
             get() = System.currentTimeMillis() < modeSwitchGraceUntilMs
@@ -305,7 +320,7 @@ class XrSessionController
             wasXrConnected = false
             sbsSwitchPendingUntilMs = 0L
             modeSwitchGraceUntilMs = 0L
-            isLaunchPreparationInProgress = false
+            launchPreparationCount.set(0)
             savedDisplayModeBeforeExternal = null
             mediaPlaybackPausedSbs = false
         }

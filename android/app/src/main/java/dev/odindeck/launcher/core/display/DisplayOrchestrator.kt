@@ -141,7 +141,9 @@ class DisplayOrchestrator
                 hostActivityRef = null
                 companionSurface.stop()
                 companionSurface.clearFactory()
-                externalMainHost.stop()
+                if (!sessionBus.state.value.isExternalMainActivityShowing) {
+                    externalMainHost.stop()
+                }
                 externalMainHost.clearFactory()
             }
         }
@@ -441,10 +443,7 @@ class DisplayOrchestrator
                 return
             }
             if (userExitJob?.isActive == true) return
-            val expectSbsSwitch =
-                snapshot.isExternalDisplaySbsWide ||
-                    snapshot.xrState?.is3dSbsActive == true ||
-                    !snapshot.isSession3dSbsActive
+            val expectSbsSwitch = shouldExpectSbsSwitchOnExit(snapshot)
             externalGameExitWatcherJob?.cancel()
             externalGameExitWatcherJob = null
             userExitJob =
@@ -504,17 +503,6 @@ class DisplayOrchestrator
         fun toggleDim() {
             sessionBus.updateState { current ->
                 current.copy(isDimmed = !current.isDimmed)
-            }
-        }
-
-        fun wakeFromYield() {
-            sessionBus.updateState { current ->
-                if (current.activeCompanionDisplayId == null) return@updateState current
-                current.copy(
-                    mode = if (current.activeGame != null) CompanionMode.IN_GAME else CompanionMode.BROWSING,
-                    yieldReason = null,
-                    isBlackedOut = false,
-                )
             }
         }
 
