@@ -107,6 +107,9 @@ data class SettingsActions(
     val onTestRomm: () -> Unit = {},
     val onSyncRommNow: () -> Unit = {},
     val onDisconnectRomm: () -> Unit = {},
+    val onSaveRedumpImporter: (url: String, token: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit = { _, _, _, _ -> },
+    val onTestRedumpImporter: () -> Unit = {},
+    val onDisconnectRedumpImporter: () -> Unit = {},
     val onSavePcStreaming: (
         hostIp: String,
         tailscaleHost: String,

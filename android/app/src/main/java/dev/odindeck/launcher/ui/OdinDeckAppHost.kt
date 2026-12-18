@@ -117,6 +117,7 @@ fun OdinDeckAppHost(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     streamingServicesViewModel: StreamingServicesViewModel = hiltViewModel(),
     jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel = hiltViewModel(),
+    redumpImporterViewModel: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel = hiltViewModel(),
 ) {
     val preferencesLoaded by settingsViewModel.preferencesLoaded.collectAsStateWithLifecycle()
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -143,6 +144,7 @@ fun OdinDeckAppHost(
             settingsViewModel = settingsViewModel,
             streamingServicesViewModel = streamingServicesViewModel,
             jellyfinViewModel = jellyfinViewModel,
+            redumpImporterViewModel = redumpImporterViewModel,
         )
     val couchModeActive by
         remember(launcherViewModel) {
@@ -461,6 +463,7 @@ private fun ShellHintBar(
                 settingsFocusState = state.settingsFocusState,
                 filterEditingFieldKey = state.filterEditingFieldKey,
                 hasDownloads = state.hasDownloadTasks,
+                hasRedumpImporter = state.isRedumpImporterConfigured,
             )
         GamepadHintBar(
             swapNintendoButtons = state.swapNintendoButtons,

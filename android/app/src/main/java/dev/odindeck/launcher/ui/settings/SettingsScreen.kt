@@ -90,6 +90,7 @@ import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
+import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
@@ -162,6 +163,7 @@ internal data class SettingsScreenData(
     val xrState: XrDeviceStateDto? = null,
     val liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
     val jellyfinState: JellyfinConnectionUiState = JellyfinConnectionUiState(),
+    val redumpImporterState: RedumpImporterUiState = RedumpImporterUiState(),
 )
 
 internal class RommFormState(
@@ -233,6 +235,7 @@ internal data class SettingsFormStates(
     val ra: RaFormState,
     val dualScreen: DualScreenFormState,
     val jellyfin: JellyfinFormState,
+    val redumpImporter: RedumpImporterFormState,
 )
 
 @Composable
@@ -261,8 +264,20 @@ internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormS
         remember(data.jellyfinState.baseUrl, data.jellyfinState.username, data.jellyfinState.trustSelfSigned) {
             JellyfinFormState(data.jellyfinState.baseUrl, data.jellyfinState.username, data.jellyfinState.trustSelfSigned)
         }
-    return remember(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm) {
-        SettingsFormStates(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm)
+    val redumpForm =
+        remember(
+            data.redumpImporterState.baseUrl,
+            data.redumpImporterState.tailscaleUrl,
+            data.redumpImporterState.trustSelfSigned,
+        ) {
+            RedumpImporterFormState(
+                data.redumpImporterState.baseUrl,
+                data.redumpImporterState.tailscaleUrl,
+                data.redumpImporterState.trustSelfSigned,
+            )
+        }
+    return remember(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm, redumpForm) {
+        SettingsFormStates(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm, redumpForm)
     }
 }
 
@@ -286,6 +301,7 @@ fun SettingsScreen(
     xrState: XrDeviceStateDto? = null,
     liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
     jellyfinState: JellyfinConnectionUiState = JellyfinConnectionUiState(),
+    redumpImporterState: RedumpImporterUiState = RedumpImporterUiState(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
     focusState: SettingsFocusState? = null,
@@ -348,6 +364,7 @@ fun SettingsScreen(
             xrState = xrState,
             liveImuFlow = liveImuFlow,
             jellyfinState = jellyfinState,
+            redumpImporterState = redumpImporterState,
         )
 
     SettingsScreenLayout(
@@ -559,7 +576,7 @@ internal fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
-        SettingsCategory.ROMM ->
+        SettingsCategory.ROMM -> {
             rommSettingsItems(
                 prefs = data.prefs,
                 rommState = data.rommState,
@@ -569,6 +586,19 @@ internal fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
+            redumpImporterSettingsItems(
+                state = data.redumpImporterState,
+                form = forms.redumpImporter,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                callbacks =
+                    RedumpSettingsCallbacks(
+                        onSave = actions.onSaveRedumpImporter,
+                        onTest = actions.onTestRedumpImporter,
+                        onDisconnect = actions.onDisconnectRedumpImporter,
+                    ),
+            )
+        }
         SettingsCategory.PC_STREAMING ->
             pcStreamingSettingsItems(
                 prefs = data.prefs,
