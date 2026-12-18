@@ -1,6 +1,6 @@
 # OdinDeck Architecture & Invariants
 
-Baseline inspected: `main` @ `ca520d9` (`app` `v1.8.4` / `versionCode 29`, `viture-beast-plugin` `v1.3.0` / `versionCode 4`, `playnite-bridge` `v0.8.0`). Status: **Unreleased**.
+Release baseline: `v2.0.0` (from `main` @ `2bb0a68` — `app` `v2.0.0` / `versionCode 30`, `viture-beast-plugin` `v1.5.0` / `versionCode 5`, `playnite-bridge` `v1.0.0`).
 
 ## 1. Repository & Module Layout
 

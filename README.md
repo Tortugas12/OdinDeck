@@ -4,7 +4,7 @@ A gamepad-first Android home launcher built for **AYN Odin 3 Pro**, **AYN Thor P
 
 OdinDeck puts local ROMs, your self-hosted **RomM** library, **Playnite** PC games, remote-play apps, **Jellyfin** media, and everyday Android apps on one quiet, controller-friendly shelf—no desktop widgets or tiny touch targets required.
 
-> **Pre-release status:** OdinDeck is currently in active pre-release development (`v1.8.4` / `versionCode 29` on `main`, no public release tag cut yet). Prebuilt APKs are not committed to this repository; build from source or download CI artifacts from GitHub Actions.
+> **Release `v2.0.0`:** First major public release — `:app` **`v2.0.0`** (`versionCode 30`), `:viture-beast-plugin` **`v1.5.0`** (`versionCode 5`), and `playnite-bridge` **`v1.0.0`**. Signed Android APKs and the Windows `.pext` package are distributed via GitHub Releases (or built from source); prebuilt APKs are not committed to Git.
 
 ## Key Features
 
@@ -55,7 +55,7 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, **Playnite** PC gam
      # Optional, for VITURE Beast XR hardware integration:
      adb install -r plugins/viture-beast-plugin/build/outputs/apk/debug/viture-beast-plugin-debug.apk
      ```
-   - *(Windows Playnite Bridge only)* The prebuilt plugin package is available at [`releases/OdinDeckPlayniteBridge-v0.8.0.pext`](releases/OdinDeckPlayniteBridge-v0.8.0.pext).
+   - *(Windows Playnite Bridge only)* Download `OdinDeckPlayniteBridge-v1.0.0.pext` from the GitHub Release (or [`releases/OdinDeckPlayniteBridge-v1.0.0.pext`](releases/OdinDeckPlayniteBridge-v1.0.0.pext) once rebuilt).
 2. **Complete Onboarding:** Follow the on-screen checklist to set OdinDeck as your **Default Home**, select your base ROM folder via Android SAF, and optionally connect **RomM** or **Playnite Bridge**.
 3. **Optional Permissions:**
    - Grant **Notification Access** from the **Media** tab or overlay for live media controls (on sideloaded Android 13+ builds, use the built-in **App Info** helper to allow restricted settings).
@@ -71,7 +71,7 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, **Playnite** PC gam
 | **VITURE Beast XR & External Displays** | External Plugin + Core | [docs/integrations/viture-beast-xr.md](docs/integrations/viture-beast-xr.md) |
 | **Playnite Bridge** | Windows Companion (`.pext`) | [playnite-bridge/README.md](playnite-bridge/README.md) |
 
-For module boundaries, display invariants, security constraints, and CI details, see [`ARCHITECTURE.md`](ARCHITECTURE.md). For unreleased change notes, see [`CHANGELOG.md`](CHANGELOG.md).
+For module boundaries, display invariants, security constraints, and CI details, see [`ARCHITECTURE.md`](ARCHITECTURE.md). For release notes, see [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Building from Source
 

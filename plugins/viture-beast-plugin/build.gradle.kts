@@ -51,8 +51,8 @@ android {
         applicationId = "dev.odindeck.plugin.viturebeast"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.5.0"
 
         if (resolvedVitureSdkDir != null) {
             ndk {

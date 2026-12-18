@@ -1,6 +1,6 @@
 # VITURE Beast XR Plugin & External Monitor Setup Guide
 
-Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **OdinDeck** (`v1.3.6+`). OdinDeck automatically detects external displays, routes games and emulators onto the big screen, optionally enables **10-Foot Couch Mode TV Scaling**, and pairs with the standalone **VITURE Beast XR Plugin APK** (`dev.odindeck.plugin.viturebeast`) over Android's bound-service AIDL bridge (`dev.odindeck.PLUGIN`) for full XR controls.
+Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **OdinDeck** (`v2.0.0+`). OdinDeck automatically detects external displays, routes games and emulators onto the big screen, optionally enables **10-Foot Couch Mode TV Scaling**, and pairs with the standalone **VITURE Beast XR Plugin APK** (`dev.odindeck.plugin.viturebeast`) over Android's bound-service AIDL bridge (`dev.odindeck.PLUGIN`) for full XR controls.
 
 ---
 
@@ -16,7 +16,7 @@ Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **O
 
 ## Before You Start (Checklist)
 
-- **OdinDeck `v1.3.6+`** installed on your handheld (AYN Odin 3 Pro, AYN Thor Pro, or another USB-C DisplayPort Alt-Mode Android handheld).
+- **OdinDeck `v2.0.0+`** installed on your handheld (AYN Odin 3 Pro, AYN Thor Pro, or another USB-C DisplayPort Alt-Mode Android handheld).
 - **VITURE Beast XR glasses** (or a USB-C / HDMI monitor or TV + USB-C hub/cable that supports video out).
 - **The `viture-beast-plugin` APK** (`viture-beast-plugin-release.apk` or `viture-beast-plugin-debug.apk`), built from this repository or downloaded from the GitHub Actions workflow artifact (`odindeck-apk-<run_number>`).
 - *(Optional, for UltraWide 32:9 PC streaming)* **PC Streaming** already set up with Apollo/Sunshine and Artemis (configured in **Settings → Streaming**).
@@ -41,7 +41,7 @@ You only need to install the plugin APK once. It has **no home-screen launcher i
 3. Scroll down to **External APK Plugins (`dev.odindeck.PLUGIN`)**.
 4. Tap **Refresh External Plugins** if the plugin does not appear immediately.
 5. Confirm **VITURE Beast XR** is listed with its toggle switched **On** and its status line reads:
-   `dev.odindeck.plugin.viturebeast • v1.3.0 • Bound`
+   `dev.odindeck.plugin.viturebeast • v1.5.0 • Bound`
 
 ### Step 3 — Configure External Display & XR Settings
 1. In **OdinDeck Settings**, open **Dual-Screen & XR** from the left rail.
@@ -108,7 +108,7 @@ Run through these seven checks in order:
 
 1. **Test 1 — Plugin Discovery & AIDL Binding (No Glasses Needed Yet):**
    - Open **Settings → Plugins** → **External APK Plugins**.
-   - **Expected result:** `VITURE Beast XR` appears with toggle **On** and status **`dev.odindeck.plugin.viturebeast • v1.3.0 • Bound`** (not `Error` or `Disconnected`).
+   - **Expected result:** `VITURE Beast XR` appears with toggle **On** and status **`dev.odindeck.plugin.viturebeast • v1.5.0 • Bound`** (not `Error` or `Disconnected`).
 2. **Test 2 — USB & Display Detection:**
    - Plug your VITURE Beast glasses (or USB-C monitor) into your handheld's USB-C port.
    - Open **Settings → Dual-Screen & XR** and tap **Refresh** on **Detected Displays**.
@@ -141,7 +141,7 @@ Run through these seven checks in order:
   - Confirm **3DoF Mode** is set to **Anchor** (Auto-Transparency intentionally stays off in `0DoF` and `Smooth Follow`).
   - Open **Settings → Dual-Screen & XR** and check the live `Pitch`, `center`, and `X / Y / Z` readout while looking straight ahead vs. looking down at your handheld. Press **Recenter Anchor** while looking straight ahead to set a fresh baseline, and confirm `Pitch` moves **more negative** than `center` when you look down.
 - **Bottom-right hardware button still goes Back:**
-  - Make sure you installed the updated `v1.3.6+` OdinDeck APK (which disables Android 15 Predictive Back `enableOnBackInvokedCallback="false"` and routes `BackHandler` to Anchor Recenter). Use **`B`** (or swapped **`A`**) to go back inside OdinDeck.
+  - Make sure you installed the `v2.0.0+` OdinDeck APK (which disables Android 15 Predictive Back `enableOnBackInvokedCallback="false"` and routes `BackHandler` to Anchor Recenter). Use **`B`** (or swapped **`A`**) to go back inside OdinDeck.
 - **Wear Detection shows `Requires Beast firmware & SDK update`:**
   - Update your VITURE Beast firmware, download VITURE XR Glasses SDK **v2.4.2+**, point `vitureSdkDir` in `local.properties` to it, and rebuild/reinstall `:viture-beast-plugin`.
 - **3D SBS UI appears stretched instead of stereoscopic:**

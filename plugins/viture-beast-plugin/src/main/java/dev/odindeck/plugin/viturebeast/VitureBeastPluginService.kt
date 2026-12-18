@@ -304,7 +304,7 @@ class VitureBeastPluginService : Service() {
         ExternalPluginManifestDto(
             id = PLUGIN_ID,
             name = "VITURE Beast XR",
-            versionName = "1.3.0",
+            versionName = "1.5.0",
             summary = "3D SBS, UltraWide 32:9, 3DoF, sizing and glance-down transparency for VITURE Beast glasses.",
             category = "XR",
             capabilities = setOf("xr_display", "3d_sbs", "ultrawide", "glance_down_tint", "wear_detection"),
