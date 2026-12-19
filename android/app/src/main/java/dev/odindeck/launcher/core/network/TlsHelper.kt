@@ -46,14 +46,14 @@ object TlsHelper {
             )
     }
 
-    /** Returns true only for loopback, `.local`, RFC1918 private IPv4, or Tailscale CGNAT IPv4 hosts. */
+    /** Returns true only for loopback, `.local`, RFC1918 private IPv4, Tailscale CGNAT IPv4, or `*.ts.net` MagicDNS hosts. */
     fun isLanOrLocalHost(host: String): Boolean {
         val normalized = host.trim().trimStart('[').trimEnd(']')
         if (normalized.isEmpty()) return false
         return normalized.equals("localhost", ignoreCase = true) ||
             normalized.endsWith(".local", ignoreCase = true) ||
             isPrivateIpv4(normalized) ||
-            EndpointResolver.isTailscaleIpv4(normalized)
+            EndpointResolver.isTailscaleAddress(normalized)
     }
 
     /**
@@ -68,7 +68,12 @@ object TlsHelper {
             return listOf(trimmed)
         }
         val hostPart = trimmed.substringBefore('/').substringBefore(':')
-        return if (isLanOrLocalHost(hostPart)) {
+        val preferHttpFirst =
+            hostPart.equals("localhost", ignoreCase = true) ||
+                hostPart.endsWith(".local", ignoreCase = true) ||
+                isPrivateIpv4(hostPart) ||
+                EndpointResolver.isTailscaleIpv4(hostPart)
+        return if (preferHttpFirst) {
             listOf("http://$trimmed", "https://$trimmed")
         } else {
             listOf("https://$trimmed", "http://$trimmed")

@@ -64,6 +64,8 @@ fun JellyfinPlayerHud(
     onBumpHud: () -> Unit,
     modifier: Modifier = Modifier,
     hudWakeEpoch: Int = 0,
+    displayIsPlaying: Boolean = uiState.isPlaying,
+    displayPositionMs: Long = uiState.positionMs,
 ) {
     val playPauseFocus = remember { FocusRequester() }
     RequestInitialFocus(
@@ -97,6 +99,8 @@ fun JellyfinPlayerHud(
         }
         PlayerBottomBar(
             uiState = uiState,
+            displayIsPlaying = displayIsPlaying,
+            displayPositionMs = displayPositionMs,
             hasPrevEpisode = hasPrevEpisode,
             hasNextEpisode = hasNextEpisode,
             playPauseFocus = playPauseFocus,
@@ -173,6 +177,8 @@ private fun PlayerTopBar(
 @Composable
 private fun PlayerBottomBar(
     uiState: JellyfinPlayerUiState,
+    displayIsPlaying: Boolean,
+    displayPositionMs: Long,
     hasPrevEpisode: Boolean,
     hasNextEpisode: Boolean,
     playPauseFocus: FocusRequester,
@@ -192,7 +198,7 @@ private fun PlayerBottomBar(
     ) {
         JellyfinPlayerSeekBar(
             durationMs = uiState.durationMs,
-            positionMs = uiState.positionMs,
+            positionMs = displayPositionMs,
             scrubState = scrubState,
             onScrubStateChange = onScrubStateChange,
             onSeekTo = callbacks.onSeekTo,
@@ -214,11 +220,11 @@ private fun PlayerBottomBar(
                 }
                 ConsoleButton(onClick = callbacks.onTogglePlayPause, focusRequester = playPauseFocus) {
                     Icon(
-                        imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                        imageVector = if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (displayIsPlaying) "Pause" else "Play",
                     )
                     Spacer(Modifier.size(6.dp))
-                    Text(if (uiState.isPlaying) "Pause" else "Play")
+                    Text(if (displayIsPlaying) "Pause" else "Play")
                 }
                 ConsoleTonalButton(onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS) }) {
                     Icon(Icons.Rounded.Forward30, contentDescription = "Seek forward 30s")

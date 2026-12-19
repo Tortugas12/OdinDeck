@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -118,13 +120,21 @@ private class PlayerInteractiveState {
     var showTrackPicker by mutableStateOf(false)
     var playerHasFocus by mutableStateOf(false)
     var scrubState by mutableStateOf(JellyfinScrubState())
+    var isTriggerScrubbing by mutableStateOf(false)
+    var triggerScrubPositionMs by mutableStateOf<Long?>(null)
+    var frozenPlayingState by mutableStateOf<Boolean?>(null)
     var directSeekPillText by mutableStateOf<String?>(null)
     var directSeekPillToken by mutableIntStateOf(0)
+    val backToExitGuard = BackToExitGuard()
+
+    val isAnyScrubbing: Boolean
+        get() = scrubState.isGrabbed || isTriggerScrubbing
 
     fun bumpHud() {
         if (!hudVisible) hudWakeEpoch += 1
         hudVisible = true
         hudInteractionToken += 1
+        backToExitGuard.reset()
     }
 
     fun toggleSurfaceHud() {
@@ -132,24 +142,82 @@ private class PlayerInteractiveState {
         if (!hudVisible) hudWakeEpoch += 1
         hudVisible = !hudVisible
         if (hudVisible) hudInteractionToken += 1
+        backToExitGuard.reset()
     }
 
-    fun handleBack(onExit: () -> Unit) {
+    fun updateBarScrubState(
+        next: JellyfinScrubState,
+        currentIsPlaying: Boolean,
+    ) {
+        if (next.isGrabbed && !scrubState.isGrabbed) {
+            frozenPlayingState = currentIsPlaying
+        } else if (!next.isGrabbed && !isTriggerScrubbing) {
+            frozenPlayingState = null
+        }
+        scrubState = next
+    }
+
+    fun startTriggerScrub(
+        currentPositionMs: Long,
+        currentIsPlaying: Boolean,
+    ) {
+        if (!isTriggerScrubbing) {
+            isTriggerScrubbing = true
+            triggerScrubPositionMs = currentPositionMs.coerceAtLeast(0L)
+            frozenPlayingState = currentIsPlaying
+        }
+    }
+
+    fun advanceTriggerScrub(
+        durationMs: Long,
+        deltaMs: Long,
+    ): Long {
+        val base = triggerScrubPositionMs ?: 0L
+        val target = computeDirectSeekTargetMs(base, durationMs, deltaMs)
+        triggerScrubPositionMs = target
+        directSeekPillText = formatDirectSeekPillLabel(deltaMs, target)
+        directSeekPillToken += 1
+        if (hudVisible) hudInteractionToken += 1
+        return target
+    }
+
+    fun endTriggerScrub(): Long? {
+        val finalTarget = triggerScrubPositionMs
+        isTriggerScrubbing = false
+        triggerScrubPositionMs = null
+        if (!scrubState.isGrabbed) frozenPlayingState = null
+        return finalTarget
+    }
+
+    fun handleBack(
+        nowMs: Long,
+        onShowExitToast: () -> Unit,
+        onExit: () -> Unit,
+    ) {
         when {
             scrubState.isGrabbed -> {
                 scrubState = cancelScrub(scrubState)
+                if (!isTriggerScrubbing) frozenPlayingState = null
                 bumpHud()
             }
             showTrackPicker -> {
                 showTrackPicker = false
                 bumpHud()
             }
-            else -> onExit()
+            hudVisible -> {
+                hudVisible = false
+                backToExitGuard.reset()
+            }
+            backToExitGuard.onBackPressed(nowMs) -> onExit()
+            else -> onShowExitToast()
         }
     }
 
     fun toggleTrackPicker() {
-        if (scrubState.isGrabbed) scrubState = cancelScrub(scrubState)
+        if (scrubState.isGrabbed) {
+            scrubState = cancelScrub(scrubState)
+            if (!isTriggerScrubbing) frozenPlayingState = null
+        }
         showTrackPicker = !showTrackPicker
         bumpHud()
     }
@@ -165,6 +233,7 @@ private class PlayerInteractiveState {
     }
 
     fun toUiFlags(
+        uiState: JellyfinPlayerUiState,
         hasPrevEpisode: Boolean,
         hasNextEpisode: Boolean,
     ): PlayerOverlayUiFlags =
@@ -176,6 +245,8 @@ private class PlayerInteractiveState {
             hudWakeEpoch = hudWakeEpoch,
             scrubState = scrubState,
             directSeekPillText = directSeekPillText,
+            displayIsPlaying = frozenPlayingState ?: uiState.isPlaying,
+            displayPositionMs = triggerScrubPositionMs ?: uiState.positionMs,
         )
 }
 
@@ -194,6 +265,7 @@ private fun JellyfinPlayerInteractiveLayer(
     triggerResetToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val state = remember { PlayerInteractiveState() }
     val rootFocus = remember { FocusRequester() }
     val triggerScrubState = remember { TriggerScrubState() }
@@ -204,6 +276,7 @@ private fun JellyfinPlayerInteractiveLayer(
     val switchEpisode: (JellyfinMediaItem?) -> Unit = { target ->
         if (target != null) {
             state.scrubState = JellyfinScrubState()
+            state.endTriggerScrub()
             controller?.stopAndRelease()
             jellyfinViewModel.startPlayback(target, startOver = false)
         }
@@ -213,10 +286,16 @@ private fun JellyfinPlayerInteractiveLayer(
         state.showDirectSeekPill(uiState.positionMs, uiState.durationMs, deltaMs)
         if (state.hudVisible) state.hudInteractionToken += 1
     }
-    val handleBack: () -> Unit = { state.handleBack(exitPlayer) }
+    val handleBack: () -> Unit = {
+        state.handleBack(
+            nowMs = SystemClock.elapsedRealtime(),
+            onShowExitToast = { Toast.makeText(context, "Press Back again to close", Toast.LENGTH_SHORT).show() },
+            onExit = exitPlayer,
+        )
+    }
 
-    LaunchedEffect(state.directSeekPillToken) {
-        if (state.directSeekPillToken > 0) {
+    LaunchedEffect(state.directSeekPillToken, state.isTriggerScrubbing) {
+        if (state.directSeekPillToken > 0 && !state.isTriggerScrubbing) {
             delay(DIRECT_SEEK_PILL_DURATION_MS)
             state.directSeekPillText = null
         }
@@ -226,14 +305,22 @@ private fun JellyfinPlayerInteractiveLayer(
         triggerScrubState = triggerScrubState,
         showTrackPicker = state.showTrackPicker,
         resetToken = triggerResetToken,
-        onScrubTick = { onDirectSeek(if (it == PlayerTrigger.R2) TRIGGER_SCRUB_STEP_MS else -TRIGGER_SCRUB_STEP_MS) },
+        onScrubStart = { state.startTriggerScrub(uiState.positionMs, uiState.isPlaying) },
+        onScrubTick = { trigger ->
+            val delta = if (trigger == PlayerTrigger.R2) TRIGGER_SCRUB_STEP_MS else -TRIGGER_SCRUB_STEP_MS
+            val target = state.advanceTriggerScrub(uiState.durationMs, delta)
+            controller?.seekTo(target)
+        },
+        onScrubEnd = {
+            state.endTriggerScrub()?.let { controller?.seekTo(it) }
+        },
     )
     PlayerHudAutoHideEffect(
         state.hudVisible,
         state.hudInteractionToken,
         uiState.isPlaying,
         state.showTrackPicker,
-        state.scrubState.isGrabbed,
+        state.isAnyScrubbing,
         uiState.errorMessage,
     ) { state.hudVisible = false }
     PlayerFocusRecoveryEffect(state.hudVisible, state.showTrackPicker, state.playerHasFocus, rootFocus) { state.hudWakeEpoch += 1 }
@@ -247,41 +334,22 @@ private fun JellyfinPlayerInteractiveLayer(
         onToggleTrackPicker = state::toggleTrackPicker,
     )
     val hudCallbacks =
-        buildHudCallbacks(
-            controller = controller,
-            plan = plan,
-            item = item,
-            jellyfinViewModel = jellyfinViewModel,
-            prevEpisode = prevEpisode,
-            nextEpisode = nextEpisode,
-            onBumpHud = state::bumpHud,
-            onOpenTrackPicker = {
-                state.showTrackPicker = true
-                state.bumpHud()
-            },
-            onSwitchEpisode = switchEpisode,
-            onLaunchIntent = onLaunchIntent,
-            onExit = exitPlayer,
+        buildHudCallbacks(controller, plan, item, jellyfinViewModel, prevEpisode, nextEpisode, state::bumpHud, {
+            state.showTrackPicker = true
+            state.bumpHud()
+        }, switchEpisode, onLaunchIntent, exitPlayer)
+    val flags = state.toUiFlags(uiState, hasPrevEpisode = prevEpisode != null, hasNextEpisode = nextEpisode != null)
+    val actions =
+        PlayerOverlayActions(
+            onScrubStateChange = { state.updateBarScrubState(it, uiState.isPlaying) },
+            onDirectSeek = onDirectSeek,
+            onTapSurface = state::toggleSurfaceHud,
+            onToggleTrackPicker = state::toggleTrackPicker,
+            onBack = handleBack,
+            onShowHud = state::bumpHud,
+            onFocusChanged = { state.playerHasFocus = it },
         )
-    PlayerOverlayContent(
-        controller = controller,
-        item = item,
-        uiState = uiState,
-        flags = state.toUiFlags(hasPrevEpisode = prevEpisode != null, hasNextEpisode = nextEpisode != null),
-        rootFocus = rootFocus,
-        hudCallbacks = hudCallbacks,
-        actions =
-            PlayerOverlayActions(
-                onScrubStateChange = { state.scrubState = it },
-                onDirectSeek = onDirectSeek,
-                onTapSurface = state::toggleSurfaceHud,
-                onToggleTrackPicker = state::toggleTrackPicker,
-                onBack = handleBack,
-                onShowHud = state::bumpHud,
-                onFocusChanged = { state.playerHasFocus = it },
-            ),
-        modifier = modifier,
-    )
+    PlayerOverlayContent(controller, item, uiState, flags, rootFocus, hudCallbacks, actions, modifier)
 }
 
 private fun buildHudCallbacks(
@@ -393,6 +461,8 @@ private data class PlayerOverlayUiFlags(
     val hudWakeEpoch: Int = 0,
     val scrubState: JellyfinScrubState = JellyfinScrubState(),
     val directSeekPillText: String? = null,
+    val displayIsPlaying: Boolean = false,
+    val displayPositionMs: Long = 0L,
 )
 
 private data class PlayerOverlayActions(
@@ -462,6 +532,8 @@ private fun PlayerOverlayContent(
                 onScrubStateChange = actions.onScrubStateChange,
                 onBumpHud = actions.onShowHud,
                 hudWakeEpoch = flags.hudWakeEpoch,
+                displayIsPlaying = flags.displayIsPlaying,
+                displayPositionMs = flags.displayPositionMs,
             )
         }
         AnimatedVisibility(
@@ -545,8 +617,8 @@ private fun PlayerFocusRecoveryEffect(
 ) {
     val inputModeManager = LocalInputModeManager.current
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
-    LaunchedEffect(hudVisible, showTrackPicker) {
-        if (!hudVisible && !showTrackPicker) {
+    LaunchedEffect(hudVisible, showTrackPicker, playerHasFocus) {
+        if (!hudVisible && !showTrackPicker && !playerHasFocus) {
             acquireFocusWithRetry(rootFocus, inputModeManager)
         }
     }
@@ -574,7 +646,9 @@ private fun PlayerTriggerScrubEffect(
     triggerScrubState: TriggerScrubState,
     showTrackPicker: Boolean,
     resetToken: Int,
+    onScrubStart: () -> Unit,
     onScrubTick: (PlayerTrigger) -> Unit,
+    onScrubEnd: () -> Unit,
 ) {
     var activeScrubTrigger by remember { mutableStateOf<PlayerTrigger?>(null) }
     LaunchedEffect(showTrackPicker, resetToken) {
@@ -597,6 +671,7 @@ private fun PlayerTriggerScrubEffect(
     LaunchedEffect(activeScrubTrigger, showTrackPicker) {
         val trigger = activeScrubTrigger ?: return@LaunchedEffect
         if (showTrackPicker) return@LaunchedEffect
+        onScrubStart()
         var scrubJob: Job? =
             launch {
                 while (isActive) {
@@ -609,6 +684,7 @@ private fun PlayerTriggerScrubEffect(
         } finally {
             scrubJob?.cancel()
             scrubJob = null
+            onScrubEnd()
         }
     }
     DisposableEffect(Unit) {

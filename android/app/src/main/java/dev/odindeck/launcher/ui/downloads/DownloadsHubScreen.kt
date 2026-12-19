@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -121,10 +122,12 @@ fun DownloadsHubScreen(
 
     RedumpHubLifecycleEffects(selectedSubTab, redumpState.isConfigured, redumpState.isConnected, redumpCallbacks)
 
+    var focusHeaderOnTabSwitch by remember { mutableStateOf(false) }
     val headerFirstFocus = remember { FocusRequester() }
     val contentFirstFocus = remember(selectedSubTab) { FocusRequester() }
     val hasFocusableContent = hasSubTabFocusableContent(selectedSubTab, tasks, jellyfinDownloadsState)
     RequestInitialFocus(focusRequester = headerFirstFocus, key = "downloads_hub:$selectedSubTab", enabled = !hasFocusableContent)
+    TabSwitchHeaderFocusEffect(selectedSubTab, focusHeaderOnTabSwitch, headerFirstFocus) { focusHeaderOnTabSwitch = false }
 
     val subTabHeader: @Composable () -> Unit = {
         DownloadsSubTabBar(
@@ -135,7 +138,12 @@ fun DownloadsHubScreen(
             redumpState = redumpState,
             headerFirstFocus = headerFirstFocus,
             hasFocusableContent = hasFocusableContent,
-            onSelectTab = { selectedSubTabName = it.name },
+            onSelectTab = {
+                if (it.name != selectedSubTabName) {
+                    focusHeaderOnTabSwitch = true
+                    selectedSubTabName = it.name
+                }
+            },
         )
     }
 
@@ -252,6 +260,22 @@ private fun DownloadsHubActiveTabContent(
                 headerContent = headerContent,
                 modifier = modifier,
             )
+    }
+}
+
+@Composable
+private fun TabSwitchHeaderFocusEffect(
+    selectedSubTab: DownloadsSubTab,
+    shouldFocusHeader: Boolean,
+    headerFirstFocus: FocusRequester,
+    onConsumed: () -> Unit,
+) {
+    LaunchedEffect(selectedSubTab, shouldFocusHeader) {
+        if (shouldFocusHeader) {
+            onConsumed()
+            withFrameNanos { }
+            runCatching { headerFirstFocus.requestFocus() }
+        }
     }
 }
 

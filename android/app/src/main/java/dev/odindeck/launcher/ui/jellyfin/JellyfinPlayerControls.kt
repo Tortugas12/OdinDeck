@@ -111,3 +111,32 @@ class TriggerScrubState {
 
 const val TRIGGER_SCRUB_STEP_MS = 10_000L
 const val TRIGGER_SCRUB_REPEAT_MS = 250L
+
+/**
+ * Tracks double-Back confirmation when the player HUD overlay is hidden.
+ * First press arms the window and returns false (caller shows a toast);
+ * a second press within [confirmWindowMs] returns true and resets.
+ */
+class BackToExitGuard(
+    private val confirmWindowMs: Long = DEFAULT_CONFIRM_WINDOW_MS,
+) {
+    private var lastBackPressMs: Long? = null
+
+    fun onBackPressed(nowMs: Long): Boolean {
+        val prev = lastBackPressMs
+        if (prev != null && nowMs - prev in 0L..confirmWindowMs) {
+            lastBackPressMs = null
+            return true
+        }
+        lastBackPressMs = nowMs
+        return false
+    }
+
+    fun reset() {
+        lastBackPressMs = null
+    }
+
+    companion object {
+        const val DEFAULT_CONFIRM_WINDOW_MS = 2_800L
+    }
+}

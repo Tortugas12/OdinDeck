@@ -112,8 +112,14 @@ class RedumpRepository
         ): RedumpResult<T> {
             var lastError: RedumpResult<T> = RedumpResult.Unauthorized
             for (candidate in candidates) {
-                val result = executeOnCandidate(candidate, config.trustSelfSignedCerts, bearer, call)
+                val timeoutSec = authManager.candidateConnectTimeoutSeconds(candidate, candidates)
+                val result = executeOnCandidate(candidate, config.trustSelfSignedCerts, bearer, timeoutSec, call)
+                if (result is RedumpResult.Success) {
+                    authManager.recordWorkingBaseUrl(config, candidate)
+                    return result
+                }
                 if (result !is RedumpResult.Error) return result
+                authManager.clearCachedBaseUrlIfMatches(candidate)
                 lastError = result
             }
             return lastError
@@ -123,10 +129,11 @@ class RedumpRepository
             baseUrl: String,
             trustSelfSigned: Boolean,
             bearer: String,
+            connectTimeoutSeconds: Long?,
             call: suspend (RedumpApiService, String) -> Response<T>,
         ): RedumpResult<T> =
             runCatchingCancellable {
-                val service = authManager.createService(baseUrl, trustSelfSigned)
+                val service = authManager.createService(baseUrl, trustSelfSigned, connectTimeoutSeconds)
                 val response = call(service, bearer)
                 val body = response.body()
                 when {

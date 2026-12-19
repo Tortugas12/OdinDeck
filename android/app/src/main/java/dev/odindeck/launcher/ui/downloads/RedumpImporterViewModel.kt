@@ -51,7 +51,8 @@ class RedumpImporterViewModel(
 
     private fun applyConfigSnapshot(config: ServerConfigEntity?) {
         val baseUrl = config?.baseUrl?.trim().orEmpty()
-        val configured = baseUrl.isNotBlank()
+        val tailscaleUrl = authManager.getTailscaleUrl(config)
+        val configured = baseUrl.isNotBlank() || tailscaleUrl.isNotBlank()
         val hasToken = !authManager.getStoredToken().isNullOrBlank()
         _uiState.update { current ->
             if (!configured) {
@@ -66,7 +67,7 @@ class RedumpImporterViewModel(
                 current.copy(
                     isConfigured = true,
                     baseUrl = baseUrl,
-                    tailscaleUrl = authManager.getTailscaleUrl(config),
+                    tailscaleUrl = tailscaleUrl,
                     trustSelfSigned = config?.trustSelfSignedCerts ?: false,
                     hasStoredToken = hasToken,
                     username = config?.username.orEmpty().ifBlank { current.username },
@@ -83,20 +84,32 @@ class RedumpImporterViewModel(
     ) {
         viewModelScope.launch(ioDispatcher) {
             val trimmedUrl = rawBaseUrl.trim()
-            if (trimmedUrl.isBlank()) {
-                _uiState.update { it.copy(connectionStatusMessage = "Enter a Redump Importer server URL.") }
+            val trimmedTailscale = tailscaleUrl.trim()
+            if (trimmedUrl.isBlank() && trimmedTailscale.isBlank()) {
+                _uiState.update { it.copy(connectionStatusMessage = "Enter a Redump Importer server URL or Tailscale URL.") }
                 return@launch
             }
             _uiState.update { it.copy(isTestingConnection = true, connectionStatusMessage = null, actionError = null) }
-            val resolvedUrl = authManager.probeReachableBaseUrl(trimmedUrl, trustSelfSigned) ?: trimmedUrl
+            val resolvedUrl =
+                if (trimmedUrl.isNotBlank()) {
+                    authManager.probeReachableBaseUrl(trimmedUrl, trustSelfSigned) ?: trimmedUrl
+                } else {
+                    ""
+                }
+            val resolvedTailscale =
+                if (trimmedTailscale.isNotBlank() && trimmedUrl.isBlank()) {
+                    authManager.probeReachableBaseUrl(trimmedTailscale, trustSelfSigned) ?: trimmedTailscale
+                } else {
+                    trimmedTailscale
+                }
             authManager.saveCredentials(
                 baseUrl = resolvedUrl,
                 rawToken = rawToken,
                 trustSelfSigned = trustSelfSigned,
-                tailscaleUrl = tailscaleUrl,
+                tailscaleUrl = resolvedTailscale,
             )
             val authResult = authManager.verifyCurrentConnection()
-            applyAuthCheckResult(authResult, resolvedUrl, tailscaleUrl, trustSelfSigned)
+            applyAuthCheckResult(authResult, resolvedUrl, resolvedTailscale, trustSelfSigned)
         }
     }
 
@@ -126,7 +139,7 @@ class RedumpImporterViewModel(
             RedumpAuthManager.AuthCheckResult.RequiresReAuth -> {
                 _uiState.update {
                     it.copy(
-                        isConfigured = resolvedUrl.isNotBlank(),
+                        isConfigured = resolvedUrl.isNotBlank() || tailscaleUrl.isNotBlank(),
                         isConnected = false,
                         isTestingConnection = false,
                         isUnauthorized = true,
@@ -139,7 +152,7 @@ class RedumpImporterViewModel(
             is RedumpAuthManager.AuthCheckResult.NetworkError -> {
                 _uiState.update {
                     it.copy(
-                        isConfigured = resolvedUrl.isNotBlank(),
+                        isConfigured = resolvedUrl.isNotBlank() || tailscaleUrl.isNotBlank(),
                         isConnected = false,
                         isTestingConnection = false,
                         hasStoredToken = !authManager.getStoredToken().isNullOrBlank(),
