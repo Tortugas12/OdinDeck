@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.downloads
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,11 +21,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +50,7 @@ import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
+import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
@@ -49,7 +58,12 @@ import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import java.util.Locale
 
 private val BROWSE_LETTERS = listOf("", "#") + ('A'..'Z').map { it.toString() }
@@ -78,6 +92,26 @@ internal fun buildRedumpSystemOptions(catalogs: List<RedumpCatalogDto>): List<Re
             )
         }.sortedBy { it.displayName }
 
+private fun hasActiveBrowseFilters(state: RedumpImporterUiState): Boolean =
+    state.browseQuery.isNotBlank() ||
+        state.browseSystem.isNotBlank() ||
+        state.browseStatus.isNotBlank() ||
+        state.browseLetter.isNotBlank()
+
+private fun buildBrowseFilterSummary(
+    state: RedumpImporterUiState,
+    selectedSystemLabel: String,
+): List<String> =
+    buildList {
+        if (state.browseQuery.isNotBlank()) add("\"${state.browseQuery.trim()}\"")
+        if (state.browseSystem.isNotBlank()) add(selectedSystemLabel)
+        if (state.browseStatus.isNotBlank()) {
+            val label = BROWSE_STATUS_OPTIONS.firstOrNull { it.first == state.browseStatus }?.second ?: state.browseStatus
+            add(label)
+        }
+        if (state.browseLetter.isNotBlank()) add("Letter: ${state.browseLetter}")
+    }
+
 @Composable
 internal fun RedumpBrowseTabContent(
     state: RedumpImporterUiState,
@@ -87,15 +121,26 @@ internal fun RedumpBrowseTabContent(
     onSetPage: (Int) -> Unit,
     onQueueGame: (RedumpCatalogGameDto) -> Unit,
     modifier: Modifier = Modifier,
+    showFilterBar: Boolean = false,
+    onToggleFilterBar: () -> Unit = {},
+    activeEditingFieldKey: String? = null,
+    onEditingFieldChange: ((String?) -> Unit)? = null,
+    isActiveLayer: Boolean = true,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     var queryDraft by remember(state.browseQuery) { mutableStateOf(state.browseQuery) }
-    var activeEditingFieldKey by remember { mutableStateOf<String?>(null) }
+    var localEditingKey by remember { mutableStateOf<String?>(null) }
     var showSystemPicker by remember { mutableStateOf(false) }
+    val resolvedEditingKey = if (onEditingFieldChange != null) activeEditingFieldKey else localEditingKey
+    val handleEdit: (String?) -> Unit = { key ->
+        if (onEditingFieldChange != null) onEditingFieldChange(key) else localEditingKey = key
+    }
     val systemOptions = remember(state.catalogs) { buildRedumpSystemOptions(state.catalogs) }
     val selectedSystemLabel =
         remember(state.browseSystem, systemOptions) {
             systemOptions.firstOrNull { it.slug == state.browseSystem }?.displayName ?: "All Systems"
         }
+    val hasActiveFilters = remember(state) { hasActiveBrowseFilters(state) }
 
     LazyColumn(
         contentPadding = ConsoleScreenChrome.ListContentPadding,
@@ -105,30 +150,39 @@ internal fun RedumpBrowseTabContent(
                 .fillMaxSize()
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
     ) {
-        item(key = "browse_search_controls") {
-            BrowseSearchRow(
-                queryDraft = queryDraft,
-                onQueryDraftChange = { queryDraft = it },
-                activeEditingFieldKey = activeEditingFieldKey,
-                onRequestTextEdit = { activeEditingFieldKey = it },
-                selectedSystemLabel = selectedSystemLabel,
-                headerFirstFocus = headerFirstFocus,
-                contentFirstFocus = contentFirstFocus,
-                onSubmitSearch = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter) },
-                onOpenSystemPicker = { showSystemPicker = true },
-            )
+        if (headerContent != null) {
+            item(key = "browse_sub_tab_header") { headerContent() }
         }
-        item(key = "browse_status_filters") {
-            BrowseStatusFilterRow(
-                selectedStatus = state.browseStatus,
-                onSelectStatus = { status -> onUpdateFilters(queryDraft, state.browseSystem, status, state.browseLetter) },
-            )
-        }
-        item(key = "browse_letter_jump") {
-            BrowseLetterJumpRow(
-                selectedLetter = state.browseLetter,
-                onSelectLetter = { letter -> onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, letter) },
-            )
+        item(key = "browse_filter_bar") {
+            AnimatedVisibility(visible = showFilterBar) {
+                RedumpBrowseFilterBar(
+                    queryDraft = queryDraft,
+                    selectedSystemLabel = selectedSystemLabel,
+                    selectedStatus = state.browseStatus,
+                    selectedLetter = state.browseLetter,
+                    activeEditingFieldKey = resolvedEditingKey,
+                    isActiveLayer = isActiveLayer,
+                    callbacks =
+                        RedumpBrowseFilterCallbacks(
+                            onQueryDraftChange = { queryDraft = it },
+                            onRequestEdit = handleEdit,
+                            onSubmitSearch = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter) },
+                            onOpenSystemPicker = { showSystemPicker = true },
+                            onSelectStatus = { onUpdateFilters(queryDraft, state.browseSystem, it, state.browseLetter) },
+                            onSelectLetter = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, it) },
+                        ),
+                )
+            }
+            AnimatedVisibility(visible = !showFilterBar && hasActiveFilters) {
+                BrowseFilterSummaryStrip(
+                    summary = buildBrowseFilterSummary(state, selectedSystemLabel),
+                    onEditFilters = onToggleFilterBar,
+                    onResetFilters = {
+                        queryDraft = ""
+                        onUpdateFilters("", "", "", "")
+                    },
+                )
+            }
         }
         state.browseError?.takeIf { it.isNotBlank() }?.let { err ->
             item(key = "browse_error") {
@@ -142,6 +196,10 @@ internal fun RedumpBrowseTabContent(
                 totalItems = state.browseTotalItems,
                 onPrev = { onSetPage(state.browsePage - 1) },
                 onNext = { onSetPage(state.browsePage + 1) },
+                onOpenFilters = onToggleFilterBar,
+                hasActiveFilters = hasActiveFilters,
+                filterFocusRequester = contentFirstFocus,
+                upFocusRequester = headerFirstFocus,
             )
         }
         browseResultsItems(state = state, onSetPage = onSetPage, onQueueGame = onQueueGame)
@@ -157,6 +215,123 @@ internal fun RedumpBrowseTabContent(
                 onUpdateFilters(queryDraft, slug, state.browseStatus, state.browseLetter)
             },
         )
+    }
+}
+
+private data class RedumpBrowseFilterCallbacks(
+    val onQueryDraftChange: (String) -> Unit,
+    val onRequestEdit: (String?) -> Unit,
+    val onSubmitSearch: () -> Unit,
+    val onOpenSystemPicker: () -> Unit,
+    val onSelectStatus: (String) -> Unit,
+    val onSelectLetter: (String) -> Unit,
+)
+
+@Composable
+private fun RedumpBrowseFilterBar(
+    queryDraft: String,
+    selectedSystemLabel: String,
+    selectedStatus: String,
+    selectedLetter: String,
+    activeEditingFieldKey: String?,
+    isActiveLayer: Boolean,
+    callbacks: RedumpBrowseFilterCallbacks,
+) {
+    val onQueryDraftChange = callbacks.onQueryDraftChange
+    val onRequestEdit = callbacks.onRequestEdit
+    val onSubmitSearch = callbacks.onSubmitSearch
+    val onOpenSystemPicker = callbacks.onOpenSystemPicker
+    val onSelectStatus = callbacks.onSelectStatus
+    val onSelectLetter = callbacks.onSelectLetter
+    var barHasFocus by remember { mutableStateOf(false) }
+    var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+
+    RequestInitialFocus(
+        focusRequester = searchFocusRequester,
+        key = "redump_browse_filter_bar",
+        enabled = isActiveLayer,
+        restoreWithStageEpoch = false,
+    )
+    LaunchedEffect(isActiveLayer) {
+        if (isActiveLayer && !wasActiveLayer) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+        wasActiveLayer = isActiveLayer
+    }
+    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer) {
+        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged { barHasFocus = it.hasFocus }
+                .topmostFocusClamp(isActiveLayer),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BrowseSearchRow(
+                queryDraft = queryDraft,
+                onQueryDraftChange = onQueryDraftChange,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestEdit,
+                selectedSystemLabel = selectedSystemLabel,
+                searchFocusRequester = searchFocusRequester,
+                onSubmitSearch = onSubmitSearch,
+                onOpenSystemPicker = onOpenSystemPicker,
+            )
+            BrowseStatusFilterRow(selectedStatus = selectedStatus, onSelectStatus = onSelectStatus)
+            BrowseLetterJumpRow(selectedLetter = selectedLetter, onSelectLetter = onSelectLetter)
+        }
+    }
+}
+
+@Composable
+private fun BrowseFilterSummaryStrip(
+    summary: List<String>,
+    onEditFilters: () -> Unit,
+    onResetFilters: () -> Unit,
+) {
+    if (summary.isEmpty()) return
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+            Text(
+                text = summary.joinToString(" • "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleFilterChip(selected = false, onClick = onEditFilters, label = { Text("Edit") })
+            ConsoleFilterChip(
+                selected = false,
+                onClick = onResetFilters,
+                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text("Reset") },
+            )
+        }
     }
 }
 
@@ -204,8 +379,7 @@ private fun BrowseSearchRow(
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     selectedSystemLabel: String,
-    headerFirstFocus: FocusRequester,
-    contentFirstFocus: FocusRequester,
+    searchFocusRequester: FocusRequester,
     onSubmitSearch: () -> Unit,
     onOpenSystemPicker: () -> Unit,
 ) {
@@ -220,20 +394,15 @@ private fun BrowseSearchRow(
             onValueChange = onQueryDraftChange,
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             placeholder = "Search Redump catalog...",
             imeAction = ImeAction.Search,
             onImeAction = onSubmitSearch,
-            focusRequester = contentFirstFocus,
-            modifier = Modifier.weight(1f).focusProperties { up = headerFirstFocus },
+            focusRequester = searchFocusRequester,
+            modifier = Modifier.weight(1f),
         )
-        ConsoleTonalButton(
-            onClick = onSubmitSearch,
-            modifier = Modifier.focusProperties { up = headerFirstFocus },
-        ) { Text("Search") }
-        ConsoleOutlinedButton(
-            onClick = onOpenSystemPicker,
-            modifier = Modifier.focusProperties { up = headerFirstFocus },
-        ) { Text("System: $selectedSystemLabel ▾") }
+        ConsoleTonalButton(onClick = onSubmitSearch) { Text("Search") }
+        ConsoleOutlinedButton(onClick = onOpenSystemPicker) { Text("System: $selectedSystemLabel ▾") }
     }
 }
 
@@ -276,7 +445,12 @@ private fun BrowsePaginationRow(
     totalItems: Int,
     onPrev: () -> Unit,
     onNext: () -> Unit,
+    onOpenFilters: (() -> Unit)? = null,
+    hasActiveFilters: Boolean = false,
+    filterFocusRequester: FocusRequester? = null,
+    upFocusRequester: FocusRequester? = null,
 ) {
+    val upMod = if (upFocusRequester != null) Modifier.focusProperties { up = upFocusRequester } else Modifier
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -287,9 +461,19 @@ private fun BrowsePaginationRow(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ConsoleOutlinedButton(onClick = onPrev, enabled = page > 1) { Text("Prev") }
-            ConsoleOutlinedButton(onClick = onNext, enabled = page < totalPages) { Text("Next") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onOpenFilters != null) {
+                ConsoleFilterChip(
+                    selected = hasActiveFilters,
+                    onClick = onOpenFilters,
+                    focusRequester = filterFocusRequester,
+                    modifier = upMod,
+                    leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                    label = { Text(if (hasActiveFilters) "Filter •" else "Filter") },
+                )
+            }
+            ConsoleOutlinedButton(onClick = onPrev, enabled = page > 1, modifier = upMod) { Text("Prev") }
+            ConsoleOutlinedButton(onClick = onNext, enabled = page < totalPages, modifier = upMod) { Text("Next") }
         }
     }
 }

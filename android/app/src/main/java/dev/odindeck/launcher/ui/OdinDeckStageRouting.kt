@@ -219,7 +219,17 @@ private fun TabRootStage(
                 )
             }
         ConsoleTab.BIOS -> SpatialGlassIfActive(spatial3dActive) { BiosStage(navState, deps, onUpdateNav, onBack) }
-        ConsoleTab.DOWNLOADS -> SpatialGlassIfActive(spatial3dActive) { DownloadsStage(deps) }
+        ConsoleTab.DOWNLOADS ->
+            SpatialGlassIfActive(spatial3dActive) {
+                DownloadsStage(
+                    navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
+                    hasModalOpen = hasModalOpen,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
+                )
+            }
     }
 }
 

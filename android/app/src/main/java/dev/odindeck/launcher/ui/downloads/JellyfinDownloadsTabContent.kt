@@ -37,6 +37,44 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
 
+internal fun JellyfinOfflineDownloadRecord.isFinishedStatus(): Boolean =
+    status == JellyfinOfflineDownloadStatus.COMPLETED ||
+        status == JellyfinOfflineDownloadStatus.FAILED ||
+        status == JellyfinOfflineDownloadStatus.CANCELLED
+
+@Composable
+internal fun DeviceSourceBadge(
+    label: String,
+    isJellyfin: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color =
+            if (isJellyfin) {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
+            } else {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+            },
+        modifier = modifier,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color =
+                if (isJellyfin) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
 @Composable
 fun JellyfinDownloadsTabContent(
     state: JellyfinDownloadsUiState,
@@ -55,65 +93,58 @@ fun JellyfinDownloadsTabContent(
         )
         return
     }
-    val hasFinished =
-        downloads.any {
-            it.status == JellyfinOfflineDownloadStatus.COMPLETED ||
-                it.status == JellyfinOfflineDownloadStatus.FAILED ||
-                it.status == JellyfinOfflineDownloadStatus.CANCELLED
-        }
-    Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding, vertical = 4.dp),
-        ) {
-            Text(
-                text = "${downloads.size} item(s) • ${if (state.wifiOnly) "Wi-Fi Only" else "Any Network"}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            if (hasFinished) {
-                ConsoleOutlinedButton(
-                    onClick = callbacks.onClearFinished,
-                    modifier = Modifier.focusRequester(contentFirstFocus).focusProperties { up = headerFirstFocus },
-                ) {
-                    Text("Clear Finished")
+    val hasFinished = downloads.any { it.isFinishedStatus() }
+    LazyColumn(
+        contentPadding =
+            PaddingValues(
+                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
+                vertical = 8.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxSize(),
+    ) {
+        item(key = "jellyfin_downloads_summary") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = "${downloads.size} item(s) • ${if (state.wifiOnly) "Wi-Fi Only" else "Any Network"}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (hasFinished) {
+                    ConsoleOutlinedButton(
+                        onClick = callbacks.onClearFinished,
+                        modifier = Modifier.focusRequester(contentFirstFocus).focusProperties { up = headerFirstFocus },
+                    ) {
+                        Text("Clear Completed")
+                    }
                 }
             }
         }
-        LazyColumn(
-            contentPadding =
-                PaddingValues(
-                    horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
-                    vertical = 8.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            itemsIndexed(downloads, key = { _, item -> item.id }) { index, record ->
-                val isFirstInteractive = !hasFinished && index == 0
-                JellyfinDownloadRowCard(
-                    record = record,
-                    callbacks = callbacks,
-                    firstActionFocus = if (isFirstInteractive) contentFirstFocus else null,
-                    upFocus = if (isFirstInteractive) headerFirstFocus else null,
-                )
-            }
+        itemsIndexed(downloads, key = { _, item -> item.id }) { index, record ->
+            val isFirstInteractive = !hasFinished && index == 0
+            JellyfinDownloadRowCard(
+                record = record,
+                callbacks = callbacks,
+                firstActionFocus = if (isFirstInteractive) contentFirstFocus else null,
+                upFocus = if (isFirstInteractive) headerFirstFocus else null,
+            )
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun JellyfinDownloadRowCard(
+internal fun JellyfinDownloadRowCard(
     record: JellyfinOfflineDownloadRecord,
     callbacks: JellyfinDownloadsCallbacks,
     firstActionFocus: FocusRequester?,
     upFocus: FocusRequester?,
+    onFocused: () -> Unit = {},
 ) {
     Surface(
         shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
@@ -152,7 +183,7 @@ private fun JellyfinDownloadRowCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                FormatPill(record.format.displayLabel)
+                DeviceSourceBadge(label = "Jellyfin • ${record.format.displayLabel}", isJellyfin = true)
             }
             if (record.isActiveOrQueued || record.status == JellyfinOfflineDownloadStatus.PAUSED) {
                 if (record.totalBytes > 0L || record.estimatedTotalBytes > 0L) {
@@ -179,24 +210,9 @@ private fun JellyfinDownloadRowCard(
                 callbacks = callbacks,
                 firstActionFocus = firstActionFocus,
                 upFocus = upFocus,
+                onFocused = onFocused,
             )
         }
-    }
-}
-
-@Composable
-private fun FormatPill(label: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
     }
 }
 
@@ -237,6 +253,7 @@ private fun DownloadActionButtons(
     callbacks: JellyfinDownloadsCallbacks,
     firstActionFocus: FocusRequester?,
     upFocus: FocusRequester?,
+    onFocused: () -> Unit,
 ) {
     val firstModifier =
         Modifier
@@ -250,36 +267,52 @@ private fun DownloadActionButtons(
             JellyfinOfflineDownloadStatus.DOWNLOADING,
             JellyfinOfflineDownloadStatus.QUEUED,
             -> {
-                ConsoleTonalButton(onClick = { callbacks.onPause(record.id) }, modifier = firstModifier) {
+                ConsoleTonalButton(
+                    onClick = { callbacks.onPause(record.id) },
+                    modifier = firstModifier,
+                    onFocused = onFocused,
+                ) {
                     Text("Pause")
                 }
-                ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }) {
+                ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }, onFocused = onFocused) {
                     Text("Cancel")
                 }
             }
             JellyfinOfflineDownloadStatus.PAUSED,
             JellyfinOfflineDownloadStatus.FAILED,
             -> {
-                ConsoleTonalButton(onClick = { callbacks.onResume(record.id) }, modifier = firstModifier) {
+                ConsoleTonalButton(
+                    onClick = { callbacks.onResume(record.id) },
+                    modifier = firstModifier,
+                    onFocused = onFocused,
+                ) {
                     Text("Resume")
                 }
-                ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }) {
+                ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }, onFocused = onFocused) {
                     Text("Cancel")
                 }
-                ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }) {
+                ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }, onFocused = onFocused) {
                     Text("Remove")
                 }
             }
             JellyfinOfflineDownloadStatus.COMPLETED -> {
-                ConsoleTonalButton(onClick = { callbacks.onPlayOffline(record) }, modifier = firstModifier) {
+                ConsoleTonalButton(
+                    onClick = { callbacks.onPlayOffline(record) },
+                    modifier = firstModifier,
+                    onFocused = onFocused,
+                ) {
                     Text("Play Offline")
                 }
-                ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }) {
+                ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }, onFocused = onFocused) {
                     Text("Remove")
                 }
             }
             JellyfinOfflineDownloadStatus.CANCELLED -> {
-                ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }, modifier = firstModifier) {
+                ConsoleOutlinedButton(
+                    onClick = { callbacks.onRemove(record.id) },
+                    modifier = firstModifier,
+                    onFocused = onFocused,
+                ) {
                     Text("Remove")
                 }
             }

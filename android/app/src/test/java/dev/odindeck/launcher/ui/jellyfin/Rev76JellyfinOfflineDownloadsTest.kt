@@ -59,25 +59,21 @@ class Rev76JellyfinOfflineDownloadsTest {
     lateinit var tempDir: File
 
     @Test
-    fun `downloads sub-tabs support showJellyfin independently of redump`() {
-        val jellyfinOnly = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, showJellyfin = true)
-        assertEquals(listOf(DownloadsSubTab.ROMM, DownloadsSubTab.JELLYFIN), jellyfinOnly)
-        assertEquals(DownloadsSubTab.JELLYFIN, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.JELLYFIN, jellyfinOnly))
+    fun `downloads sub-tabs unify RomM and Jellyfin into DEVICE`() {
+        val unconfigured = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false)
+        assertEquals(listOf(DownloadsSubTab.DEVICE), unconfigured)
+        assertEquals(DownloadsSubTab.DEVICE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, unconfigured))
 
-        val hidden = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, showJellyfin = false)
-        assertEquals(listOf(DownloadsSubTab.ROMM), hidden)
-        assertEquals(DownloadsSubTab.ROMM, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.JELLYFIN, hidden))
-
-        val all = resolveVisibleDownloadsSubTabs(isRedumpConfigured = true, showJellyfin = true)
+        val configured = resolveVisibleDownloadsSubTabs(isRedumpConfigured = true)
         assertEquals(
             listOf(
-                DownloadsSubTab.ROMM,
+                DownloadsSubTab.DEVICE,
                 DownloadsSubTab.QBITTORRENT,
                 DownloadsSubTab.BROWSE,
-                DownloadsSubTab.JELLYFIN,
             ),
-            all,
+            configured,
         )
+        assertEquals(DownloadsSubTab.BROWSE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.BROWSE, configured))
     }
 
     @Test

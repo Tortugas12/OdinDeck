@@ -1,31 +1,118 @@
 package dev.odindeck.launcher.ui.downloads
 
+import dev.odindeck.launcher.data.db.DownloadStatus
+import dev.odindeck.launcher.data.db.DownloadTaskEntity
+import dev.odindeck.launcher.data.download.DownloadProgress
+import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
+import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadRecord
+import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadStatus
+
 enum class DownloadsSubTab(
     val label: String,
     val subtitle: String,
 ) {
-    ROMM("RomM", "RomM → Handheld Downloads"),
+    DEVICE("Device Downloads", "RomM & Jellyfin • Handheld"),
     QBITTORRENT("qBittorrent", "redump-importer • Unraid"),
-    BROWSE("Browse", "redump-importer • Catalog"),
-    JELLYFIN("Jellyfin", "Jellyfin • Offline Media"),
+    BROWSE("Browse", "Redump Catalog • Unraid"),
 }
 
-fun resolveVisibleDownloadsSubTabs(
-    isRedumpConfigured: Boolean,
-    showJellyfin: Boolean = false,
-): List<DownloadsSubTab> =
+fun resolveVisibleDownloadsSubTabs(isRedumpConfigured: Boolean): List<DownloadsSubTab> =
     buildList {
-        add(DownloadsSubTab.ROMM)
+        add(DownloadsSubTab.DEVICE)
         if (isRedumpConfigured) {
             add(DownloadsSubTab.QBITTORRENT)
             add(DownloadsSubTab.BROWSE)
-        }
-        if (showJellyfin) {
-            add(DownloadsSubTab.JELLYFIN)
         }
     }
 
 fun sanitizeSelectedDownloadsSubTab(
     selected: DownloadsSubTab,
     visible: List<DownloadsSubTab>,
-): DownloadsSubTab = if (selected in visible) selected else visible.firstOrNull() ?: DownloadsSubTab.ROMM
+): DownloadsSubTab = if (selected in visible) selected else visible.firstOrNull() ?: DownloadsSubTab.DEVICE
+
+enum class DeviceDownloadBucket {
+    ACTIVE,
+    QUEUED,
+    PAUSED_OR_FAILED,
+    COMPLETED,
+}
+
+sealed interface DeviceDownloadItem {
+    val key: String
+    val title: String
+    val bucket: DeviceDownloadBucket
+    val updatedAt: Long
+
+    data class Romm(
+        val task: DownloadTaskEntity,
+        val progress: DownloadProgress?,
+    ) : DeviceDownloadItem {
+        override val key: String get() = "romm:${task.taskId}"
+        override val title: String get() = task.gameTitle
+        override val bucket: DeviceDownloadBucket get() = classifyRommDownloadBucket(task.status)
+        override val updatedAt: Long get() = task.updatedAt
+    }
+
+    data class Jellyfin(
+        val record: JellyfinOfflineDownloadRecord,
+    ) : DeviceDownloadItem {
+        override val key: String get() = "jellyfin:${record.id}"
+        override val title: String get() = record.title
+        override val bucket: DeviceDownloadBucket get() = classifyJellyfinDownloadBucket(record.status)
+        override val updatedAt: Long get() = record.updatedAt
+    }
+}
+
+fun classifyRommDownloadBucket(status: String): DeviceDownloadBucket =
+    when (status) {
+        DownloadStatus.DOWNLOADING.name -> DeviceDownloadBucket.ACTIVE
+        DownloadStatus.QUEUED.name -> DeviceDownloadBucket.QUEUED
+        DownloadStatus.PAUSED.name,
+        DownloadStatus.FAILED.name,
+        -> DeviceDownloadBucket.PAUSED_OR_FAILED
+        else -> DeviceDownloadBucket.COMPLETED
+    }
+
+fun classifyJellyfinDownloadBucket(status: JellyfinOfflineDownloadStatus): DeviceDownloadBucket =
+    when (status) {
+        JellyfinOfflineDownloadStatus.DOWNLOADING -> DeviceDownloadBucket.ACTIVE
+        JellyfinOfflineDownloadStatus.QUEUED -> DeviceDownloadBucket.QUEUED
+        JellyfinOfflineDownloadStatus.PAUSED,
+        JellyfinOfflineDownloadStatus.FAILED,
+        -> DeviceDownloadBucket.PAUSED_OR_FAILED
+        JellyfinOfflineDownloadStatus.COMPLETED,
+        JellyfinOfflineDownloadStatus.CANCELLED,
+        -> DeviceDownloadBucket.COMPLETED
+    }
+
+fun mergeDeviceDownloads(
+    rommTasks: List<DownloadTaskEntity>,
+    liveProgress: Map<String, DownloadProgress>,
+    jellyfinDownloads: List<JellyfinOfflineDownloadRecord>,
+): List<DeviceDownloadItem> {
+    val rommItems = rommTasks.map { task -> DeviceDownloadItem.Romm(task = task, progress = liveProgress[task.taskId]) }
+    val jfItems = jellyfinDownloads.map { record -> DeviceDownloadItem.Jellyfin(record = record) }
+    return (rommItems + jfItems).sortedWith(
+        compareBy<DeviceDownloadItem> { it.bucket.ordinal }
+            .thenByDescending { it.updatedAt }
+            .thenBy { it.title.lowercase() },
+    )
+}
+
+fun combineDeviceDownloadTelemetry(
+    rommTelemetry: DownloadTelemetrySnapshot,
+    jellyfinDownloads: List<JellyfinOfflineDownloadRecord>,
+): DownloadTelemetrySnapshot {
+    val jfSpeed =
+        jellyfinDownloads
+            .filter { it.status == JellyfinOfflineDownloadStatus.DOWNLOADING }
+            .sumOf { it.speedBytesPerSec.coerceAtLeast(0L) }
+    val jfBytes = jellyfinDownloads.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
+    val combinedSpeed = rommTelemetry.currentBytesPerSec + jfSpeed
+    return DownloadTelemetrySnapshot(
+        currentBytesPerSec = combinedSpeed,
+        peakBytesPerSec = maxOf(rommTelemetry.peakBytesPerSec, combinedSpeed),
+        sessionDownloadedBytes = rommTelemetry.sessionDownloadedBytes + jfBytes,
+        speedHistoryBytesPerSec = rommTelemetry.speedHistoryBytesPerSec,
+    )
+}

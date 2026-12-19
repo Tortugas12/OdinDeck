@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
@@ -129,20 +131,25 @@ fun StreamingScreen(
         enabled = initialFocusKey != null,
     )
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-    ) {
-        ConsoleTabHeader(
-            title = "Streaming",
-            subtitle = subtitle,
-        )
-        Spacer(Modifier.height(10.dp))
+    val headerContent: @Composable () -> Unit = {
+        Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
+            ConsoleTabHeader(
+                title = "Streaming",
+                subtitle = subtitle,
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+    }
 
-        if (streamingServices.isEmpty()) {
+    if (streamingServices.isEmpty()) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        ) {
+            headerContent()
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.Cloud,
                 title = "No Streaming Apps Enabled",
@@ -155,18 +162,19 @@ fun StreamingScreen(
                 onSecondaryAction = if (isPcConfigured) actions.onWakePc else actions.onOpenPcSettings,
                 autoFocusPrimary = true,
             )
-        } else {
-            StreamingHubGrid(
-                gridState = gridState,
-                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
-                streamingServices = streamingServices,
-                isPcConfigured = isPcConfigured,
-                initialFocusKey = initialFocusKey,
-                initialFocusRequester = initialFocus,
-                actions = actions,
-                modifier = Modifier.weight(1f).fillMaxSize(),
-            )
         }
+    } else {
+        StreamingHubGrid(
+            gridState = gridState,
+            gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
+            streamingServices = streamingServices,
+            isPcConfigured = isPcConfigured,
+            initialFocusKey = initialFocusKey,
+            initialFocusRequester = initialFocus,
+            actions = actions,
+            headerContent = headerContent,
+            modifier = modifier.fillMaxSize().padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        )
     }
 }
 
@@ -179,6 +187,7 @@ private fun StreamingHubGrid(
     initialFocusKey: String?,
     initialFocusRequester: FocusRequester,
     actions: StreamingActions,
+    headerContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
@@ -190,6 +199,9 @@ private fun StreamingHubGrid(
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         modifier = modifier,
     ) {
+        item(key = "streaming_header", span = { GridItemSpan(maxLineSpan) }) {
+            headerContent()
+        }
         items(streamingServices, key = { it.spec.id }) { service ->
             val focusKey = "$SERVICE_FOCUS_PREFIX${service.spec.id}"
             StreamingServiceTile(

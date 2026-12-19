@@ -30,6 +30,8 @@ private const val TAG = "CompanionAppLauncher"
 internal val POST_LAUNCH_REFOCUS_STEP_DELAYS_MS: List<Long> = listOf(700L, 800L)
 internal const val OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS = 350L
 internal const val RESUME_REFOCUS_FOLLOWUP_DELAY_MS = 200L
+internal const val IME_POLL_INTERVAL_MS = 250L
+internal const val IME_WATCH_MAX_DURATION_MS = 120_000L
 private const val DEFAULT_EXTERNAL_WIDTH_PX = 1920
 private const val DEFAULT_EXTERNAL_HEIGHT_PX = 1080
 private const val MAX_RECENT_COMPANION_APPS = 4
@@ -106,6 +108,29 @@ internal fun shouldPreserveExternalSessionOnHomeIntent(state: CompanionDisplaySt
 internal fun parseImeShownFromDumpsys(output: String): Boolean =
     output.contains("mInputShown=true") || output.contains("isInputViewShown=true")
 
+/**
+ * Tracks IME visibility transitions and fires exactly once on the `true -> false` edge.
+ */
+internal class ImeCloseEdgeDetector(
+    initialVisible: Boolean = true,
+) {
+    private var wasVisible: Boolean = initialVisible
+
+    fun onSample(isVisible: Boolean): Boolean {
+        val closedEdge = wasVisible && !isVisible
+        wasVisible = isVisible
+        return closedEdge
+    }
+}
+
+internal fun shouldRefocusOnImePollResult(
+    detector: ImeCloseEdgeDetector,
+    sample: Result<Boolean>,
+): Boolean {
+    val visible = sample.getOrNull() ?: return false
+    return detector.onSample(visible)
+}
+
 @Singleton
 class CompanionAppLauncher
     @Inject
@@ -120,6 +145,7 @@ class CompanionAppLauncher
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var refocusJob: Job? = null
         private var outsideTouchRefocusJob: Job? = null
+        private var imeDismissWatcherJob: Job? = null
 
         fun launchOnCompanionDisplay(
             packageName: String,
@@ -127,6 +153,7 @@ class CompanionAppLauncher
         ): Boolean {
             outsideTouchRefocusJob?.cancel()
             outsideTouchRefocusJob = null
+            cancelImeDismissWatcher()
 
             val snapshot = sessionBus.state.value
             val targetDisplayId = resolveCompanionTargetDisplayId(snapshot) ?: return false
@@ -219,10 +246,13 @@ class CompanionAppLauncher
                     delay(delayMs)
                     val current = sessionBus.state.value
                     if (resolveRefocusTargetDisplayId(current) != null &&
-                        current.activeCompanionAppPackage == expectedCompanionPackage &&
-                        !isImeVisible()
+                        current.activeCompanionAppPackage == expectedCompanionPackage
                     ) {
-                        refocusActiveMainDisplay()
+                        if (!isImeVisible()) {
+                            refocusActiveMainDisplay()
+                        } else {
+                            startImeDismissWatcher(expectedCompanionPackage = expectedCompanionPackage)
+                        }
                     }
                 }
         }
@@ -286,6 +316,7 @@ class CompanionAppLauncher
             refocusJob = null
             outsideTouchRefocusJob?.cancel()
             outsideTouchRefocusJob = null
+            cancelImeDismissWatcher()
             overlayController.dismiss()
             sessionBus.updateState { current ->
                 if (current.activeCompanionAppPackage == null && current.activeCompanionAppDisplayId == null) {
@@ -303,6 +334,35 @@ class CompanionAppLauncher
                 if (imm?.isAcceptingText == true) return@runCatchingCancellable true
                 displayOrchestrator.queryImeVisibility()
             }.getOrDefault(false)
+
+        fun startImeDismissWatcher(expectedCompanionPackage: String? = null) {
+            imeDismissWatcherJob?.cancel()
+            imeDismissWatcherJob =
+                scope.launch {
+                    val detector = ImeCloseEdgeDetector(initialVisible = true)
+                    val maxIterations = (IME_WATCH_MAX_DURATION_MS / IME_POLL_INTERVAL_MS).toInt()
+                    repeat(maxIterations) {
+                        delay(IME_POLL_INTERVAL_MS)
+                        val current = sessionBus.state.value
+                        val sessionStillActive =
+                            resolveRefocusTargetDisplayId(current) != null &&
+                                (expectedCompanionPackage == null || current.activeCompanionAppPackage == expectedCompanionPackage)
+                        if (!sessionStillActive) {
+                            return@launch
+                        }
+                        val sample = runCatchingCancellable { displayOrchestrator.queryImeVisibility() }
+                        if (shouldRefocusOnImePollResult(detector, sample)) {
+                            refocusActiveMainDisplay()
+                            return@launch
+                        }
+                    }
+                }
+        }
+
+        fun cancelImeDismissWatcher() {
+            imeDismissWatcherJob?.cancel()
+            imeDismissWatcherJob = null
+        }
 
         fun refocusActiveExternalGame() = refocusActiveMainDisplay()
 

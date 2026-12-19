@@ -198,7 +198,14 @@ internal fun GpuDriverStage(
 }
 
 @Composable
-internal fun DownloadsStage(deps: HostDeps) {
+internal fun DownloadsStage(
+    navState: ConsoleNavState,
+    filterEditingFieldKey: String?,
+    hasModalOpen: Boolean,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
+) {
     val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
     val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
     val telemetry by deps.launcherViewModel.downloadTelemetry.collectAsStateWithLifecycle()
@@ -252,6 +259,18 @@ internal fun DownloadsStage(deps: HostDeps) {
         redumpCallbacks = redumpCallbacks,
         jellyfinDownloadsState = jfDownloadsState,
         jellyfinCallbacks = jfCallbacks,
+        showBrowseFilterBar = navState.showFilterBar && navState.isDownloadsBrowseActive,
+        onToggleBrowseFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+        activeBrowseEditingFieldKey = filterEditingFieldKey,
+        onBrowseEditingFieldChange = onUpdateFilterEditing,
+        isActiveLayer = !hasModalOpen,
+        onSelectedSubTabChanged = { subTab ->
+            val isBrowse = subTab == dev.odindeck.launcher.ui.downloads.DownloadsSubTab.BROWSE
+            val updated = ConsoleNavReducer.setDownloadsBrowseActive(navState, isBrowse)
+            if (updated != navState) {
+                onUpdateNav(updated)
+            }
+        },
     )
 }
 

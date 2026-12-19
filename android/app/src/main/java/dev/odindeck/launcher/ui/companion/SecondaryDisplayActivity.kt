@@ -143,6 +143,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     delay(150L)
                     if (!companionAppLauncher.isImeVisible()) {
                         companionAppLauncher.refocusActiveMainDisplay()
+                    } else {
+                        companionAppLauncher.startImeDismissWatcher()
                     }
                 }
             }
@@ -191,6 +193,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        companionAppLauncher.cancelImeDismissWatcher()
         displayOrchestrator.onCompanionActivityDetached(currentDisplayId())
         super.onDestroy()
     }

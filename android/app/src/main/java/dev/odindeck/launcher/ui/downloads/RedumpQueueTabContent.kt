@@ -4,10 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -50,53 +48,59 @@ internal fun RedumpQueueTabContent(
     onCancelPriority: (RedumpLiveQueueItemUi) -> Unit,
     onStopTorrent: (String) -> Unit,
     modifier: Modifier = Modifier,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     var pendingCancelItem by remember { mutableStateOf<RedumpLiveQueueItemUi?>(null) }
     var pendingStopItem by remember { mutableStateOf<RedumpLiveQueueItemUi?>(null) }
 
-    Column(
+    LazyColumn(
+        contentPadding = ConsoleScreenChrome.ListContentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier =
             modifier
                 .fillMaxSize()
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
     ) {
-        RedumpQueueSummaryRow(
-            state = state,
-            headerFirstFocus = headerFirstFocus,
-            refreshFocus = if (state.liveItems.isEmpty()) contentFirstFocus else null,
-            onRefresh = onRefresh,
-        )
-        state.liveError?.takeIf { it.isNotBlank() }?.let { err ->
-            Spacer(Modifier.height(8.dp))
-            Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (headerContent != null) {
+            item(key = "qbittorrent_sub_tab_header") {
+                headerContent()
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        if (state.liveItems.isEmpty()) {
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.CloudDownload,
-                title = if (state.isLiveLoading) "Loading qBittorrent Status..." else "No Active or Seeding Torrents",
-                message = "Queue games from the Browse tab to start selective mega-torrent downloads on your server.",
+        item(key = "qbittorrent_summary_row") {
+            RedumpQueueSummaryRow(
+                state = state,
+                headerFirstFocus = headerFirstFocus,
+                refreshFocus = if (state.liveItems.isEmpty()) contentFirstFocus else null,
+                onRefresh = onRefresh,
             )
+        }
+        state.liveError?.takeIf { it.isNotBlank() }?.let { err ->
+            item(key = "qbittorrent_live_error") {
+                Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (state.liveItems.isEmpty()) {
+            item(key = "qbittorrent_empty_state") {
+                ConsoleEmptyStateCard(
+                    icon = Icons.Rounded.CloudDownload,
+                    title = if (state.isLiveLoading) "Loading qBittorrent Status..." else "No Active or Seeding Torrents",
+                    message = "Queue games from the Browse tab to start selective mega-torrent downloads on your server.",
+                )
+            }
         } else {
-            LazyColumn(
-                contentPadding = ConsoleScreenChrome.ListContentPadding,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(
-                    items = state.liveItems,
-                    key = { index, item -> "${item.infoHash}:${item.title}:$index" },
-                ) { index, item ->
-                    RedumpLiveQueueCard(
-                        item = item,
-                        canDownload = state.permissions.canDownload,
-                        isBusy = state.busyActionKey != null,
-                        primaryFocus = if (index == 0) contentFirstFocus else null,
-                        upFocus = if (index == 0) headerFirstFocus else null,
-                        onRequestCancel = { pendingCancelItem = item },
-                        onRequestStop = { pendingStopItem = item },
-                    )
-                }
+            itemsIndexed(
+                items = state.liveItems,
+                key = { index, item -> "${item.infoHash}:${item.title}:$index" },
+            ) { index, item ->
+                RedumpLiveQueueCard(
+                    item = item,
+                    canDownload = state.permissions.canDownload,
+                    isBusy = state.busyActionKey != null,
+                    primaryFocus = if (index == 0) contentFirstFocus else null,
+                    upFocus = if (index == 0) headerFirstFocus else null,
+                    onRequestCancel = { pendingCancelItem = item },
+                    onRequestStop = { pendingStopItem = item },
+                )
             }
         }
     }

@@ -31,16 +31,16 @@ class RedumpImporterViewModelTest {
     @Test
     fun `resolveVisibleDownloadsSubTabs hides sub-tabs when unconfigured and omits Trash`() {
         assertEquals(
-            listOf(DownloadsSubTab.ROMM),
+            listOf(DownloadsSubTab.DEVICE),
             resolveVisibleDownloadsSubTabs(isRedumpConfigured = false),
         )
         assertEquals(
-            listOf(DownloadsSubTab.ROMM, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
+            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
             resolveVisibleDownloadsSubTabs(isRedumpConfigured = true),
         )
         assertEquals(
-            DownloadsSubTab.ROMM,
-            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, listOf(DownloadsSubTab.ROMM, DownloadsSubTab.BROWSE)),
+            DownloadsSubTab.DEVICE,
+            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.BROWSE)),
         )
     }
 
@@ -235,7 +235,7 @@ class RedumpImporterViewModelTest {
             advanceUntilIdle()
             assertFalse(vm.uiState.value.isConfigured)
             assertFalse(vm.uiState.value.permissions.canViewTrash)
-            assertEquals(listOf(DownloadsSubTab.ROMM), vm.uiState.value.visibleSubTabs)
+            assertEquals(listOf(DownloadsSubTab.DEVICE), vm.uiState.value.visibleSubTabs)
             assertNull(vm.uiState.value.actionError)
         }
 }

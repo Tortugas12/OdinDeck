@@ -56,17 +56,17 @@ class Rev75RedumpDownloadsIntegrationTest {
     }
 
     @Test
-    fun `sub-tabs are hidden when unconfigured and sanitize selected tab back to ROMM`() {
+    fun `sub-tabs are hidden when unconfigured and sanitize selected tab back to DEVICE`() {
         val visible = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false)
-        assertEquals(listOf(DownloadsSubTab.ROMM), visible)
-        assertEquals(DownloadsSubTab.ROMM, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, visible))
-        assertEquals(DownloadsSubTab.ROMM, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.BROWSE, visible))
+        assertEquals(listOf(DownloadsSubTab.DEVICE), visible)
+        assertEquals(DownloadsSubTab.DEVICE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, visible))
+        assertEquals(DownloadsSubTab.DEVICE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.BROWSE, visible))
     }
 
     @Test
     fun `sub-tabs omit Trash even when user has trash permissions`() {
         val visible = resolveVisibleDownloadsSubTabs(isRedumpConfigured = true)
-        assertEquals(listOf(DownloadsSubTab.ROMM, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE), visible)
+        assertEquals(listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE), visible)
         assertEquals(DownloadsSubTab.BROWSE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.BROWSE, visible))
     }
 

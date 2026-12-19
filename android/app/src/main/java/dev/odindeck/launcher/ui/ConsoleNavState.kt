@@ -85,6 +85,7 @@ data class ConsoleNavState(
     val settingsSection: String? = null,
     val returnToSettingsSection: String? = null,
     val lastTransitionForward: Boolean = true,
+    val isDownloadsBrowseActive: Boolean = false,
 ) {
     val currentTabStack: List<TabDestination>
         get() = tabStacks[activeTab] ?: listOf(TabDestination.Root(activeTab))
@@ -109,7 +110,10 @@ data class ConsoleNavState(
             !showOnboarding &&
                 settingsSection == null &&
                 when (val dest = currentDestination) {
-                    is TabDestination.Root -> dest.tab == ConsoleTab.ALL_GAMES || dest.tab == ConsoleTab.MEDIA
+                    is TabDestination.Root ->
+                        dest.tab == ConsoleTab.ALL_GAMES ||
+                            dest.tab == ConsoleTab.MEDIA ||
+                            (dest.tab == ConsoleTab.DOWNLOADS && isDownloadsBrowseActive)
                     is TabDestination.SystemCatalog -> true
                     is TabDestination.GameDetail -> false
                     TabDestination.StatsDashboard -> false
@@ -396,6 +400,22 @@ object ConsoleNavReducer {
         val delta = if (forward) 1 else -1
         val next = sections[(idx + delta + sections.size) % sections.size]
         return state.copy(settingsSection = next)
+    }
+
+    fun setDownloadsBrowseActive(
+        state: ConsoleNavState,
+        active: Boolean,
+    ): ConsoleNavState {
+        if (state.isDownloadsBrowseActive == active) return state
+        return state.copy(
+            isDownloadsBrowseActive = active,
+            showFilterBar =
+                if (!active && state.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS)) {
+                    false
+                } else {
+                    state.showFilterBar
+                },
+        )
     }
 
     fun toggleFilterBar(state: ConsoleNavState): ConsoleNavState =

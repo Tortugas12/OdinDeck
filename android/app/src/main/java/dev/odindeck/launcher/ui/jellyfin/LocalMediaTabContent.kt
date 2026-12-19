@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Movie
@@ -45,36 +48,15 @@ fun LocalMediaTabContent(
     onOpenSettings: () -> Unit,
     onRefreshLocal: () -> Unit,
     modifier: Modifier = Modifier,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val videos = downloadsState.localVideos
-    if (downloadsState.isScanning) {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    }
-    if (downloadsState.scanStatus != LocalFolderScanStatus.OK && videos.isEmpty()) {
-        val title =
-            when (downloadsState.scanStatus) {
-                LocalFolderScanStatus.NO_FOLDER -> "No Local Video Folder selected"
-                LocalFolderScanStatus.PERMISSION_REVOKED -> "Folder permission revoked"
-                LocalFolderScanStatus.FOLDER_UNAVAILABLE -> "Local Video Folder unavailable"
-                LocalFolderScanStatus.OK -> ""
-            }
-        ConsoleEmptyStateCard(
-            icon = Icons.Rounded.FolderOff,
-            title = title,
-            message = downloadsState.scanMessage ?: "Pick a Local Video Folder in Settings → Jellyfin Media.",
-            primaryActionLabel = "Open Jellyfin Settings",
-            onPrimaryAction = onOpenSettings,
-            modifier = modifier,
-        )
-        return
-    }
     if (videos.isEmpty()) {
-        ConsoleEmptyStateCard(
-            icon = Icons.Rounded.Movie,
-            title = "No local videos found",
-            message = "Download items from Jellyfin or drop .mp4, .mkv, .webm, .m4v, .avi, or .mov files into your Local Video Folder.",
-            primaryActionLabel = "Rescan Folder",
-            onPrimaryAction = onRefreshLocal,
+        LocalMediaEmptyState(
+            downloadsState = downloadsState,
+            onOpenSettings = onOpenSettings,
+            onRefreshLocal = onRefreshLocal,
+            headerContent = headerContent,
             modifier = modifier,
         )
         return
@@ -91,6 +73,16 @@ fun LocalMediaTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize(),
     ) {
+        if (headerContent != null) {
+            item(key = "local_media_header", span = { GridItemSpan(maxLineSpan) }) {
+                headerContent()
+            }
+        }
+        if (downloadsState.isScanning) {
+            item(key = "local_media_scanning", span = { GridItemSpan(maxLineSpan) }) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
         itemsIndexed(videos, key = { _, item -> item.id }) { index, video ->
             val cardModifier =
                 Modifier
@@ -108,6 +100,43 @@ fun LocalMediaTabContent(
                 modifier = cardModifier,
             )
         }
+    }
+}
+
+@Composable
+private fun LocalMediaEmptyState(
+    downloadsState: JellyfinDownloadsUiState,
+    onOpenSettings: () -> Unit,
+    onRefreshLocal: () -> Unit,
+    headerContent: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val isScanError = downloadsState.scanStatus != LocalFolderScanStatus.OK
+    val title =
+        when (downloadsState.scanStatus) {
+            LocalFolderScanStatus.NO_FOLDER -> "No Local Video Folder selected"
+            LocalFolderScanStatus.PERMISSION_REVOKED -> "Folder permission revoked"
+            LocalFolderScanStatus.FOLDER_UNAVAILABLE -> "Local Video Folder unavailable"
+            LocalFolderScanStatus.OK -> "No local videos found"
+        }
+    val message =
+        if (isScanError) {
+            downloadsState.scanMessage ?: "Pick a Local Video Folder in Settings → Jellyfin Media."
+        } else {
+            "Download items from Jellyfin or drop .mp4, .mkv, .webm, .m4v, .avi, or .mov files into your Local Video Folder."
+        }
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        headerContent?.invoke()
+        if (downloadsState.isScanning) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        ConsoleEmptyStateCard(
+            icon = if (isScanError) Icons.Rounded.FolderOff else Icons.Rounded.Movie,
+            title = title,
+            message = message,
+            primaryActionLabel = if (isScanError) "Open Jellyfin Settings" else "Rescan Folder",
+            onPrimaryAction = if (isScanError) onOpenSettings else onRefreshLocal,
+        )
     }
 }
 
