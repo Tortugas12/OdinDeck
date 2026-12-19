@@ -2,23 +2,30 @@ package dev.odindeck.launcher.ui.jellyfin
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinDownloadFormat
+import dev.odindeck.launcher.data.jellyfin.offline.estimateTranscodedBytes
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.downloads.formatRedumpBytes
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 
 /**
@@ -29,6 +36,8 @@ fun JellyfinDownloadFormatDialog(
     title: String,
     onSelectFormat: (JellyfinDownloadFormat) -> Unit,
     onDismiss: () -> Unit,
+    sizeBytes: Long? = null,
+    runtimeMs: Long = 0L,
 ) {
     val swapButtons = LocalSwapNintendoButtons.current
     val initialFocus = rememberDialogInitialFocusRequester(key = title)
@@ -44,7 +53,10 @@ fun JellyfinDownloadFormatDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+            ) {
                 Text(
                     text = "Choose format for \"$title\":",
                     style = MaterialTheme.typography.bodyMedium,
@@ -52,6 +64,7 @@ fun JellyfinDownloadFormatDialog(
                 )
                 JellyfinDownloadFormat.entries.forEachIndexed { index, format ->
                     val isFirst = index == 0
+                    val sizeLabel = resolveFormatSizeLabel(format = format, sizeBytes = sizeBytes, runtimeMs = runtimeMs)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -61,12 +74,26 @@ fun JellyfinDownloadFormatDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(12.dp),
                         ) {
-                            Text(
-                                text = format.displayLabel,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = format.displayLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                if (sizeLabel != null) {
+                                    Text(
+                                        text = sizeLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                             Text(
                                 text = format.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
@@ -94,3 +121,19 @@ fun JellyfinDownloadFormatDialog(
         },
     )
 }
+
+internal fun resolveFormatSizeLabel(
+    format: JellyfinDownloadFormat,
+    sizeBytes: Long?,
+    runtimeMs: Long,
+): String? =
+    when (format) {
+        JellyfinDownloadFormat.ORIGINAL ->
+            sizeBytes?.takeIf { it > 0L }?.let { formatRedumpBytes(it) }
+        JellyfinDownloadFormat.MP4_1080P,
+        JellyfinDownloadFormat.MP4_720P,
+        ->
+            estimateTranscodedBytes(runtimeMs, format)
+                .takeIf { it > 0L }
+                ?.let { "~${formatRedumpBytes(it)} est." }
+    }

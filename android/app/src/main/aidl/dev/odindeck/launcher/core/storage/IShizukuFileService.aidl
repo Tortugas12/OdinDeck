@@ -11,4 +11,5 @@ interface IShizukuFileService {
     boolean deleteRecursively(String path) = 5;
     String queryResumedActivities() = 6;
     boolean forceStopPackage(String packageName) = 7;
+    String queryImeStatus() = 8;
 }

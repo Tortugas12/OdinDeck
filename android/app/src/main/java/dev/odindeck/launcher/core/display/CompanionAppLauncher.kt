@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.view.Display
+import android.view.inputmethod.InputMethodManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.MainActivity
 import dev.odindeck.launcher.core.model.runCatchingCancellable
@@ -101,6 +102,9 @@ internal fun shouldPreserveExternalGameOnHomeIntent(state: CompanionDisplayState
 internal fun shouldPreserveExternalSessionOnHomeIntent(state: CompanionDisplayState): Boolean =
     (state.isInGameOnExternalDisplay || state.isExternalMainActivityShowing) &&
         state.activeCompanionAppPackage != null
+
+internal fun parseImeShownFromDumpsys(output: String): Boolean =
+    output.contains("mInputShown=true") || output.contains("isInputViewShown=true")
 
 @Singleton
 class CompanionAppLauncher
@@ -215,7 +219,8 @@ class CompanionAppLauncher
                     delay(delayMs)
                     val current = sessionBus.state.value
                     if (resolveRefocusTargetDisplayId(current) != null &&
-                        current.activeCompanionAppPackage == expectedCompanionPackage
+                        current.activeCompanionAppPackage == expectedCompanionPackage &&
+                        !isImeVisible()
                     ) {
                         refocusActiveMainDisplay()
                     }
@@ -291,6 +296,13 @@ class CompanionAppLauncher
             }
             displayOrchestrator.resumeFromCompanionApp()
         }
+
+        suspend fun isImeVisible(): Boolean =
+            runCatchingCancellable {
+                val imm = context.getSystemService(InputMethodManager::class.java)
+                if (imm?.isAcceptingText == true) return@runCatchingCancellable true
+                displayOrchestrator.queryImeVisibility()
+            }.getOrDefault(false)
 
         fun refocusActiveExternalGame() = refocusActiveMainDisplay()
 

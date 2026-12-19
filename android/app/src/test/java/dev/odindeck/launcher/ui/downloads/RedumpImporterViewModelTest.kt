@@ -29,22 +29,18 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RedumpImporterViewModelTest {
     @Test
-    fun `resolveVisibleDownloadsSubTabs hides sub-tabs when unconfigured and gates Trash on permission`() {
+    fun `resolveVisibleDownloadsSubTabs hides sub-tabs when unconfigured and omits Trash`() {
         assertEquals(
             listOf(DownloadsSubTab.ROMM),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, canViewTrash = true),
+            resolveVisibleDownloadsSubTabs(isRedumpConfigured = false),
         )
         assertEquals(
             listOf(DownloadsSubTab.ROMM, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true, canViewTrash = false),
-        )
-        assertEquals(
-            listOf(DownloadsSubTab.ROMM, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE, DownloadsSubTab.TRASH),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true, canViewTrash = true),
+            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true),
         )
         assertEquals(
             DownloadsSubTab.ROMM,
-            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.TRASH, listOf(DownloadsSubTab.ROMM, DownloadsSubTab.BROWSE)),
+            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, listOf(DownloadsSubTab.ROMM, DownloadsSubTab.BROWSE)),
         )
     }
 
@@ -170,7 +166,7 @@ class RedumpImporterViewModelTest {
             assertTrue(state.permissions.canViewTrash)
             assertTrue(state.permissions.canEmptyTrash)
             assertEquals(listOf("gc", "ps2"), state.availableSystems)
-            assertEquals(4, state.visibleSubTabs.size)
+            assertEquals(3, state.visibleSubTabs.size)
         }
 
     @Test

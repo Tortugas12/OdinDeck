@@ -91,6 +91,27 @@ class ShizukuFileUserService() : IShizukuFileService.Stub() {
             }
         }.getOrDefault("")
 
+    override fun queryImeStatus(): String =
+        runCatching {
+            val process = ProcessBuilder("dumpsys", "input_method").redirectErrorStream(true).start()
+            try {
+                val output = StringBuilder()
+                process.inputStream.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        if (line.contains("mInputShown=") || line.contains("isInputViewShown=")) {
+                            if (output.length + line.length + 1 > MAX_RESUMED_DUMP_BYTES) break
+                            if (output.isNotEmpty()) output.append('\n')
+                            output.append(line)
+                        }
+                    }
+                }
+                process.waitFor(DUMPSYS_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                output.toString()
+            } finally {
+                process.destroyForcibly()
+            }
+        }.getOrDefault("")
+
     override fun forceStopPackage(packageName: String?): Boolean {
         val pkg = packageName?.trim().orEmpty()
         val isProtected =

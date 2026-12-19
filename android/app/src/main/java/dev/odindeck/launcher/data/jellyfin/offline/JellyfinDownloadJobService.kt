@@ -345,6 +345,12 @@ class JellyfinDownloadQueueManager
                     downloadUrl = JellyfinDownloadUrlBuilder.buildUrlForFormat(session.baseUrl, item.id, format),
                     fileName = fileName,
                     partFilePath = partFile.absolutePath,
+                    estimatedTotalBytes =
+                        if (format == JellyfinDownloadFormat.ORIGINAL) {
+                            0L
+                        } else {
+                            estimateTranscodedBytes(item.runtimeMs, format)
+                        },
                     status = JellyfinOfflineDownloadStatus.QUEUED,
                     primaryImageUrl = item.primaryImageUrl,
                     createdAt = now,

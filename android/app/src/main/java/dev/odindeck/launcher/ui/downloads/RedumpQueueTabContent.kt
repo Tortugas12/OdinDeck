@@ -248,6 +248,7 @@ private fun CancelPriorityConfirmDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
+        stackButtons = true,
         title = { Text("Cancel Priority?") },
         text = {
             Text(
@@ -256,10 +257,17 @@ private fun CancelPriorityConfirmDialog(
             )
         },
         confirmButton = {
-            ConsoleButton(onClick = onConfirm, focusRequester = initialFocus) { Text("Cancel Priority") }
+            ConsoleButton(
+                onClick = onConfirm,
+                focusRequester = initialFocus,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Cancel Priority", maxLines = 1, softWrap = false) }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss) { Text("Keep Downloading") }
+            ConsoleOutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Keep Downloading", maxLines = 1, softWrap = false) }
         },
     )
 }
@@ -275,6 +283,7 @@ private fun StopSeedingConfirmDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
+        stackButtons = true,
         title = { Text("Stop Seeding?") },
         text = {
             Text(
@@ -283,10 +292,17 @@ private fun StopSeedingConfirmDialog(
             )
         },
         confirmButton = {
-            ConsoleButton(onClick = onConfirm, focusRequester = initialFocus) { Text("Stop Seeding") }
+            ConsoleButton(
+                onClick = onConfirm,
+                focusRequester = initialFocus,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Stop Seeding", maxLines = 1, softWrap = false) }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss) { Text("Keep Seeding") }
+            ConsoleOutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Keep Seeding", maxLines = 1, softWrap = false) }
         },
     )
 }

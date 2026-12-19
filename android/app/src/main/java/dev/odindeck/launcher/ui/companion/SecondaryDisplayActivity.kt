@@ -141,7 +141,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 val s = sessionBus.state.value
                 if (touchUpEpoch > 0 && (s.isExternalMainActive || s.mode == CompanionMode.IN_GAME)) {
                     delay(150L)
-                    companionAppLauncher.refocusActiveMainDisplay()
+                    if (!companionAppLauncher.isImeVisible()) {
+                        companionAppLauncher.refocusActiveMainDisplay()
+                    }
                 }
             }
             Box(

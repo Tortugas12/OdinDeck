@@ -155,10 +155,16 @@ private fun JellyfinDownloadRowCard(
                 FormatPill(record.format.displayLabel)
             }
             if (record.isActiveOrQueued || record.status == JellyfinOfflineDownloadStatus.PAUSED) {
-                LinearProgressIndicator(
-                    progress = { record.progressFraction },
-                    modifier = Modifier.fillMaxWidth().height(5.dp),
-                )
+                if (record.totalBytes > 0L || record.estimatedTotalBytes > 0L) {
+                    LinearProgressIndicator(
+                        progress = { record.progressFraction },
+                        modifier = Modifier.fillMaxWidth().height(5.dp),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(5.dp),
+                    )
+                }
             }
             DownloadMetaLine(record)
             record.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
@@ -197,10 +203,14 @@ private fun FormatPill(label: String) {
 @Composable
 private fun DownloadMetaLine(record: JellyfinOfflineDownloadRecord) {
     val sizeText =
-        if (record.totalBytes > 0L) {
-            "${formatRedumpBytes(record.bytesDownloaded)} / ${formatRedumpBytes(record.totalBytes)}"
-        } else {
-            formatRedumpBytes(record.bytesDownloaded)
+        when {
+            record.totalBytes > 0L ->
+                "${formatRedumpBytes(record.bytesDownloaded)} / ${formatRedumpBytes(record.totalBytes)}"
+            record.estimatedTotalBytes > 0L -> {
+                val pct = (record.progressFraction * 100f).toInt().coerceIn(0, 99)
+                "${formatRedumpBytes(record.bytesDownloaded)} / ~${formatRedumpBytes(record.estimatedTotalBytes)} • $pct% (estimated)"
+            }
+            else -> formatRedumpBytes(record.bytesDownloaded)
         }
     val speedText = if (record.speedBytesPerSec > 0L) " • ${formatRedumpSpeed(record.speedBytesPerSec)}" else ""
     Row(verticalAlignment = Alignment.CenterVertically) {

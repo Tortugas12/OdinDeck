@@ -411,6 +411,8 @@ internal fun MediaStage(
         pendingDownloadItem?.let { target ->
             JellyfinDownloadFormatDialog(
                 title = target.title,
+                sizeBytes = target.sizeBytes,
+                runtimeMs = target.runtimeMs,
                 onSelectFormat = { format -> jfDownloadsVm?.enqueueDownload(target, format) },
                 onDismiss = { pendingDownloadItem = null },
             )

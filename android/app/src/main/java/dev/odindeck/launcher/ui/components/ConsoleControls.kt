@@ -87,6 +87,7 @@ fun ConsoleSelectableButton(
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -115,6 +116,7 @@ fun ConsoleSelectableButton(
         colors = colors,
         border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         interactionSource = interactionSource,
+        contentPadding = contentPadding,
         modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
         content = content,
     )

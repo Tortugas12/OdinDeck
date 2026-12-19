@@ -86,8 +86,8 @@ fun DownloadsHubScreen(
 ) {
     val showJellyfinTab = jellyfinDownloadsState.hasAnyDownloadsOrLocalFolder
     val visibleTabs =
-        remember(redumpState.isConfigured, redumpState.permissions.canViewTrash, showJellyfinTab) {
-            resolveVisibleDownloadsSubTabs(redumpState.isConfigured, redumpState.permissions.canViewTrash, showJellyfinTab)
+        remember(redumpState.isConfigured, showJellyfinTab) {
+            resolveVisibleDownloadsSubTabs(redumpState.isConfigured, showJellyfinTab)
         }
     val rommContent: @Composable (Modifier) -> Unit = { tabMod ->
         DownloadQueueScreen(
@@ -197,16 +197,6 @@ private fun DownloadsHubActiveTabContent(
                 onQueueGame = redumpCallbacks.onQueueGame,
                 modifier = modifier,
             )
-        DownloadsSubTab.TRASH ->
-            RedumpTrashTabContent(
-                state = redumpState,
-                headerFirstFocus = headerFirstFocus,
-                contentFirstFocus = contentFirstFocus,
-                onRefresh = redumpCallbacks.onRefreshTrash,
-                onRestoreItem = redumpCallbacks.onRestoreTrash,
-                onEmptyTrash = redumpCallbacks.onEmptyTrash,
-                modifier = modifier,
-            )
         DownloadsSubTab.JELLYFIN ->
             JellyfinDownloadsTabContent(
                 state = jellyfinState,
@@ -241,7 +231,6 @@ private fun RedumpHubLifecycleEffects(
                     }
                 }
                 DownloadsSubTab.BROWSE -> callbacks.onRefreshBrowse()
-                DownloadsSubTab.TRASH -> callbacks.onRefreshTrash()
                 DownloadsSubTab.ROMM, DownloadsSubTab.JELLYFIN -> Unit
             }
         }
@@ -274,7 +263,6 @@ private fun DownloadsSubTabBar(
             val badge =
                 when (tab) {
                     DownloadsSubTab.QBITTORRENT -> if (redumpState.activeDownloadCount > 0) " (${redumpState.activeDownloadCount})" else ""
-                    DownloadsSubTab.TRASH -> if (redumpState.trashItems.isNotEmpty()) " (${redumpState.trashItems.size})" else ""
                     DownloadsSubTab.JELLYFIN -> if (jellyfinState.activeDownloadCount > 0) " (${jellyfinState.activeDownloadCount})" else ""
                     else -> ""
                 }
@@ -309,7 +297,6 @@ private fun hasSubTabFocusableContent(
         DownloadsSubTab.ROMM -> rommTasks.isNotEmpty()
         DownloadsSubTab.QBITTORRENT -> redumpState.liveItems.isNotEmpty()
         DownloadsSubTab.BROWSE -> true
-        DownloadsSubTab.TRASH -> redumpState.trashItems.isNotEmpty() || redumpState.permissions.canEmptyTrash
         DownloadsSubTab.JELLYFIN -> jellyfinState.downloads.isNotEmpty()
     }
 

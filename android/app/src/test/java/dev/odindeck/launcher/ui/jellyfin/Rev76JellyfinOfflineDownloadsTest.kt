@@ -60,21 +60,20 @@ class Rev76JellyfinOfflineDownloadsTest {
 
     @Test
     fun `downloads sub-tabs support showJellyfin independently of redump`() {
-        val jellyfinOnly = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, canViewTrash = false, showJellyfin = true)
+        val jellyfinOnly = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, showJellyfin = true)
         assertEquals(listOf(DownloadsSubTab.ROMM, DownloadsSubTab.JELLYFIN), jellyfinOnly)
         assertEquals(DownloadsSubTab.JELLYFIN, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.JELLYFIN, jellyfinOnly))
 
-        val hidden = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, canViewTrash = true, showJellyfin = false)
+        val hidden = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, showJellyfin = false)
         assertEquals(listOf(DownloadsSubTab.ROMM), hidden)
         assertEquals(DownloadsSubTab.ROMM, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.JELLYFIN, hidden))
 
-        val all = resolveVisibleDownloadsSubTabs(isRedumpConfigured = true, canViewTrash = true, showJellyfin = true)
+        val all = resolveVisibleDownloadsSubTabs(isRedumpConfigured = true, showJellyfin = true)
         assertEquals(
             listOf(
                 DownloadsSubTab.ROMM,
                 DownloadsSubTab.QBITTORRENT,
                 DownloadsSubTab.BROWSE,
-                DownloadsSubTab.TRASH,
                 DownloadsSubTab.JELLYFIN,
             ),
             all,

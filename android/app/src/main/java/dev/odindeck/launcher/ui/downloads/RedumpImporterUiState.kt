@@ -82,7 +82,7 @@ data class RedumpImporterUiState(
     val actionError: String? = null,
 ) {
     val visibleSubTabs: List<DownloadsSubTab>
-        get() = resolveVisibleDownloadsSubTabs(isConfigured, permissions.canViewTrash)
+        get() = resolveVisibleDownloadsSubTabs(isConfigured)
 
     val activeDownloadCount: Int
         get() = liveItems.count { it.kind == RedumpLiveItemKind.ACTIVE_DOWNLOAD || it.kind == RedumpLiveItemKind.IMPORTING }

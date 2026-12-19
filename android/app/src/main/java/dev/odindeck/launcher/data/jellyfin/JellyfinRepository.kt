@@ -285,6 +285,7 @@ class JellyfinRepository
                 episodeNumber = indexNumber,
                 primaryImageUrl = JellyfinAuthHeaderBuilder.primaryImageUrl(baseUrl, primaryTargetId),
                 backdropImageUrl = JellyfinAuthHeaderBuilder.backdropImageUrl(baseUrl, backdropTargetId),
+                sizeBytes = mediaSources.firstOrNull { (it.size ?: 0L) > 0L }?.size,
             )
         }
     }

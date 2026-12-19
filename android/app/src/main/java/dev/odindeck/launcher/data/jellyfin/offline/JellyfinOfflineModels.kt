@@ -38,6 +38,15 @@ enum class JellyfinDownloadFormat(
     ),
 }
 
+fun estimateTranscodedBytes(
+    runtimeMs: Long,
+    format: JellyfinDownloadFormat,
+): Long {
+    val bitrateBps = format.maxStreamingBitrate ?: return 0L
+    if (runtimeMs <= 0L || bitrateBps <= 0L) return 0L
+    return (runtimeMs / 1_000.0 * (bitrateBps / 8.0)).toLong().coerceAtLeast(0L)
+}
+
 @Serializable
 enum class JellyfinOfflineDownloadStatus {
     QUEUED,
@@ -66,6 +75,7 @@ data class JellyfinOfflineDownloadRecord(
     val partFilePath: String = "",
     val bytesDownloaded: Long = 0L,
     val totalBytes: Long = 0L,
+    val estimatedTotalBytes: Long = 0L,
     val speedBytesPerSec: Long = 0L,
     val status: JellyfinOfflineDownloadStatus = JellyfinOfflineDownloadStatus.QUEUED,
     val errorMessage: String? = null,
@@ -78,6 +88,7 @@ data class JellyfinOfflineDownloadRecord(
             when {
                 status == JellyfinOfflineDownloadStatus.COMPLETED -> 1f
                 totalBytes > 0L -> (bytesDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                estimatedTotalBytes > 0L -> (bytesDownloaded.toFloat() / estimatedTotalBytes.toFloat()).coerceIn(0f, 0.99f)
                 else -> 0f
             }
 

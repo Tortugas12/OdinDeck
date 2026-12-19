@@ -130,6 +130,7 @@ fun ConsoleAlertDialog(
     titleContentColor: Color = AlertDialogDefaults.titleContentColor,
     textContentColor: Color = AlertDialogDefaults.textContentColor,
     properties: DialogProperties = DialogProperties(),
+    stackButtons: Boolean = false,
 ) {
     if (!LocalSbsStereoActive.current) {
         Frosted2dAlertDialog(
@@ -142,6 +143,7 @@ fun ConsoleAlertDialog(
             titleContentColor = titleContentColor,
             textContentColor = textContentColor,
             properties = properties,
+            stackButtons = stackButtons,
         )
         return
     }
@@ -156,6 +158,7 @@ fun ConsoleAlertDialog(
         titleContentColor = titleContentColor,
         textContentColor = textContentColor,
         dismissOnClickOutside = properties.dismissOnClickOutside,
+        stackButtons = stackButtons,
     )
 }
 
@@ -171,6 +174,7 @@ private fun Frosted2dAlertDialog(
     titleContentColor: Color,
     textContentColor: Color,
     properties: DialogProperties,
+    stackButtons: Boolean,
 ) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismissRequest,
@@ -196,6 +200,7 @@ private fun Frosted2dAlertDialog(
                 dismissButton = dismissButton,
                 titleContentColor = titleContentColor,
                 textContentColor = textContentColor,
+                stackButtons = stackButtons,
             )
         }
     }
@@ -214,6 +219,7 @@ private fun InTreeSbsAlertDialog(
     titleContentColor: Color,
     textContentColor: Color,
     dismissOnClickOutside: Boolean,
+    stackButtons: Boolean,
 ) {
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val inputModeManager = LocalInputModeManager.current
@@ -269,6 +275,7 @@ private fun InTreeSbsAlertDialog(
                     dismissButton = dismissButton,
                     titleContentColor = titleContentColor,
                     textContentColor = textContentColor,
+                    stackButtons = stackButtons,
                 )
             }
         }
@@ -283,6 +290,7 @@ private fun ConsoleDialogContent(
     dismissButton: (@Composable () -> Unit)?,
     titleContentColor: Color,
     textContentColor: Color,
+    stackButtons: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (title != null) {
@@ -299,15 +307,28 @@ private fun ConsoleDialogContent(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (dismissButton != null) {
-                dismissButton()
+        if (stackButtons) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                confirmButton()
+                if (dismissButton != null) {
+                    dismissButton()
+                }
             }
-            confirmButton()
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (dismissButton != null) {
+                    dismissButton()
+                }
+                confirmButton()
+            }
         }
     }
 }

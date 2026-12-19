@@ -3,6 +3,7 @@ package dev.odindeck.launcher.ui.downloads
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,12 +53,11 @@ import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import java.util.Locale
 
 private val BROWSE_LETTERS = listOf("", "#") + ('A'..'Z').map { it.toString() }
-private val BROWSE_STATUS_OPTIONS =
+internal val BROWSE_STATUS_OPTIONS =
     listOf(
         "" to "All",
         "available" to "Available",
         "queued" to "Queued",
-        "imported" to "In Library",
     )
 
 internal data class RedumpSystemOption(
@@ -96,46 +97,54 @@ internal fun RedumpBrowseTabContent(
             systemOptions.firstOrNull { it.slug == state.browseSystem }?.displayName ?: "All Systems"
         }
 
-    Column(
+    LazyColumn(
+        contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             modifier
                 .fillMaxSize()
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
     ) {
-        BrowseControlsRow(
-            queryDraft = queryDraft,
-            onQueryDraftChange = { queryDraft = it },
-            activeEditingFieldKey = activeEditingFieldKey,
-            onRequestTextEdit = { activeEditingFieldKey = it },
-            selectedSystemLabel = selectedSystemLabel,
-            selectedStatus = state.browseStatus,
-            headerFirstFocus = headerFirstFocus,
-            contentFirstFocus = contentFirstFocus,
-            onSubmitSearch = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter) },
-            onOpenSystemPicker = { showSystemPicker = true },
-            onSelectStatus = { status -> onUpdateFilters(queryDraft, state.browseSystem, status, state.browseLetter) },
-        )
-        BrowseLetterJumpRow(
-            selectedLetter = state.browseLetter,
-            onSelectLetter = { letter -> onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, letter) },
-        )
-        state.browseError?.takeIf { it.isNotBlank() }?.let { err ->
-            Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        item(key = "browse_search_controls") {
+            BrowseSearchRow(
+                queryDraft = queryDraft,
+                onQueryDraftChange = { queryDraft = it },
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = { activeEditingFieldKey = it },
+                selectedSystemLabel = selectedSystemLabel,
+                headerFirstFocus = headerFirstFocus,
+                contentFirstFocus = contentFirstFocus,
+                onSubmitSearch = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter) },
+                onOpenSystemPicker = { showSystemPicker = true },
+            )
         }
-        BrowsePaginationRow(
-            page = state.browsePage,
-            totalPages = state.browseTotalPages,
-            totalItems = state.browseTotalItems,
-            onPrev = { onSetPage(state.browsePage - 1) },
-            onNext = { onSetPage(state.browsePage + 1) },
-        )
-        BrowseResultsSection(
-            state = state,
-            onSetPage = onSetPage,
-            onQueueGame = onQueueGame,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
+        item(key = "browse_status_filters") {
+            BrowseStatusFilterRow(
+                selectedStatus = state.browseStatus,
+                onSelectStatus = { status -> onUpdateFilters(queryDraft, state.browseSystem, status, state.browseLetter) },
+            )
+        }
+        item(key = "browse_letter_jump") {
+            BrowseLetterJumpRow(
+                selectedLetter = state.browseLetter,
+                onSelectLetter = { letter -> onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, letter) },
+            )
+        }
+        state.browseError?.takeIf { it.isNotBlank() }?.let { err ->
+            item(key = "browse_error") {
+                Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        item(key = "browse_top_pagination") {
+            BrowsePaginationRow(
+                page = state.browsePage,
+                totalPages = state.browseTotalPages,
+                totalItems = state.browseTotalItems,
+                onPrev = { onSetPage(state.browsePage - 1) },
+                onNext = { onSetPage(state.browsePage + 1) },
+            )
+        }
+        browseResultsItems(state = state, onSetPage = onSetPage, onQueueGame = onQueueGame)
     }
 
     if (showSystemPicker) {
@@ -151,62 +160,54 @@ internal fun RedumpBrowseTabContent(
     }
 }
 
-@Composable
-private fun BrowseResultsSection(
+private fun LazyListScope.browseResultsItems(
     state: RedumpImporterUiState,
     onSetPage: (Int) -> Unit,
     onQueueGame: (RedumpCatalogGameDto) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     if (state.browseItems.isEmpty()) {
-        ConsoleEmptyStateCard(
-            icon = Icons.Rounded.Search,
-            title = if (state.isBrowseLoading) "Searching Catalog..." else "No Matching Catalog Games",
-            message = "Adjust your search, system, status, or letter filter to browse available Redump titles.",
-        )
+        item(key = "browse_empty") {
+            ConsoleEmptyStateCard(
+                icon = Icons.Rounded.Search,
+                title = if (state.isBrowseLoading) "Searching Catalog..." else "No Matching Catalog Games",
+                message = "Adjust your search, system, status, or letter filter to browse available Redump titles.",
+            )
+        }
         return
     }
-    LazyColumn(
-        contentPadding = ConsoleScreenChrome.ListContentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier,
-    ) {
-        itemsIndexed(
-            items = state.browseItems,
-            key = { index, game -> "${game.catalogId}:${game.gameGroup}:$index" },
-        ) { _, game ->
-            BrowseGameCard(
-                game = game,
-                canDownload = state.permissions.canDownload,
-                isBusy = state.busyActionKey != null,
-                onQueueGame = { onQueueGame(game) },
-            )
-        }
-        item(key = "browse_bottom_pagination") {
-            BrowsePaginationRow(
-                page = state.browsePage,
-                totalPages = state.browseTotalPages,
-                totalItems = state.browseTotalItems,
-                onPrev = { onSetPage(state.browsePage - 1) },
-                onNext = { onSetPage(state.browsePage + 1) },
-            )
-        }
+    itemsIndexed(
+        items = state.browseItems,
+        key = { index, game -> "${game.catalogId}:${game.gameGroup}:$index" },
+    ) { _, game ->
+        BrowseGameCard(
+            game = game,
+            canDownload = state.permissions.canDownload,
+            isBusy = state.busyActionKey != null,
+            onQueueGame = { onQueueGame(game) },
+        )
+    }
+    item(key = "browse_bottom_pagination") {
+        BrowsePaginationRow(
+            page = state.browsePage,
+            totalPages = state.browseTotalPages,
+            totalItems = state.browseTotalItems,
+            onPrev = { onSetPage(state.browsePage - 1) },
+            onNext = { onSetPage(state.browsePage + 1) },
+        )
     }
 }
 
 @Composable
-private fun BrowseControlsRow(
+private fun BrowseSearchRow(
     queryDraft: String,
     onQueryDraftChange: (String) -> Unit,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     selectedSystemLabel: String,
-    selectedStatus: String,
     headerFirstFocus: FocusRequester,
     contentFirstFocus: FocusRequester,
     onSubmitSearch: () -> Unit,
     onOpenSystemPicker: () -> Unit,
-    onSelectStatus: (String) -> Unit,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -234,6 +235,13 @@ private fun BrowseControlsRow(
             modifier = Modifier.focusProperties { up = headerFirstFocus },
         ) { Text("System: $selectedSystemLabel ▾") }
     }
+}
+
+@Composable
+private fun BrowseStatusFilterRow(
+    selectedStatus: String,
+    onSelectStatus: (String) -> Unit,
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         BROWSE_STATUS_OPTIONS.forEach { (value, label) ->
             ConsoleFilterChip(
@@ -352,7 +360,7 @@ private fun RedumpSystemPickerDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
             ) {
-                allTiles.chunked(4).forEachIndexed { rowIndex, rowItems ->
+                allTiles.chunked(2).forEachIndexed { rowIndex, rowItems ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         rowItems.forEachIndexed { colIndex, tile ->
                             val isSelected = tile.slug == selectedSlug
@@ -361,6 +369,7 @@ private fun RedumpSystemPickerDialog(
                                 selected = isSelected,
                                 onClick = { onSelectSystem(tile.slug) },
                                 focusRequester = requester,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
@@ -370,7 +379,7 @@ private fun RedumpSystemPickerDialog(
                                 )
                             }
                         }
-                        repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(2 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
