@@ -71,13 +71,14 @@ fun JellyfinPlayerOverlay(
     onLaunchIntent: (Intent) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    downloadsViewModel: JellyfinDownloadsViewModel? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val libraryState by jellyfinViewModel.libraryState.collectAsStateWithLifecycle()
     val prevEpisode = remember(item, libraryState.episodes) { JellyfinPlayerLogic.resolveAdjacentEpisode(item, libraryState.episodes, -1) }
     val nextEpisode = remember(item, libraryState.episodes) { JellyfinPlayerLogic.resolveAdjacentEpisode(item, libraryState.episodes, 1) }
-    val controller = rememberJellyfinPlayerController(context, plan, jellyfinViewModel)
+    val controller = rememberJellyfinPlayerController(context, plan, jellyfinViewModel, item, downloadsViewModel)
     val uiState by (controller?.uiState?.collectAsState() ?: remember { mutableStateOf(JellyfinPlayerUiState()) })
 
     PlayerKeepScreenOnEffect(context = context, isPlaying = uiState.isPlaying)
@@ -305,20 +306,52 @@ private fun rememberJellyfinPlayerController(
     context: Context,
     plan: JellyfinPlaybackPlan,
     jellyfinViewModel: JellyfinViewModel,
+    item: JellyfinMediaItem?,
+    downloadsViewModel: JellyfinDownloadsViewModel?,
 ): JellyfinPlayerController? {
     val scope = rememberCoroutineScope()
+    val isLocal = JellyfinDownloadsViewModel.isLocalPlaybackPlan(plan)
     var controller by remember(plan.itemId, plan.streamUrl) { mutableStateOf<JellyfinPlayerController?>(null) }
     LaunchedEffect(plan.itemId, plan.streamUrl) {
-        val client = withContext(Dispatchers.IO) { jellyfinViewModel.buildPlayerOkHttpClient() } ?: OkHttpClient()
+        val client =
+            if (isLocal) {
+                OkHttpClient()
+            } else {
+                withContext(Dispatchers.IO) { jellyfinViewModel.buildPlayerOkHttpClient() } ?: OkHttpClient()
+            }
         controller =
             JellyfinPlayerController(
                 context = context,
                 okHttpClient = client,
                 initialPlan = plan,
                 scope = scope,
-                onReportStart = jellyfinViewModel::reportPlaybackStart,
-                onReportProgress = jellyfinViewModel::reportPlaybackProgress,
-                onReportStopped = jellyfinViewModel::reportPlaybackStopped,
+                onReportStart = { p, pos -> if (!isLocal) jellyfinViewModel.reportPlaybackStart(p, pos) },
+                onReportProgress = { p, pos, paused ->
+                    if (isLocal) {
+                        if (paused) {
+                            downloadsViewModel?.saveLocalResumePosition(
+                                itemId = p.itemId,
+                                positionMs = pos,
+                                durationMs = item?.runtimeMs ?: 0L,
+                                isJellyfinItem = !p.itemId.startsWith("local:"),
+                            )
+                        }
+                    } else {
+                        jellyfinViewModel.reportPlaybackProgress(p, pos, paused)
+                    }
+                },
+                onReportStopped = { p, pos ->
+                    if (isLocal) {
+                        downloadsViewModel?.saveLocalResumePosition(
+                            itemId = p.itemId,
+                            positionMs = pos,
+                            durationMs = item?.runtimeMs ?: 0L,
+                            isJellyfinItem = !p.itemId.startsWith("local:"),
+                        )
+                    } else {
+                        jellyfinViewModel.reportPlaybackStopped(p, pos)
+                    }
+                },
             )
     }
     DisposableEffect(controller) {

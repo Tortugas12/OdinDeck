@@ -1,0 +1,505 @@
+package dev.odindeck.launcher.data.jellyfin.offline
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
+import android.os.StatFs
+import android.provider.DocumentsContract
+import android.system.Os
+import androidx.core.app.NotificationCompat
+import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.R
+import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.model.runCatchingCancellable
+import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.jellyfin.JellyfinAuthHeaderBuilder
+import dev.odindeck.launcher.data.jellyfin.JellyfinAuthManager
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.data.theme.ThemePackRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+internal fun shouldRescheduleJellyfinDownloadJob(
+    isFailure: Boolean,
+    currentStatus: JellyfinOfflineDownloadStatus?,
+): Boolean = isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED
+
+internal fun canRunFallbackDownloadOnNetwork(
+    wifiOnly: Boolean,
+    isUnmeteredNetwork: Boolean,
+    hasInternet: Boolean,
+): Boolean = hasInternet && (!wifiOnly || isUnmeteredNetwork)
+
+internal fun queryAvailableSpaceBytes(
+    context: Context,
+    safFolderUri: String?,
+): Long {
+    if (!safFolderUri.isNullOrBlank()) {
+        val safAvailable =
+            runCatchingCancellable {
+                val treeUri = Uri.parse(safFolderUri)
+                val docId = DocumentsContract.getTreeDocumentId(treeUri)
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                context.contentResolver.openFileDescriptor(docUri, "r")?.use { pfd ->
+                    val stat = Os.fstatvfs(pfd.fileDescriptor)
+                    stat.f_bavail * stat.f_bsize
+                }
+            }.getOrNull()
+        if (safAvailable != null && safAvailable >= 0L) {
+            return safAvailable
+        }
+    }
+    return runCatchingCancellable { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
+}
+
+/**
+ * Android 15 User-Initiated Data Transfer (UIDT) JobService for Jellyfin offline downloads.
+ * Supports Wi-Fi-only gating via NET_CAPABILITY_NOT_METERED and notification Pause/Resume/Cancel actions.
+ */
+@AndroidEntryPoint
+class JellyfinDownloadJobService : JobService() {
+    @Inject
+    lateinit var downloadEngine: JellyfinDownloadEngine
+
+    @Inject
+    lateinit var store: JellyfinOfflineStore
+
+    @Inject
+    lateinit var authManager: JellyfinAuthManager
+
+    @Inject
+    lateinit var safHelper: SafDirectoryHelper
+
+    @Inject
+    lateinit var themeRepository: ThemePackRepository
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeJobs = ConcurrentHashMap<String, Job>()
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val downloadId = params.extras.getString(EXTRA_DOWNLOAD_ID) ?: return false
+        if (activeJobs[downloadId]?.isActive == true) {
+            return true
+        }
+        val job =
+            serviceScope.launch {
+                try {
+                    val record = store.getDownload(downloadId)
+                    if (record == null) {
+                        jobFinished(params, false)
+                        return@launch
+                    }
+                    postNotification(params, record.id, record.title, 0, true, isPaused = false)
+                    val result = runDownload(params, record)
+                    val shouldReschedule =
+                        shouldRescheduleJellyfinDownloadJob(
+                            isFailure = result.isFailure,
+                            currentStatus = store.getDownload(downloadId)?.status,
+                        )
+                    jobFinished(params, shouldReschedule)
+                } finally {
+                    activeJobs.remove(downloadId)
+                }
+            }
+        activeJobs[downloadId] = job
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        val downloadId = params.extras.getString(EXTRA_DOWNLOAD_ID)
+        if (downloadId != null) {
+            activeJobs.remove(downloadId)?.cancel()
+        } else {
+            activeJobs.values.forEach { it.cancel() }
+            activeJobs.clear()
+        }
+        return true
+    }
+
+    override fun onDestroy() {
+        activeJobs.clear()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private suspend fun runDownload(
+        params: JobParameters,
+        record: JellyfinOfflineDownloadRecord,
+    ): Result<JellyfinOfflineDownloadRecord> {
+        val session = authManager.getCurrentSession()
+        val okHttpClient = authManager.buildOkHttpClient(session?.trustSelfSignedCerts ?: false, session?.accessToken)
+        val authHeader =
+            session?.let {
+                JellyfinAuthHeaderBuilder.build(
+                    deviceName = Build.MODEL.orEmpty(),
+                    deviceId = it.deviceId,
+                    version = "2.0.0",
+                    accessToken = it.accessToken,
+                )
+            }
+        val prefs = themeRepository.observePreferences().first()
+        val folderUri = prefs.jellyfinLocalFolderUri
+        return downloadEngine.executeDownload(
+            record = record,
+            okHttpClient = okHttpClient,
+            authHeader = authHeader,
+            freeSpaceBytesProvider = {
+                queryAvailableSpaceBytes(this@JellyfinDownloadJobService, folderUri)
+            },
+            exportToDestination = { partFile, rec -> exportDownloadedFile(partFile, rec, folderUri) },
+            onProgress = { progress ->
+                val pct = (progress.fraction * 100).toInt()
+                postNotification(params, record.id, record.title, pct, false, isPaused = false)
+            },
+        )
+    }
+
+    private fun exportDownloadedFile(
+        partFile: File,
+        record: JellyfinOfflineDownloadRecord,
+        folderUri: String?,
+    ): String {
+        if (!folderUri.isNullOrBlank() && safHelper.hasPersistedPermission(folderUri)) {
+            val availableOnSaf = queryAvailableSpaceBytes(this, folderUri)
+            check(availableOnSaf >= partFile.length()) {
+                "Not enough storage space on selected Local Video Folder."
+            }
+            val treeUri = Uri.parse(folderUri)
+            val mimeType = if (record.format == JellyfinDownloadFormat.ORIGINAL) "video/*" else "video/mp4"
+            val exported = safHelper.copyFileToSaf(treeUri, null, partFile, record.fileName, mimeType).getOrNull()
+            if (!exported.isNullOrBlank()) {
+                return exported
+            }
+        }
+        val fallbackDir = File(filesDir, "jellyfin_offline/media").apply { mkdirs() }
+        val target = File(fallbackDir, record.fileName)
+        if (!partFile.renameTo(target)) {
+            partFile.copyTo(target, overwrite = true)
+        }
+        return Uri.fromFile(target).toString()
+    }
+
+    private fun postNotification(
+        params: JobParameters,
+        downloadId: String,
+        title: String,
+        percent: Int,
+        indeterminate: Boolean,
+        isPaused: Boolean,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            setNotification(
+                params,
+                NOTIFICATION_ID_BASE + (downloadId.hashCode() and 0x0FFF),
+                buildProgressNotification(downloadId, title, percent, indeterminate, isPaused),
+                JOB_END_NOTIFICATION_POLICY_DETACH,
+            )
+        }
+    }
+
+    private fun buildProgressNotification(
+        downloadId: String,
+        title: String,
+        percent: Int,
+        indeterminate: Boolean,
+        isPaused: Boolean,
+    ): Notification {
+        val toggleAction =
+            if (isPaused) {
+                buildActionIntent(downloadId, ACTION_RESUME, 1)
+            } else {
+                buildActionIntent(downloadId, ACTION_PAUSE, 2)
+            }
+        val cancelAction = buildActionIntent(downloadId, ACTION_CANCEL, 3)
+        return NotificationCompat
+            .Builder(this, BrandConfig.downloadNotificationChannelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("${BrandConfig.appName} — Offline Media")
+            .setContentText(title)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, percent, indeterminate)
+            .addAction(0, if (isPaused) "Resume" else "Pause", toggleAction)
+            .addAction(0, "Cancel", cancelAction)
+            .build()
+    }
+
+    private fun buildActionIntent(
+        downloadId: String,
+        action: String,
+        codeOffset: Int,
+    ): PendingIntent {
+        val intent =
+            Intent(this, JellyfinDownloadActionReceiver::class.java).apply {
+                this.action = action
+                putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+            }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val requestCode = (downloadId.hashCode() and 0x0FFF) * 10 + codeOffset
+        return PendingIntent.getBroadcast(this, requestCode, intent, flags)
+    }
+
+    companion object {
+        const val EXTRA_DOWNLOAD_ID = "extra_jellyfin_download_id"
+        const val ACTION_PAUSE = "dev.odindeck.launcher.action.JELLYFIN_PAUSE"
+        const val ACTION_RESUME = "dev.odindeck.launcher.action.JELLYFIN_RESUME"
+        const val ACTION_CANCEL = "dev.odindeck.launcher.action.JELLYFIN_CANCEL"
+        private const val NOTIFICATION_ID_BASE = 5100
+    }
+}
+
+@AndroidEntryPoint
+class JellyfinDownloadActionReceiver : BroadcastReceiver() {
+    @Inject
+    lateinit var queueManager: JellyfinDownloadQueueManager
+
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        val downloadId = intent.getStringExtra(JellyfinDownloadJobService.EXTRA_DOWNLOAD_ID) ?: return
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                when (intent.action) {
+                    JellyfinDownloadJobService.ACTION_PAUSE -> queueManager.pauseDownload(downloadId)
+                    JellyfinDownloadJobService.ACTION_RESUME -> queueManager.resumeDownload(downloadId)
+                    JellyfinDownloadJobService.ACTION_CANCEL -> queueManager.cancelDownload(downloadId)
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}
+
+@Singleton
+class JellyfinDownloadQueueManager
+    @Inject
+    constructor(
+        @param:ApplicationContext private val context: Context,
+        private val store: JellyfinOfflineStore,
+        private val authManager: JellyfinAuthManager,
+        private val safHelper: SafDirectoryHelper,
+        private val downloadEngine: JellyfinDownloadEngine,
+        private val themeRepository: ThemePackRepository,
+    ) {
+        private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val activeFallbackJobs = ConcurrentHashMap<String, Job>()
+
+        suspend fun enqueueDownload(
+            item: JellyfinMediaItem,
+            format: JellyfinDownloadFormat,
+        ): Result<JellyfinOfflineDownloadRecord> {
+            val session =
+                authManager.getCurrentSession()
+                    ?: return Result.failure(IllegalStateException("Jellyfin server is not configured."))
+            val downloadId = UUID.randomUUID().toString()
+            val fileName =
+                JellyfinDownloadUrlBuilder.sanitizeFileName(
+                    title = item.title,
+                    seriesName = item.seriesName,
+                    seasonNumber = item.seasonNumber,
+                    episodeNumber = item.episodeNumber,
+                    format = format,
+                )
+            val stagingDir = safHelper.stagingDirForTask("jf_$downloadId")
+            val partFile = File(stagingDir, "$fileName.part")
+            val now = System.currentTimeMillis()
+            val record =
+                JellyfinOfflineDownloadRecord(
+                    id = downloadId,
+                    itemId = item.id,
+                    title = item.title,
+                    mediaType = item.type.name,
+                    seriesName = item.seriesName,
+                    seasonNumber = item.seasonNumber,
+                    episodeNumber = item.episodeNumber,
+                    overview = item.overview,
+                    runtimeMs = item.runtimeMs,
+                    format = format,
+                    downloadUrl = JellyfinDownloadUrlBuilder.buildUrlForFormat(session.baseUrl, item.id, format),
+                    fileName = fileName,
+                    partFilePath = partFile.absolutePath,
+                    status = JellyfinOfflineDownloadStatus.QUEUED,
+                    primaryImageUrl = item.primaryImageUrl,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            store.upsertDownload(record)
+            val wifiOnly = themeRepository.observePreferences().first().jellyfinDownloadWifiOnly
+            scheduleUidtJob(record, wifiOnly)
+            return Result.success(record)
+        }
+
+        suspend fun pauseDownload(downloadId: String) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            scheduler?.cancel(jobIdFor(downloadId))
+            activeFallbackJobs.remove(downloadId)?.cancel()
+            store.updateDownloadStatus(downloadId, JellyfinOfflineDownloadStatus.PAUSED)
+        }
+
+        suspend fun resumeDownload(downloadId: String) {
+            val record = store.getDownload(downloadId) ?: return
+            store.updateDownloadStatus(downloadId, JellyfinOfflineDownloadStatus.QUEUED, errorMessage = null)
+            val wifiOnly = themeRepository.observePreferences().first().jellyfinDownloadWifiOnly
+            scheduleUidtJob(record, wifiOnly)
+        }
+
+        suspend fun cancelDownload(downloadId: String) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            scheduler?.cancel(jobIdFor(downloadId))
+            activeFallbackJobs.remove(downloadId)?.cancel()
+            downloadEngine.cancelAndCleanup(downloadId)
+        }
+
+        suspend fun removeDownload(downloadId: String) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            scheduler?.cancel(jobIdFor(downloadId))
+            activeFallbackJobs.remove(downloadId)?.cancel()
+            val removed = store.removeDownload(downloadId) ?: return
+            if (removed.partFilePath.isNotBlank()) {
+                runCatchingCancellable { File(removed.partFilePath).delete() }
+            }
+            if (!removed.documentUri.isNullOrBlank()) {
+                runCatchingCancellable { safHelper.deleteDocument(removed.documentUri) }
+            }
+        }
+
+        private fun scheduleUidtJob(
+            record: JellyfinOfflineDownloadRecord,
+            wifiOnly: Boolean,
+        ) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            val component = ComponentName(context, JellyfinDownloadJobService::class.java)
+            val extras =
+                PersistableBundle().apply {
+                    putString(JellyfinDownloadJobService.EXTRA_DOWNLOAD_ID, record.id)
+                }
+            val networkRequestBuilder =
+                NetworkRequest
+                    .Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            if (wifiOnly) {
+                networkRequestBuilder.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            }
+            val builder =
+                JobInfo
+                    .Builder(jobIdFor(record.id), component)
+                    .setRequiredNetwork(networkRequestBuilder.build())
+                    .setExtras(extras)
+                    .setEstimatedNetworkBytes(
+                        record.totalBytes.coerceAtLeast(10L * 1024L * 1024L),
+                        JobInfo.NETWORK_BYTES_UNKNOWN.toLong(),
+                    )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                builder.setUserInitiated(true)
+            }
+            val scheduled =
+                runCatchingCancellable { scheduler?.schedule(builder.build()) }.getOrNull() ?: JobScheduler.RESULT_FAILURE
+            if (scheduled != JobScheduler.RESULT_SUCCESS) {
+                launchFallbackDownload(record.id)
+            }
+        }
+
+        private fun launchFallbackDownload(downloadId: String) {
+            if (activeFallbackJobs[downloadId]?.isActive == true) return
+            val job =
+                fallbackScope.launch {
+                    try {
+                        val record = store.getDownload(downloadId) ?: return@launch
+                        val session = authManager.getCurrentSession()
+                        val client = authManager.buildOkHttpClient(session?.trustSelfSignedCerts ?: false, session?.accessToken)
+                        val authHeader =
+                            session?.let {
+                                JellyfinAuthHeaderBuilder.build(Build.MODEL.orEmpty(), it.deviceId, "2.0.0", it.accessToken)
+                            }
+                        val prefs = themeRepository.observePreferences().first()
+                        if (!isNetworkEligibleForDownload(prefs.jellyfinDownloadWifiOnly)) {
+                            store.updateDownloadStatus(
+                                id = downloadId,
+                                status = JellyfinOfflineDownloadStatus.QUEUED,
+                                errorMessage = WAITING_FOR_WIFI_MESSAGE,
+                            )
+                            return@launch
+                        }
+                        val folderUri = prefs.jellyfinLocalFolderUri
+                        downloadEngine.executeDownload(
+                            record = record,
+                            okHttpClient = client,
+                            authHeader = authHeader,
+                            freeSpaceBytesProvider = {
+                                queryAvailableSpaceBytes(context, folderUri)
+                            },
+                            exportToDestination = { partFile, rec ->
+                                exportFallbackFile(partFile, rec, folderUri)
+                            },
+                        )
+                    } finally {
+                        activeFallbackJobs.remove(downloadId)
+                    }
+                }
+            activeFallbackJobs[downloadId] = job
+        }
+
+        private fun isNetworkEligibleForDownload(wifiOnly: Boolean): Boolean {
+            val cm = context.getSystemService(ConnectivityManager::class.java) ?: return !wifiOnly
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            val isUnmetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            return canRunFallbackDownloadOnNetwork(wifiOnly, isUnmetered, hasInternet)
+        }
+
+        private fun exportFallbackFile(
+            partFile: File,
+            record: JellyfinOfflineDownloadRecord,
+            folderUri: String?,
+        ): String {
+            if (!folderUri.isNullOrBlank() && safHelper.hasPersistedPermission(folderUri)) {
+                val availableOnSaf = queryAvailableSpaceBytes(context, folderUri)
+                check(availableOnSaf >= partFile.length()) {
+                    "Not enough storage space on selected Local Video Folder."
+                }
+                val treeUri = Uri.parse(folderUri)
+                val mimeType = if (record.format == JellyfinDownloadFormat.ORIGINAL) "video/*" else "video/mp4"
+                val exported = safHelper.copyFileToSaf(treeUri, null, partFile, record.fileName, mimeType).getOrNull()
+                if (!exported.isNullOrBlank()) return exported
+            }
+            val fallbackDir = File(context.filesDir, "jellyfin_offline/media").apply { mkdirs() }
+            val target = File(fallbackDir, record.fileName)
+            if (!partFile.renameTo(target)) partFile.copyTo(target, overwrite = true)
+            return Uri.fromFile(target).toString()
+        }
+
+        private fun jobIdFor(downloadId: String): Int = 20_000 + (downloadId.hashCode() and 0x7FFF)
+
+        companion object {
+            const val WAITING_FOR_WIFI_MESSAGE = "Waiting for Wi-Fi (Wi-Fi-only downloads enabled)."
+        }
+    }

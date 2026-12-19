@@ -247,6 +247,13 @@ internal fun collectShellUiState(
                     }
                 }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
         }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
+    val hasJellyfinDownloads by
+        remember(deps.jellyfinDownloadsViewModel) {
+            deps.jellyfinDownloadsViewModel
+                ?.uiState
+                ?.map { it.hasAnyDownloadsOrLocalFolder }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
@@ -261,12 +268,18 @@ internal fun collectShellUiState(
         settingsFocusState,
         filterEditingFieldKey,
         tailscaleStatus.isConnected,
-        remember(prefs.enabledPluginIds) { PluginRegistry.visibleTabs(prefs.enabledPluginIds) },
+        remember(prefs.enabledPluginIds, prefs.jellyfinLocalFolderUri) {
+            PluginRegistry.visibleTabs(
+                enabledPluginIds = prefs.enabledPluginIds,
+                hasLocalMediaFolder = !prefs.jellyfinLocalFolderUri.isNullOrBlank(),
+            )
+        },
         remember(prefs.enabledPluginIds) { PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds) },
         freeStorageBytes,
         prefs.gridColumns,
         hasDownloadTasks,
         isRedumpConfigured,
+        hasJellyfinDownloads || !prefs.jellyfinLocalFolderUri.isNullOrBlank(),
     )
 }
 
@@ -343,9 +356,11 @@ internal fun OdinDeckSideEffects(
         deps.settingsViewModel.emitBanner(null)
         deps.redumpImporterViewModel?.clearActionBanner()
     }
+    JellyfinPendingSyncEffect(deps)
     LaunchedEffect(streams.resumeEvents) {
         streams.resumeEvents.collect { nowMs ->
             deps.streamingServicesViewModel.refresh()
+            flushJellyfinSyncIfConnected(deps)
             if (latestLastLaunchWasPcStream) {
                 latestCallbacks.onClearPcStreamLaunch()
                 deps.launcherViewModel.triggerUsbAnywhereUndoIfNeeded()
@@ -360,5 +375,32 @@ internal fun OdinDeckSideEffects(
     }
     LaunchedEffect(streams.gamepadActions) {
         streams.gamepadActions.collect { latestCallbacks.onGamepadAction(it) }
+    }
+}
+
+@Composable
+private fun JellyfinPendingSyncEffect(deps: HostDeps) {
+    LaunchedEffect(deps.jellyfinViewModel, deps.jellyfinDownloadsViewModel) {
+        val jfVm = deps.jellyfinViewModel ?: return@LaunchedEffect
+        val dlVm = deps.jellyfinDownloadsViewModel ?: return@LaunchedEffect
+        jfVm.connectionState
+            .map { it.isConnected }
+            .distinctUntilChanged()
+            .collect { connected ->
+                if (connected) {
+                    dlVm.flushPendingSyncToServer()
+                }
+            }
+    }
+}
+
+private fun flushJellyfinSyncIfConnected(deps: HostDeps) {
+    val isConnected =
+        deps.jellyfinViewModel
+            ?.connectionState
+            ?.value
+            ?.isConnected == true
+    if (isConnected) {
+        deps.jellyfinDownloadsViewModel?.flushPendingSyncToServer()
     }
 }

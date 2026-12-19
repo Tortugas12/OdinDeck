@@ -29,10 +29,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.download.DownloadProgress
 import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
+import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadRecord
 import dev.odindeck.launcher.data.redump.RedumpCatalogGameDto
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -50,6 +52,15 @@ data class RedumpHubCallbacks(
     val onRefreshTrash: () -> Unit = {},
     val onRestoreTrash: (String) -> Unit = {},
     val onEmptyTrash: () -> Unit = {},
+)
+
+data class JellyfinDownloadsCallbacks(
+    val onPause: (String) -> Unit = {},
+    val onResume: (String) -> Unit = {},
+    val onCancel: (String) -> Unit = {},
+    val onRemove: (String) -> Unit = {},
+    val onPlayOffline: (JellyfinOfflineDownloadRecord) -> Unit = {},
+    val onClearFinished: () -> Unit = {},
 )
 
 /**
@@ -70,24 +81,32 @@ fun DownloadsHubScreen(
     onRemove: (String) -> Unit = {},
     redumpState: RedumpImporterUiState = RedumpImporterUiState(),
     redumpCallbacks: RedumpHubCallbacks = RedumpHubCallbacks(),
+    jellyfinDownloadsState: JellyfinDownloadsUiState = JellyfinDownloadsUiState(),
+    jellyfinCallbacks: JellyfinDownloadsCallbacks = JellyfinDownloadsCallbacks(),
 ) {
-    if (!redumpState.isConfigured) {
+    val showJellyfinTab = jellyfinDownloadsState.hasAnyDownloadsOrLocalFolder
+    val visibleTabs =
+        remember(redumpState.isConfigured, redumpState.permissions.canViewTrash, showJellyfinTab) {
+            resolveVisibleDownloadsSubTabs(redumpState.isConfigured, redumpState.permissions.canViewTrash, showJellyfinTab)
+        }
+    val rommContent: @Composable (Modifier) -> Unit = { tabMod ->
         DownloadQueueScreen(
-            tasks = tasks,
-            liveProgress = liveProgress,
-            freeStorageBytes = freeStorageBytes,
-            onPause = onPause,
-            onResume = onResume,
-            onCancel = onCancel,
-            modifier = modifier,
-            telemetry = telemetry,
-            onClearFinished = onClearFinished,
-            onRemove = onRemove,
+            tasks,
+            liveProgress,
+            freeStorageBytes,
+            onPause,
+            onResume,
+            onCancel,
+            tabMod,
+            telemetry,
+            onClearFinished,
+            onRemove,
         )
+    }
+    if (visibleTabs.size <= 1) {
+        rommContent(modifier)
         return
     }
-
-    val visibleTabs = remember(redumpState.isConfigured, redumpState.permissions.canViewTrash) { redumpState.visibleSubTabs }
     var selectedSubTabName by rememberSaveable { mutableStateOf(DownloadsSubTab.ROMM.name) }
     val selectedSubTab =
         remember(selectedSubTabName, visibleTabs) {
@@ -114,6 +133,7 @@ fun DownloadsHubScreen(
             selectedSubTab = selectedSubTab,
             rommTasks = tasks,
             redumpState = redumpState,
+            jellyfinState = jellyfinDownloadsState,
         )
     RequestInitialFocus(focusRequester = headerFirstFocus, key = "downloads_hub:$selectedSubTab", enabled = !hasFocusableContent)
 
@@ -122,6 +142,7 @@ fun DownloadsHubScreen(
             visibleTabs = visibleTabs,
             selectedSubTab = selectedSubTab,
             redumpState = redumpState,
+            jellyfinState = jellyfinDownloadsState,
             headerFirstFocus = headerFirstFocus,
             contentFirstFocus = contentFirstFocus,
             hasFocusableContent = hasFocusableContent,
@@ -132,23 +153,12 @@ fun DownloadsHubScreen(
             selectedSubTab = selectedSubTab,
             redumpState = redumpState,
             redumpCallbacks = redumpCallbacks,
+            jellyfinState = jellyfinDownloadsState,
+            jellyfinCallbacks = jellyfinCallbacks,
             headerFirstFocus = headerFirstFocus,
             contentFirstFocus = contentFirstFocus,
             modifier = Modifier.weight(1f),
-            rommContent = { tabModifier ->
-                DownloadQueueScreen(
-                    tasks = tasks,
-                    liveProgress = liveProgress,
-                    freeStorageBytes = freeStorageBytes,
-                    onPause = onPause,
-                    onResume = onResume,
-                    onCancel = onCancel,
-                    telemetry = telemetry,
-                    onClearFinished = onClearFinished,
-                    onRemove = onRemove,
-                    modifier = tabModifier,
-                )
-            },
+            rommContent = rommContent,
         )
     }
 }
@@ -158,6 +168,8 @@ private fun DownloadsHubActiveTabContent(
     selectedSubTab: DownloadsSubTab,
     redumpState: RedumpImporterUiState,
     redumpCallbacks: RedumpHubCallbacks,
+    jellyfinState: JellyfinDownloadsUiState,
+    jellyfinCallbacks: JellyfinDownloadsCallbacks,
     headerFirstFocus: FocusRequester,
     contentFirstFocus: FocusRequester,
     rommContent: @Composable (Modifier) -> Unit,
@@ -195,6 +207,14 @@ private fun DownloadsHubActiveTabContent(
                 onEmptyTrash = redumpCallbacks.onEmptyTrash,
                 modifier = modifier,
             )
+        DownloadsSubTab.JELLYFIN ->
+            JellyfinDownloadsTabContent(
+                state = jellyfinState,
+                callbacks = jellyfinCallbacks,
+                headerFirstFocus = headerFirstFocus,
+                contentFirstFocus = contentFirstFocus,
+                modifier = modifier,
+            )
     }
 }
 
@@ -222,7 +242,7 @@ private fun RedumpHubLifecycleEffects(
                 }
                 DownloadsSubTab.BROWSE -> callbacks.onRefreshBrowse()
                 DownloadsSubTab.TRASH -> callbacks.onRefreshTrash()
-                DownloadsSubTab.ROMM -> Unit
+                DownloadsSubTab.ROMM, DownloadsSubTab.JELLYFIN -> Unit
             }
         }
     }
@@ -233,6 +253,7 @@ private fun DownloadsSubTabBar(
     visibleTabs: List<DownloadsSubTab>,
     selectedSubTab: DownloadsSubTab,
     redumpState: RedumpImporterUiState,
+    jellyfinState: JellyfinDownloadsUiState,
     headerFirstFocus: FocusRequester,
     contentFirstFocus: FocusRequester,
     hasFocusableContent: Boolean,
@@ -254,6 +275,7 @@ private fun DownloadsSubTabBar(
                 when (tab) {
                     DownloadsSubTab.QBITTORRENT -> if (redumpState.activeDownloadCount > 0) " (${redumpState.activeDownloadCount})" else ""
                     DownloadsSubTab.TRASH -> if (redumpState.trashItems.isNotEmpty()) " (${redumpState.trashItems.size})" else ""
+                    DownloadsSubTab.JELLYFIN -> if (jellyfinState.activeDownloadCount > 0) " (${jellyfinState.activeDownloadCount})" else ""
                     else -> ""
                 }
             ConsoleFilterChip(
@@ -281,12 +303,14 @@ private fun hasSubTabFocusableContent(
     selectedSubTab: DownloadsSubTab,
     rommTasks: List<DownloadTaskEntity>,
     redumpState: RedumpImporterUiState,
+    jellyfinState: JellyfinDownloadsUiState,
 ): Boolean =
     when (selectedSubTab) {
         DownloadsSubTab.ROMM -> rommTasks.isNotEmpty()
         DownloadsSubTab.QBITTORRENT -> redumpState.liveItems.isNotEmpty()
         DownloadsSubTab.BROWSE -> true
         DownloadsSubTab.TRASH -> redumpState.trashItems.isNotEmpty() || redumpState.permissions.canEmptyTrash
+        DownloadsSubTab.JELLYFIN -> jellyfinState.downloads.isNotEmpty()
     }
 
 internal fun formatRedumpBytes(bytes: Long): String {

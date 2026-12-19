@@ -56,6 +56,7 @@ internal data class HostDeps(
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
     val jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel? = null,
+    val jellyfinDownloadsViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel? = null,
     val redumpImporterViewModel: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel? = null,
 ) {
     fun launchOrDownload(
@@ -119,6 +120,7 @@ internal fun resolveHintBarLayout(
     filterEditingFieldKey: String?,
     hasDownloads: Boolean = false,
     hasRedumpImporter: Boolean = false,
+    hasJellyfinDownloads: Boolean = false,
 ): GamepadHintBarLayout =
     when {
         navState.isSettingsOpen -> resolveSettingsHintBarLayout(settingsFocusState)
@@ -170,7 +172,7 @@ internal fun resolveHintBarLayout(
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS) ->
-            resolveDownloadsHintBarLayout(navState.currentDestination, hasDownloads, hasRedumpImporter)
+            resolveDownloadsHintBarLayout(navState.currentDestination, hasDownloads, hasRedumpImporter, hasJellyfinDownloads)
         navState.supportsFilterBar -> resolveFilterableHintBarLayout(navState)
         else ->
             GamepadHintBarLayout(
@@ -188,10 +190,16 @@ private fun resolveDownloadsHintBarLayout(
     destination: TabDestination,
     hasDownloads: Boolean,
     hasRedumpImporter: Boolean,
+    hasJellyfinDownloads: Boolean,
 ): GamepadHintBarLayout =
     GamepadHintBarLayout(
         leftPinned = listOf(HintBarAnchors.tabNav),
-        contextual = if (hasDownloads || hasRedumpImporter) listOf(GamepadHint("CONFIRM", "Select")) else emptyList(),
+        contextual =
+            if (hasDownloads || hasRedumpImporter || hasJellyfinDownloads) {
+                listOf(GamepadHint("CONFIRM", "Select"))
+            } else {
+                emptyList()
+            },
         rightPinned = HintBarAnchors.globalRightFor(destination),
     )
 
@@ -246,7 +254,16 @@ internal fun resolveHintsForState(
     filterEditingFieldKey: String?,
     hasDownloads: Boolean = false,
     hasRedumpImporter: Boolean = false,
-): List<GamepadHint> = resolveHintBarLayout(navState, settingsFocusState, filterEditingFieldKey, hasDownloads, hasRedumpImporter).allHints
+    hasJellyfinDownloads: Boolean = false,
+): List<GamepadHint> =
+    resolveHintBarLayout(
+        navState,
+        settingsFocusState,
+        filterEditingFieldKey,
+        hasDownloads,
+        hasRedumpImporter,
+        hasJellyfinDownloads,
+    ).allHints
 
 @Composable
 internal fun ConsoleSnackbarOverlay(

@@ -114,6 +114,6 @@ class Rev49MediaSearchTest {
 
     @Test
     fun `media sub tabs preserve discover movies and tv shows order`() {
-        assertEquals(listOf("Discover", "Movies", "TV Shows"), MediaSubTab.entries.map { it.label })
+        assertEquals(listOf("Discover", "Movies", "TV Shows", "Local"), MediaSubTab.entries.map { it.label })
     }
 }

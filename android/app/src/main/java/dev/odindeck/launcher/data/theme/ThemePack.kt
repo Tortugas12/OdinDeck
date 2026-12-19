@@ -125,6 +125,8 @@ data class LauncherPreferences(
     val gpuDriverNotifiedReleaseIdsJson: String? = null,
     val jellyfinShowContinueWatchingOnHome: Boolean = true,
     val jellyfinUseExternalPlayer: Boolean = false,
+    val jellyfinLocalFolderUri: String? = null,
+    val jellyfinDownloadWifiOnly: Boolean = true,
     val mediaSkipIntervalsByPackage: Map<String, Int> = emptyMap(),
     val edgeSwipeGesturesEnabled: Boolean = true,
 ) {
@@ -479,6 +481,8 @@ class ThemePackRepository {
     private val keyGpuDriverNotifiedReleaseIdsJson = stringPreferencesKey("gpu_driver_notified_release_ids_json")
     private val keyJellyfinShowContinueWatchingOnHome = booleanPreferencesKey("jellyfin_show_continue_watching_home")
     private val keyJellyfinUseExternalPlayer = booleanPreferencesKey("jellyfin_use_external_player")
+    private val keyJellyfinLocalFolderUri = stringPreferencesKey("jellyfin_local_folder_uri")
+    private val keyJellyfinDownloadWifiOnly = booleanPreferencesKey("jellyfin_download_wifi_only")
 
     val builtinDark: ThemePack = BUILTIN_DARK
     val builtinOled: ThemePack = BUILTIN_OLED
@@ -699,6 +703,12 @@ class ThemePackRepository {
         }
         p[keyJellyfinShowContinueWatchingOnHome] = updated.jellyfinShowContinueWatchingOnHome
         p[keyJellyfinUseExternalPlayer] = updated.jellyfinUseExternalPlayer
+        if (updated.jellyfinLocalFolderUri != null) {
+            p[keyJellyfinLocalFolderUri] = updated.jellyfinLocalFolderUri
+        } else {
+            p.remove(keyJellyfinLocalFolderUri)
+        }
+        p[keyJellyfinDownloadWifiOnly] = updated.jellyfinDownloadWifiOnly
         val encodedSkipIntervals = encodeSkipIntervals(updated.mediaSkipIntervalsByPackage)
         if (encodedSkipIntervals.isNotEmpty()) {
             p[KEY_MEDIA_SKIP_INTERVALS] = encodedSkipIntervals
@@ -817,6 +827,8 @@ class ThemePackRepository {
             gpuDriverNotifiedReleaseIdsJson = p[keyGpuDriverNotifiedReleaseIdsJson],
             jellyfinShowContinueWatchingOnHome = p.orDefault(keyJellyfinShowContinueWatchingOnHome, true),
             jellyfinUseExternalPlayer = p.orDefault(keyJellyfinUseExternalPlayer, false),
+            jellyfinLocalFolderUri = p[keyJellyfinLocalFolderUri],
+            jellyfinDownloadWifiOnly = p.orDefault(keyJellyfinDownloadWifiOnly, true),
             mediaSkipIntervalsByPackage = decodeSkipIntervals(p[KEY_MEDIA_SKIP_INTERVALS]),
             edgeSwipeGesturesEnabled = p.orDefault(KEY_EDGE_SWIPE_GESTURES, true),
         )

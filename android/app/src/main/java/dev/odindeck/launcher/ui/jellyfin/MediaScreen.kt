@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
@@ -63,48 +64,20 @@ fun MediaScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     filterConfig: MediaFilterConfig = MediaFilterConfig(),
+    downloadsState: JellyfinDownloadsUiState = JellyfinDownloadsUiState(),
+    onPlayLocalVideo: (LocalVideoFile) -> Unit = {},
+    onRefreshLocal: () -> Unit = {},
 ) {
-    if (!connectionState.isConnected) {
-        ConsoleEmptyStateCard(
-            icon = Icons.Rounded.Movie,
-            title = "Connect your Jellyfin server",
-            message = "Sign in with Quick Connect or username & password in Settings -> Jellyfin Media.",
-            primaryActionLabel = "Configure Jellyfin",
-            onPrimaryAction = onOpenSettings,
-            modifier = modifier,
-        )
+    val hasLocalAccess = !downloadsState.localFolderUri.isNullOrBlank() || downloadsState.localVideos.isNotEmpty()
+    if (!connectionState.isConnected && !hasLocalAccess) {
+        MediaDisconnectedEmptyState(onOpenSettings = onOpenSettings, modifier = modifier)
         return
     }
-    var selectedTab by rememberSaveable { mutableStateOf(MediaSubTab.DISCOVER) }
+    val initialTab = if (connectionState.isConnected) MediaSubTab.DISCOVER else MediaSubTab.LOCAL
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
     val filterState = filterConfig.filterState
-    val allMediaItems =
-        remember(libraryState.movies, libraryState.tvShows) {
-            (libraryState.movies + libraryState.tvShows).distinctBy { it.id }
-        }
-    val availableGenres = remember(allMediaItems) { extractMediaGenres(allMediaItems) }
-    val filteredAll =
-        remember(allMediaItems, filterState) {
-            if (filterState.isActive) applyMediaFilters(allMediaItems, filterState) else emptyList()
-        }
-    val filteredMovies =
-        remember(libraryState.movies, filterState) {
-            applyMediaFilters(libraryState.movies, filterState.copy(typeFilter = MediaTypeFilter.ALL))
-        }
-    val filteredShows =
-        remember(libraryState.tvShows, filterState) {
-            applyMediaFilters(libraryState.tvShows, filterState.copy(typeFilter = MediaTypeFilter.ALL))
-        }
-    val hasDiscoverItems =
-        libraryState.continueWatching.isNotEmpty() ||
-            libraryState.nextUp.isNotEmpty() ||
-            libraryState.movies.isNotEmpty() ||
-            libraryState.tvShows.isNotEmpty()
-    val hasLibraryItems =
-        when (selectedTab) {
-            MediaSubTab.DISCOVER -> if (filterState.isActive) filteredAll.isNotEmpty() else hasDiscoverItems
-            MediaSubTab.MOVIES -> filteredMovies.isNotEmpty()
-            MediaSubTab.TV_SHOWS -> filteredShows.isNotEmpty()
-        }
+    val filtered = remember(libraryState, filterState) { computeFilteredMedia(libraryState, filterState) }
+    val hasLibraryItems = hasVisibleMediaItems(selectedTab, filterState.isActive, libraryState, filtered, downloadsState)
     val libraryFirstFocus = remember { FocusRequester() }
     val headerFirstFocus = remember { FocusRequester() }
     val filterActive = filterState.isActive
@@ -127,7 +100,7 @@ fun MediaScreen(
             onRefresh = onRefresh,
             modifier = Modifier.blockFocusEntry(filterConfig.showFilterBar),
         )
-        MediaFilterSection(selectedTab = selectedTab, availableGenres = availableGenres, filterConfig = filterConfig)
+        MediaFilterSection(selectedTab = selectedTab, availableGenres = filtered.availableGenres, filterConfig = filterConfig)
         if (libraryState.isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
         libraryState.errorMessage?.let { error ->
             MediaErrorBanner(error, libraryState.isUnauthorized, onRetry = onRefresh, onOpenSettings = onOpenSettings)
@@ -137,14 +110,18 @@ fun MediaScreen(
                 selectedTab = selectedTab,
                 filterActive = filterActive,
                 libraryState = libraryState,
-                filteredAll = filteredAll,
-                filteredMovies = filteredMovies,
-                filteredShows = filteredShows,
+                filteredAll = filtered.all,
+                filteredMovies = filtered.movies,
+                filteredShows = filtered.shows,
                 gridColumns = gridColumns,
                 focusTargets = MediaTabFocusTargets(libraryFirstFocus, headerFocusTarget),
                 onSelectItem = onSelectItem,
                 onRefresh = onRefresh,
                 resetFiltersAction = resetFiltersAction,
+                downloadsState = downloadsState,
+                onPlayLocalVideo = onPlayLocalVideo,
+                onOpenSettings = onOpenSettings,
+                onRefreshLocal = onRefreshLocal,
             )
         }
     }
@@ -193,6 +170,10 @@ private fun MediaTabBody(
     onSelectItem: (JellyfinMediaItem) -> Unit,
     onRefresh: () -> Unit,
     resetFiltersAction: (() -> Unit)?,
+    downloadsState: JellyfinDownloadsUiState = JellyfinDownloadsUiState(),
+    onPlayLocalVideo: (LocalVideoFile) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onRefreshLocal: () -> Unit = {},
 ) {
     when (selectedTab) {
         MediaSubTab.DISCOVER ->
@@ -228,6 +209,16 @@ private fun MediaTabBody(
                 headerFocusRequester = focusTargets.header,
                 onSelectItem = onSelectItem,
                 onResetFilters = resetFiltersAction,
+            )
+        MediaSubTab.LOCAL ->
+            LocalMediaTabContent(
+                downloadsState = downloadsState,
+                gridColumns = gridColumns,
+                firstItemFocusRequester = focusTargets.firstItem,
+                headerFocusRequester = focusTargets.header,
+                onPlayLocalVideo = onPlayLocalVideo,
+                onOpenSettings = onOpenSettings,
+                onRefreshLocal = onRefreshLocal,
             )
     }
 }
@@ -493,4 +484,62 @@ private fun MediaPosterGrid(
             )
         }
     }
+}
+
+private data class FilteredMediaState(
+    val availableGenres: List<String>,
+    val all: List<JellyfinMediaItem>,
+    val movies: List<JellyfinMediaItem>,
+    val shows: List<JellyfinMediaItem>,
+)
+
+private fun computeFilteredMedia(
+    libraryState: JellyfinLibraryUiState,
+    filterState: MediaFilterState,
+): FilteredMediaState {
+    val allMediaItems = (libraryState.movies + libraryState.tvShows).distinctBy { it.id }
+    val typeAllFilter = filterState.copy(typeFilter = MediaTypeFilter.ALL)
+    return FilteredMediaState(
+        availableGenres = extractMediaGenres(allMediaItems),
+        all = if (filterState.isActive) applyMediaFilters(allMediaItems, filterState) else emptyList(),
+        movies = applyMediaFilters(libraryState.movies, typeAllFilter),
+        shows = applyMediaFilters(libraryState.tvShows, typeAllFilter),
+    )
+}
+
+private fun hasVisibleMediaItems(
+    selectedTab: MediaSubTab,
+    filterActive: Boolean,
+    libraryState: JellyfinLibraryUiState,
+    filtered: FilteredMediaState,
+    downloadsState: JellyfinDownloadsUiState,
+): Boolean =
+    when (selectedTab) {
+        MediaSubTab.DISCOVER ->
+            if (filterActive) {
+                filtered.all.isNotEmpty()
+            } else {
+                libraryState.continueWatching.isNotEmpty() ||
+                    libraryState.nextUp.isNotEmpty() ||
+                    libraryState.movies.isNotEmpty() ||
+                    libraryState.tvShows.isNotEmpty()
+            }
+        MediaSubTab.MOVIES -> filtered.movies.isNotEmpty()
+        MediaSubTab.TV_SHOWS -> filtered.shows.isNotEmpty()
+        MediaSubTab.LOCAL -> downloadsState.localVideos.isNotEmpty()
+    }
+
+@Composable
+private fun MediaDisconnectedEmptyState(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ConsoleEmptyStateCard(
+        icon = Icons.Rounded.Movie,
+        title = "Connect your Jellyfin server",
+        message = "Sign in with Quick Connect or username & password in Settings -> Jellyfin Media, or pick a Local Video Folder.",
+        primaryActionLabel = "Configure Jellyfin",
+        onPrimaryAction = onOpenSettings,
+        modifier = modifier,
+    )
 }

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
@@ -92,6 +93,7 @@ fun MediaItemDetailSheet(
     onTogglePlayed: (JellyfinMediaItem) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onDownloadOffline: ((JellyfinMediaItem) -> Unit)? = null,
 ) {
     val swapButtons = LocalSwapNintendoButtons.current
     val inputModeManager = LocalInputModeManager.current
@@ -156,6 +158,7 @@ fun MediaItemDetailSheet(
                         onPlay = onPlay,
                         onOpenExternalPlayer = onOpenExternalPlayer,
                         onTogglePlayed = onTogglePlayed,
+                        onDownloadOffline = onDownloadOffline,
                     )
                     if (item.type == JellyfinMediaType.SERIES) {
                         SeriesEpisodesSection(
@@ -164,6 +167,7 @@ fun MediaItemDetailSheet(
                             isLoading = isLoadingSeries,
                             onPlayEpisode = { ep -> onPlay(ep, false) },
                             onExternalEpisode = { ep -> onOpenExternalPlayer(ep, false) },
+                            onDownloadEpisode = onDownloadOffline,
                         )
                     }
                 }
@@ -247,6 +251,7 @@ private fun DetailActionButtons(
     onPlay: (JellyfinMediaItem, startOver: Boolean) -> Unit,
     onOpenExternalPlayer: (JellyfinMediaItem, startOver: Boolean) -> Unit,
     onTogglePlayed: (JellyfinMediaItem) -> Unit,
+    onDownloadOffline: ((JellyfinMediaItem) -> Unit)? = null,
 ) {
     val isPlayable = item.type != JellyfinMediaType.SERIES
     val hasResume = item.resumePositionMs > 0L
@@ -266,6 +271,13 @@ private fun DetailActionButtons(
                     Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Start Over")
+                }
+            }
+            if (onDownloadOffline != null) {
+                ConsoleTonalButton(onClick = { onDownloadOffline(item) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Download Offline")
                 }
             }
             ConsoleOutlinedButton(onClick = { onOpenExternalPlayer(item, false) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -293,6 +305,7 @@ private fun SeriesEpisodesSection(
     isLoading: Boolean,
     onPlayEpisode: (JellyfinMediaItem) -> Unit,
     onExternalEpisode: (JellyfinMediaItem) -> Unit,
+    onDownloadEpisode: ((JellyfinMediaItem) -> Unit)? = null,
 ) {
     var selectedSeasonId by remember(seasons) { mutableStateOf(seasons.firstOrNull()?.id) }
     val visibleEpisodes =
@@ -313,7 +326,12 @@ private fun SeriesEpisodesSection(
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
         items(visibleEpisodes, key = { it.id }) { ep ->
-            EpisodeRow(ep, onPlay = { onPlayEpisode(ep) }, onExternal = { onExternalEpisode(ep) })
+            EpisodeRow(
+                episode = ep,
+                onPlay = { onPlayEpisode(ep) },
+                onExternal = { onExternalEpisode(ep) },
+                onDownload = onDownloadEpisode?.let { cb -> { cb(ep) } },
+            )
         }
     }
 }
@@ -323,6 +341,7 @@ private fun EpisodeRow(
     episode: JellyfinMediaItem,
     onPlay: () -> Unit,
     onExternal: () -> Unit,
+    onDownload: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -362,6 +381,11 @@ private fun EpisodeRow(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
                 )
+            }
+            if (onDownload != null) {
+                IconButton(onClick = onDownload, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Download, contentDescription = "Download Offline", modifier = Modifier.size(18.dp))
+                }
             }
             IconButton(onClick = onExternal, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "External Player", modifier = Modifier.size(18.dp))

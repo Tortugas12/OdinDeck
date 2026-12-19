@@ -62,9 +62,11 @@ internal fun LazyListScope.jellyfinSettingsItems(
                 description = "Jellyfin Media is disabled. Sign in or enable it here to show the Media tab and Continue Watching.",
             )
         }
+        jellyfinOfflineSettingsItems(prefs, actions)
         return
     }
     jellyfinEnabledItems(prefs, jellyfinState, form, activeEditingFieldKey, onRequestTextEdit, actions)
+    jellyfinOfflineSettingsItems(prefs, actions)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

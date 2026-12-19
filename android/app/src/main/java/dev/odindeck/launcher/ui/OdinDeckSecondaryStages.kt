@@ -28,12 +28,15 @@ import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
 import dev.odindeck.launcher.ui.downloads.DownloadsHubScreen
+import dev.odindeck.launcher.ui.downloads.JellyfinDownloadsCallbacks
 import dev.odindeck.launcher.ui.downloads.RedumpHubCallbacks
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
+import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadFormatDialog
+import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
 import dev.odindeck.launcher.ui.jellyfin.JellyfinLibraryUiState
 import dev.odindeck.launcher.ui.jellyfin.MediaFilterConfig
 import dev.odindeck.launcher.ui.jellyfin.MediaFilterState
@@ -220,6 +223,21 @@ internal fun DownloadsStage(deps: HostDeps) {
                 onEmptyTrash = { redumpVm?.emptyTrash() },
             )
         }
+    val jfDownloadsVm = deps.jellyfinDownloadsViewModel
+    val jfDownloadsState by
+        jfDownloadsVm?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(JellyfinDownloadsUiState()) }
+    val jfCallbacks =
+        remember(jfDownloadsVm) {
+            JellyfinDownloadsCallbacks(
+                onPause = { jfDownloadsVm?.pauseDownload(it) },
+                onResume = { jfDownloadsVm?.resumeDownload(it) },
+                onCancel = { jfDownloadsVm?.cancelDownload(it) },
+                onRemove = { jfDownloadsVm?.removeDownload(it) },
+                onPlayOffline = { jfDownloadsVm?.playCompletedDownload(it) },
+                onClearFinished = { jfDownloadsVm?.clearFinishedDownloads() },
+            )
+        }
     DownloadsHubScreen(
         tasks = downloads,
         liveProgress = liveProgress,
@@ -232,6 +250,8 @@ internal fun DownloadsStage(deps: HostDeps) {
         onRemove = { deps.launcherViewModel.manageDownload(it, "remove") },
         redumpState = redumpState,
         redumpCallbacks = redumpCallbacks,
+        jellyfinDownloadsState = jfDownloadsState,
+        jellyfinCallbacks = jfCallbacks,
     )
 }
 
@@ -321,6 +341,11 @@ internal fun MediaStage(
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val jellyfinVm = deps.jellyfinViewModel
+    val jfDownloadsVm = deps.jellyfinDownloadsViewModel
+    val jfDownloadsState by
+        jfDownloadsVm?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(JellyfinDownloadsUiState()) }
+    var pendingDownloadItem by remember { mutableStateOf<dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?>(null) }
     val connectionState by
         jellyfinVm?.connectionState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(JellyfinConnectionUiState()) }
@@ -357,6 +382,9 @@ internal fun MediaStage(
                     onEditingFieldChange = onUpdateFilterEditing,
                     isActiveLayer = !hasModalOpen && selectedItem == null,
                 ),
+            downloadsState = jfDownloadsState,
+            onPlayLocalVideo = { video -> jfDownloadsVm?.playLocalVideo(video) },
+            onRefreshLocal = { jfDownloadsVm?.refreshLocalVideos() },
             modifier = Modifier.blockFocusEntry(selectedItem != null),
         )
         selectedItem?.let { item ->
@@ -377,6 +405,14 @@ internal fun MediaStage(
                 },
                 onTogglePlayed = { target -> jellyfinVm?.togglePlayed(target) },
                 onDismiss = { jellyfinVm?.selectMediaItem(null) },
+                onDownloadOffline = if (jfDownloadsVm != null) ({ target -> pendingDownloadItem = target }) else null,
+            )
+        }
+        pendingDownloadItem?.let { target ->
+            JellyfinDownloadFormatDialog(
+                title = target.title,
+                onSelectFormat = { format -> jfDownloadsVm?.enqueueDownload(target, format) },
+                onDismiss = { pendingDownloadItem = null },
             )
         }
     }

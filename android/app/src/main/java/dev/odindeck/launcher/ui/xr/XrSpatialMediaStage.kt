@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile
 import dev.odindeck.launcher.ui.ConsoleNavReducer
 import dev.odindeck.launcher.ui.ConsoleNavState
 import dev.odindeck.launcher.ui.HostDeps
@@ -83,6 +84,7 @@ import dev.odindeck.launcher.ui.jellyfin.MediaTypeFilter
 import dev.odindeck.launcher.ui.jellyfin.applyMediaFilters
 import dev.odindeck.launcher.ui.jellyfin.buildMediaCardSubtitle
 import dev.odindeck.launcher.ui.jellyfin.extractMediaGenres
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 import android.view.KeyEvent as AndroidKeyEvent
 
@@ -97,7 +99,7 @@ internal data class SpatialMediaNavState(
     val itemIndex: Int = 0,
 )
 
-internal const val SPATIAL_MEDIA_HEADER_COUNT = 5 // Discover, Movies, TV Shows, Filter, Refresh
+internal const val SPATIAL_MEDIA_HEADER_COUNT = 6 // Discover, Movies, TV Shows, Local, Filter, Refresh
 
 internal fun stepSpatialMediaNav(
     state: SpatialMediaNavState,
@@ -219,8 +221,9 @@ private fun SpatialMediaConnectedContent(
     onUpdateFilterEditing: (String?) -> Unit,
 ) {
     val jellyfinVm = deps.jellyfinViewModel
+    val localVideos = collectSpatialLocalVideos(deps)
     var selectedTab by rememberSaveable { mutableStateOf(MediaSubTab.DISCOVER) }
-    val (activeItems, availableGenres) = rememberSpatialMediaCatalog(selectedTab, libraryState, filterState)
+    val (activeItems, availableGenres) = rememberSpatialMediaCatalog(selectedTab, libraryState, filterState, localVideos)
     val columns = gridColumns.coerceIn(4, 6)
     var spatialNav by remember(selectedTab, filterState.isActive) {
         mutableStateOf(SpatialMediaNavState(headerFocused = activeItems.isEmpty()))
@@ -230,13 +233,7 @@ private fun SpatialMediaConnectedContent(
     SpatialMediaFocusEffect(focusRequester, navState.showFilterBar, selectedItem != null)
 
     val activateHeader: (Int) -> Unit = { idx ->
-        when (idx) {
-            0 -> selectedTab = MediaSubTab.DISCOVER
-            1 -> selectedTab = MediaSubTab.MOVIES
-            2 -> selectedTab = MediaSubTab.TV_SHOWS
-            3 -> onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
-            4 -> jellyfinVm?.refreshLibrary()
-        }
+        activateSpatialMediaHeader(idx, selectedTab, navState, deps, { selectedTab = it }, onUpdateNav)
     }
     val hasOverlay = navState.showFilterBar || selectedItem != null
     val overlayModel =
@@ -269,7 +266,11 @@ private fun SpatialMediaConnectedContent(
                             columns,
                             { spatialNav = it },
                             activateHeader,
-                            { activeItems.getOrNull(safeItemIndex)?.let { jellyfinVm?.selectMediaItem(it) } },
+                            {
+                                activeItems.getOrNull(safeItemIndex)?.let { item ->
+                                    openSpatialMediaItem(deps, selectedTab, localVideos, safeItemIndex, item)
+                                }
+                            },
                             { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
                         )
                     },
@@ -286,7 +287,7 @@ private fun SpatialMediaConnectedContent(
                 },
                 onSelectItem = { idx, item ->
                     if (!spatialNav.headerFocused && idx == safeItemIndex) {
-                        jellyfinVm?.selectMediaItem(item)
+                        openSpatialMediaItem(deps, selectedTab, localVideos, idx, item)
                     } else {
                         spatialNav = spatialNav.copy(headerFocused = false, itemIndex = idx)
                     }
@@ -306,6 +307,55 @@ private fun SpatialMediaConnectedContent(
             )
         }
         SpatialMediaOverlays(overlayModel, deps, onUpdateFilterEditing) { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) }
+    }
+}
+
+@Composable
+private fun collectSpatialLocalVideos(deps: HostDeps): List<LocalVideoFile> {
+    val videos by
+        remember(deps.jellyfinDownloadsViewModel) {
+            deps.jellyfinDownloadsViewModel
+                ?.uiState
+                ?.map { it.localVideos }
+        }?.collectAsStateWithLifecycle(initialValue = emptyList()) ?: remember { mutableStateOf(emptyList<LocalVideoFile>()) }
+    return videos
+}
+
+private fun openSpatialMediaItem(
+    deps: HostDeps,
+    selectedTab: MediaSubTab,
+    localVideos: List<LocalVideoFile>,
+    index: Int,
+    item: JellyfinMediaItem,
+) {
+    val localMatch = if (selectedTab == MediaSubTab.LOCAL) localVideos.getOrNull(index) else null
+    if (localMatch != null) {
+        deps.jellyfinDownloadsViewModel?.playLocalVideo(localMatch)
+    } else {
+        deps.jellyfinViewModel?.selectMediaItem(item)
+    }
+}
+
+private fun activateSpatialMediaHeader(
+    idx: Int,
+    selectedTab: MediaSubTab,
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    onSelectTab: (MediaSubTab) -> Unit,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    when (idx) {
+        0 -> onSelectTab(MediaSubTab.DISCOVER)
+        1 -> onSelectTab(MediaSubTab.MOVIES)
+        2 -> onSelectTab(MediaSubTab.TV_SHOWS)
+        3 -> onSelectTab(MediaSubTab.LOCAL)
+        4 -> onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
+        5 ->
+            if (selectedTab == MediaSubTab.LOCAL) {
+                deps.jellyfinDownloadsViewModel?.refreshLocalVideos()
+            } else {
+                deps.jellyfinViewModel?.refreshLibrary()
+            }
     }
 }
 
@@ -432,13 +482,14 @@ private fun rememberSpatialMediaCatalog(
     selectedTab: MediaSubTab,
     libraryState: JellyfinLibraryUiState,
     filterState: MediaFilterState,
+    localVideos: List<LocalVideoFile>,
 ): Pair<List<JellyfinMediaItem>, List<String>> {
     val allMediaItems =
         remember(libraryState.movies, libraryState.tvShows) {
             (libraryState.movies + libraryState.tvShows).distinctBy { it.id }
         }
     val availableGenres = remember(allMediaItems) { extractMediaGenres(allMediaItems) }
-    val activeItems = rememberSpatialMediaItems(selectedTab, libraryState, allMediaItems, filterState)
+    val activeItems = rememberSpatialMediaItems(selectedTab, libraryState, allMediaItems, filterState, localVideos)
     return activeItems to availableGenres
 }
 
@@ -448,8 +499,9 @@ private fun rememberSpatialMediaItems(
     libraryState: JellyfinLibraryUiState,
     allMediaItems: List<JellyfinMediaItem>,
     filterState: MediaFilterState,
+    localVideos: List<LocalVideoFile>,
 ): List<JellyfinMediaItem> =
-    remember(selectedTab, libraryState, allMediaItems, filterState) {
+    remember(selectedTab, libraryState, allMediaItems, filterState, localVideos) {
         when (selectedTab) {
             MediaSubTab.DISCOVER ->
                 if (filterState.isActive) {
@@ -460,6 +512,7 @@ private fun rememberSpatialMediaItems(
                 }
             MediaSubTab.MOVIES -> applyMediaFilters(libraryState.movies, filterState.copy(typeFilter = MediaTypeFilter.ALL))
             MediaSubTab.TV_SHOWS -> applyMediaFilters(libraryState.tvShows, filterState.copy(typeFilter = MediaTypeFilter.ALL))
+            MediaSubTab.LOCAL -> localVideos.map { it.toMediaItem() }
         }
     }
 
@@ -503,17 +556,17 @@ private fun SpatialMediaHeaderBar(
             SpatialHeaderPill(
                 label = if (isFilterActive) "Filter •" else "Filter",
                 selected = showFilterBar || isFilterActive,
-                focused = nav.headerFocused && nav.headerIndex == 3,
+                focused = nav.headerFocused && nav.headerIndex == 4,
                 icon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                onClick = { onActivateHeader(3) },
+                onClick = { onActivateHeader(4) },
             )
             SpatialHeaderPill(
                 label = "Refresh",
                 selected = false,
-                focused = nav.headerFocused && nav.headerIndex == 4,
+                focused = nav.headerFocused && nav.headerIndex == 5,
                 enabled = !isLoading,
                 icon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                onClick = { onActivateHeader(4) },
+                onClick = { onActivateHeader(5) },
             )
         }
     }

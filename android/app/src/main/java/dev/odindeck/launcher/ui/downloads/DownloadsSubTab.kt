@@ -8,12 +8,13 @@ enum class DownloadsSubTab(
     QBITTORRENT("qBittorrent", "redump-importer • Unraid"),
     BROWSE("Browse", "redump-importer • Catalog"),
     TRASH("Trash", "redump-importer • Soft-Deleted"),
-    // Future slot: JELLYFIN("Jellyfin", "Jellyfin • Offline Media")
+    JELLYFIN("Jellyfin", "Jellyfin • Offline Media"),
 }
 
 fun resolveVisibleDownloadsSubTabs(
     isRedumpConfigured: Boolean,
     canViewTrash: Boolean,
+    showJellyfin: Boolean = false,
 ): List<DownloadsSubTab> =
     buildList {
         add(DownloadsSubTab.ROMM)
@@ -21,6 +22,9 @@ fun resolveVisibleDownloadsSubTabs(
             add(DownloadsSubTab.QBITTORRENT)
             add(DownloadsSubTab.BROWSE)
             if (canViewTrash) add(DownloadsSubTab.TRASH)
+        }
+        if (showJellyfin) {
+            add(DownloadsSubTab.JELLYFIN)
         }
     }
 

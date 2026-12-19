@@ -87,6 +87,7 @@ internal data class ShellUiState(
     val effectiveGridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     val hasDownloadTasks: Boolean = false,
     val isRedumpImporterConfigured: Boolean = false,
+    val hasJellyfinDownloads: Boolean = false,
 )
 
 internal object HostNavCoordinator {
