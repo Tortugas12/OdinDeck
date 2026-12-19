@@ -247,6 +247,7 @@ internal fun collectShellUiState(
                     }
                 }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
         }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
+    ConnectionTestBannerEffects(deps)
     val hasJellyfinDownloads by
         remember(deps.jellyfinDownloadsViewModel) {
             deps.jellyfinDownloadsViewModel
@@ -402,5 +403,52 @@ private fun flushJellyfinSyncIfConnected(deps: HostDeps) {
             ?.isConnected == true
     if (isConnected) {
         deps.jellyfinDownloadsViewModel?.flushPendingSyncToServer()
+    }
+}
+
+@Composable
+private fun ConnectionTestBannerEffects(deps: HostDeps) {
+    RedumpConnectionBannerEffect(deps)
+    JellyfinConnectionBannerEffect(deps)
+}
+
+@Composable
+private fun RedumpConnectionBannerEffect(deps: HostDeps) {
+    val redumpState by (deps.redumpImporterViewModel?.uiState?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
+    var wasTesting by remember { mutableStateOf(false) }
+    LaunchedEffect(redumpState?.isTestingConnection, redumpState?.connectionStatusMessage, redumpState?.isConnected) {
+        val st = redumpState ?: return@LaunchedEffect
+        val finished = wasTesting && !st.isTestingConnection
+        wasTesting = st.isTestingConnection
+        if (finished) {
+            val detail = st.connectionStatusMessage?.takeIf { it.isNotBlank() }
+            val msg =
+                if (st.isConnected) {
+                    detail ?: "Importer connected"
+                } else {
+                    detail?.let { "Importer connection failed: $it" } ?: "Importer connection failed"
+                }
+            deps.launcherViewModel.postBanner(msg, isError = !st.isConnected)
+        }
+    }
+}
+
+@Composable
+private fun JellyfinConnectionBannerEffect(deps: HostDeps) {
+    val jellyfinConn by (deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
+    var wasBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(jellyfinConn?.isBusy, jellyfinConn?.errorMessage, jellyfinConn?.statusMessage) {
+        val st = jellyfinConn ?: return@LaunchedEffect
+        val finished = wasBusy && !st.isBusy
+        wasBusy = st.isBusy
+        if (finished) {
+            val err = st.errorMessage?.takeIf { it.isNotBlank() }
+            val ok = st.statusMessage?.takeIf { it.isNotBlank() }
+            when {
+                err != null -> deps.launcherViewModel.postBanner(err, isError = true)
+                ok != null && !ok.startsWith("Testing") && !ok.startsWith("Connecting") ->
+                    deps.launcherViewModel.postBanner(ok, isError = false)
+            }
+        }
     }
 }

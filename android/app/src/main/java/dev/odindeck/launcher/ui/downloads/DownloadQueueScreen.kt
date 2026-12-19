@@ -22,11 +22,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +43,9 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.launchScrollToHeader
+import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
 
@@ -75,28 +78,15 @@ fun DownloadQueueScreen(
         remember(tasks, liveProgress, jellyfinDownloads) {
             mergeDeviceDownloads(tasks, liveProgress, jellyfinDownloads)
         }
-    val combinedTelemetry =
-        remember(telemetry, jellyfinDownloads) {
-            combineDeviceDownloadTelemetry(telemetry, jellyfinDownloads)
-        }
+    val combinedTelemetry = remember(telemetry, jellyfinDownloads) { combineDeviceDownloadTelemetry(telemetry, jellyfinDownloads) }
     val hasFinishedTasks =
-        remember(tasks, jellyfinDownloads) {
-            tasks.any { it.isFinishedStatus() } || jellyfinDownloads.any { it.isFinishedStatus() }
-        }
+        remember(tasks, jellyfinDownloads) { tasks.any { it.isFinishedStatus() } || jellyfinDownloads.any { it.isFinishedStatus() } }
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember { focusMemory.get(DOWNLOADS_SCREEN_KEY) }
-    val listState =
-        rememberLazyListState(
-            initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
-            initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
-        )
+    val listState = rememberLazyListState(saved?.firstVisibleItemIndex ?: 0, saved?.firstVisibleItemScrollOffset ?: 0)
     DisposableEffect(listState) {
         onDispose {
-            focusMemory.recordScroll(
-                DOWNLOADS_SCREEN_KEY,
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset,
-            )
+            focusMemory.recordScroll(DOWNLOADS_SCREEN_KEY, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }
     }
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
@@ -104,6 +94,10 @@ fun DownloadQueueScreen(
         remember(unifiedItems, stageRestoreEpoch) {
             focusMemory.resolveTargetIndex(DOWNLOADS_SCREEN_KEY, unifiedItems.map { it.key })
         }
+    val coroutineScope = rememberCoroutineScope()
+    val clearCompletedFocus = remember { FocusRequester() }
+    val (clearUpMod, firstCardUpMod) =
+        rememberDownloadUpModifiers(listState, coroutineScope, headerFirstFocus, clearCompletedFocus, hasFinishedTasks)
     val initialFocus = contentFirstFocus ?: remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = unifiedItems.isNotEmpty())
 
@@ -111,16 +105,9 @@ fun DownloadQueueScreen(
         state = listState,
         contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        modifier = modifier.fillMaxSize().padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
     ) {
-        if (headerContent != null) {
-            item(key = "downloads_sub_tab_header") {
-                headerContent()
-            }
-        }
+        if (headerContent != null) item(key = "downloads_sub_tab_header") { headerContent() }
         item(key = "device_downloads_stats_header") {
             SteamDownloadStatsHeader(
                 telemetry = combinedTelemetry,
@@ -130,6 +117,8 @@ fun DownloadQueueScreen(
                     onClearFinished()
                     jellyfinCallbacks.onClearFinished()
                 },
+                clearCompletedFocus = clearCompletedFocus,
+                clearCompletedModifier = clearUpMod,
                 modifier = if (headerContent == null) Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding) else Modifier,
             )
         }
@@ -143,8 +132,6 @@ fun DownloadQueueScreen(
             }
         } else {
             itemsIndexed(unifiedItems, key = { _, item -> item.key }) { index, item ->
-                val isTarget = index == targetIndex
-                val upFocus = if (index == 0) headerFirstFocus else null
                 DeviceDownloadRow(
                     item = item,
                     onPause = onPause,
@@ -152,8 +139,8 @@ fun DownloadQueueScreen(
                     onCancel = onCancel,
                     onRemove = onRemove,
                     jellyfinCallbacks = jellyfinCallbacks,
-                    primaryFocus = if (isTarget) initialFocus else null,
-                    upFocus = upFocus,
+                    primaryFocus = if (index == targetIndex) initialFocus else null,
+                    upModifier = if (index == 0) firstCardUpMod else Modifier,
                     onFocused = { focusMemory.recordFocus(DOWNLOADS_SCREEN_KEY, item.key) },
                 )
             }
@@ -170,7 +157,7 @@ private fun DeviceDownloadRow(
     onRemove: (String) -> Unit,
     jellyfinCallbacks: JellyfinDownloadsCallbacks,
     primaryFocus: FocusRequester?,
-    upFocus: FocusRequester?,
+    upModifier: Modifier,
     onFocused: () -> Unit,
 ) {
     when (item) {
@@ -188,7 +175,7 @@ private fun DeviceDownloadRow(
                 onRemove = onRemove,
                 onFocused = onFocused,
                 primaryFocus = primaryFocus,
-                upFocus = upFocus,
+                upModifier = upModifier,
             )
         }
         is DeviceDownloadItem.Jellyfin ->
@@ -196,7 +183,7 @@ private fun DeviceDownloadRow(
                 record = item.record,
                 callbacks = jellyfinCallbacks,
                 firstActionFocus = primaryFocus,
-                upFocus = upFocus,
+                upModifier = upModifier,
                 onFocused = onFocused,
             )
     }
@@ -213,7 +200,7 @@ private fun DownloadTaskCard(
     onRemove: (String) -> Unit,
     onFocused: () -> Unit,
     primaryFocus: FocusRequester?,
-    upFocus: FocusRequester?,
+    upModifier: Modifier,
 ) {
     val pack = LocalThemePack.current
     var cardHasFocus by remember { mutableStateOf(false) }
@@ -270,7 +257,7 @@ private fun DownloadTaskCard(
                 onCancel = onCancel,
                 onRemove = onRemove,
                 primaryFocus = primaryFocus,
-                upFocus = upFocus,
+                upModifier = upModifier,
             )
         }
     }
@@ -284,9 +271,9 @@ private fun DownloadTaskActionsRow(
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     primaryFocus: FocusRequester?,
-    upFocus: FocusRequester?,
+    upModifier: Modifier,
 ) {
-    val upMod = if (upFocus != null) Modifier.focusProperties { up = upFocus } else Modifier
+    val upMod = upModifier
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val canPause = task.status == DownloadStatus.DOWNLOADING.name || task.status == DownloadStatus.QUEUED.name
         val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
@@ -321,4 +308,26 @@ private fun DownloadTaskActionsRow(
             ) { Text("Remove") }
         }
     }
+}
+
+@Composable
+private fun rememberDownloadUpModifiers(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    headerFirstFocus: FocusRequester?,
+    clearCompletedFocus: FocusRequester,
+    hasFinishedTasks: Boolean,
+): Pair<Modifier, Modifier> {
+    val isScrolledPastTop = {
+        shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    }
+    val scrollTo: (FocusRequester?) -> Unit = { target ->
+        coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, target)
+    }
+    val clearMod = Modifier.scrollToTopOnUp(isScrolledPastTop) { scrollTo(headerFirstFocus) }
+    val firstCardMod =
+        Modifier.scrollToTopOnUp(isScrolledPastTop) {
+            scrollTo(if (hasFinishedTasks) clearCompletedFocus else headerFirstFocus)
+        }
+    return clearMod to firstCardMod
 }

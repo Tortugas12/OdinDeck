@@ -27,6 +27,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -62,6 +63,11 @@ import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
 import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
 import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
+import dev.odindeck.launcher.ui.jellyfin.AnalogTriggerHysteresis
+import dev.odindeck.launcher.ui.jellyfin.LocalPlayerTriggerEvents
+import dev.odindeck.launcher.ui.jellyfin.LocalSetMediaPlayerActive
+import dev.odindeck.launcher.ui.jellyfin.PlayerTrigger
+import dev.odindeck.launcher.ui.jellyfin.PlayerTriggerEvent
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +113,10 @@ class MainActivity : ComponentActivity() {
     private val streamingServicesViewModel: StreamingServicesViewModel by viewModels()
 
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
+    private val playerTriggerEvents = MutableSharedFlow<PlayerTriggerEvent>(extraBufferCapacity = 16)
+    private val l2TriggerHysteresis = AnalogTriggerHysteresis()
+    private val r2TriggerHysteresis = AnalogTriggerHysteresis()
+    private var isMediaPlayerOpen: Boolean = false
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private val openGpuDriverEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
@@ -319,30 +329,63 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun tryHandleMediaPlayerTriggerKey(event: KeyEvent): Boolean {
+        if (!isMediaPlayerOpen) return false
+        val trigger =
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_BUTTON_L2 -> PlayerTrigger.L2
+                KeyEvent.KEYCODE_BUTTON_R2 -> PlayerTrigger.R2
+                else -> return false
+            }
+        val isFreshDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        val isUp = event.action == KeyEvent.ACTION_UP
+        if (isFreshDown || isUp) {
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(trigger, isPressed = isFreshDown, isAnalog = false))
+        }
+        return true
+    }
+
+    private fun setMediaPlayerActive(active: Boolean) {
+        isMediaPlayerOpen = active
+        if (!active) {
+            l2TriggerHysteresis.reset()
+            r2TriggerHysteresis.reset()
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = false, isAnalog = true))
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = false, isAnalog = true))
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = false, isAnalog = false))
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = false, isAnalog = false))
+        }
+    }
+
     @Composable
     private fun RenderMainAppHost() {
-        OdinDeckAppHost(
-            gamepadActions = gamepadActions,
-            resumeEvents = resumeEvents,
-            focusRecoveryEvents = focusRecoveryEvents,
-            openGpuDriverEvents = openGpuDriverEvents,
-            onLaunchIntent = ::launchExternalIntentSafely,
-            onRequestHomeRole = ::requestDefaultHomeRole,
-            onOpenDeviceSettings = ::openAndroidDeviceSettings,
-            onOpenOverlayPermissionSettings = ::openOverlayPermissionSettings,
-            onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-            onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-            onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-            onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
-            onEnsureNotificationPermission = ::ensureNotificationPermission,
-            onPickSystemIcon = { platformId, slug ->
-                pendingSystemIconTarget = platformId to slug
-                pickSystemIconLauncher.launch(arrayOf("image/*"))
-            },
-            launcherViewModel = launcherViewModel,
-            settingsViewModel = settingsViewModel,
-            streamingServicesViewModel = streamingServicesViewModel,
-        )
+        CompositionLocalProvider(
+            LocalPlayerTriggerEvents provides playerTriggerEvents,
+            LocalSetMediaPlayerActive provides ::setMediaPlayerActive,
+        ) {
+            OdinDeckAppHost(
+                gamepadActions = gamepadActions,
+                resumeEvents = resumeEvents,
+                focusRecoveryEvents = focusRecoveryEvents,
+                openGpuDriverEvents = openGpuDriverEvents,
+                onLaunchIntent = ::launchExternalIntentSafely,
+                onRequestHomeRole = ::requestDefaultHomeRole,
+                onOpenDeviceSettings = ::openAndroidDeviceSettings,
+                onOpenOverlayPermissionSettings = ::openOverlayPermissionSettings,
+                onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
+                onEnsureNotificationPermission = ::ensureNotificationPermission,
+                onPickSystemIcon = { platformId, slug ->
+                    pendingSystemIconTarget = platformId to slug
+                    pickSystemIconLauncher.launch(arrayOf("image/*"))
+                },
+                launcherViewModel = launcherViewModel,
+                settingsViewModel = settingsViewModel,
+                streamingServicesViewModel = streamingServicesViewModel,
+            )
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -498,6 +541,7 @@ class MainActivity : ComponentActivity() {
             }
             return true
         }
+        if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
             focusRecoveryEvents.tryEmit(Unit)
         }
@@ -537,6 +581,17 @@ class MainActivity : ComponentActivity() {
             if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
                 maybeRefocusExternalDisplay()
                 return true
+            }
+        }
+        if (isMediaPlayerOpen &&
+            ev.action == MotionEvent.ACTION_MOVE &&
+            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        ) {
+            l2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER))?.let { pressed ->
+                playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = pressed, isAnalog = true))
+            }
+            r2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER))?.let { pressed ->
+                playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = pressed, isAnalog = true))
             }
         }
         if (ev.action == MotionEvent.ACTION_MOVE &&

@@ -52,8 +52,11 @@ import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
@@ -75,6 +78,11 @@ fun JellyfinPlayerOverlay(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val setMediaPlayerActive = LocalSetMediaPlayerActive.current
+    DisposableEffect(setMediaPlayerActive) {
+        setMediaPlayerActive?.invoke(true)
+        onDispose { setMediaPlayerActive?.invoke(false) }
+    }
     val libraryState by jellyfinViewModel.libraryState.collectAsStateWithLifecycle()
     val prevEpisode = remember(item, libraryState.episodes) { JellyfinPlayerLogic.resolveAdjacentEpisode(item, libraryState.episodes, -1) }
     val nextEpisode = remember(item, libraryState.episodes) { JellyfinPlayerLogic.resolveAdjacentEpisode(item, libraryState.episodes, 1) }
@@ -82,7 +90,11 @@ fun JellyfinPlayerOverlay(
     val uiState by (controller?.uiState?.collectAsState() ?: remember { mutableStateOf(JellyfinPlayerUiState()) })
 
     PlayerKeepScreenOnEffect(context = context, isPlaying = uiState.isPlaying)
-    PlayerLifecyclePauseEffect(lifecycleOwner = lifecycleOwner, onPause = { controller?.pause() })
+    val triggerResetToken = remember { mutableIntStateOf(0) }
+    PlayerLifecyclePauseEffect(lifecycleOwner = lifecycleOwner) {
+        triggerResetToken.intValue += 1
+        controller?.pause()
+    }
     JellyfinPlayerInteractiveLayer(
         plan = plan,
         item = item,
@@ -94,6 +106,7 @@ fun JellyfinPlayerOverlay(
         gamepadActions = gamepadActions,
         onLaunchIntent = onLaunchIntent,
         onDismiss = onDismiss,
+        triggerResetToken = triggerResetToken.intValue,
         modifier = modifier,
     )
 }
@@ -178,10 +191,12 @@ private fun JellyfinPlayerInteractiveLayer(
     gamepadActions: SharedFlow<GamepadAction>,
     onLaunchIntent: (Intent) -> Unit,
     onDismiss: () -> Unit,
+    triggerResetToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val state = remember { PlayerInteractiveState() }
     val rootFocus = remember { FocusRequester() }
+    val triggerScrubState = remember { TriggerScrubState() }
     val exitPlayer: () -> Unit = {
         controller?.stopAndRelease()
         onDismiss()
@@ -196,6 +211,7 @@ private fun JellyfinPlayerInteractiveLayer(
     val onDirectSeek: (Long) -> Unit = { deltaMs ->
         controller?.seekBy(deltaMs)
         state.showDirectSeekPill(uiState.positionMs, uiState.durationMs, deltaMs)
+        if (state.hudVisible) state.hudInteractionToken += 1
     }
     val handleBack: () -> Unit = { state.handleBack(exitPlayer) }
 
@@ -205,6 +221,13 @@ private fun JellyfinPlayerInteractiveLayer(
             state.directSeekPillText = null
         }
     }
+    PlayerTriggerScrubEffect(
+        triggerEvents = LocalPlayerTriggerEvents.current,
+        triggerScrubState = triggerScrubState,
+        showTrackPicker = state.showTrackPicker,
+        resetToken = triggerResetToken,
+        onScrubTick = { onDirectSeek(if (it == PlayerTrigger.R2) TRIGGER_SCRUB_STEP_MS else -TRIGGER_SCRUB_STEP_MS) },
+    )
     PlayerHudAutoHideEffect(
         state.hudVisible,
         state.hudInteractionToken,
@@ -217,9 +240,10 @@ private fun JellyfinPlayerInteractiveLayer(
     BackHandler(enabled = true, onBack = handleBack)
     PlayerGamepadEffect(
         gamepadActions = gamepadActions,
+        showTrackPicker = state.showTrackPicker,
         onBack = handleBack,
-        onPrevEpisode = { switchEpisode(prevEpisode) },
-        onNextEpisode = { switchEpisode(nextEpisode) },
+        onSkipBack = { onDirectSeek(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
+        onSkipForward = { onDirectSeek(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
         onToggleTrackPicker = state::toggleTrackPicker,
     )
     val hudCallbacks =
@@ -545,20 +569,73 @@ private fun PlayerFocusRecoveryEffect(
 }
 
 @Composable
+private fun PlayerTriggerScrubEffect(
+    triggerEvents: SharedFlow<PlayerTriggerEvent>?,
+    triggerScrubState: TriggerScrubState,
+    showTrackPicker: Boolean,
+    resetToken: Int,
+    onScrubTick: (PlayerTrigger) -> Unit,
+) {
+    var activeScrubTrigger by remember { mutableStateOf<PlayerTrigger?>(null) }
+    LaunchedEffect(showTrackPicker, resetToken) {
+        if (showTrackPicker || resetToken > 0) {
+            triggerScrubState.reset()
+            activeScrubTrigger = null
+        }
+    }
+    LaunchedEffect(triggerEvents, showTrackPicker) {
+        triggerEvents ?: return@LaunchedEffect
+        triggerEvents.collect { event ->
+            if (showTrackPicker) {
+                triggerScrubState.reset()
+                activeScrubTrigger = null
+            } else {
+                activeScrubTrigger = triggerScrubState.onEvent(event)
+            }
+        }
+    }
+    LaunchedEffect(activeScrubTrigger, showTrackPicker) {
+        val trigger = activeScrubTrigger ?: return@LaunchedEffect
+        if (showTrackPicker) return@LaunchedEffect
+        var scrubJob: Job? =
+            launch {
+                while (isActive) {
+                    onScrubTick(trigger)
+                    delay(TRIGGER_SCRUB_REPEAT_MS)
+                }
+            }
+        try {
+            scrubJob?.join()
+        } finally {
+            scrubJob?.cancel()
+            scrubJob = null
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            triggerScrubState.reset()
+            activeScrubTrigger = null
+        }
+    }
+}
+
+@Composable
 private fun PlayerGamepadEffect(
     gamepadActions: SharedFlow<GamepadAction>,
+    showTrackPicker: Boolean,
     onBack: () -> Unit,
-    onPrevEpisode: () -> Unit,
-    onNextEpisode: () -> Unit,
+    onSkipBack: () -> Unit,
+    onSkipForward: () -> Unit,
     onToggleTrackPicker: () -> Unit,
 ) {
-    LaunchedEffect(gamepadActions, onBack, onPrevEpisode, onNextEpisode, onToggleTrackPicker) {
+    LaunchedEffect(gamepadActions, showTrackPicker, onBack, onSkipBack, onSkipForward, onToggleTrackPicker) {
         gamepadActions.collect { action ->
             when (action) {
                 GamepadAction.BACK -> onBack()
-                GamepadAction.PREV_TAB -> onPrevEpisode()
-                GamepadAction.NEXT_TAB -> onNextEpisode()
+                GamepadAction.PREV_TAB -> if (!showTrackPicker) onSkipBack()
+                GamepadAction.NEXT_TAB -> if (!showTrackPicker) onSkipForward()
                 GamepadAction.FILTER_BAR -> onToggleTrackPicker()
+                GamepadAction.GLOBAL_SEARCH -> Unit
                 else -> Unit
             }
         }
@@ -589,7 +666,13 @@ private fun handlePlayerKeyEvent(
         }
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
             if (firstDown && !showTrackPicker) {
-                if (native.keyCode == KeyEvent.KEYCODE_BUTTON_L1) callbacks.onPrevEpisode() else callbacks.onNextEpisode()
+                val delta =
+                    if (native.keyCode == KeyEvent.KEYCODE_BUTTON_L1) {
+                        JellyfinPlayerLogic.SEEK_BACKWARD_MS
+                    } else {
+                        JellyfinPlayerLogic.SEEK_FORWARD_MS
+                    }
+                onDirectSeek(delta)
             }
             !showTrackPicker
         }

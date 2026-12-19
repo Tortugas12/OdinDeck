@@ -16,7 +16,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,7 +56,10 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.launchScrollToHeader
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 
 @Composable
@@ -398,7 +404,20 @@ private fun MediaDiscoverContent(
         }
         return
     }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val isScrolledPastTop = {
+        shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    }
+    val scrollUpModifier =
+        Modifier.scrollToTopOnUp(
+            isScrolledPastTop = isScrolledPastTop,
+            onScrollToTop = {
+                coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester)
+            },
+        )
     LazyColumn(
+        state = listState,
         contentPadding =
             PaddingValues(
                 horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
@@ -418,7 +437,7 @@ private fun MediaDiscoverContent(
                     title = title,
                     items = items,
                     firstItemFocusRequester = if (shelfIndex == 0) firstItemFocusRequester else null,
-                    headerFocusRequester = if (shelfIndex == 0) headerFocusRequester else null,
+                    upModifier = if (shelfIndex == 0) scrollUpModifier else Modifier,
                     onSelectItem = onSelectItem,
                 )
             }
@@ -431,7 +450,7 @@ private fun MediaShelfRow(
     title: String,
     items: List<JellyfinMediaItem>,
     firstItemFocusRequester: FocusRequester?,
-    headerFocusRequester: FocusRequester?,
+    upModifier: Modifier,
     onSelectItem: (JellyfinMediaItem) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -450,7 +469,7 @@ private fun MediaShelfRow(
                     Modifier
                         .width(136.dp)
                         .let { if (index == 0 && firstItemFocusRequester != null) it.focusRequester(firstItemFocusRequester) else it }
-                        .let { if (headerFocusRequester != null) it.focusProperties { up = headerFocusRequester } else it }
+                        .then(upModifier)
                 MediaPosterCard(
                     item = item,
                     onClick = { onSelectItem(item) },
@@ -492,7 +511,20 @@ private fun MediaPosterGrid(
         return
     }
     val clampedCols = gridColumns.coerceIn(3, 7)
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+    val isScrolledPastTop = {
+        shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+    }
+    val scrollUpModifier =
+        Modifier.scrollToTopOnUp(
+            isScrolledPastTop = isScrolledPastTop,
+            onScrollToTop = {
+                coroutineScope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester)
+            },
+        )
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(clampedCols),
         contentPadding =
             PaddingValues(
@@ -512,13 +544,7 @@ private fun MediaPosterGrid(
             val cardModifier =
                 Modifier
                     .let { if (index == 0) it.focusRequester(firstItemFocusRequester) else it }
-                    .let {
-                        if (index < clampedCols && headerFocusRequester != null) {
-                            it.focusProperties { up = headerFocusRequester }
-                        } else {
-                            it
-                        }
-                    }
+                    .let { if (index < clampedCols) it.then(scrollUpModifier) else it }
             MediaPosterCard(
                 item = item,
                 onClick = { onSelectItem(item) },

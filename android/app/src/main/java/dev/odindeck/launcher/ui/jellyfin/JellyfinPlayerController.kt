@@ -67,7 +67,7 @@ data class JellyfinPlayerHudCallbacks(
 )
 
 object JellyfinPlayerLogic {
-    const val SEEK_BACKWARD_MS = -10_000L
+    const val SEEK_BACKWARD_MS = -30_000L
     const val SEEK_FORWARD_MS = 30_000L
     const val HEARTBEAT_INTERVAL_MS = 10_000L
     const val POSITION_TICK_MS = 500L

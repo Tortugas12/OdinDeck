@@ -122,8 +122,8 @@ fun DownloadsHubScreen(
     RedumpHubLifecycleEffects(selectedSubTab, redumpState.isConfigured, redumpState.isConnected, redumpCallbacks)
 
     val headerFirstFocus = remember { FocusRequester() }
-    val contentFirstFocus = remember { FocusRequester() }
-    val hasFocusableContent = hasSubTabFocusableContent(selectedSubTab, tasks, redumpState, jellyfinDownloadsState)
+    val contentFirstFocus = remember(selectedSubTab) { FocusRequester() }
+    val hasFocusableContent = hasSubTabFocusableContent(selectedSubTab, tasks, jellyfinDownloadsState)
     RequestInitialFocus(focusRequester = headerFirstFocus, key = "downloads_hub:$selectedSubTab", enabled = !hasFocusableContent)
 
     val subTabHeader: @Composable () -> Unit = {
@@ -134,7 +134,6 @@ fun DownloadsHubScreen(
                 tasks.count { it.status == "DOWNLOADING" } + jellyfinDownloadsState.activeDownloadCount,
             redumpState = redumpState,
             headerFirstFocus = headerFirstFocus,
-            contentFirstFocus = contentFirstFocus,
             hasFocusableContent = hasFocusableContent,
             onSelectTab = { selectedSubTabName = it.name },
         )
@@ -292,7 +291,6 @@ private fun DownloadsSubTabBar(
     deviceActiveCount: Int,
     redumpState: RedumpImporterUiState,
     headerFirstFocus: FocusRequester,
-    contentFirstFocus: FocusRequester,
     hasFocusableContent: Boolean,
     onSelectTab: (DownloadsSubTab) -> Unit,
 ) {
@@ -318,8 +316,12 @@ private fun DownloadsSubTabBar(
                 onClick = { onSelectTab(tab) },
                 focusRequester = chipRequester,
                 modifier =
-                    Modifier.focusProperties {
-                        down = if (hasFocusableContent) contentFirstFocus else headerFirstFocus
+                    if (!hasFocusableContent) {
+                        Modifier.focusProperties {
+                            down = headerFirstFocus
+                        }
+                    } else {
+                        Modifier
                     },
                 label = { Text("${tab.label}$badge") },
             )
@@ -337,12 +339,11 @@ private fun DownloadsSubTabBar(
 private fun hasSubTabFocusableContent(
     selectedSubTab: DownloadsSubTab,
     rommTasks: List<DownloadTaskEntity>,
-    redumpState: RedumpImporterUiState,
     jellyfinState: JellyfinDownloadsUiState,
 ): Boolean =
     when (selectedSubTab) {
         DownloadsSubTab.DEVICE -> rommTasks.isNotEmpty() || jellyfinState.downloads.isNotEmpty()
-        DownloadsSubTab.QBITTORRENT -> redumpState.liveItems.isNotEmpty()
+        DownloadsSubTab.QBITTORRENT -> true
         DownloadsSubTab.BROWSE -> true
     }
 

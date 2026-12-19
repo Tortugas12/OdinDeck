@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
@@ -21,10 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +36,9 @@ import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.input.launchScrollToHeader
+import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
 
 internal fun JellyfinOfflineDownloadRecord.isFinishedStatus(): Boolean =
@@ -94,7 +98,18 @@ fun JellyfinDownloadsTabContent(
         return
     }
     val hasFinished = downloads.any { it.isFinishedStatus() }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val isScrolledPastTop = {
+        shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    }
+    val scrollToHeader: () -> Unit = {
+        coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFirstFocus)
+    }
+    val scrollUpModifier =
+        Modifier.scrollToTopOnUp(isScrolledPastTop = isScrolledPastTop, onScrollToTop = scrollToHeader)
     LazyColumn(
+        state = listState,
         contentPadding =
             PaddingValues(
                 horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
@@ -118,7 +133,7 @@ fun JellyfinDownloadsTabContent(
                 if (hasFinished) {
                     ConsoleOutlinedButton(
                         onClick = callbacks.onClearFinished,
-                        modifier = Modifier.focusRequester(contentFirstFocus).focusProperties { up = headerFirstFocus },
+                        modifier = Modifier.focusRequester(contentFirstFocus).then(scrollUpModifier),
                     ) {
                         Text("Clear Completed")
                     }
@@ -131,7 +146,7 @@ fun JellyfinDownloadsTabContent(
                 record = record,
                 callbacks = callbacks,
                 firstActionFocus = if (isFirstInteractive) contentFirstFocus else null,
-                upFocus = if (isFirstInteractive) headerFirstFocus else null,
+                upModifier = if (index == 0) scrollUpModifier else Modifier,
             )
         }
     }
@@ -143,7 +158,7 @@ internal fun JellyfinDownloadRowCard(
     record: JellyfinOfflineDownloadRecord,
     callbacks: JellyfinDownloadsCallbacks,
     firstActionFocus: FocusRequester?,
-    upFocus: FocusRequester?,
+    upModifier: Modifier = Modifier,
     onFocused: () -> Unit = {},
 ) {
     Surface(
@@ -209,7 +224,7 @@ internal fun JellyfinDownloadRowCard(
                 record = record,
                 callbacks = callbacks,
                 firstActionFocus = firstActionFocus,
-                upFocus = upFocus,
+                upModifier = upModifier,
                 onFocused = onFocused,
             )
         }
@@ -252,13 +267,13 @@ private fun DownloadActionButtons(
     record: JellyfinOfflineDownloadRecord,
     callbacks: JellyfinDownloadsCallbacks,
     firstActionFocus: FocusRequester?,
-    upFocus: FocusRequester?,
+    upModifier: Modifier,
     onFocused: () -> Unit,
 ) {
     val firstModifier =
         Modifier
             .let { if (firstActionFocus != null) it.focusRequester(firstActionFocus) else it }
-            .let { if (upFocus != null) it.focusProperties { up = upFocus } else it }
+            .then(upModifier)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

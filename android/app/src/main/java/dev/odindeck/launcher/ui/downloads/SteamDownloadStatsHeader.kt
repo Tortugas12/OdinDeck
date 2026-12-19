@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
@@ -46,6 +47,8 @@ internal fun SteamDownloadStatsHeader(
     hasFinishedTasks: Boolean,
     onClearFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    clearCompletedFocus: FocusRequester? = null,
+    clearCompletedModifier: Modifier = Modifier,
 ) {
     val freeGb = freeStorageBytes / BYTES_PER_GB.toDouble()
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -60,7 +63,11 @@ internal fun SteamDownloadStatsHeader(
                 fontWeight = FontWeight.Bold,
             )
             if (hasFinishedTasks) {
-                ConsoleOutlinedButton(onClick = onClearFinished) {
+                ConsoleOutlinedButton(
+                    onClick = onClearFinished,
+                    focusRequester = clearCompletedFocus,
+                    modifier = clearCompletedModifier,
+                ) {
                     Text("Clear Completed")
                 }
             }

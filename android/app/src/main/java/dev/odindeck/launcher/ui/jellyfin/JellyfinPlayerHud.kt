@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
@@ -210,7 +210,7 @@ private fun PlayerBottomBar(
                     }
                 }
                 ConsoleTonalButton(onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_BACKWARD_MS) }) {
-                    Icon(Icons.Rounded.Replay10, contentDescription = "Seek back 10s")
+                    Icon(Icons.Rounded.Replay30, contentDescription = "Seek back 30s")
                 }
                 ConsoleButton(onClick = callbacks.onTogglePlayPause, focusRequester = playPauseFocus) {
                     Icon(
@@ -236,7 +236,7 @@ private fun PlayerBottomBar(
             }
         }
         Text(
-            text = "A Play/Pause · ◄/► -10s/+30s · ▲ Scrub Bar · L1/R1 Episode · Y Tracks · B Exit",
+            text = "A Play/Pause • L1/R1 ±30s • L2/R2 RW/FF • D-Pad Controls • Y Tracks • B Back",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.68f),
             modifier = Modifier.align(Alignment.CenterHorizontally),
