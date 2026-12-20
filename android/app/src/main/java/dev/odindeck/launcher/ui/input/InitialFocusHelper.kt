@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import dev.odindeck.launcher.ui.systems.SystemIconPack
@@ -238,6 +239,31 @@ fun RequestInitialFocus(
     }
 }
 
+private val BLOCKED_MAIN_STAGE_GAMEPAD_KEYS =
+    setOf(
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_SPACE,
+        KeyEvent.KEYCODE_BUTTON_A,
+        KeyEvent.KEYCODE_BUTTON_X,
+        KeyEvent.KEYCODE_BUTTON_Y,
+        KeyEvent.KEYCODE_BUTTON_START,
+        KeyEvent.KEYCODE_BUTTON_L1,
+        KeyEvent.KEYCODE_BUTTON_R1,
+        KeyEvent.KEYCODE_BUTTON_L2,
+        KeyEvent.KEYCODE_BUTTON_R2,
+    )
+
+internal fun shouldConsumeMainStageKeyEvent(
+    hasModalOpen: Boolean,
+    keyCode: Int,
+): Boolean =
+    hasModalOpen &&
+        keyCode != KeyEvent.KEYCODE_BACK &&
+        keyCode != KeyEvent.KEYCODE_BUTTON_B &&
+        (isDirectionalNavigationKey(keyCode) || keyCode in BLOCKED_MAIN_STAGE_GAMEPAD_KEYS)
+
 internal fun Modifier.mainStageFocusBarrier(
     hasModalOpen: Boolean,
     onMainStageFocusChanged: (Boolean) -> Unit,
@@ -247,7 +273,9 @@ internal fun Modifier.mainStageFocusBarrier(
         tracked
     } else {
         tracked
-            .focusProperties {
+            .onPreviewKeyEvent { event ->
+                shouldConsumeMainStageKeyEvent(hasModalOpen = true, keyCode = event.nativeKeyEvent.keyCode)
+            }.focusProperties {
                 canFocus = false
                 onEnter = { cancelFocusChange() }
             }.focusGroup()

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -245,6 +246,7 @@ private fun OdinDeckLoadedHost(
     val streams =
         remember(gamepadActions, resumeEvents, focusRecoveryEvents) { HostEventStreams(gamepadActions, resumeEvents, focusRecoveryEvents) }
     OdinDeckSideEffects(trackedDeps, shellState, fromPcStream, streams, mainStageHasFocus, prefs, feedback, cb)
+    ClearMainStageFocusEffect(effectiveModalState.hasAnyOpen || activePlaybackPlan != null, mainStageHasFocus)
     val activeConsoleSlug = rememberActiveConsoleSlug(navState, focusedPlatform, trackedDeps)
     val memoryStore = remember { FocusMemoryStore() }
     OdinDeckTheme(themePack = themePack, activeConsoleSlug = activeConsoleSlug) {
@@ -281,6 +283,24 @@ private fun collectActiveJellyfinPlayback(
             ?.collectAsStateWithLifecycle()
             ?.value
     return plan to item
+}
+
+internal fun shouldClearMainStageFocus(
+    blockMain: Boolean,
+    mainStageHasFocus: Boolean,
+): Boolean = blockMain && mainStageHasFocus
+
+@Composable
+private fun ClearMainStageFocusEffect(
+    blockMain: Boolean,
+    mainStageHasFocus: Boolean,
+) {
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(blockMain, mainStageHasFocus) {
+        if (shouldClearMainStageFocus(blockMain, mainStageHasFocus)) {
+            focusManager.clearFocus(force = true)
+        }
+    }
 }
 
 @Composable

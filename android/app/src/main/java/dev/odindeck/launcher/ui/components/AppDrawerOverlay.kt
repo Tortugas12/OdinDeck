@@ -28,17 +28,25 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.ui.AppsDrawerActions
 import dev.odindeck.launcher.ui.apps.AppDrawerContent
+import dev.odindeck.launcher.ui.input.LocalExternalPresentationHost
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
 
 private const val COMPACT_WIDTH_THRESHOLD_DP = 600
+
+internal fun shouldRequestAppDrawerFocus(
+    visible: Boolean,
+    isActiveDrawer: Boolean,
+    hasFocus: Boolean,
+): Boolean = visible && isActiveDrawer && !hasFocus
 
 @Composable
 fun BoxScope.AppDrawerOverlay(
@@ -68,16 +76,27 @@ fun BoxScope.AppDrawerOverlay(
         val drawerFirstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current
         val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+        val windowInfo = LocalWindowInfo.current
+        val isExternalPresentation = LocalExternalPresentationHost.current
+        val hasAppsLoaded = apps.isNotEmpty()
         var drawerHasFocus by remember { mutableStateOf(false) }
         val gridColumns = if (LocalConfiguration.current.screenWidthDp >= COMPACT_WIDTH_THRESHOLD_DP) 5 else 4
-        LaunchedEffect(visible, isActiveDrawer) {
-            if (visible && isActiveDrawer) {
-                acquireFocusWithRetry(drawerFirstFocus, inputModeManager)
+        LaunchedEffect(visible, isActiveDrawer, hasAppsLoaded, windowInfo.isWindowFocused) {
+            if (shouldRequestAppDrawerFocus(visible, isActiveDrawer, drawerHasFocus)) {
+                acquireFocusWithRetry(
+                    focusRequester = drawerFirstFocus,
+                    inputModeManager = inputModeManager,
+                    isWindowFocused = { windowInfo.isWindowFocused || isExternalPresentation },
+                )
             }
         }
         LaunchedEffect(overlayRecoveryEpoch) {
             if (shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, drawerHasFocus)) {
-                acquireFocusWithRetry(drawerFirstFocus, inputModeManager)
+                acquireFocusWithRetry(
+                    focusRequester = drawerFirstFocus,
+                    inputModeManager = inputModeManager,
+                    isWindowFocused = { windowInfo.isWindowFocused || isExternalPresentation },
+                )
             }
         }
         ConsoleGlassOverlayCard(
