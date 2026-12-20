@@ -114,6 +114,9 @@ internal fun rememberHostCallbacks(
                             xrSession::clearPrompt,
                             cur.modalState,
                         )
+                    if (HostNavCoordinator.shouldClearMediaDetailOnDismiss(cur.modalState, overlay)) {
+                        deps.jellyfinViewModel?.selectMediaItem(null)
+                    }
                     setters.onModalChanged(overlay)
                 }
                 val backFx = { feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }

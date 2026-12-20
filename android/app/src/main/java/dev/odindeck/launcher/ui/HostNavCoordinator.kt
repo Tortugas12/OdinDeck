@@ -191,6 +191,11 @@ internal object HostNavCoordinator {
             else -> HostModalState()
         }
 
+    fun shouldClearMediaDetailOnDismiss(
+        previous: HostModalState,
+        updated: HostModalState,
+    ): Boolean = previous.hasMediaDetailOpen && !updated.hasMediaDetailOpen
+
     fun toggleAppDrawerModal(modal: HostModalState): HostModalState =
         if (modal.activeDrawer == ActiveDrawer.APPS) {
             modal.clearDrawers()

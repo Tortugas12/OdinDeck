@@ -356,6 +356,7 @@ internal fun MediaStage(
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     hasModalOpen: Boolean = false,
+    hasMediaDetailOpen: Boolean = false,
     onMediaDetailOpenChanged: (Boolean) -> Unit = {},
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -379,6 +380,13 @@ internal fun MediaStage(
         jellyfinVm?.mediaFilterState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(MediaFilterState()) }
     val activeDetailItem = selectedUnifiedItem?.item ?: selectedItem
+    var wasDetailModalOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(hasMediaDetailOpen) {
+        if (wasDetailModalOpen && !hasMediaDetailOpen && selectedUnifiedItem != null) {
+            selectedUnifiedItem = null
+        }
+        wasDetailModalOpen = hasMediaDetailOpen
+    }
     LaunchedEffect(activeDetailItem != null) {
         onMediaDetailOpenChanged(activeDetailItem != null)
     }
