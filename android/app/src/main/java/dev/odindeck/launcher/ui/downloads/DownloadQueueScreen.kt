@@ -165,10 +165,12 @@ private fun DeviceDownloadRow(
             val downloaded = item.progress?.bytesDownloaded ?: item.task.bytesDownloaded
             val total = item.progress?.totalBytes ?: item.task.totalBytes
             val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+            val speed = item.progress?.bytesPerSec ?: 0L
+            val statusLabel = buildRommStatusLabel(item.task.status, downloaded, total, speed)
             DownloadTaskCard(
                 task = item.task,
                 fraction = fraction,
-                bytesPerSec = item.progress?.bytesPerSec ?: 0L,
+                statusLabel = statusLabel,
                 onPause = onPause,
                 onResume = onResume,
                 onCancel = onCancel,
@@ -189,11 +191,28 @@ private fun DeviceDownloadRow(
     }
 }
 
+private fun buildRommStatusLabel(
+    status: String,
+    downloaded: Long,
+    total: Long,
+    bytesPerSec: Long,
+): String {
+    if (status != DownloadStatus.DOWNLOADING.name || bytesPerSec <= 0L) return status
+    val speed = formatDownloadSpeed(bytesPerSec)
+    val eta =
+        if (total > downloaded) {
+            formatEtaSeconds(remainingBytes = total - downloaded, bytesPerSec = bytesPerSec)
+        } else {
+            null
+        }
+    return if (eta != null) "$status • $speed • $eta left" else "$status • $speed"
+}
+
 @Composable
 private fun DownloadTaskCard(
     task: DownloadTaskEntity,
     fraction: Float,
-    bytesPerSec: Long,
+    statusLabel: String,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
@@ -239,13 +258,13 @@ private fun DownloadTaskCard(
                 )
                 DeviceSourceBadge(label = "RomM", isJellyfin = false)
             }
-            val statusLabel =
-                if (task.status == DownloadStatus.DOWNLOADING.name && bytesPerSec > 0L) {
-                    "${task.status} • ${formatDownloadSpeed(bytesPerSec)}"
-                } else {
-                    task.status
-                }
-            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
+            )
             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             task.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
                 Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -279,19 +298,12 @@ private fun DownloadTaskActionsRow(
         val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
         val canCancel = task.status != DownloadStatus.COMPLETED.name && task.status != DownloadStatus.CANCELLED.name
         val canRemove = task.isFinishedStatus()
-        if (canPause) {
+        if (canPause || canResume) {
             ConsoleTonalButton(
-                onClick = { onPause(task.taskId) },
+                onClick = { if (canPause) onPause(task.taskId) else onResume(task.taskId) },
                 focusRequester = primaryFocus,
                 modifier = upMod,
-            ) { Text("Pause") }
-        }
-        if (canResume) {
-            ConsoleTonalButton(
-                onClick = { onResume(task.taskId) },
-                focusRequester = if (!canPause) primaryFocus else null,
-                modifier = upMod,
-            ) { Text("Resume") }
+            ) { Text(if (canPause) "Pause" else "Resume") }
         }
         if (canCancel) {
             ConsoleOutlinedButton(

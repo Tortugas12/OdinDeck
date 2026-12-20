@@ -2,8 +2,6 @@ package dev.odindeck.launcher.ui.downloads
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +19,9 @@ import java.util.Locale
 private const val BYTES_PER_KB = 1024L
 private const val BYTES_PER_MB = 1024L * 1024L
 private const val BYTES_PER_GB = 1024L * 1024L * 1024L
+private const val SECONDS_PER_MINUTE = 60L
+private const val SECONDS_PER_HOUR = 3600L
+private const val MAX_DISPLAY_HOURS = 99L
 
 internal fun formatDownloadSpeed(bytesPerSec: Long): String =
     when {
@@ -29,6 +30,25 @@ internal fun formatDownloadSpeed(bytesPerSec: Long): String =
         bytesPerSec < BYTES_PER_MB -> String.format(Locale.US, "%.1f KB/s", bytesPerSec / BYTES_PER_KB.toDouble())
         else -> String.format(Locale.US, "%.1f MB/s", bytesPerSec / BYTES_PER_MB.toDouble())
     }
+
+internal fun formatEtaSeconds(
+    remainingBytes: Long,
+    bytesPerSec: Long,
+): String? {
+    if (remainingBytes <= 0L || bytesPerSec <= 0L) return null
+    val rawSeconds = kotlin.math.ceil(remainingBytes.toDouble() / bytesPerSec.toDouble())
+    val seconds = rawSeconds.toLong().coerceAtLeast(1L)
+    return when {
+        seconds < SECONDS_PER_MINUTE -> "~${seconds}s"
+        seconds < SECONDS_PER_HOUR -> "~${seconds / SECONDS_PER_MINUTE}m"
+        seconds / SECONDS_PER_HOUR > MAX_DISPLAY_HOURS -> ">99h"
+        else -> {
+            val hours = seconds / SECONDS_PER_HOUR
+            val minutes = (seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
+            String.format(Locale.US, "~%dh %02dm", hours, minutes)
+        }
+    }
+}
 
 internal fun formatDownloadBytes(bytes: Long): String =
     when {
@@ -39,7 +59,6 @@ internal fun formatDownloadBytes(bytes: Long): String =
         else -> String.format(Locale.US, "%.2f GB", bytes / BYTES_PER_GB.toDouble())
     }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SteamDownloadStatsHeader(
     telemetry: DownloadTelemetrySnapshot,
@@ -72,17 +91,30 @@ internal fun SteamDownloadStatsHeader(
                 }
             }
         }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StatMetric(label = "Current", value = formatDownloadSpeed(telemetry.currentBytesPerSec))
+            StatMetric(
+                label = "Current",
+                value = formatDownloadSpeed(telemetry.currentBytesPerSec),
+                modifier = Modifier.weight(1f),
+            )
             StatMetric(
                 label = "Peak",
                 value = if (telemetry.peakBytesPerSec > 0L) formatDownloadSpeed(telemetry.peakBytesPerSec) else "--",
+                modifier = Modifier.weight(1f),
             )
-            StatMetric(label = "Total", value = formatDownloadBytes(telemetry.sessionDownloadedBytes))
-            StatMetric(label = "Free Storage", value = String.format(Locale.US, "%.1f GB", freeGb))
+            StatMetric(
+                label = "Total",
+                value = formatDownloadBytes(telemetry.sessionDownloadedBytes),
+                modifier = Modifier.weight(1f),
+            )
+            StatMetric(
+                label = "Free Storage",
+                value = String.format(Locale.US, "%.1f GB", freeGb),
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -91,18 +123,23 @@ internal fun SteamDownloadStatsHeader(
 private fun StatMetric(
     label: String,
     value: String,
+    modifier: Modifier = Modifier,
 ) {
-    Column {
+    Column(modifier = modifier) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

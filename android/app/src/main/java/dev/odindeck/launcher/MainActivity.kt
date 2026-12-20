@@ -66,10 +66,12 @@ import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
 import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
 import dev.odindeck.launcher.ui.jellyfin.AnalogTriggerHysteresis
+import dev.odindeck.launcher.ui.jellyfin.LocalPlayerKeyFallbackEvents
 import dev.odindeck.launcher.ui.jellyfin.LocalPlayerTriggerEvents
 import dev.odindeck.launcher.ui.jellyfin.LocalSetMediaPlayerActive
 import dev.odindeck.launcher.ui.jellyfin.PlayerTrigger
 import dev.odindeck.launcher.ui.jellyfin.PlayerTriggerEvent
+import dev.odindeck.launcher.ui.jellyfin.isPlayerFallbackKeyCode
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +118,7 @@ class MainActivity : ComponentActivity() {
 
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val playerTriggerEvents = MutableSharedFlow<PlayerTriggerEvent>(extraBufferCapacity = 16)
+    private val playerKeyFallbackEvents = MutableSharedFlow<Int>(extraBufferCapacity = 16)
     private val l2TriggerHysteresis = AnalogTriggerHysteresis()
     private val r2TriggerHysteresis = AnalogTriggerHysteresis()
     private var isMediaPlayerOpen: Boolean = false
@@ -333,6 +336,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun emitMediaPlayerFallbackKeyIfNeeded(
+        event: KeyEvent,
+        decision: KeyDispatchDecision,
+    ) {
+        if (!isMediaPlayerOpen || event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return
+        val fallbackKeyCode =
+            if (decision is KeyDispatchDecision.RemapToDpadCenter) KeyEvent.KEYCODE_DPAD_CENTER else event.keyCode
+        if (isPlayerFallbackKeyCode(fallbackKeyCode)) {
+            playerKeyFallbackEvents.tryEmit(fallbackKeyCode)
+        }
+    }
+
     private fun tryHandleMediaPlayerTriggerKey(event: KeyEvent): Boolean {
         if (!isMediaPlayerOpen) return false
         val trigger =
@@ -364,6 +379,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun RenderMainAppHost() {
         CompositionLocalProvider(
+            LocalPlayerKeyFallbackEvents provides playerKeyFallbackEvents,
             LocalPlayerTriggerEvents provides playerTriggerEvents,
             LocalSetMediaPlayerActive provides ::setMediaPlayerActive,
         ) {
@@ -552,16 +568,16 @@ class MainActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDirectionalNavigationKey(event.keyCode)) {
             focusRecoveryEvents.tryEmit(Unit)
         }
-        return when (
-            val decision =
-                KeyDispatchHelper.decide(
-                    keyCode = event.keyCode,
-                    action = event.action,
-                    repeatCount = event.repeatCount,
-                    swapNintendoButtons = swapNintendoButtons,
-                    isCtrlPressed = event.isCtrlPressed,
-                )
-        ) {
+        val decision =
+            KeyDispatchHelper.decide(
+                keyCode = event.keyCode,
+                action = event.action,
+                repeatCount = event.repeatCount,
+                swapNintendoButtons = swapNintendoButtons,
+                isCtrlPressed = event.isCtrlPressed,
+            )
+        emitMediaPlayerFallbackKeyIfNeeded(event, decision)
+        return when (decision) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
                 val remapped = KeyDispatchHelper.buildRemappedDpadCenterEvent(event)
                 if (!companionRuntime.orchestrator.dispatchExternalMainKeyEvent(remapped)) {

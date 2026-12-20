@@ -243,12 +243,24 @@ private fun DownloadMetaLine(record: JellyfinOfflineDownloadRecord) {
             }
             else -> formatRedumpBytes(record.bytesDownloaded)
         }
+    val effectiveTotal = if (record.totalBytes > 0L) record.totalBytes else record.estimatedTotalBytes
     val speedText = if (record.speedBytesPerSec > 0L) " • ${formatRedumpSpeed(record.speedBytesPerSec)}" else ""
+    val etaText =
+        if (record.status == JellyfinOfflineDownloadStatus.DOWNLOADING && effectiveTotal > record.bytesDownloaded) {
+            formatEtaSeconds(
+                remainingBytes = effectiveTotal - record.bytesDownloaded,
+                bytesPerSec = record.speedBytesPerSec,
+            )?.let { " • $it left" }.orEmpty()
+        } else {
+            ""
+        }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "${record.status.name} • $sizeText$speedText",
-            style = MaterialTheme.typography.bodySmall,
+            text = "${record.status.name} • $sizeText$speedText$etaText",
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
         )
         Spacer(Modifier.weight(1f))
         if (record.format.supportsRangeResume) {
@@ -278,38 +290,31 @@ private fun DownloadActionButtons(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        when (record.status) {
-            JellyfinOfflineDownloadStatus.DOWNLOADING,
-            JellyfinOfflineDownloadStatus.QUEUED,
-            -> {
-                ConsoleTonalButton(
-                    onClick = { callbacks.onPause(record.id) },
-                    modifier = firstModifier,
-                    onFocused = onFocused,
-                ) {
-                    Text("Pause")
-                }
-                ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }, onFocused = onFocused) {
-                    Text("Cancel")
-                }
+        val isPausable =
+            record.status == JellyfinOfflineDownloadStatus.DOWNLOADING ||
+                record.status == JellyfinOfflineDownloadStatus.QUEUED
+        val isResumable =
+            record.status == JellyfinOfflineDownloadStatus.PAUSED ||
+                record.status == JellyfinOfflineDownloadStatus.FAILED
+        if (isPausable || isResumable) {
+            ConsoleTonalButton(
+                onClick = { if (isPausable) callbacks.onPause(record.id) else callbacks.onResume(record.id) },
+                modifier = firstModifier,
+                onFocused = onFocused,
+            ) {
+                Text(if (isPausable) "Pause" else "Resume")
             }
-            JellyfinOfflineDownloadStatus.PAUSED,
-            JellyfinOfflineDownloadStatus.FAILED,
-            -> {
-                ConsoleTonalButton(
-                    onClick = { callbacks.onResume(record.id) },
-                    modifier = firstModifier,
-                    onFocused = onFocused,
-                ) {
-                    Text("Resume")
-                }
-                ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }, onFocused = onFocused) {
-                    Text("Cancel")
-                }
+            ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }, onFocused = onFocused) {
+                Text("Cancel")
+            }
+            if (isResumable) {
                 ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }, onFocused = onFocused) {
                     Text("Remove")
                 }
             }
+            return@FlowRow
+        }
+        when (record.status) {
             JellyfinOfflineDownloadStatus.COMPLETED -> {
                 ConsoleTonalButton(
                     onClick = { callbacks.onPlayOffline(record) },
@@ -331,6 +336,11 @@ private fun DownloadActionButtons(
                     Text("Remove")
                 }
             }
+            JellyfinOfflineDownloadStatus.QUEUED,
+            JellyfinOfflineDownloadStatus.DOWNLOADING,
+            JellyfinOfflineDownloadStatus.PAUSED,
+            JellyfinOfflineDownloadStatus.FAILED,
+            -> Unit
         }
     }
 }

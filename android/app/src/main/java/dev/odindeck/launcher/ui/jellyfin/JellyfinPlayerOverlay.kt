@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -28,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,6 +37,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -320,19 +323,16 @@ private fun JellyfinPlayerInteractiveLayer(
         }
     }
     PlayerTriggerScrubEffect(
-        triggerEvents = LocalPlayerTriggerEvents.current,
-        triggerScrubState = triggerScrubState,
-        showTrackPicker = state.showTrackPicker,
-        resetToken = triggerResetToken,
-        onScrubStart = { state.startTriggerScrub(uiState.positionMs, uiState.isPlaying) },
-        onScrubTick = { trigger ->
+        LocalPlayerTriggerEvents.current,
+        triggerScrubState,
+        state.showTrackPicker,
+        triggerResetToken,
+        { state.startTriggerScrub(uiState.positionMs, uiState.isPlaying) },
+        { trigger ->
             val delta = if (trigger == PlayerTrigger.R2) TRIGGER_SCRUB_STEP_MS else -TRIGGER_SCRUB_STEP_MS
-            val target = state.advanceTriggerScrub(uiState.durationMs, delta)
-            controller?.seekTo(target)
+            controller?.seekTo(state.advanceTriggerScrub(uiState.durationMs, delta))
         },
-        onScrubEnd = {
-            state.endTriggerScrub()?.let { controller?.seekTo(it) }
-        },
+        { state.endTriggerScrub()?.let { controller?.seekTo(it) } },
     )
     PlayerHudAutoHideEffect(
         state.hudVisible,
@@ -345,13 +345,14 @@ private fun JellyfinPlayerInteractiveLayer(
     PlayerFocusRecoveryEffect(state.hudVisible, state.showTrackPicker, state.playerHasFocus, rootFocus) { state.hudWakeEpoch += 1 }
     BackHandler(enabled = true, onBack = handleBack)
     PlayerGamepadEffect(
-        gamepadActions = gamepadActions,
-        showTrackPicker = state.showTrackPicker,
-        onBack = handleBack,
-        onSkipBack = { onDirectSeek(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
-        onSkipForward = { onDirectSeek(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
-        onToggleTrackPicker = state::toggleTrackPicker,
+        gamepadActions,
+        state.showTrackPicker,
+        handleBack,
+        { onDirectSeek(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
+        { onDirectSeek(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
+        state::toggleTrackPicker,
     )
+    PlayerFallbackKeyEffect(LocalPlayerKeyFallbackEvents.current, state, controller, rootFocus)
     val hudCallbacks =
         buildHudCallbacks(controller, plan, item, jellyfinViewModel, prevEpisode, nextEpisode, state::bumpHud, {
             state.showTrackPicker = true
@@ -537,6 +538,7 @@ private fun PlayerOverlayContent(
                     keepScreenOn = false
                     isFocusable = false
                     isFocusableInTouchMode = false
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 }
             },
             update = { view -> view.player = controller?.exoPlayer },
@@ -634,6 +636,42 @@ internal fun shouldAcquirePlayerFocusOnLaunch(
     playerHasFocus: Boolean,
 ): Boolean = !showTrackPicker && !playerHasFocus
 
+val LocalPlayerKeyFallbackEvents = staticCompositionLocalOf<SharedFlow<Int>?> { null }
+
+internal enum class PlayerFallbackKeyAction {
+    WAKE_HUD,
+    TOGGLE_PLAY_PAUSE,
+}
+
+internal fun isPlayerFallbackKeyCode(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+        keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+        keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+        keyCode == KeyEvent.KEYCODE_ENTER ||
+        keyCode == KeyEvent.KEYCODE_BUTTON_A
+
+internal fun resolvePlayerFallbackKeyAction(
+    keyCode: Int,
+    showTrackPicker: Boolean,
+    playerHasFocus: Boolean,
+): PlayerFallbackKeyAction? {
+    if (showTrackPicker || playerHasFocus) return null
+    return when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_BUTTON_A,
+        -> PlayerFallbackKeyAction.TOGGLE_PLAY_PAUSE
+        KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_DOWN,
+        -> PlayerFallbackKeyAction.WAKE_HUD
+        else -> null
+    }
+}
+
 @Composable
 private fun PlayerFocusRecoveryEffect(
     hudVisible: Boolean,
@@ -729,6 +767,40 @@ private fun PlayerTriggerScrubEffect(
         onDispose {
             triggerScrubState.reset()
             activeScrubTrigger = null
+        }
+    }
+}
+
+@Composable
+private fun PlayerFallbackKeyEffect(
+    fallbackKeys: SharedFlow<Int>?,
+    state: PlayerInteractiveState,
+    controller: JellyfinPlayerController?,
+    rootFocus: FocusRequester,
+) {
+    val inputModeManager = LocalInputModeManager.current
+    LaunchedEffect(fallbackKeys, state.showTrackPicker, state.playerHasFocus) {
+        fallbackKeys ?: return@LaunchedEffect
+        fallbackKeys.collect { keyCode ->
+            val action =
+                resolvePlayerFallbackKeyAction(
+                    keyCode = keyCode,
+                    showTrackPicker = state.showTrackPicker,
+                    playerHasFocus = state.playerHasFocus,
+                ) ?: return@collect
+            when (action) {
+                PlayerFallbackKeyAction.WAKE_HUD -> {
+                    state.bumpHud()
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
+                    acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
+                }
+                PlayerFallbackKeyAction.TOGGLE_PLAY_PAUSE -> {
+                    controller?.togglePlayPause()
+                    state.bumpHud()
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
+                    acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
+                }
+            }
         }
     }
 }

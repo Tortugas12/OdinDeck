@@ -97,20 +97,7 @@ internal class DownloadTelemetryTracker(
                 )
             speed
         } else {
-            val estimate =
-                if (elapsedMs >= MIN_ESTIMATE_WINDOW_MS) {
-                    (windowBytes * 1_000L) / elapsedMs
-                } else {
-                    _snapshot.value.currentBytesPerSec
-                }
-            peakBytesPerSec = maxOf(peakBytesPerSec, estimate)
-            _snapshot.value =
-                _snapshot.value.copy(
-                    currentBytesPerSec = estimate,
-                    peakBytesPerSec = peakBytesPerSec,
-                    sessionDownloadedBytes = sessionBytes,
-                )
-            estimate
+            _snapshot.value.currentBytesPerSec
         }
     }
 
@@ -655,6 +642,7 @@ class RomDownloadEngine {
         val buffer = ByteArray(STREAM_BUFFER_SIZE)
         var bytesWritten = offset
         var lastPersistTime = 0L
+        val itemSpeedTracker = PerItemSpeedTracker()
 
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -664,10 +652,11 @@ class RomDownloadEngine {
             bytesWritten += read
 
             val now = System.currentTimeMillis()
-            val bytesPerSec = telemetryTracker.onBytesTransferred(read.toLong(), now)
+            telemetryTracker.onBytesTransferred(read.toLong(), now)
+            val itemBytesPerSec = itemSpeedTracker.onBytesTransferred(read.toLong(), now)
             if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
                 lastPersistTime = now
-                persistProgress(task, bytesWritten, totalBytes, bytesPerSec, etag, now, onProgressNotification)
+                persistProgress(task, bytesWritten, totalBytes, itemBytesPerSec, etag, now, onProgressNotification)
             }
         }
         output.flush()
@@ -688,6 +677,7 @@ class RomDownloadEngine {
             val buffer = ByteArray(STREAM_BUFFER_SIZE)
             var bytesWritten = offset
             var lastPersistTime = 0L
+            val itemSpeedTracker = PerItemSpeedTracker()
 
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -697,10 +687,11 @@ class RomDownloadEngine {
                 bytesWritten += read
 
                 val now = System.currentTimeMillis()
-                val bytesPerSec = telemetryTracker.onBytesTransferred(read.toLong(), now)
+                telemetryTracker.onBytesTransferred(read.toLong(), now)
+                val itemBytesPerSec = itemSpeedTracker.onBytesTransferred(read.toLong(), now)
                 if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
                     lastPersistTime = now
-                    persistProgress(task, bytesWritten, totalBytes, bytesPerSec, etag, now, onProgressNotification)
+                    persistProgress(task, bytesWritten, totalBytes, itemBytesPerSec, etag, now, onProgressNotification)
                 }
             }
         }
@@ -867,4 +858,38 @@ private suspend fun resetDownloadTaskOffsetAndEtag(
         status = DownloadStatus.DOWNLOADING.name,
         updatedAt = System.currentTimeMillis(),
     )
+}
+
+/**
+ * Independent per-download speed tracker smoothed over a ~1s window so each active card
+ * shows its own throughput rather than the aggregate DownloadTelemetryTracker speed.
+ */
+internal class PerItemSpeedTracker(
+    private val sampleWindowMs: Long = PER_ITEM_SPEED_WINDOW_MS,
+) {
+    private var windowStartMs: Long = 0L
+    private var windowBytes: Long = 0L
+    private var lastSpeedBytesPerSec: Long = 0L
+
+    fun onBytesTransferred(
+        deltaBytes: Long,
+        nowMs: Long,
+    ): Long {
+        if (deltaBytes <= 0L) return lastSpeedBytesPerSec
+        if (windowStartMs == 0L) {
+            windowStartMs = nowMs
+        }
+        windowBytes += deltaBytes
+        val elapsedMs = nowMs - windowStartMs
+        if (elapsedMs >= sampleWindowMs) {
+            lastSpeedBytesPerSec = (windowBytes * 1_000L) / elapsedMs.coerceAtLeast(1L)
+            windowStartMs = nowMs
+            windowBytes = 0L
+        }
+        return lastSpeedBytesPerSec
+    }
+
+    companion object {
+        const val PER_ITEM_SPEED_WINDOW_MS = 1_000L
+    }
 }

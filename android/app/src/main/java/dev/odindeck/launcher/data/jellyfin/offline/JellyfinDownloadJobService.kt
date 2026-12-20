@@ -439,15 +439,21 @@ class JellyfinDownloadQueueManager
             downloadEngine.cancelAndCleanup(downloadId)
         }
 
-        suspend fun removeDownload(downloadId: String) {
+        suspend fun removeDownload(
+            downloadId: String,
+            deleteLocalFile: Boolean = false,
+        ) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(downloadId))
             activeFallbackJobs.remove(downloadId)?.cancel()
             val removed = store.removeDownload(downloadId) ?: return
-            if (removed.partFilePath.isNotBlank()) {
+            if (
+                removed.partFilePath.isNotBlank() &&
+                (deleteLocalFile || removed.status != JellyfinOfflineDownloadStatus.COMPLETED)
+            ) {
                 runCatchingCancellable { File(removed.partFilePath).delete() }
             }
-            if (!removed.documentUri.isNullOrBlank()) {
+            if (deleteLocalFile && !removed.documentUri.isNullOrBlank()) {
                 runCatchingCancellable { safHelper.deleteDocument(removed.documentUri) }
             }
         }

@@ -173,7 +173,7 @@ class JellyfinDownloadsViewModel(
 
     fun removeDownload(downloadId: String) {
         viewModelScope.launch(ioDispatcher) {
-            runCatchingCancellable { queueManager.removeDownload(downloadId) }
+            runCatchingCancellable { queueManager.removeDownload(downloadId, deleteLocalFile = false) }
             rescanCurrentFolders()
         }
     }
@@ -193,7 +193,7 @@ class JellyfinDownloadsViewModel(
                                         (!it.documentUri.isNullOrBlank() && it.documentUri == video.uri)
                                 }?.id
                     if (downloadId != null) {
-                        runCatchingCancellable { queueManager.removeDownload(downloadId) }
+                        runCatchingCancellable { queueManager.removeDownload(downloadId, deleteLocalFile = false) }
                     }
                 }
                 _uiState.update {

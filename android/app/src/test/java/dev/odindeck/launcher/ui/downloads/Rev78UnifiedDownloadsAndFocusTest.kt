@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test
 
 class Rev78UnifiedDownloadsAndFocusTest {
     @Test
-    fun `unified device downloads merges and sorts Active then Queued then Paused or Failed then Completed by start order`() {
+    fun `unified device downloads keeps all unfinished items in stable start order with completed at bottom`() {
         val rommCompleted = rommTask("r-done", "Zelda Completed", DownloadStatus.COMPLETED, createdAt = 200L, updatedAt = 500L)
         val rommQueued = rommTask("r-queued", "Metroid Queued", DownloadStatus.QUEUED, createdAt = 100L, updatedAt = 300L)
         val rommActive = rommTask("r-active", "Mario Active", DownloadStatus.DOWNLOADING, createdAt = 300L, updatedAt = 900L)
@@ -45,12 +45,12 @@ class Rev78UnifiedDownloadsAndFocusTest {
 
         assertEquals(
             listOf(
-                "jellyfin:j-active",
-                "romm:r-active",
                 "romm:r-queued",
-                "jellyfin:j-queued",
                 "jellyfin:j-paused",
+                "jellyfin:j-active",
+                "jellyfin:j-queued",
                 "romm:r-failed",
+                "romm:r-active",
                 "jellyfin:j-done",
                 "romm:r-done",
             ),
