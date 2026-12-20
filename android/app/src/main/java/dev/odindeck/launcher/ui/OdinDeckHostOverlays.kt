@@ -56,6 +56,7 @@ internal data class HostDeps(
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
     val jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel? = null,
+    val redumpImporterViewModel: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel? = null,
 ) {
     fun launchOrDownload(
         game: GameItem,
@@ -117,6 +118,7 @@ internal fun resolveHintBarLayout(
     settingsFocusState: SettingsFocusState,
     filterEditingFieldKey: String?,
     hasDownloads: Boolean = false,
+    hasRedumpImporter: Boolean = false,
 ): GamepadHintBarLayout =
     when {
         navState.isSettingsOpen -> resolveSettingsHintBarLayout(settingsFocusState)
@@ -168,11 +170,7 @@ internal fun resolveHintBarLayout(
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS) ->
-            GamepadHintBarLayout(
-                leftPinned = listOf(HintBarAnchors.tabNav),
-                contextual = if (hasDownloads) listOf(GamepadHint("CONFIRM", "Select")) else emptyList(),
-                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
-            )
+            resolveDownloadsHintBarLayout(navState.currentDestination, hasDownloads, hasRedumpImporter)
         navState.supportsFilterBar -> resolveFilterableHintBarLayout(navState)
         else ->
             GamepadHintBarLayout(
@@ -185,6 +183,17 @@ internal fun resolveHintBarLayout(
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
     }
+
+private fun resolveDownloadsHintBarLayout(
+    destination: TabDestination,
+    hasDownloads: Boolean,
+    hasRedumpImporter: Boolean,
+): GamepadHintBarLayout =
+    GamepadHintBarLayout(
+        leftPinned = listOf(HintBarAnchors.tabNav),
+        contextual = if (hasDownloads || hasRedumpImporter) listOf(GamepadHint("CONFIRM", "Select")) else emptyList(),
+        rightPinned = HintBarAnchors.globalRightFor(destination),
+    )
 
 private fun resolveSettingsHintBarLayout(settingsFocusState: SettingsFocusState): GamepadHintBarLayout =
     when {
@@ -236,7 +245,8 @@ internal fun resolveHintsForState(
     settingsFocusState: SettingsFocusState,
     filterEditingFieldKey: String?,
     hasDownloads: Boolean = false,
-): List<GamepadHint> = resolveHintBarLayout(navState, settingsFocusState, filterEditingFieldKey, hasDownloads).allHints
+    hasRedumpImporter: Boolean = false,
+): List<GamepadHint> = resolveHintBarLayout(navState, settingsFocusState, filterEditingFieldKey, hasDownloads, hasRedumpImporter).allHints
 
 @Composable
 internal fun ConsoleSnackbarOverlay(
@@ -348,23 +358,14 @@ internal fun buildHostSettingsActions(
         onTestRomm = settingsVm::testRommConnection,
         onSyncRommNow = { launcherVm.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onDisconnectRomm = settingsVm::disconnectRomm,
+        onSaveRedumpImporter = { u, t, trust, ts -> deps.redumpImporterViewModel?.saveAndTestConnection(u, t, trust, ts) },
+        onTestRedumpImporter = { deps.redumpImporterViewModel?.refreshSession() },
+        onDisconnectRedumpImporter = { deps.redumpImporterViewModel?.disconnect() },
         onSavePcStreaming = settingsVm::savePcStreamingConfig,
         onDiscoverPc = settingsVm::discoverPcOnLan,
         onPairPcCode = settingsVm::pairPcWithCode,
         onTestPcConnection = settingsVm::testPcStreamingConnection,
-        onLaunchStreamingService = { service ->
-            val onBanner: (String, Boolean) -> Unit = { msg, err -> settingsVm.emitBanner(msg, err) }
-            deps.streamingServicesViewModel.launchService(
-                service = service,
-                onLaunchIntent = { intent ->
-                    companion.externalLaunchCoordinator.launchExternalApp(
-                        intent = intent,
-                        targetPackage = intent.component?.packageName ?: intent.`package`,
-                    )
-                },
-                onBanner = onBanner,
-            )
-        },
+        onLaunchStreamingService = { service -> launchHostStreamingService(deps, service) },
         onOpenUsbAnywhere = { launcherVm.launchUsbAnywhere(deps.onLaunchIntent) },
         onConnectTailscale = { settingsVm.manageTailscale("connect", deps.onLaunchIntent) },
         onDisconnectTailscale = { settingsVm.manageTailscale("disconnect") },
@@ -418,5 +419,22 @@ internal fun buildHostSettingsActions(
         onTestJellyfin = { deps.jellyfinViewModel?.testConnection() },
         onDisconnectJellyfin = { deps.jellyfinViewModel?.disconnect() },
         onBack = onBack,
+    )
+}
+
+private fun launchHostStreamingService(
+    deps: HostDeps,
+    service: dev.odindeck.launcher.data.pc.ResolvedStreamingService,
+) {
+    val companion = deps.launcherViewModel.companionRuntime
+    deps.streamingServicesViewModel.launchService(
+        service = service,
+        onLaunchIntent = { intent ->
+            companion.externalLaunchCoordinator.launchExternalApp(
+                intent = intent,
+                targetPackage = intent.component?.packageName ?: intent.`package`,
+            )
+        },
+        onBanner = { msg, err -> deps.settingsViewModel.emitBanner(msg, err) },
     )
 }

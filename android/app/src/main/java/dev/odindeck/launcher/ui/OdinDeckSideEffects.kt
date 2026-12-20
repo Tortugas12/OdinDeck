@@ -228,6 +228,25 @@ internal fun collectShellUiState(
         }.collectAsStateWithLifecycle(initialValue = false)
     val launcherBanner by deps.launcherViewModel.statusBanner.collectAsStateWithLifecycle()
     val settingsBanner by deps.settingsViewModel.statusBanner.collectAsStateWithLifecycle()
+    val isRedumpConfigured by
+        remember(deps.redumpImporterViewModel) {
+            deps.redumpImporterViewModel
+                ?.uiState
+                ?.map { it.isConfigured }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+    val redumpBanner by
+        remember(deps.redumpImporterViewModel) {
+            deps.redumpImporterViewModel
+                ?.uiState
+                ?.map { st ->
+                    when {
+                        !st.actionError.isNullOrBlank() -> StatusBanner(message = st.actionError, isError = true)
+                        !st.actionMessage.isNullOrBlank() -> StatusBanner(message = st.actionMessage, isError = false)
+                        else -> null
+                    }
+                }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
+        }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
@@ -236,7 +255,7 @@ internal fun collectShellUiState(
         isSyncing,
         activeDownloadCount,
         prefs.swapNintendoButtons,
-        selectLatestBanner(launcherBanner, settingsBanner),
+        selectLatestBanner(selectLatestBanner(launcherBanner, settingsBanner), redumpBanner),
         activeConflict,
         modalState,
         settingsFocusState,
@@ -247,6 +266,7 @@ internal fun collectShellUiState(
         freeStorageBytes,
         prefs.gridColumns,
         hasDownloadTasks,
+        isRedumpConfigured,
     )
 }
 
@@ -321,6 +341,7 @@ internal fun OdinDeckSideEffects(
         delay(4_000L)
         deps.launcherViewModel.postBanner(null)
         deps.settingsViewModel.emitBanner(null)
+        deps.redumpImporterViewModel?.clearActionBanner()
     }
     LaunchedEffect(streams.resumeEvents) {
         streams.resumeEvents.collect { nowMs ->

@@ -2,13 +2,13 @@
 
 A gamepad-first Android home launcher built for **AYN Odin 3 Pro**, **AYN Thor Pro**, **VITURE Beast XR glasses**, USB-C/HDMI external displays, and Android phones in portrait or landscape.
 
-OdinDeck puts local ROMs, your self-hosted **RomM** library, **Playnite** PC games, remote-play apps, **Jellyfin** media, and everyday Android apps on one quiet, controller-friendly shelf—no desktop widgets or tiny touch targets required.
+OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Redump Importer** (`qBittorrent` / catalog / trash) controls, **Playnite** PC games, remote-play apps, **Jellyfin** media, and everyday Android apps on one quiet, controller-friendly shelf—no desktop widgets or tiny touch targets required.
 
 > **Release `v2.0.0`:** First major public release — `:app` **`v2.0.0`** (`versionCode 30`), `:viture-beast-plugin` **`v1.5.0`** (`versionCode 5`), and `playnite-bridge` **`v1.0.0`**. Signed Android APKs and the Windows `.pext` package are distributed via GitHub Releases (or built from source); prebuilt APKs are not committed to Git.
 
 ## Key Features
 
-- **Unified Game Library:** Browse local ROMs (via Android SAF), **RomM**, and **Playnite** PC games side by side across **Home**, **All Games**, **Systems**, **Streaming**, and **Downloads**, with a **RomM BIOS Manager** under **Settings → Storage & Library**.
+- **Unified Game Library & Downloads Hub:** Browse local ROMs (via Android SAF), **RomM**, and **Playnite** PC games side by side across **Home**, **All Games**, **Systems**, **Streaming**, and **Downloads**, with a **RomM BIOS Manager** under **Settings → Storage & Library**. When optionally connected to a self-hosted **Redump Importer** server, the **Downloads** tab expands with **RomM**, **qBittorrent**, **Browse**, and permission-gated **Trash** sub-tabs.
 - **Multi-Display & Dual-Screen Support:** Routes games, emulators, and apps across single-screen handhelds, AYN Thor Pro's built-in bottom OLED Companion Deck (including 3-display mode with an external monitor or XR glasses), and USB-C/HDMI monitors or TVs with 10-foot Couch Mode scaling.
 - **XR Spatial 3D SBS Interface:** Automatically switches to a 7-plane floating 3D Side-by-Side (SBS) layout on `3840×1080` / `3840×1200` displays, with live XR controls in Quick Console, auto-2D playback during Jellyfin video, and pre-launch mode restore on game exit.
 - **Companion & Single-Screen Media Controls:** Control Spotify, podcasts, and other Android media apps from the Companion **Media** tab, persistent mini-player strip, or Quick Console / `♪` HUD pill without stealing gamepad focus.
@@ -68,6 +68,7 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, **Playnite** PC gam
 | **Media Controls & GPU Driver Manager** | Core | [docs/integrations/companion-media-and-gpu-drivers.md](docs/integrations/companion-media-and-gpu-drivers.md) |
 | **Companion App Launcher & Return Pill** | Dual-Screen / XR | [docs/integrations/companion-app-launcher.md](docs/integrations/companion-app-launcher.md) |
 | **Jellyfin Media Streaming** | Core | [docs/integrations/jellyfin.md](docs/integrations/jellyfin.md) |
+| **Redump Importer (Downloads Hub)** | Optional Core | [docs/integrations/redump-importer.md](docs/integrations/redump-importer.md) |
 | **VITURE Beast XR & External Displays** | External Plugin + Core | [docs/integrations/viture-beast-xr.md](docs/integrations/viture-beast-xr.md) |
 | **Playnite Bridge** | Windows Companion (`.pext`) | [playnite-bridge/README.md](playnite-bridge/README.md) |
 

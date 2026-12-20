@@ -27,7 +27,9 @@ import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
-import dev.odindeck.launcher.ui.downloads.DownloadQueueScreen
+import dev.odindeck.launcher.ui.downloads.DownloadsHubScreen
+import dev.odindeck.launcher.ui.downloads.RedumpHubCallbacks
+import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.blockFocusEntry
@@ -198,7 +200,27 @@ internal fun DownloadsStage(deps: HostDeps) {
     val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
     val telemetry by deps.launcherViewModel.downloadTelemetry.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
-    DownloadQueueScreen(
+    val redumpVm = deps.redumpImporterViewModel
+    val redumpState by
+        redumpVm?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(RedumpImporterUiState()) }
+    val redumpCallbacks =
+        remember(redumpVm) {
+            RedumpHubCallbacks(
+                onRefreshSession = { redumpVm?.refreshSession() },
+                onRefreshLive = { isPoll -> redumpVm?.refreshLiveStatus(isBackgroundPoll = isPoll) },
+                onUpdateBrowseFilters = { q, sys, st, letter -> redumpVm?.updateBrowseFilters(q, sys, st, letter) },
+                onSetBrowsePage = { page -> redumpVm?.setBrowsePage(page) },
+                onRefreshBrowse = { redumpVm?.refreshBrowse() },
+                onQueueGame = { game -> redumpVm?.queueGameDownload(game) },
+                onCancelPriority = { item -> redumpVm?.cancelPriority(item) },
+                onStopTorrent = { hash -> redumpVm?.stopTorrent(hash) },
+                onRefreshTrash = { redumpVm?.refreshTrash() },
+                onRestoreTrash = { id -> redumpVm?.restoreTrashItem(id) },
+                onEmptyTrash = { redumpVm?.emptyTrash() },
+            )
+        }
+    DownloadsHubScreen(
         tasks = downloads,
         liveProgress = liveProgress,
         telemetry = telemetry,
@@ -208,6 +230,8 @@ internal fun DownloadsStage(deps: HostDeps) {
         onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
         onClearFinished = { deps.launcherViewModel.manageDownload("", "clear_finished") },
         onRemove = { deps.launcherViewModel.manageDownload(it, "remove") },
+        redumpState = redumpState,
+        redumpCallbacks = redumpCallbacks,
     )
 }
 
@@ -408,6 +432,9 @@ internal fun rememberHostSettingsScreenData(
     val jellyfinState by
         deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle()
             ?: remember { androidx.compose.runtime.mutableStateOf(JellyfinConnectionUiState()) }
+    val redumpImporterState by
+        deps.redumpImporterViewModel?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(RedumpImporterUiState()) }
     return dev.odindeck.launcher.ui.settings.SettingsScreenData(
         prefs = prefs,
         availableThemes = themes,
@@ -427,6 +454,7 @@ internal fun rememberHostSettingsScreenData(
         xrState = companionState.xrState,
         liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
         jellyfinState = jellyfinState,
+        redumpImporterState = redumpImporterState,
     )
 }
 
@@ -462,6 +490,7 @@ internal fun SettingsStage(
         xrState = data.xrState,
         liveImuFlow = data.liveImuFlow,
         jellyfinState = data.jellyfinState,
+        redumpImporterState = data.redumpImporterState,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },
         focusState = focusState,
