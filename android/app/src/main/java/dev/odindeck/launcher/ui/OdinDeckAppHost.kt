@@ -329,7 +329,8 @@ private fun OdinDeckShell(
                     ),
         ) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
-            Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(state.modalState.hasAnyOpen, setters.onMainStageFocusChanged)) {
+            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
+            Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
                 if (navState.isHudVisible) {
                     ShellHudBar(navState, state, deps, cb, spatial3dActive)
                 }

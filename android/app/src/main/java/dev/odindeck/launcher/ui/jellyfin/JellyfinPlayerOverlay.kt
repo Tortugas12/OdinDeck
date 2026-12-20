@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -513,6 +514,7 @@ private fun PlayerOverlayContent(
                 .onFocusChanged { actions.onFocusChanged(it.hasFocus) }
                 .topmostFocusClamp(!flags.showTrackPicker)
                 .focusRequester(rootFocus)
+                .focusProperties { canFocus = !flags.showTrackPicker }
                 .focusable()
                 .pointerInput(Unit) { detectTapGestures { actions.onTapSurface() } }
                 .onPreviewKeyEvent { keyEvent ->
@@ -627,6 +629,11 @@ private fun PlayerHudAutoHideEffect(
     }
 }
 
+internal fun shouldAcquirePlayerFocusOnLaunch(
+    showTrackPicker: Boolean,
+    playerHasFocus: Boolean,
+): Boolean = !showTrackPicker && !playerHasFocus
+
 @Composable
 private fun PlayerFocusRecoveryEffect(
     hudVisible: Boolean,
@@ -638,8 +645,16 @@ private fun PlayerFocusRecoveryEffect(
     val inputModeManager = LocalInputModeManager.current
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     LaunchedEffect(hudVisible, showTrackPicker, playerHasFocus) {
-        if (!hudVisible && !showTrackPicker && !playerHasFocus) {
-            acquireFocusWithRetry(rootFocus, inputModeManager)
+        if (!showTrackPicker && !playerHasFocus) {
+            if (!hudVisible) {
+                acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
+            } else {
+                delay(PLAYER_INITIAL_HUD_SETTLE_MS)
+                if (!playerHasFocus) {
+                    onWakeHud()
+                    acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
+                }
+            }
         }
     }
     LaunchedEffect(overlayRecoveryEpoch) {
@@ -654,11 +669,14 @@ private fun PlayerFocusRecoveryEffect(
             if (hudVisible) {
                 onWakeHud()
             } else {
-                acquireFocusWithRetry(rootFocus, inputModeManager)
+                acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
             }
         }
     }
 }
+
+private const val PLAYER_INITIAL_HUD_SETTLE_MS = 120L
+private const val PLAYER_FOCUS_RETRY_ATTEMPTS = 12
 
 @Composable
 private fun PlayerTriggerScrubEffect(

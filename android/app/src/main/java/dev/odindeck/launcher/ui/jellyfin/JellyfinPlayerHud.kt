@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.jellyfin
 
+import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -35,13 +36,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,9 +55,12 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import java.util.Locale
 
@@ -82,10 +91,12 @@ fun JellyfinPlayerHud(
     )
     LaunchedEffect(hudWakeEpoch, preferTracksFocusOnWake) {
         if (preferTracksFocusOnWake && hudWakeEpoch > 0) {
-            val acquired = acquireFocusWithRetry(tracksFocus, inputModeManager)
+            val acquired = acquireFocusWithRetry(tracksFocus, inputModeManager, maxAttempts = TRACK_FOCUS_RETRY_ATTEMPTS)
             if (!acquired) {
-                acquireFocusWithRetry(playPauseFocus, inputModeManager)
+                acquireFocusWithRetry(playPauseFocus, inputModeManager, maxAttempts = TRACK_FOCUS_RETRY_ATTEMPTS)
             }
+        } else if (hudWakeEpoch > 0) {
+            acquireFocusWithRetry(playPauseFocus, inputModeManager, maxAttempts = TRACK_FOCUS_RETRY_ATTEMPTS)
         }
     }
     Box(modifier = modifier.fillMaxSize().topmostFocusClamp(true)) {
@@ -292,6 +303,20 @@ private fun PlayerErrorCard(
     }
 }
 
+internal fun resolveTrackPickerInitialTargetKey(
+    audioTracks: List<PlayerTrackItem>,
+    subtitleTracks: List<PlayerTrackItem>,
+    subtitlesDisabled: Boolean,
+): String {
+    val selectedAudioIdx = audioTracks.indexOfFirst { it.isSelected }
+    if (selectedAudioIdx >= 0) return "audio_$selectedAudioIdx"
+    if (audioTracks.isNotEmpty()) return "audio_0"
+    if (subtitlesDisabled) return "subtitle_off"
+    val selectedSubIdx = subtitleTracks.indexOfFirst { it.isSelected }
+    if (selectedSubIdx >= 0) return "subtitle_$selectedSubIdx"
+    return "done"
+}
+
 @Composable
 fun JellyfinTrackPickerModal(
     audioTracks: List<PlayerTrackItem>,
@@ -301,14 +326,50 @@ fun JellyfinTrackPickerModal(
     onSelectSubtitle: (PlayerTrackItem?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val firstFocus = remember { FocusRequester() }
+    val initialKey =
+        remember(audioTracks, subtitleTracks, subtitlesDisabled) {
+            resolveTrackPickerInitialTargetKey(audioTracks, subtitleTracks, subtitlesDisabled)
+        }
+    val initialFocus = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
-    RequestInitialFocus(focusRequester = firstFocus, key = "track_picker", restoreWithStageEpoch = false)
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    var modalHasFocus by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
-        acquireFocusWithRetry(firstFocus, inputModeManager)
+        acquireFocusWithRetry(initialFocus, inputModeManager, maxAttempts = TRACK_FOCUS_RETRY_ATTEMPTS)
     }
+    LaunchedEffect(overlayRecoveryEpoch) {
+        if (
+            shouldRecoverOverlayFocus(
+                isVisible = true,
+                isActiveLayer = true,
+                recoveryEpoch = overlayRecoveryEpoch,
+                layerHasFocus = modalHasFocus,
+            )
+        ) {
+            acquireFocusWithRetry(initialFocus, inputModeManager, maxAttempts = TRACK_FOCUS_RETRY_ATTEMPTS)
+        }
+    }
+
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .onFocusChanged { modalHasFocus = it.hasFocus }
+                .onPreviewKeyEvent { keyEvent ->
+                    val native = keyEvent.nativeKeyEvent
+                    val isBackKey =
+                        native.keyCode == KeyEvent.KEYCODE_BACK ||
+                            native.keyCode == KeyEvent.KEYCODE_ESCAPE ||
+                            native.keyCode == KeyEvent.KEYCODE_BUTTON_B
+                    if (isBackKey && native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) {
+                        onDismiss()
+                        true
+                    } else {
+                        isBackKey
+                    }
+                },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -323,41 +384,74 @@ fun JellyfinTrackPickerModal(
                     .focusProperties { onExit = { cancelFocusChange() } }
                     .focusGroup(),
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Audio & Subtitles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    ConsoleOutlinedButton(onClick = onDismiss, focusRequester = firstFocus) { Text("Done") }
-                }
-                Text("Audio Tracks", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                if (audioTracks.isEmpty()) {
-                    Text(
-                        text = "Default audio track",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    audioTracks.forEach { track ->
-                        TrackChoiceButton(
-                            label = track.label,
-                            selected = track.isSelected,
-                            onClick = { onSelectAudio(track) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text("Subtitles", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                TrackChoiceButton(label = "Off", selected = subtitlesDisabled, onClick = { onSelectSubtitle(null) })
-                subtitleTracks.forEach { track ->
-                    TrackChoiceButton(
-                        label = track.label,
-                        selected = !subtitlesDisabled && track.isSelected,
-                        onClick = { onSelectSubtitle(track) },
-                    )
-                }
+            TrackPickerModalContent(
+                audioTracks = audioTracks,
+                subtitleTracks = subtitleTracks,
+                subtitlesDisabled = subtitlesDisabled,
+                initialFocusKey = initialKey,
+                initialFocus = initialFocus,
+                onSelectAudio = onSelectAudio,
+                onSelectSubtitle = onSelectSubtitle,
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackPickerModalContent(
+    audioTracks: List<PlayerTrackItem>,
+    subtitleTracks: List<PlayerTrackItem>,
+    subtitlesDisabled: Boolean,
+    initialFocusKey: String,
+    initialFocus: FocusRequester,
+    onSelectAudio: (PlayerTrackItem) -> Unit,
+    onSelectSubtitle: (PlayerTrackItem?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.padding(20.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Audio & Subtitles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            ConsoleOutlinedButton(
+                onClick = onDismiss,
+                focusRequester = if (initialFocusKey == "done") initialFocus else null,
+            ) { Text("Done") }
+        }
+        Text("Audio Tracks", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (audioTracks.isEmpty()) {
+            Text(
+                text = "Default audio track",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            audioTracks.forEachIndexed { index, track ->
+                TrackChoiceButton(
+                    label = track.label,
+                    selected = track.isSelected,
+                    focusRequester = if (initialFocusKey == "audio_$index") initialFocus else null,
+                    onClick = { onSelectAudio(track) },
+                )
             }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("Subtitles", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        TrackChoiceButton(
+            label = "Off",
+            selected = subtitlesDisabled,
+            focusRequester = if (initialFocusKey == "subtitle_off") initialFocus else null,
+            onClick = { onSelectSubtitle(null) },
+        )
+        subtitleTracks.forEachIndexed { index, track ->
+            TrackChoiceButton(
+                label = track.label,
+                selected = !subtitlesDisabled && track.isSelected,
+                focusRequester = if (initialFocusKey == "subtitle_$index") initialFocus else null,
+                onClick = { onSelectSubtitle(track) },
+            )
         }
     }
 }
@@ -366,11 +460,17 @@ fun JellyfinTrackPickerModal(
 private fun TrackChoiceButton(
     label: String,
     selected: Boolean,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
-    if (selected) {
-        ConsoleButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text("✓ $label") }
-    } else {
-        ConsoleOutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
+    ConsoleSelectableButton(
+        selected = selected,
+        onClick = onClick,
+        focusRequester = focusRequester,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (selected) "✓ $label" else label)
     }
 }
+
+private const val TRACK_FOCUS_RETRY_ATTEMPTS = 12
