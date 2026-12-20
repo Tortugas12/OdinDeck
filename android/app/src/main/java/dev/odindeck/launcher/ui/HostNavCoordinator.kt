@@ -46,8 +46,7 @@ internal data class HostModalState(
                 showGlobalSearch ||
                 hasPending3dDialog ||
                 hasActiveConflict ||
-                hasActiveMediaPlayer ||
-                hasMediaDetailOpen
+                hasActiveMediaPlayer
 
     val hasDrawerOpen: Boolean get() = activeDrawer != null
     val hasAnyOpen: Boolean get() = hasBlockingDialog || hasDrawerOpen
@@ -174,7 +173,6 @@ internal object HostNavCoordinator {
             modal.showEditMediaSources -> modal.copy(showEditMediaSources = false)
             modal.settingsSubmenuCategory != null -> modal.copy(settingsSubmenuCategory = null)
             modal.showGlobalSearch && modal.isGlobalSearchEditing -> modal.copy(isGlobalSearchEditing = false)
-            modal.hasMediaDetailOpen -> modal.copy(hasMediaDetailOpen = false)
             modal.hasBlockingDialog ->
                 modal.copy(
                     quickActionsGame = null,
@@ -188,6 +186,7 @@ internal object HostNavCoordinator {
                     hasMediaDetailOpen = false,
                 )
             modal.activeDrawer != null -> modal.clearDrawers()
+            modal.hasMediaDetailOpen -> modal.copy(hasMediaDetailOpen = false)
             else -> HostModalState()
         }
 
@@ -283,7 +282,7 @@ internal object HostNavCoordinator {
                     onRecenterXrAnchor()
                 }
             GamepadAction.FILTER_BAR ->
-                if (!modalState.hasAnyOpen && navState.supportsFilterBar) {
+                if (!modalState.hasAnyOpen && !modalState.hasMediaDetailOpen && navState.supportsFilterBar) {
                     onConfirmFeedback()
                     onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
                 }
@@ -319,7 +318,7 @@ internal object HostNavCoordinator {
                 onTabFeedback()
                 if (forward) onMediaNextTrack() else onMediaPrevTrack()
             }
-            !modalState.hasAnyOpen ->
+            !modalState.hasAnyOpen && !modalState.hasMediaDetailOpen ->
                 handleTabCycle(
                     navState = navState,
                     forward = forward,
@@ -399,7 +398,9 @@ internal object HostNavCoordinator {
             onUpdateModal(modalState.copy(menuApp = focusState.focusedApp))
             return
         }
-        if (modalState.hasAnyOpen || navState.isSettingsOpen || navState.currentDestination is TabDestination.GameDetail) return
+        val isDetailOpen =
+            modalState.hasMediaDetailOpen || navState.currentDestination is TabDestination.GameDetail
+        if (modalState.hasAnyOpen || navState.isSettingsOpen || isDetailOpen) return
         val dest = navState.currentDestination
         when {
             dest == TabDestination.Root(ConsoleTab.SYSTEMS) && focusState.focusedPlatform != null -> {

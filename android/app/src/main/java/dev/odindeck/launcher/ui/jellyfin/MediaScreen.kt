@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -76,6 +78,8 @@ fun MediaScreen(
     onPlayLocalVideo: (LocalVideoFile) -> Unit = {},
     onRefreshLocal: () -> Unit = {},
     onSelectUnifiedItem: ((UnifiedMediaItem) -> Unit)? = null,
+    discoverListState: LazyListState = rememberLazyListState(),
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val hasLocalAccess =
         downloadsState.hasAnyDownloadsOrLocalFolder || downloadsState.localVideos.isNotEmpty()
@@ -150,6 +154,8 @@ fun MediaScreen(
         onRefresh = refreshAction,
         resetFiltersAction = resetFiltersAction,
         headerContent = headerContent,
+        discoverListState = discoverListState,
+        gridState = gridState,
         modifier = modifier.fillMaxSize(),
     )
 }
@@ -198,6 +204,8 @@ private fun MediaTabBody(
     onRefresh: () -> Unit,
     resetFiltersAction: (() -> Unit)?,
     headerContent: (@Composable () -> Unit)? = null,
+    discoverListState: LazyListState = rememberLazyListState(),
+    gridState: LazyGridState = rememberLazyGridState(),
     modifier: Modifier = Modifier,
 ) {
     when (selectedTab) {
@@ -212,6 +220,7 @@ private fun MediaTabBody(
                     onSelectUnifiedItem = onSelectUnifiedItem,
                     onResetFilters = resetFiltersAction,
                     headerContent = headerContent,
+                    gridState = gridState,
                     modifier = modifier,
                 )
             } else {
@@ -224,6 +233,7 @@ private fun MediaTabBody(
                     onSelectUnifiedItem = onSelectUnifiedItem,
                     onRefresh = onRefresh,
                     headerContent = headerContent,
+                    listState = discoverListState,
                     modifier = modifier,
                 )
             }
@@ -237,6 +247,7 @@ private fun MediaTabBody(
                 onSelectUnifiedItem = onSelectUnifiedItem,
                 onResetFilters = resetFiltersAction,
                 headerContent = headerContent,
+                gridState = gridState,
                 modifier = modifier,
             )
         MediaSubTab.TV_SHOWS ->
@@ -249,6 +260,7 @@ private fun MediaTabBody(
                 onSelectUnifiedItem = onSelectUnifiedItem,
                 onResetFilters = resetFiltersAction,
                 headerContent = headerContent,
+                gridState = gridState,
                 modifier = modifier,
             )
     }
@@ -387,6 +399,7 @@ private fun MediaDiscoverContent(
     onSelectUnifiedItem: (UnifiedMediaItem) -> Unit,
     onRefresh: () -> Unit,
     headerContent: (@Composable () -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
     val unifiedById =
@@ -429,7 +442,6 @@ private fun MediaDiscoverContent(
         }
         return
     }
-    val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val isScrolledPastTop = {
         shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
@@ -517,6 +529,7 @@ private fun MediaPosterGrid(
     onSelectUnifiedItem: (UnifiedMediaItem) -> Unit,
     onResetFilters: (() -> Unit)? = null,
     headerContent: (@Composable () -> Unit)? = null,
+    gridState: LazyGridState = rememberLazyGridState(),
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) {
@@ -538,7 +551,6 @@ private fun MediaPosterGrid(
         return
     }
     val clampedCols = gridColumns.coerceIn(3, 7)
-    val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
     val isScrolledPastTop = {
         shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)

@@ -12,22 +12,23 @@ import org.junit.jupiter.api.Test
 
 class Rev58FocusAndXrUiTest {
     @Test
-    fun `hasMediaDetailOpen marks HostModalState hasAnyOpen and peels before drawers`() {
+    fun `activeDrawer peels before full-page hasMediaDetailOpen without blocking main stage`() {
         val modalWithMediaAndDrawer =
             HostModalState(
                 activeDrawer = ActiveDrawer.QUICK_CONSOLE,
                 hasMediaDetailOpen = true,
             )
 
-        assertTrue(modalWithMediaAndDrawer.hasBlockingDialog)
+        assertFalse(modalWithMediaAndDrawer.hasBlockingDialog)
         assertTrue(modalWithMediaAndDrawer.hasAnyOpen)
 
         val afterFirstDismiss = HostNavCoordinator.dismissTopModalLayer(modalWithMediaAndDrawer)
-        assertFalse(afterFirstDismiss.hasMediaDetailOpen)
-        assertEquals(ActiveDrawer.QUICK_CONSOLE, afterFirstDismiss.activeDrawer)
-        assertTrue(afterFirstDismiss.hasAnyOpen)
+        assertEquals(null, afterFirstDismiss.activeDrawer)
+        assertTrue(afterFirstDismiss.hasMediaDetailOpen)
+        assertFalse(afterFirstDismiss.hasAnyOpen)
 
         val afterSecondDismiss = HostNavCoordinator.dismissTopModalLayer(afterFirstDismiss)
+        assertFalse(afterSecondDismiss.hasMediaDetailOpen)
         assertFalse(afterSecondDismiss.hasAnyOpen)
     }
 

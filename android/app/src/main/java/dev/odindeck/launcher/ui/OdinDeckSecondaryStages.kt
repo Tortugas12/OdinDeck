@@ -2,6 +2,10 @@ package dev.odindeck.launcher.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -33,7 +37,6 @@ import dev.odindeck.launcher.ui.downloads.RedumpHubCallbacks
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
-import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
 import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadFormatDialog
 import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
@@ -380,48 +383,46 @@ internal fun MediaStage(
         jellyfinVm?.mediaFilterState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(MediaFilterState()) }
     val activeDetailItem = selectedUnifiedItem?.item ?: selectedItem
-    var wasDetailModalOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(hasMediaDetailOpen) {
-        if (wasDetailModalOpen && !hasMediaDetailOpen && selectedUnifiedItem != null) {
-            selectedUnifiedItem = null
-        }
-        wasDetailModalOpen = hasMediaDetailOpen
-    }
-    LaunchedEffect(activeDetailItem != null) {
-        onMediaDetailOpenChanged(activeDetailItem != null)
-    }
-    DisposableEffect(Unit) {
-        onDispose { onMediaDetailOpenChanged(false) }
-    }
+    MediaDetailOpenSyncEffect(
+        hasMediaDetailOpen = hasMediaDetailOpen,
+        isDetailActive = activeDetailItem != null,
+        hasSelectedUnified = selectedUnifiedItem != null,
+        onClearUnified = { selectedUnifiedItem = null },
+        onMediaDetailOpenChanged = onMediaDetailOpenChanged,
+    )
+    val (discoverListState, mediaGridState) = rememberMediaScrollStates()
     Box(modifier = Modifier.fillMaxSize()) {
-        MediaScreen(
-            connectionState = connectionState,
-            libraryState = libraryState,
-            gridColumns = gridColumns,
-            onSelectItem = { item -> jellyfinVm?.selectMediaItem(item) },
-            onRefresh = { jellyfinVm?.refreshLibrary() },
-            onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
-            filterConfig =
-                MediaFilterConfig(
-                    filterState = filterState,
-                    showFilterBar = navState.showFilterBar,
-                    activeEditingFieldKey = filterEditingFieldKey,
-                    onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
-                    onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
-                    onEditingFieldChange = onUpdateFilterEditing,
-                    isActiveLayer = !hasModalOpen && activeDetailItem == null,
-                ),
-            downloadsState = jfDownloadsState,
-            onPlayLocalVideo = { video -> jfDownloadsVm?.playLocalVideo(video) },
-            onRefreshLocal = { jfDownloadsVm?.refreshLocalVideos() },
-            onSelectUnifiedItem = { unified ->
-                selectedUnifiedItem = unified
-                if (unified.isStreaming) {
-                    jellyfinVm?.selectMediaItem(unified.item)
-                }
-            },
-            modifier = Modifier.blockFocusEntry(activeDetailItem != null),
-        )
+        if (activeDetailItem == null) {
+            MediaScreen(
+                connectionState = connectionState,
+                libraryState = libraryState,
+                gridColumns = gridColumns,
+                onSelectItem = { item -> jellyfinVm?.selectMediaItem(item) },
+                onRefresh = { jellyfinVm?.refreshLibrary() },
+                onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
+                filterConfig =
+                    MediaFilterConfig(
+                        filterState = filterState,
+                        showFilterBar = navState.showFilterBar,
+                        activeEditingFieldKey = filterEditingFieldKey,
+                        onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                        onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
+                        onEditingFieldChange = onUpdateFilterEditing,
+                        isActiveLayer = !hasModalOpen,
+                    ),
+                downloadsState = jfDownloadsState,
+                onPlayLocalVideo = { video -> jfDownloadsVm?.playLocalVideo(video) },
+                onRefreshLocal = { jfDownloadsVm?.refreshLocalVideos() },
+                onSelectUnifiedItem = { unified ->
+                    selectedUnifiedItem = unified
+                    if (unified.isStreaming) {
+                        jellyfinVm?.selectMediaItem(unified.item)
+                    }
+                },
+                discoverListState = discoverListState,
+                gridState = mediaGridState,
+            )
+        }
         MediaStageOverlays(
             activeDetailItem = activeDetailItem,
             selectedUnifiedItem = selectedUnifiedItem,
@@ -699,4 +700,26 @@ private fun MediaStageOverlays(
             onDismiss = callbacks.onDismissDownload,
         )
     }
+}
+
+@Composable
+private fun rememberMediaScrollStates(): Pair<LazyListState, LazyGridState> = rememberLazyListState() to rememberLazyGridState()
+
+@Composable
+private fun MediaDetailOpenSyncEffect(
+    hasMediaDetailOpen: Boolean,
+    isDetailActive: Boolean,
+    hasSelectedUnified: Boolean,
+    onClearUnified: () -> Unit,
+    onMediaDetailOpenChanged: (Boolean) -> Unit,
+) {
+    var wasDetailModalOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(hasMediaDetailOpen) {
+        if (wasDetailModalOpen && !hasMediaDetailOpen && hasSelectedUnified) {
+            onClearUnified()
+        }
+        wasDetailModalOpen = hasMediaDetailOpen
+    }
+    LaunchedEffect(isDetailActive) { onMediaDetailOpenChanged(isDetailActive) }
+    DisposableEffect(Unit) { onDispose { onMediaDetailOpenChanged(false) } }
 }

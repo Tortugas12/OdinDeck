@@ -3,7 +3,6 @@ package dev.odindeck.launcher.ui.jellyfin
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,17 +21,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -44,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,13 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,18 +62,16 @@ import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
-import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
-import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
-import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
-import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import java.util.Locale
@@ -109,28 +98,48 @@ fun MediaItemDetailSheet(
     onDeleteLocal: ((LocalVideoFile) -> Unit)? = null,
 ) {
     val swapButtons = LocalSwapNintendoButtons.current
-    val inputModeManager = LocalInputModeManager.current
-    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val initialFocus = remember(item.id) { FocusRequester() }
-    var sheetHasFocus by remember(item.id) { mutableStateOf(false) }
     var pendingDelete by remember(item.id) { mutableStateOf<PendingLocalDelete?>(null) }
     val isStreaming = unifiedItem?.isStreaming ?: true
     val localFile = unifiedItem?.localFile
     val isLocal = unifiedItem?.isLocal ?: false
 
     BackHandler(enabled = pendingDelete == null) { onDismiss() }
-    RequestInitialFocus(focusRequester = initialFocus, key = item.id, restoreWithStageEpoch = false)
-    LaunchedEffect(overlayRecoveryEpoch) {
-        if (pendingDelete == null && shouldRecoverOverlayFocus(true, true, overlayRecoveryEpoch, sheetHasFocus)) {
-            acquireFocusWithRetry(initialFocus, inputModeManager)
+    RequestInitialFocus(focusRequester = initialFocus, key = "media_detail:${item.id}")
+
+    val localEpisodes = unifiedItem?.localEpisodes.orEmpty()
+    val effectiveSeasons =
+        remember(seasons, localEpisodes) {
+            if (seasons.isNotEmpty()) seasons else buildLocalSeasons(localEpisodes)
         }
-    }
+    val mergedEpisodes =
+        remember(episodes, localEpisodes, isStreaming) {
+            mergeSeriesEpisodes(if (isStreaming) episodes else emptyList(), localEpisodes)
+        }
+    var selectedSeason by remember(effectiveSeasons) { mutableStateOf(effectiveSeasons.firstOrNull()) }
+    val visibleEpisodes =
+        remember(mergedEpisodes, selectedSeason) {
+            val s = selectedSeason ?: return@remember mergedEpisodes
+            mergedEpisodes.filter { ep ->
+                ep.item.seasonId == s.id || (s.seasonNumber != null && ep.item.seasonNumber == s.seasonNumber)
+            }
+        }
+
+    val callbacks =
+        DetailSheetCallbacks(
+            onPlay = onPlay,
+            onPlayLocal = onPlayLocal,
+            onOpenExternalPlayer = onOpenExternalPlayer,
+            onTogglePlayed = onTogglePlayed,
+            onDownloadOffline = onDownloadOffline,
+            onRequestDeleteLocal = { file, title -> pendingDelete = PendingLocalDelete(file, title) },
+            onDismiss = onDismiss,
+        )
+
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
                 .onPreviewKeyEvent { keyEvent ->
                     val native = keyEvent.nativeKeyEvent
                     val decision = KeyDispatchHelper.decide(native.keyCode, native.action, native.repeatCount, swapButtons)
@@ -141,43 +150,20 @@ fun MediaItemDetailSheet(
                         false
                     }
                 },
-        contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            modifier =
-                Modifier
-                    .padding(20.dp)
-                    .widthIn(max = 780.dp)
-                    .fillMaxWidth()
-                    .heightIn(max = 620.dp)
-                    .onFocusChanged { sheetHasFocus = it.hasFocus }
-                    .topmostFocusClamp(pendingDelete == null)
-                    .pointerInput(Unit) { detectTapGestures { /* consume */ } },
-        ) {
-            DetailSheetBody(
-                item = item,
-                isStreaming = isStreaming,
-                isLocal = isLocal,
-                unifiedItem = unifiedItem,
-                seasons = seasons,
-                episodes = episodes,
-                isLoadingSeries = isLoadingSeries,
-                initialFocus = initialFocus,
-                callbacks =
-                    DetailSheetCallbacks(
-                        onPlay = onPlay,
-                        onPlayLocal = onPlayLocal,
-                        onOpenExternalPlayer = onOpenExternalPlayer,
-                        onTogglePlayed = onTogglePlayed,
-                        onDownloadOffline = onDownloadOffline,
-                        onRequestDeleteLocal = { file, title -> pendingDelete = PendingLocalDelete(file, title) },
-                        onDismiss = onDismiss,
-                    ),
-            )
-        }
+        MediaDetailPageContent(
+            item = item,
+            isStreaming = isStreaming,
+            isLocal = isLocal,
+            localFile = localFile,
+            effectiveSeasons = effectiveSeasons,
+            selectedSeason = selectedSeason,
+            visibleEpisodes = visibleEpisodes,
+            isLoadingSeries = isLoadingSeries,
+            initialFocus = initialFocus,
+            callbacks = callbacks,
+            onSelectSeason = { selectedSeason = it },
+        )
     }
     pendingDelete?.let { target ->
         LocalFileDeleteConfirmDialog(
@@ -195,14 +181,75 @@ fun MediaItemDetailSheet(
     }
 }
 
-@Composable
-private fun DetailBackdropHeader(
+private fun buildMediaDetailSubtitle(
     item: JellyfinMediaItem,
     isStreaming: Boolean,
     isLocal: Boolean,
-    onDismiss: () -> Unit,
+): String {
+    val typeLabel =
+        when (item.type) {
+            JellyfinMediaType.SERIES -> "TV SHOW"
+            JellyfinMediaType.EPISODE -> "EPISODE"
+            else -> "MOVIE"
+        }
+    val sources =
+        buildList {
+            if (isStreaming) add("STREAMING")
+            if (isLocal) add("LOCAL")
+        }.joinToString(" • ")
+    return listOfNotNull(item.seriesName, typeLabel, sources.takeIf { it.isNotBlank() }).joinToString(" • ")
+}
+
+@Composable
+private fun DetailHeroSection(
+    item: JellyfinMediaItem,
+    isStreaming: Boolean,
+    isLocal: Boolean,
+    localFile: LocalVideoFile?,
+    initialFocus: FocusRequester,
+    callbacks: DetailSheetCallbacks,
 ) {
-    Box(modifier = Modifier.fillMaxWidth().height(180.dp)) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            DetailBackdropBanner(item = item, isStreaming = isStreaming, isLocal = isLocal)
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DetailMetadataRow(item)
+                if (item.overview.isNotBlank()) {
+                    Text(
+                        text = item.overview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DetailActionButtons(
+                    item = item,
+                    isStreaming = isStreaming,
+                    localFile = localFile,
+                    initialFocus = initialFocus,
+                    onPlay = callbacks.onPlay,
+                    onPlayLocal = callbacks.onPlayLocal,
+                    onOpenExternalPlayer = callbacks.onOpenExternalPlayer,
+                    onTogglePlayed = callbacks.onTogglePlayed,
+                    onDownloadOffline = callbacks.onDownloadOffline,
+                    onRequestDeleteLocal = callbacks.onRequestDeleteLocal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailBackdropBanner(
+    item: JellyfinMediaItem,
+    isStreaming: Boolean,
+    isLocal: Boolean,
+) {
+    Box(modifier = Modifier.fillMaxWidth().height(190.dp)) {
         val hero = item.backdropImageUrl ?: item.primaryImageUrl
         if (hero != null) {
             AsyncImage(model = hero, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -210,20 +257,20 @@ private fun DetailBackdropHeader(
         Box(
             modifier =
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), MaterialTheme.colorScheme.surfaceContainerHigh)),
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), MaterialTheme.colorScheme.surfaceContainerHigh)),
                 ),
         )
         Row(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             item.primaryImageUrl?.let { poster ->
                 AsyncImage(
                     model = poster,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(74.dp).aspectRatio(0.68f).clip(RoundedCornerShape(10.dp)),
+                    modifier = Modifier.width(84.dp).aspectRatio(0.68f).clip(RoundedCornerShape(10.dp)),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -243,9 +290,6 @@ private fun DetailBackdropHeader(
                     if (isLocal) MetaPill("Local")
                 }
             }
-        }
-        IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(48.dp)) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close")
         }
     }
 }
@@ -356,51 +400,6 @@ private fun DetailActionButtons(
                 Spacer(Modifier.width(6.dp))
                 Text(if (item.isPlayed) "Mark Unwatched" else "Mark Watched")
             }
-        }
-    }
-}
-
-@Composable
-private fun SeriesEpisodesSection(
-    seasons: List<JellyfinMediaItem>,
-    episodes: List<UnifiedEpisodeEntry>,
-    isLoading: Boolean,
-    onPlayStreamEpisode: (JellyfinMediaItem) -> Unit,
-    onPlayLocalEpisode: (LocalVideoFile) -> Unit,
-    onExternalEpisode: (JellyfinMediaItem) -> Unit,
-    onDownloadEpisode: ((JellyfinMediaItem) -> Unit)?,
-    onRequestDeleteLocal: (LocalVideoFile, String) -> Unit,
-) {
-    var selectedSeason by remember(seasons) { mutableStateOf(seasons.firstOrNull()) }
-    val visibleEpisodes =
-        remember(episodes, selectedSeason) {
-            val s = selectedSeason ?: return@remember episodes
-            episodes.filter { ep ->
-                ep.item.seasonId == s.id || (s.seasonNumber != null && ep.item.seasonNumber == s.seasonNumber)
-            }
-        }
-    if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
-    if (seasons.isNotEmpty()) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-            items(seasons, key = { it.id }) { season ->
-                ConsoleFilterChip(
-                    selected = season.id == selectedSeason?.id,
-                    onClick = { selectedSeason = season },
-                    label = { Text(season.title) },
-                )
-            }
-        }
-    }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
-        items(visibleEpisodes, key = { it.item.id }) { entry ->
-            EpisodeRow(
-                entry = entry,
-                onPlayStream = { onPlayStreamEpisode(entry.item) },
-                onPlayLocal = { entry.localFile?.let(onPlayLocalEpisode) },
-                onExternal = { onExternalEpisode(entry.item) },
-                onDownload = onDownloadEpisode?.let { cb -> { cb(entry.item) } },
-                onDeleteLocal = { file, label -> onRequestDeleteLocal(file, label) },
-            )
         }
     }
 }
@@ -542,59 +541,85 @@ private data class DetailSheetCallbacks(
 )
 
 @Composable
-private fun DetailSheetBody(
+private fun MediaDetailPageContent(
     item: JellyfinMediaItem,
     isStreaming: Boolean,
     isLocal: Boolean,
-    unifiedItem: UnifiedMediaItem?,
-    seasons: List<JellyfinMediaItem>,
-    episodes: List<JellyfinMediaItem>,
+    localFile: LocalVideoFile?,
+    effectiveSeasons: List<JellyfinMediaItem>,
+    selectedSeason: JellyfinMediaItem?,
+    visibleEpisodes: List<UnifiedEpisodeEntry>,
     isLoadingSeries: Boolean,
     initialFocus: FocusRequester,
     callbacks: DetailSheetCallbacks,
+    onSelectSeason: (JellyfinMediaItem) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        DetailBackdropHeader(item = item, isStreaming = isStreaming, isLocal = isLocal, onDismiss = callbacks.onDismiss)
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            DetailMetadataRow(item)
-            if (item.overview.isNotBlank()) {
-                Text(
-                    text = item.overview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            DetailActionButtons(
+    LazyColumn(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
+                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
+        contentPadding = ConsoleScreenChrome.ListContentPadding,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "media_detail_header", contentType = "detail_header") {
+            ConsoleTabHeader(
+                title = item.title,
+                subtitle = buildMediaDetailSubtitle(item, isStreaming, isLocal),
+                onBack = callbacks.onDismiss,
+            )
+        }
+        item(key = "media_detail_hero", contentType = "detail_hero") {
+            DetailHeroSection(
                 item = item,
                 isStreaming = isStreaming,
-                localFile = unifiedItem?.localFile,
+                isLocal = isLocal,
+                localFile = localFile,
                 initialFocus = initialFocus,
-                onPlay = callbacks.onPlay,
-                onPlayLocal = callbacks.onPlayLocal,
-                onOpenExternalPlayer = callbacks.onOpenExternalPlayer,
-                onTogglePlayed = callbacks.onTogglePlayed,
-                onDownloadOffline = callbacks.onDownloadOffline,
-                onRequestDeleteLocal = callbacks.onRequestDeleteLocal,
+                callbacks = callbacks,
             )
-            if (item.type == JellyfinMediaType.SERIES) {
-                val localEpisodes = unifiedItem?.localEpisodes.orEmpty()
-                val effectiveSeasons = if (seasons.isNotEmpty()) seasons else buildLocalSeasons(localEpisodes)
-                val mergedEpisodes =
-                    remember(episodes, localEpisodes, isStreaming) {
-                        mergeSeriesEpisodes(if (isStreaming) episodes else emptyList(), localEpisodes)
+        }
+        if (item.type == JellyfinMediaType.SERIES) {
+            if (isLoadingSeries) {
+                item(key = "media_detail_loading", contentType = "loading") {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
+                }
+            }
+            if (effectiveSeasons.isNotEmpty()) {
+                item(key = "media_detail_seasons", contentType = "seasons") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(effectiveSeasons, key = { it.id }) { season ->
+                            ConsoleFilterChip(
+                                selected = season.id == selectedSeason?.id,
+                                onClick = { onSelectSeason(season) },
+                                label = { Text(season.title) },
+                            )
+                        }
                     }
-                SeriesEpisodesSection(
-                    seasons = effectiveSeasons,
-                    episodes = mergedEpisodes,
-                    isLoading = isLoadingSeries,
-                    onPlayStreamEpisode = { ep -> callbacks.onPlay(ep, false) },
-                    onPlayLocalEpisode = { file -> callbacks.onPlayLocal?.invoke(file, false) },
-                    onExternalEpisode = { ep -> callbacks.onOpenExternalPlayer(ep, false) },
-                    onDownloadEpisode = callbacks.onDownloadOffline,
-                    onRequestDeleteLocal = callbacks.onRequestDeleteLocal,
-                )
+                }
+            }
+            if (visibleEpisodes.isNotEmpty()) {
+                item(key = "media_detail_episodes_header", contentType = "section_header") {
+                    Text(
+                        text = "Episodes (${visibleEpisodes.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                items(visibleEpisodes, key = { it.item.id }, contentType = { "episode_row" }) { entry ->
+                    EpisodeRow(
+                        entry = entry,
+                        onPlayStream = { callbacks.onPlay(entry.item, false) },
+                        onPlayLocal = { entry.localFile?.let { callbacks.onPlayLocal?.invoke(it, false) } },
+                        onExternal = { callbacks.onOpenExternalPlayer(entry.item, false) },
+                        onDownload = callbacks.onDownloadOffline?.let { cb -> { cb(entry.item) } },
+                        onDeleteLocal = callbacks.onRequestDeleteLocal,
+                    )
+                }
             }
         }
     }
