@@ -443,33 +443,48 @@ class RomDownloadEngine {
         existingOffset: Long,
         authHeader: String?,
         onProgressNotification: (DownloadProgress) -> Unit,
+        hasRetriedFromZero: Boolean = false,
     ): Long {
         val request = buildDownloadRequest(url, task.etag, existingOffset, authHeader)
+        var action416: Range416Action? = null
         resolveHttpClient().newCall(request).execute().use { response ->
-            if (!response.isSuccessful && response.code != 206) {
-                error(ErrorUnwrapper.mapHttpCode(response.code).message)
-            }
-            val isPartial = response.code == 206 && existingOffset > 0L
-            val startOffset = if (isPartial) existingOffset else 0L
-            val openMode = if (isPartial) "wa" else "w"
-            val body = response.body
-            val totalBytes = resolveTotalBytes(isPartial, startOffset, body.contentLength(), task.totalBytes)
-            val etag = response.header("ETag") ?: task.etag
+            if (response.code == HTTP_RANGE_NOT_SATISFIABLE) {
+                val serverTotal = parseContentRangeTotalBytes(response.header("Content-Range"))
+                action416 = decideRangeNotSatisfiableAction(existingOffset, serverTotal, hasRetriedFromZero)
+            } else {
+                if (!response.isSuccessful && response.code != 206) {
+                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                }
+                val isPartial = response.code == 206 && existingOffset > 0L
+                val startOffset = if (isPartial) existingOffset else 0L
+                val openMode = if (isPartial) "wa" else "w"
+                val body = response.body
+                val totalBytes = resolveTotalBytes(isPartial, startOffset, body.contentLength(), task.totalBytes)
+                val etag = response.header("ETag") ?: task.etag
 
-            val output =
-                safHelper.openOutputStream(Uri.parse(documentUriString), openMode)
-                    ?: error("Failed opening SAF output stream for '${task.fileName}'.")
-            return output.use { stream ->
-                streamToOutputStream(
-                    input = body.byteStream(),
-                    output = stream,
-                    offset = startOffset,
-                    totalBytes = totalBytes,
-                    etag = etag,
-                    task = task,
-                    onProgressNotification = onProgressNotification,
-                )
+                val output =
+                    safHelper.openOutputStream(Uri.parse(documentUriString), openMode)
+                        ?: error("Failed opening SAF output stream for '${task.fileName}'.")
+                return output.use { stream ->
+                    streamToOutputStream(
+                        input = body.byteStream(),
+                        output = stream,
+                        offset = startOffset,
+                        totalBytes = totalBytes,
+                        etag = etag,
+                        task = task,
+                        onProgressNotification = onProgressNotification,
+                    )
+                }
             }
+        }
+        return when (action416) {
+            Range416Action.FINALIZE_COMPLETE -> existingOffset
+            Range416Action.RESTART_FROM_ZERO -> {
+                resetDownloadTaskOffsetAndEtag(downloadTaskDao, task)
+                streamDirectToSafDocument(task.copy(etag = null), url, documentUriString, 0L, authHeader, onProgressNotification, true)
+            }
+            else -> error(ErrorUnwrapper.mapHttpCode(HTTP_RANGE_NOT_SATISFIABLE).message)
         }
     }
 
@@ -581,36 +596,51 @@ class RomDownloadEngine {
         targetFile: File,
         authHeader: String?,
         onProgressNotification: (DownloadProgress) -> Unit,
+        hasRetriedFromZero: Boolean = false,
     ): File {
         var offset = if (partFile.exists()) partFile.length() else 0L
         val request = buildDownloadRequest(url, task.etag, offset, authHeader)
+        var action416: Range416Action? = null
 
         resolveHttpClient().newCall(request).execute().use { response ->
-            if (!response.isSuccessful && response.code != 206) {
-                error(ErrorUnwrapper.mapHttpCode(response.code).message)
-            }
-            val isPartial = response.code == 206
-            if (!isPartial && offset > 0L) {
-                offset = 0L
-                partFile.delete()
-            }
-            val body = response.body
-            val contentLength = body.contentLength()
-            val totalBytes = resolveTotalBytes(isPartial, offset, contentLength, task.totalBytes)
-            val etag = response.header("ETag") ?: task.etag
+            if (response.code == HTTP_RANGE_NOT_SATISFIABLE) {
+                val serverTotal = parseContentRangeTotalBytes(response.header("Content-Range"))
+                action416 = decideRangeNotSatisfiableAction(offset, serverTotal, hasRetriedFromZero)
+            } else {
+                if (!response.isSuccessful && response.code != 206) {
+                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                }
+                val isPartial = response.code == 206
+                if (!isPartial && offset > 0L) {
+                    offset = 0L
+                    partFile.delete()
+                }
+                val body = response.body
+                val contentLength = body.contentLength()
+                val totalBytes = resolveTotalBytes(isPartial, offset, contentLength, task.totalBytes)
+                val etag = response.header("ETag") ?: task.etag
 
-            streamToPartFile(
-                input = body.byteStream(),
-                partFile = partFile,
-                offset = offset,
-                totalBytes = totalBytes,
-                etag = etag,
-                task = task,
-                onProgressNotification = onProgressNotification,
-            )
+                streamToPartFile(
+                    input = body.byteStream(),
+                    partFile = partFile,
+                    offset = offset,
+                    totalBytes = totalBytes,
+                    etag = etag,
+                    task = task,
+                    onProgressNotification = onProgressNotification,
+                )
+            }
         }
 
-        return promotePartFile(partFile, targetFile)
+        return when (action416) {
+            Range416Action.FINALIZE_COMPLETE, null -> promotePartFile(partFile, targetFile)
+            Range416Action.RESTART_FROM_ZERO -> {
+                partFile.delete()
+                resetDownloadTaskOffsetAndEtag(downloadTaskDao, task)
+                downloadWithResume(task.copy(etag = null), url, partFile, targetFile, authHeader, onProgressNotification, true)
+            }
+            Range416Action.FAIL -> error(ErrorUnwrapper.mapHttpCode(HTTP_RANGE_NOT_SATISFIABLE).message)
+        }
     }
 
     private suspend fun streamToOutputStream(
@@ -794,3 +824,47 @@ private fun resolveTotalBytes(
         contentLength > 0L -> contentLength
         else -> fallbackTotal
     }
+
+internal const val HTTP_RANGE_NOT_SATISFIABLE = 416
+
+internal enum class Range416Action {
+    FINALIZE_COMPLETE,
+    RESTART_FROM_ZERO,
+    FAIL,
+}
+
+internal fun parseContentRangeTotalBytes(contentRangeHeader: String?): Long? {
+    val raw = contentRangeHeader?.trim().orEmpty()
+    if (!raw.startsWith("bytes ", ignoreCase = true)) return null
+    val totalPart = raw.substringAfter('/', missingDelimiterValue = "").trim()
+    if (totalPart.isEmpty() || totalPart == "*") return null
+    return totalPart.toLongOrNull()?.takeIf { it > 0L }
+}
+
+internal fun decideRangeNotSatisfiableAction(
+    existingOffset: Long,
+    serverTotalBytes: Long?,
+    hasRetriedFromZero: Boolean,
+): Range416Action =
+    when {
+        serverTotalBytes != null && serverTotalBytes > 0L && existingOffset == serverTotalBytes ->
+            Range416Action.FINALIZE_COMPLETE
+        existingOffset > 0L && !hasRetriedFromZero ->
+            Range416Action.RESTART_FROM_ZERO
+        else ->
+            Range416Action.FAIL
+    }
+
+private suspend fun resetDownloadTaskOffsetAndEtag(
+    downloadTaskDao: DownloadTaskDao,
+    task: DownloadTaskEntity,
+) {
+    downloadTaskDao.updateProgress(
+        taskId = task.taskId,
+        bytesDownloaded = 0L,
+        totalBytes = task.totalBytes,
+        etag = null,
+        status = DownloadStatus.DOWNLOADING.name,
+        updatedAt = System.currentTimeMillis(),
+    )
+}

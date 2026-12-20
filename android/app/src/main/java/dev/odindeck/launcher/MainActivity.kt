@@ -55,6 +55,8 @@ import dev.odindeck.launcher.ui.SettingsViewModel
 import dev.odindeck.launcher.ui.companion.ExternalMainPresentation
 import dev.odindeck.launcher.ui.companion.HandheldExternalScreenOverlay
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
+import dev.odindeck.launcher.ui.input.AnalogDeflectionEdgeTracker
+import dev.odindeck.launcher.ui.input.DirectionalRepeatGate
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
@@ -119,6 +121,8 @@ class MainActivity : ComponentActivity() {
     private var isMediaPlayerOpen: Boolean = false
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    private val directionalRepeatGate = DirectionalRepeatGate()
+    private val analogDeflectionEdgeTracker = AnalogDeflectionEdgeTracker()
     private val openGpuDriverEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var lastExternalRefocusMs: Long = 0L
@@ -542,7 +546,10 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (tryHandleMediaPlayerTriggerKey(event)) return true
-        if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
+        if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDirectionalNavigationKey(event.keyCode)) {
             focusRecoveryEvents.tryEmit(Unit)
         }
         return when (
@@ -595,15 +602,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (ev.action == MotionEvent.ACTION_MOVE &&
-            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
-            isAnalogStickDeflected(
-                axisX = ev.getAxisValue(MotionEvent.AXIS_X),
-                axisY = ev.getAxisValue(MotionEvent.AXIS_Y),
-                hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
-                hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
-            )
+            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         ) {
-            focusRecoveryEvents.tryEmit(Unit)
+            val deflected =
+                isAnalogStickDeflected(
+                    axisX = ev.getAxisValue(MotionEvent.AXIS_X),
+                    axisY = ev.getAxisValue(MotionEvent.AXIS_Y),
+                    hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
+                    hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                )
+            if (analogDeflectionEdgeTracker.onDeflectionSample(deflected)) {
+                focusRecoveryEvents.tryEmit(Unit)
+            }
         }
         if (companionRuntime.orchestrator.hasActiveExternalMainPresentation() &&
             companionRuntime.orchestrator.dispatchExternalMainMotionEvent(ev)

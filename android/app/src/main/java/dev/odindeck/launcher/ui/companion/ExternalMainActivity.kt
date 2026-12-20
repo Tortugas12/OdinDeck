@@ -39,6 +39,8 @@ import dev.odindeck.launcher.ui.LauncherViewModel
 import dev.odindeck.launcher.ui.OdinDeckAppHost
 import dev.odindeck.launcher.ui.SettingsViewModel
 import dev.odindeck.launcher.ui.bindCommandHost
+import dev.odindeck.launcher.ui.input.AnalogDeflectionEdgeTracker
+import dev.odindeck.launcher.ui.input.DirectionalRepeatGate
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
@@ -94,6 +96,8 @@ class ExternalMainActivity : ComponentActivity() {
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    private val directionalRepeatGate = DirectionalRepeatGate()
+    private val analogDeflectionEdgeTracker = AnalogDeflectionEdgeTracker()
     private var swapNintendoButtons: Boolean = false
     private var autoRouteEnabled: Boolean = true
     private var hostedDisplayId: Int = Display.DEFAULT_DISPLAY
@@ -250,7 +254,10 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && isDirectionalNavigationKey(event.keyCode)) {
+        if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDirectionalNavigationKey(event.keyCode)) {
             focusRecoveryEvents.tryEmit(Unit)
         }
         return when (
@@ -277,15 +284,18 @@ class ExternalMainActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (ev.action == MotionEvent.ACTION_MOVE &&
-            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
-            isAnalogStickDeflected(
-                axisX = ev.getAxisValue(MotionEvent.AXIS_X),
-                axisY = ev.getAxisValue(MotionEvent.AXIS_Y),
-                hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
-                hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
-            )
+            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         ) {
-            focusRecoveryEvents.tryEmit(Unit)
+            val deflected =
+                isAnalogStickDeflected(
+                    axisX = ev.getAxisValue(MotionEvent.AXIS_X),
+                    axisY = ev.getAxisValue(MotionEvent.AXIS_Y),
+                    hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
+                    hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                )
+            if (analogDeflectionEdgeTracker.onDeflectionSample(deflected)) {
+                focusRecoveryEvents.tryEmit(Unit)
+            }
         }
         return super.dispatchGenericMotionEvent(ev)
     }
