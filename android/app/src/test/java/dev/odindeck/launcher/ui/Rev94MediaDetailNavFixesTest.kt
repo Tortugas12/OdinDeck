@@ -1,11 +1,11 @@
 package dev.odindeck.launcher.ui
 
 import dev.odindeck.launcher.ui.input.GamepadAction
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class Rev94MediaDetailNavFixesTest {
     @Test
@@ -14,11 +14,11 @@ class Rev94MediaDetailNavFixesTest {
             val state = HostModalState(activeDrawer = drawer, hasMediaDetailOpen = true)
 
             val afterFirstBack = HostNavCoordinator.dismissTopModalLayer(state)
-            assertNull("Expected $drawer to close before Media Detail", afterFirstBack.activeDrawer)
-            assertTrue("Expected Media Detail to remain open after closing $drawer", afterFirstBack.hasMediaDetailOpen)
+            assertNull(afterFirstBack.activeDrawer, "Expected $drawer to close before Media Detail")
+            assertTrue(afterFirstBack.hasMediaDetailOpen, "Expected Media Detail to remain open after closing $drawer")
 
             val afterSecondBack = HostNavCoordinator.dismissTopModalLayer(afterFirstBack)
-            assertFalse("Expected Media Detail to close on second back", afterSecondBack.hasMediaDetailOpen)
+            assertFalse(afterSecondBack.hasMediaDetailOpen, "Expected Media Detail to close on second back")
             assertFalse(afterSecondBack.hasAnyOpen)
         }
     }
@@ -68,7 +68,7 @@ class Rev94MediaDetailNavFixesTest {
             onConfirmFeedback = { confirmFeedback = true },
         )
 
-        assertFalse("L1/R1 and filter bar must not mutate nav while Media Detail is open", navUpdated)
+        assertFalse(navUpdated, "L1/R1 and filter bar must not mutate nav while Media Detail is open")
         assertFalse(tabFeedback)
         assertFalse(confirmFeedback)
     }

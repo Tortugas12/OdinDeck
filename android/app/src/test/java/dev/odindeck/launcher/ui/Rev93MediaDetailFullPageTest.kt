@@ -7,10 +7,10 @@ import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.ui.components.shouldRequestAppDrawerFocus
 import dev.odindeck.launcher.ui.input.shouldConsumeMainStageKeyEvent
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class Rev93MediaDetailFullPageTest {
     private val sampleGame =
@@ -49,19 +49,19 @@ class Rev93MediaDetailFullPageTest {
     fun `media detail open does not trip blocking dialog or main stage focus barrier`() {
         val state = HostModalState(hasMediaDetailOpen = true)
 
-        assertFalse("Full-page Media Detail must not set hasBlockingDialog", state.hasBlockingDialog)
-        assertFalse("Full-page Media Detail must not set hasAnyOpen / blockMain", state.hasAnyOpen)
+        assertFalse(state.hasBlockingDialog, "Full-page Media Detail must not set hasBlockingDialog")
+        assertFalse(state.hasAnyOpen, "Full-page Media Detail must not set hasAnyOpen / blockMain")
         assertFalse(
-            "D-pad keys must reach full-page Media Detail instead of being swallowed",
             shouldConsumeMainStageKeyEvent(hasModalOpen = state.hasAnyOpen, keyCode = KeyEvent.KEYCODE_DPAD_DOWN),
+            "D-pad keys must reach full-page Media Detail instead of being swallowed",
         )
         assertFalse(
-            "Button A must reach full-page Media Detail instead of being swallowed",
             shouldConsumeMainStageKeyEvent(hasModalOpen = state.hasAnyOpen, keyCode = KeyEvent.KEYCODE_BUTTON_A),
+            "Button A must reach full-page Media Detail instead of being swallowed",
         )
         assertFalse(
-            "Focus on full-page Media Detail must not be cleared",
             shouldClearMainStageFocus(blockMain = state.hasAnyOpen, mainStageHasFocus = true),
+            "Focus on full-page Media Detail must not be cleared",
         )
     }
 
@@ -90,8 +90,8 @@ class Rev93MediaDetailFullPageTest {
             )
 
         for (state in blockingStates) {
-            assertTrue("Expected hasBlockingDialog for $state", state.hasBlockingDialog)
-            assertTrue("Expected hasAnyOpen for $state", state.hasAnyOpen)
+            assertTrue(state.hasBlockingDialog, "Expected hasBlockingDialog for $state")
+            assertTrue(state.hasAnyOpen, "Expected hasAnyOpen for $state")
         }
 
         for (drawer in ActiveDrawer.entries) {
