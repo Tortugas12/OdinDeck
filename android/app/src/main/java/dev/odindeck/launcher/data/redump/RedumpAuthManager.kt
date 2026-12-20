@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -32,6 +33,17 @@ class RedumpAuthManager {
     private val serverConfigDao: ServerConfigDao
     private val tailscaleManager: TailscaleManager?
     private val themeRepository: ThemePackRepository?
+
+    @Volatile
+    private var cachedWorkingBaseUrl: String? = null
+
+    @Volatile
+    private var cachedWorkingAtMs: Long = 0L
+
+    @Volatile
+    private var cachedConfigKey: String? = null
+
+    internal var nowMs: () -> Long = System::currentTimeMillis
 
     @Inject
     constructor(
@@ -114,29 +126,85 @@ class RedumpAuthManager {
                 .trimEnd('/')
                 .takeIf { it.isNotBlank() }
         val tsRaw = getTailscaleUrl(config)
-        val ts =
-            if (tsRaw.isBlank()) {
-                null
-            } else {
-                TlsHelper.buildProbeUrls(tsRaw).firstOrNull()
-            }
+        val tsCandidates = if (tsRaw.isBlank()) emptyList() else TlsHelper.buildProbeUrls(tsRaw)
+        val tsPrimary = tsCandidates.firstOrNull()
         val tsStatus = tailscaleManager?.currentStatus()
         val onWifi = tailscaleManager?.isOnWifiOrEthernet() ?: true
         val mode = themeRepository?.currentTailscaleRoutingMode() ?: TailscaleRoutingMode.AUTO
-        return EndpointResolver.resolveOrderedEndpoints(
-            lanEndpoint = lan,
-            tailscaleEndpoint = ts,
-            isTailscaleConnected = tsStatus?.isConnected == true,
-            mode = mode,
-            isOnWifi = onWifi,
-        )
+        val ordered =
+            EndpointResolver
+                .resolveOrderedEndpoints(
+                    lanEndpoint = lan,
+                    tailscaleEndpoint = tsPrimary,
+                    isTailscaleConnected = tsStatus?.isConnected == true,
+                    mode = mode,
+                    isOnWifi = onWifi,
+                ).flatMap { endpoint ->
+                    if (tsPrimary != null && endpoint == tsPrimary) tsCandidates else listOf(endpoint)
+                }.distinct()
+        return prioritizeCachedEndpoint(config, ordered)
     }
+
+    internal fun prioritizeCachedEndpoint(
+        config: ServerConfigEntity,
+        candidates: List<String>,
+    ): List<String> {
+        val cached = cachedWorkingBaseUrl ?: return candidates
+        val key = endpointCacheKey(config)
+        val isFresh = nowMs() - cachedWorkingAtMs in 0L..ENDPOINT_CACHE_TTL_MS
+        if (cachedConfigKey != key || !isFresh || cached !in candidates) {
+            return candidates
+        }
+        return listOf(cached) + candidates.filter { it != cached }
+    }
+
+    internal fun recordWorkingBaseUrl(
+        config: ServerConfigEntity,
+        baseUrl: String,
+    ) {
+        cachedConfigKey = endpointCacheKey(config)
+        cachedWorkingBaseUrl = baseUrl
+        cachedWorkingAtMs = nowMs()
+    }
+
+    internal fun clearCachedBaseUrl() {
+        cachedConfigKey = null
+        cachedWorkingBaseUrl = null
+        cachedWorkingAtMs = 0L
+    }
+
+    internal fun clearCachedBaseUrlIfMatches(baseUrl: String) {
+        if (cachedWorkingBaseUrl == baseUrl) {
+            clearCachedBaseUrl()
+        }
+    }
+
+    internal fun candidateConnectTimeoutSeconds(
+        candidate: String,
+        candidates: List<String>,
+    ): Long? {
+        val hasTailscaleFallback = candidates.size > 1 && candidates.any { EndpointResolver.isTailscaleAddress(it) }
+        return if (hasTailscaleFallback && !EndpointResolver.isTailscaleAddress(candidate)) {
+            FAST_FAIL_LAN_CONNECT_TIMEOUT_SECONDS
+        } else {
+            null
+        }
+    }
+
+    private fun endpointCacheKey(config: ServerConfigEntity): String = "${config.baseUrl.trim().trimEnd('/')}|${getTailscaleUrl(config)}"
 
     fun createService(
         baseUrl: String,
         trustSelfSigned: Boolean,
+        connectTimeoutSeconds: Long? = null,
     ): RedumpApiService {
-        val client = if (trustSelfSigned) lanClient else defaultClient
+        val baseClient = if (trustSelfSigned) lanClient else defaultClient
+        val client =
+            if (connectTimeoutSeconds != null) {
+                baseClient.newBuilder().connectTimeout(connectTimeoutSeconds, TimeUnit.SECONDS).build()
+            } else {
+                baseClient
+            }
         return NetworkModule
             .createRetrofit(baseUrl, client, json)
             .create(RedumpApiService::class.java)
@@ -187,10 +255,11 @@ class RedumpAuthManager {
                 username = username?.takeIf { it.isNotBlank() } ?: existing?.username.orEmpty(),
                 trustSelfSignedCerts = trustSelfSigned,
                 extraJson = extraJson,
-                isEnabled = normalizedUrl.isNotBlank(),
+                isEnabled = normalizedUrl.isNotBlank() || resolvedTailscaleUrl.isNotBlank(),
                 updatedAt = System.currentTimeMillis(),
             ),
         )
+        clearCachedBaseUrl()
     }
 
     suspend fun verifyCurrentConnection(): AuthCheckResult {
@@ -203,37 +272,58 @@ class RedumpAuthManager {
         return verifyAcrossCandidates(candidates, config, token)
     }
 
-    private suspend fun verifyAcrossCandidates(
+    internal suspend fun verifyAcrossCandidates(
         candidates: List<String>,
         config: ServerConfigEntity,
         token: String,
     ): AuthCheckResult {
         var lastResult: AuthCheckResult = AuthCheckResult.RequiresReAuth
-        for (candidate in candidates) {
+        var sawUnauthorized = false
+        candidates.forEachIndexed { index, candidate ->
+            val hasMoreCandidates = index < candidates.lastIndex
+            val timeoutSec = candidateConnectTimeoutSeconds(candidate, candidates)
             val result =
                 verifyMeEndpoint(
                     baseUrl = candidate,
                     token = token,
                     trustSelfSigned = config.trustSelfSignedCerts,
                     originatedFromForbidden = false,
+                    clearTokenOnUnauthorized = !hasMoreCandidates,
+                    connectTimeoutSeconds = timeoutSec,
                 )
-            if (result is AuthCheckResult.Authenticated) {
-                serverConfigDao.upsert(
-                    config.copy(
-                        username = result.user.username,
-                        isEnabled = true,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
-                )
-                return result
+            when (result) {
+                is AuthCheckResult.Authenticated -> {
+                    recordWorkingBaseUrl(config, candidate)
+                    serverConfigDao.upsert(
+                        config.copy(
+                            username = result.user.username,
+                            isEnabled = true,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    return result
+                }
+                AuthCheckResult.RequiresReAuth -> {
+                    sawUnauthorized = true
+                    lastResult = result
+                }
+                is AuthCheckResult.ScopeForbiddenCredentialsKept -> {
+                    lastResult = result
+                }
+                is AuthCheckResult.NetworkError -> {
+                    clearCachedBaseUrlIfMatches(candidate)
+                    lastResult = result
+                }
             }
-            lastResult = result
-            if (result !is AuthCheckResult.NetworkError) return result
+        }
+        if (sawUnauthorized && lastResult is AuthCheckResult.RequiresReAuth) {
+            secretStore.remove(SecretStore.KEY_REDUMP_IMPORTER_TOKEN)
         }
         return lastResult
     }
 
     suspend fun disconnect() {
+        clearCachedBaseUrl()
         secretStore.remove(SecretStore.KEY_REDUMP_IMPORTER_TOKEN)
         val existing = serverConfigDao.getByKey(CONFIG_KEY_REDUMP_IMPORTER)
         serverConfigDao.upsert(
@@ -271,9 +361,11 @@ class RedumpAuthManager {
         token: String,
         trustSelfSigned: Boolean,
         originatedFromForbidden: Boolean,
+        clearTokenOnUnauthorized: Boolean = true,
+        connectTimeoutSeconds: Long? = null,
     ): AuthCheckResult =
         runCatchingCancellable {
-            val response = createService(baseUrl, trustSelfSigned).getMe(buildBearerHeader(token))
+            val response = createService(baseUrl, trustSelfSigned, connectTimeoutSeconds).getMe(buildBearerHeader(token))
             when {
                 response.isSuccessful && response.body() != null -> {
                     if (originatedFromForbidden) {
@@ -285,7 +377,7 @@ class RedumpAuthManager {
                     }
                 }
                 response.code() == HTTP_UNAUTHORIZED -> {
-                    if (!originatedFromForbidden) {
+                    if (!originatedFromForbidden && clearTokenOnUnauthorized) {
                         secretStore.remove(SecretStore.KEY_REDUMP_IMPORTER_TOKEN)
                     }
                     AuthCheckResult.RequiresReAuth
@@ -304,5 +396,7 @@ class RedumpAuthManager {
         const val CONFIG_KEY_REDUMP_IMPORTER = "redump_importer"
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_FORBIDDEN = 403
+        internal const val FAST_FAIL_LAN_CONNECT_TIMEOUT_SECONDS = 2L
+        internal const val ENDPOINT_CACHE_TTL_MS = 5 * 60 * 1_000L
     }
 }

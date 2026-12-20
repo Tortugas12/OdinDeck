@@ -117,6 +117,7 @@ fun OdinDeckAppHost(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     streamingServicesViewModel: StreamingServicesViewModel = hiltViewModel(),
     jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel = hiltViewModel(),
+    jellyfinDownloadsViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel = hiltViewModel(),
     redumpImporterViewModel: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel = hiltViewModel(),
 ) {
     val preferencesLoaded by settingsViewModel.preferencesLoaded.collectAsStateWithLifecycle()
@@ -144,6 +145,7 @@ fun OdinDeckAppHost(
             settingsViewModel = settingsViewModel,
             streamingServicesViewModel = streamingServicesViewModel,
             jellyfinViewModel = jellyfinViewModel,
+            jellyfinDownloadsViewModel = jellyfinDownloadsViewModel,
             redumpImporterViewModel = redumpImporterViewModel,
         )
     val couchModeActive by
@@ -181,7 +183,7 @@ private fun OdinDeckLoadedHost(
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
     val navStateStore = deps.launcherViewModel.companionRuntime.navStateStore
     var navState by rememberSaveable(stateSaver = ConsoleNavStateSaver) {
-        val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds)
+        val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds, prefs.hasAnyJellyfinLocalFolder())
         mutableStateOf(navStateStore.resolveOrInit { ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs) })
     }
     var modalState by remember { mutableStateOf(HostModalState()) }
@@ -327,7 +329,8 @@ private fun OdinDeckShell(
                     ),
         ) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
-            Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(state.modalState.hasAnyOpen, setters.onMainStageFocusChanged)) {
+            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
+            Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
                 if (navState.isHudVisible) {
                     ShellHudBar(navState, state, deps, cb, spatial3dActive)
                 }
@@ -418,6 +421,7 @@ private fun HostJellyfinPlayerOverlay(
                     gamepadActions = gamepadActions,
                     onLaunchIntent = deps.onLaunchIntent,
                     onDismiss = jfVm::clearPlayback,
+                    downloadsViewModel = deps.jellyfinDownloadsViewModel,
                 )
             }
         }
@@ -464,6 +468,7 @@ private fun ShellHintBar(
                 filterEditingFieldKey = state.filterEditingFieldKey,
                 hasDownloads = state.hasDownloadTasks,
                 hasRedumpImporter = state.isRedumpImporterConfigured,
+                hasJellyfinDownloads = state.hasJellyfinDownloads,
             )
         GamepadHintBar(
             swapNintendoButtons = state.swapNintendoButtons,

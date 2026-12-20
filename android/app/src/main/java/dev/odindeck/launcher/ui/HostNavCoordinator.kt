@@ -87,6 +87,7 @@ internal data class ShellUiState(
     val effectiveGridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     val hasDownloadTasks: Boolean = false,
     val isRedumpImporterConfigured: Boolean = false,
+    val hasJellyfinDownloads: Boolean = false,
 )
 
 internal object HostNavCoordinator {
@@ -189,6 +190,11 @@ internal object HostNavCoordinator {
             modal.activeDrawer != null -> modal.clearDrawers()
             else -> HostModalState()
         }
+
+    fun shouldClearMediaDetailOnDismiss(
+        previous: HostModalState,
+        updated: HostModalState,
+    ): Boolean = previous.hasMediaDetailOpen && !updated.hasMediaDetailOpen
 
     fun toggleAppDrawerModal(modal: HostModalState): HostModalState =
         if (modal.activeDrawer == ActiveDrawer.APPS) {

@@ -157,11 +157,14 @@ object PluginRegistry {
         return defaults
     }
 
-    fun visibleTabs(enabledPluginIds: Set<String>): List<ConsoleTab> =
+    fun visibleTabs(
+        enabledPluginIds: Set<String>,
+        hasLocalMediaFolder: Boolean = false,
+    ): List<ConsoleTab> =
         ConsoleTab.entries.filter { tab ->
             when (tab) {
                 ConsoleTab.STREAMING -> PluginId.STREAMING_HUB in enabledPluginIds
-                ConsoleTab.MEDIA -> PluginId.JELLYFIN in enabledPluginIds
+                ConsoleTab.MEDIA -> PluginId.JELLYFIN in enabledPluginIds || hasLocalMediaFolder
                 ConsoleTab.BIOS -> false
                 ConsoleTab.HOME,
                 ConsoleTab.ALL_GAMES,

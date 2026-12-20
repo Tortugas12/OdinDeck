@@ -56,6 +56,7 @@ internal data class HostDeps(
     val settingsViewModel: SettingsViewModel,
     val streamingServicesViewModel: StreamingServicesViewModel,
     val jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel? = null,
+    val jellyfinDownloadsViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel? = null,
     val redumpImporterViewModel: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel? = null,
 ) {
     fun launchOrDownload(
@@ -119,6 +120,7 @@ internal fun resolveHintBarLayout(
     filterEditingFieldKey: String?,
     hasDownloads: Boolean = false,
     hasRedumpImporter: Boolean = false,
+    hasJellyfinDownloads: Boolean = false,
 ): GamepadHintBarLayout =
     when {
         navState.isSettingsOpen -> resolveSettingsHintBarLayout(settingsFocusState)
@@ -170,7 +172,7 @@ internal fun resolveHintBarLayout(
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS) ->
-            resolveDownloadsHintBarLayout(navState.currentDestination, hasDownloads, hasRedumpImporter)
+            resolveDownloadsHintBarLayout(navState, hasDownloads, hasRedumpImporter, hasJellyfinDownloads)
         navState.supportsFilterBar -> resolveFilterableHintBarLayout(navState)
         else ->
             GamepadHintBarLayout(
@@ -185,14 +187,26 @@ internal fun resolveHintBarLayout(
     }
 
 private fun resolveDownloadsHintBarLayout(
-    destination: TabDestination,
+    navState: ConsoleNavState,
     hasDownloads: Boolean,
     hasRedumpImporter: Boolean,
+    hasJellyfinDownloads: Boolean,
 ): GamepadHintBarLayout =
     GamepadHintBarLayout(
         leftPinned = listOf(HintBarAnchors.tabNav),
-        contextual = if (hasDownloads || hasRedumpImporter) listOf(GamepadHint("CONFIRM", "Select")) else emptyList(),
-        rightPinned = HintBarAnchors.globalRightFor(destination),
+        contextual =
+            buildList {
+                if (hasDownloads || hasRedumpImporter || hasJellyfinDownloads) {
+                    add(GamepadHint("CONFIRM", "Select"))
+                }
+                if (navState.isDownloadsBrowseActive) {
+                    if (navState.showFilterBar) {
+                        add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
+                    }
+                    add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+                }
+            },
+        rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
     )
 
 private fun resolveSettingsHintBarLayout(settingsFocusState: SettingsFocusState): GamepadHintBarLayout =
@@ -246,7 +260,16 @@ internal fun resolveHintsForState(
     filterEditingFieldKey: String?,
     hasDownloads: Boolean = false,
     hasRedumpImporter: Boolean = false,
-): List<GamepadHint> = resolveHintBarLayout(navState, settingsFocusState, filterEditingFieldKey, hasDownloads, hasRedumpImporter).allHints
+    hasJellyfinDownloads: Boolean = false,
+): List<GamepadHint> =
+    resolveHintBarLayout(
+        navState,
+        settingsFocusState,
+        filterEditingFieldKey,
+        hasDownloads,
+        hasRedumpImporter,
+        hasJellyfinDownloads,
+    ).allHints
 
 @Composable
 internal fun ConsoleSnackbarOverlay(
@@ -413,8 +436,12 @@ internal fun buildHostSettingsActions(
             }
         },
         onRefreshDisplays = companion.orchestrator::refreshDisplays,
-        onConnectJellyfin = { url, user, pass, trust -> deps.jellyfinViewModel?.connectWithPassword(url, user, pass, trust) },
-        onStartJellyfinQuickConnect = { url, trust -> deps.jellyfinViewModel?.startQuickConnect(url, trust) },
+        onConnectJellyfin = { url, user, pass, trust, tsUrl, mode ->
+            deps.jellyfinViewModel?.connectWithPassword(url, user, pass, trust, tsUrl, mode)
+        },
+        onStartJellyfinQuickConnect = { url, trust, tsUrl, mode ->
+            deps.jellyfinViewModel?.startQuickConnect(url, trust, tsUrl, mode)
+        },
         onCancelJellyfinQuickConnect = { deps.jellyfinViewModel?.cancelQuickConnect() },
         onTestJellyfin = { deps.jellyfinViewModel?.testConnection() },
         onDisconnectJellyfin = { deps.jellyfinViewModel?.disconnect() },

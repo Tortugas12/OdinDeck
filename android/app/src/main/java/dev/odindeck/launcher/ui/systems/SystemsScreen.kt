@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -63,6 +64,7 @@ import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.library.resolveLibraryLayoutScrollKey
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 
 private const val SYSTEMS_SCREEN_KEY = "tab:SYSTEMS"
@@ -95,58 +97,35 @@ fun SystemsScreen(
         onDismissExternalEdit()
     }
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-    ) {
-        ConsoleTabHeader(
-            title = "Systems",
-            subtitle = "${platforms.size} platforms • Press X or long-press a system for favorite, icon & artwork options",
-            trailingContent = {
-                ConsoleHeaderIconButton(
-                    icon = Icons.Rounded.Sync,
-                    contentDescription = "Sync Libraries",
-                    onClick = onSyncNow,
-                )
-            },
-        )
-        Spacer(Modifier.height(8.dp))
-
-        if (platforms.isEmpty()) {
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.SportsEsports,
-                title = "No Systems Detected",
-                message = "Connect RomM or select a Base ROM Folder via Android SAF in Settings to populate your console systems.",
-                primaryActionLabel = "Sync Libraries",
-                onPrimaryAction = onSyncNow,
-                secondaryActionLabel = if (onOpenSettings != null) "Open Settings" else null,
-                onSecondaryAction = onOpenSettings,
+    val headerContent: @Composable () -> Unit = {
+        Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
+            ConsoleTabHeader(
+                title = "Systems",
+                subtitle = "${platforms.size} platforms • Press X or long-press a system for favorite, icon & artwork options",
+                trailingContent = {
+                    ConsoleHeaderIconButton(
+                        icon = Icons.Rounded.Sync,
+                        contentDescription = "Sync Libraries",
+                        onClick = onSyncNow,
+                    )
+                },
             )
-        } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
-            SystemsSingleRowCarousel(
-                platforms = platforms,
-                onOpenPlatform = onOpenPlatform,
-                onFocusPlatform = onFocusPlatform,
-                onEditPlatform = openEdit,
-            )
-        } else {
-            SystemsGrid(
-                platforms = platforms,
-                gridColumns =
-                    resolveEffectiveGridColumns(
-                        gridColumns,
-                        isSystemsScreen = true,
-                        isCompactPortrait = rememberIsCompactPortrait(),
-                    ),
-                onOpenPlatform = onOpenPlatform,
-                onFocusPlatform = onFocusPlatform,
-                onEditPlatform = openEdit,
-            )
+            Spacer(Modifier.height(8.dp))
         }
     }
+
+    SystemsBodyContent(
+        platforms = platforms,
+        gridColumns = gridColumns,
+        libraryLayoutMode = libraryLayoutMode,
+        onOpenPlatform = onOpenPlatform,
+        onFocusPlatform = onFocusPlatform,
+        onEditPlatform = openEdit,
+        onSyncNow = onSyncNow,
+        onOpenSettings = onOpenSettings,
+        headerContent = headerContent,
+        modifier = modifier,
+    )
 
     if (onRequestEditPlatform == null) {
         activeEditingPlatform?.let { target ->
@@ -175,24 +154,93 @@ fun SystemsScreen(
 }
 
 @Composable
+private fun SystemsBodyContent(
+    platforms: List<PlatformItem>,
+    gridColumns: Int,
+    libraryLayoutMode: String,
+    onOpenPlatform: (PlatformItem) -> Unit,
+    onFocusPlatform: (PlatformItem?) -> Unit,
+    onEditPlatform: (PlatformItem) -> Unit,
+    onSyncNow: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    headerContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (platforms.isEmpty()) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        ) {
+            headerContent()
+            ConsoleEmptyStateCard(
+                icon = Icons.Rounded.SportsEsports,
+                title = "No Systems Detected",
+                message = "Connect RomM or select a Base ROM Folder via Android SAF in Settings to populate your console systems.",
+                primaryActionLabel = "Sync Libraries",
+                onPrimaryAction = onSyncNow,
+                secondaryActionLabel = if (onOpenSettings != null) "Open Settings" else null,
+                onSecondaryAction = onOpenSettings,
+            )
+        }
+    } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        ) {
+            headerContent()
+            SystemsSingleRowCarousel(
+                platforms = platforms,
+                onOpenPlatform = onOpenPlatform,
+                onFocusPlatform = onFocusPlatform,
+                onEditPlatform = onEditPlatform,
+            )
+        }
+    } else {
+        SystemsGrid(
+            platforms = platforms,
+            gridColumns =
+                resolveEffectiveGridColumns(
+                    gridColumns,
+                    isSystemsScreen = true,
+                    isCompactPortrait = rememberIsCompactPortrait(),
+                ),
+            onOpenPlatform = onOpenPlatform,
+            onFocusPlatform = onFocusPlatform,
+            onEditPlatform = onEditPlatform,
+            headerContent = headerContent,
+            modifier = modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        )
+    }
+}
+
+@Composable
 private fun SystemsGrid(
     platforms: List<PlatformItem>,
     gridColumns: Int,
     onOpenPlatform: (PlatformItem) -> Unit,
     onFocusPlatform: (PlatformItem?) -> Unit,
     onEditPlatform: (PlatformItem) -> Unit,
+    headerContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
-    val saved = remember { focusMemory.get(SYSTEMS_SCREEN_KEY) }
+    val scrollKey = resolveLibraryLayoutScrollKey(SYSTEMS_SCREEN_KEY, isSingleRow = false)
+    val saved = remember(scrollKey) { focusMemory.get(scrollKey) }
     val gridState =
         rememberLazyGridState(
             initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
             initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
         )
-    DisposableEffect(gridState) {
+    DisposableEffect(scrollKey, gridState) {
         onDispose {
             focusMemory.recordScroll(
-                SYSTEMS_SCREEN_KEY,
+                scrollKey,
                 gridState.firstVisibleItemIndex,
                 gridState.firstVisibleItemScrollOffset,
             )
@@ -210,8 +258,11 @@ private fun SystemsGrid(
         contentPadding = ConsoleScreenChrome.GridContentPadding,
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     ) {
+        item(key = "systems_header", span = { GridItemSpan(maxLineSpan) }) {
+            headerContent()
+        }
         itemsIndexed(platforms, key = { _, p -> p.id }) { index, platform ->
             SystemIconTile(
                 platform = platform,
@@ -236,16 +287,17 @@ private fun SystemsSingleRowCarousel(
     onEditPlatform: (PlatformItem) -> Unit,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
-    val saved = remember { focusMemory.get(SYSTEMS_SCREEN_KEY) }
+    val scrollKey = resolveLibraryLayoutScrollKey(SYSTEMS_SCREEN_KEY, isSingleRow = true)
+    val saved = remember(scrollKey) { focusMemory.get(scrollKey) }
     val rowState =
         rememberLazyListState(
             initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
             initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
         )
-    DisposableEffect(rowState) {
+    DisposableEffect(scrollKey, rowState) {
         onDispose {
             focusMemory.recordScroll(
-                SYSTEMS_SCREEN_KEY,
+                scrollKey,
                 rowState.firstVisibleItemIndex,
                 rowState.firstVisibleItemScrollOffset,
             )

@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterList
@@ -86,13 +89,123 @@ fun SystemLibraryScreen(
     val subtitleSuffix = if (platform == null) " • RomM, Local & Streaming" else ""
     val subtitle = "$installedCount installed • ${games.size} shown$subtitleSuffix"
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-    ) {
+    val headerContent: @Composable () -> Unit = {
+        LibraryHeaderBlock(
+            platform = platform,
+            subtitle = subtitle,
+            showBackButton = showBackButton,
+            showFilterBar = showFilterBar,
+            filter = filter,
+            collections = collections,
+            activeFilterEditingFieldKey = activeFilterEditingFieldKey,
+            isActiveLayer = isActiveLayer,
+            callbacks =
+                LibraryHeaderCallbacks(
+                    onBack = onBack,
+                    onToggleFavoritePlatform = onToggleFavoritePlatform,
+                    onWakePc = onWakePc,
+                    onScrapeSystemArtwork = onScrapeSystemArtwork,
+                    onToggleFilterBar = onToggleFilterBar,
+                    onSyncNow = onSyncNow,
+                    onFilterChange = onFilterChange,
+                    onManageCollections = onManageCollections,
+                    onFilterEditingFieldChange = onFilterEditingFieldChange,
+                ),
+        )
+    }
+
+    if (games.isEmpty()) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        ) {
+            headerContent()
+            Box(modifier = Modifier.blockFocusEntry(showFilterBar)) {
+                LibraryEmptyState(
+                    platform = platform,
+                    filter = filter,
+                    showFilterBar = showFilterBar,
+                    onFilterChange = onFilterChange,
+                    onSyncNow = onSyncNow,
+                )
+            }
+        }
+    } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        ) {
+            headerContent()
+            Box(modifier = Modifier.blockFocusEntry(showFilterBar)) {
+                LibrarySingleRowCarousel(
+                    screenKey = screenKey,
+                    games = games,
+                    showFilterBar = showFilterBar,
+                    isActiveLayer = isActiveLayer,
+                    extraRestoreEpoch = filterCloseEpoch,
+                    onOpenGame = onOpenGame,
+                    onFocusGame = onFocusGame,
+                    onOpenQuickActions = onOpenQuickActions,
+                )
+            }
+        }
+    } else {
+        LibraryGamesGrid(
+            screenKey = screenKey,
+            games = games,
+            gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
+            showFilterBar = showFilterBar,
+            isActiveLayer = isActiveLayer,
+            extraRestoreEpoch = filterCloseEpoch,
+            onOpenGame = onOpenGame,
+            onFocusGame = onFocusGame,
+            onOpenQuickActions = onOpenQuickActions,
+            headerContent = headerContent,
+            modifier = modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        )
+    }
+}
+
+private data class LibraryHeaderCallbacks(
+    val onBack: () -> Unit,
+    val onToggleFavoritePlatform: (() -> Unit)?,
+    val onWakePc: (() -> Unit)?,
+    val onScrapeSystemArtwork: (() -> Unit)?,
+    val onToggleFilterBar: () -> Unit,
+    val onSyncNow: () -> Unit,
+    val onFilterChange: (FilterState) -> Unit,
+    val onManageCollections: (() -> Unit)?,
+    val onFilterEditingFieldChange: ((String?) -> Unit)?,
+)
+
+@Composable
+private fun LibraryHeaderBlock(
+    platform: PlatformItem?,
+    subtitle: String,
+    showBackButton: Boolean,
+    showFilterBar: Boolean,
+    filter: FilterState,
+    collections: List<GameCollection>,
+    activeFilterEditingFieldKey: String?,
+    isActiveLayer: Boolean,
+    callbacks: LibraryHeaderCallbacks,
+) {
+    val onBack = callbacks.onBack
+    val onToggleFavoritePlatform = callbacks.onToggleFavoritePlatform
+    val onWakePc = callbacks.onWakePc
+    val onScrapeSystemArtwork = callbacks.onScrapeSystemArtwork
+    val onToggleFilterBar = callbacks.onToggleFilterBar
+    val onSyncNow = callbacks.onSyncNow
+    val onFilterChange = callbacks.onFilterChange
+    val onManageCollections = callbacks.onManageCollections
+    val onFilterEditingFieldChange = callbacks.onFilterEditingFieldChange
+    Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
         ConsoleTabHeader(
             title = platform?.name ?: "All Games",
             subtitle = subtitle,
@@ -113,7 +226,6 @@ fun SystemLibraryScreen(
                 )
             },
         )
-
         LibraryFilterSection(
             showFilterBar = showFilterBar,
             filter = filter,
@@ -125,44 +237,7 @@ fun SystemLibraryScreen(
             onManageCollections = onManageCollections,
             onFilterEditingFieldChange = onFilterEditingFieldChange,
         )
-
         Spacer(Modifier.height(8.dp))
-
-        Box(modifier = Modifier.weight(1f).blockFocusEntry(showFilterBar)) {
-            if (games.isEmpty()) {
-                LibraryEmptyState(
-                    platform = platform,
-                    filter = filter,
-                    showFilterBar = showFilterBar,
-                    onFilterChange = onFilterChange,
-                    onSyncNow = onSyncNow,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
-                LibrarySingleRowCarousel(
-                    screenKey = screenKey,
-                    games = games,
-                    showFilterBar = showFilterBar,
-                    isActiveLayer = isActiveLayer,
-                    extraRestoreEpoch = filterCloseEpoch,
-                    onOpenGame = onOpenGame,
-                    onFocusGame = onFocusGame,
-                    onOpenQuickActions = onOpenQuickActions,
-                )
-            } else {
-                LibraryGamesGrid(
-                    screenKey = screenKey,
-                    games = games,
-                    gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
-                    showFilterBar = showFilterBar,
-                    isActiveLayer = isActiveLayer,
-                    extraRestoreEpoch = filterCloseEpoch,
-                    onOpenGame = onOpenGame,
-                    onFocusGame = onFocusGame,
-                    onOpenQuickActions = onOpenQuickActions,
-                )
-            }
-        }
     }
 }
 
@@ -283,6 +358,11 @@ private fun LibraryHeaderActions(
     )
 }
 
+internal fun resolveLibraryLayoutScrollKey(
+    screenKey: String,
+    isSingleRow: Boolean,
+): String = if (isSingleRow) "$screenKey:single_row" else "$screenKey:grid"
+
 internal fun resolveVisibleFocusTargetIndex(
     preferredIndex: Int,
     visibleIndices: List<Int>,
@@ -308,19 +388,22 @@ private fun LibraryGamesGrid(
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
     onOpenQuickActions: ((GameItem) -> Unit)?,
+    headerContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
-    val saved = remember(screenKey) { focusMemory.get(screenKey) }
+    val scrollKey = resolveLibraryLayoutScrollKey(screenKey, isSingleRow = false)
+    val saved = remember(scrollKey) { focusMemory.get(scrollKey) }
     val gridState =
         rememberLazyGridState(
             initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
             initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
         )
-    DisposableEffect(screenKey, gridState) {
+    DisposableEffect(scrollKey, gridState) {
         onDispose {
             focusMemory.recordScroll(
-                screenKey,
+                scrollKey,
                 gridState.firstVisibleItemIndex,
                 gridState.firstVisibleItemScrollOffset,
             )
@@ -331,11 +414,12 @@ private fun LibraryGamesGrid(
         remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
             focusMemory.resolveTargetIndex(screenKey, gameIds)
         }
+    val headerOffset = 1
     val targetIndex =
         resolveVisibleFocusTargetIndex(
             preferredIndex = preferredIndex,
-            visibleIndices = gridState.layoutInfo.visibleItemsInfo.map { it.index },
-            firstVisibleIndex = gridState.firstVisibleItemIndex,
+            visibleIndices = gridState.layoutInfo.visibleItemsInfo.mapNotNull { (it.index - headerOffset).takeIf { i -> i >= 0 } },
+            firstVisibleIndex = (gridState.firstVisibleItemIndex - headerOffset).coerceAtLeast(0),
             itemCount = games.size,
         )
     val initialFocus = remember(screenKey) { FocusRequester() }
@@ -352,8 +436,11 @@ private fun LibraryGamesGrid(
         contentPadding = ConsoleScreenChrome.GridContentPadding,
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     ) {
+        item(key = "library_header", span = { GridItemSpan(maxLineSpan) }) {
+            headerContent()
+        }
         itemsIndexed(games, key = { _, g -> g.id }, contentType = { _, _ -> "game_tile" }) { index, game ->
             SquareGameTile(
                 game = game,
@@ -383,16 +470,17 @@ private fun LibrarySingleRowCarousel(
 ) {
     val focusMemory = LocalFocusMemoryStore.current
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
-    val saved = remember(screenKey) { focusMemory.get(screenKey) }
+    val scrollKey = resolveLibraryLayoutScrollKey(screenKey, isSingleRow = true)
+    val saved = remember(scrollKey) { focusMemory.get(scrollKey) }
     val rowState =
         rememberLazyListState(
             initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
             initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
         )
-    DisposableEffect(screenKey, rowState) {
+    DisposableEffect(scrollKey, rowState) {
         onDispose {
             focusMemory.recordScroll(
-                screenKey,
+                scrollKey,
                 rowState.firstVisibleItemIndex,
                 rowState.firstVisibleItemScrollOffset,
             )

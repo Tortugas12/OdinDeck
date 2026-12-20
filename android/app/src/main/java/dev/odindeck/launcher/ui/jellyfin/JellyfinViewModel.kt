@@ -10,6 +10,7 @@ import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.db.ServerConfigEntity
 import dev.odindeck.launcher.data.jellyfin.JellyfinAuthManager
+import dev.odindeck.launcher.data.jellyfin.JellyfinExtraConfig
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaType
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
@@ -33,6 +34,8 @@ import javax.inject.Inject
 data class JellyfinConnectionUiState(
     val isConnected: Boolean = false,
     val baseUrl: String = "",
+    val tailscaleUrl: String = "",
+    val connectionMode: String = JellyfinExtraConfig.CONNECTION_MODE_AUTO,
     val username: String = "",
     val serverName: String = "",
     val trustSelfSigned: Boolean = false,
@@ -103,11 +106,14 @@ class JellyfinViewModel(
         val extra = authManager.parseExtraConfig(config)
         val hasToken = !authManager.getStoredToken().isNullOrBlank()
         val hasUser = !authManager.getStoredUserId().isNullOrBlank() || extra.userId.isNotBlank()
-        val connected = config != null && config.isEnabled && config.baseUrl.isNotBlank() && hasToken && hasUser
+        val hasEndpoint = config != null && (config.baseUrl.isNotBlank() || extra.tailscaleUrl.isNotBlank())
+        val connected = config != null && config.isEnabled && hasEndpoint && hasToken && hasUser
         _connectionState.update { current ->
             current.copy(
                 isConnected = connected,
                 baseUrl = config?.baseUrl.orEmpty(),
+                tailscaleUrl = extra.tailscaleUrl,
+                connectionMode = JellyfinExtraConfig.normalizeConnectionMode(extra.connectionMode),
                 username = config?.username.orEmpty(),
                 serverName = extra.serverName,
                 trustSelfSigned = config?.trustSelfSignedCerts ?: false,
@@ -123,18 +129,34 @@ class JellyfinViewModel(
         username: String,
         password: String,
         trustSelfSigned: Boolean = false,
+        tailscaleUrl: String = "",
+        connectionMode: String = JellyfinExtraConfig.CONNECTION_MODE_AUTO,
     ) {
-        if (rawUrl.isBlank() || username.isBlank()) {
-            _connectionState.update { it.copy(errorMessage = "Enter both server URL and username.") }
+        if ((rawUrl.isBlank() && tailscaleUrl.isBlank()) || username.isBlank()) {
+            _connectionState.update { it.copy(errorMessage = "Enter a LAN or Tailscale URL and username.") }
             return
         }
+        val mode = JellyfinExtraConfig.normalizeConnectionMode(connectionMode)
+        val cleanLan = rawUrl.trim().trimEnd('/')
+        val cleanTs = tailscaleUrl.trim().trimEnd('/')
         cancelQuickConnect()
         viewModelScope.launch(ioDispatcher) {
             _connectionState.update { it.copy(isBusy = true, errorMessage = null, statusMessage = "Probing server...") }
-            val probeInfo = authManager.probeServer(rawUrl, trustSelfSigned).getOrNull()
-            val resolvedUrl = probeInfo?.baseUrl ?: rawUrl.trim().trimEnd('/')
+            val probeInfo = authManager.probeServer(cleanLan, trustSelfSigned, cleanTs, mode).getOrNull()
+            val fallback = authManager.resolveCandidateBaseUrls(cleanLan, cleanTs, mode).firstOrNull().orEmpty()
+            val resolvedUrl = probeInfo?.baseUrl ?: fallback
             val serverName = probeInfo?.info?.serverName.orEmpty()
-            val authResult = authManager.authenticateByName(resolvedUrl, username, password, trustSelfSigned, serverName)
+            val authResult =
+                authManager.authenticateByName(
+                    baseUrl = resolvedUrl,
+                    username = username,
+                    password = password,
+                    trustSelfSigned = trustSelfSigned,
+                    serverName = serverName,
+                    lanUrl = cleanLan,
+                    tailscaleUrl = cleanTs,
+                    connectionMode = mode,
+                )
             handleAuthResult(authResult)
         }
     }
@@ -142,17 +164,23 @@ class JellyfinViewModel(
     fun startQuickConnect(
         rawUrl: String,
         trustSelfSigned: Boolean = false,
+        tailscaleUrl: String = "",
+        connectionMode: String = JellyfinExtraConfig.CONNECTION_MODE_AUTO,
     ) {
-        if (rawUrl.isBlank()) {
-            _connectionState.update { it.copy(errorMessage = "Enter your Jellyfin server URL first.") }
+        if (rawUrl.isBlank() && tailscaleUrl.isBlank()) {
+            _connectionState.update { it.copy(errorMessage = "Enter your Jellyfin LAN or Tailscale URL first.") }
             return
         }
+        val mode = JellyfinExtraConfig.normalizeConnectionMode(connectionMode)
+        val cleanLan = rawUrl.trim().trimEnd('/')
+        val cleanTs = tailscaleUrl.trim().trimEnd('/')
         cancelQuickConnect()
         quickConnectJob =
             viewModelScope.launch(ioDispatcher) {
                 _connectionState.update { it.copy(isBusy = true, errorMessage = null, statusMessage = "Starting Quick Connect...") }
-                val probeInfo = authManager.probeServer(rawUrl, trustSelfSigned).getOrNull()
-                val resolvedUrl = probeInfo?.baseUrl ?: rawUrl.trim().trimEnd('/')
+                val probeInfo = authManager.probeServer(cleanLan, trustSelfSigned, cleanTs, mode).getOrNull()
+                val fallback = authManager.resolveCandidateBaseUrls(cleanLan, cleanTs, mode).firstOrNull().orEmpty()
+                val resolvedUrl = probeInfo?.baseUrl ?: fallback
                 val serverName = probeInfo?.info?.serverName.orEmpty()
                 val init = authManager.initiateQuickConnect(resolvedUrl, trustSelfSigned)
                 init.onFailure { err ->
@@ -168,7 +196,7 @@ class JellyfinViewModel(
                         statusMessage = "Enter code ${state.code} in Jellyfin -> Quick Connect.",
                     )
                 }
-                pollQuickConnectLoop(resolvedUrl, state.secret, trustSelfSigned, serverName)
+                pollQuickConnectLoop(resolvedUrl, state.secret, trustSelfSigned, serverName, cleanLan, cleanTs, mode)
             }
     }
 
@@ -177,13 +205,25 @@ class JellyfinViewModel(
         secret: String,
         trustSelfSigned: Boolean,
         serverName: String,
+        lanUrl: String,
+        tailscaleUrl: String,
+        connectionMode: String,
     ) {
         repeat(QUICK_CONNECT_MAX_POLLS) {
             delay(QUICK_CONNECT_POLL_MS)
             val poll = authManager.pollQuickConnect(baseUrl, secret, trustSelfSigned).getOrNull()
             if (poll?.authenticated == true) {
                 _connectionState.update { it.copy(isBusy = true, statusMessage = "Completing Quick Connect...") }
-                val auth = authManager.authenticateWithQuickConnect(baseUrl, secret, trustSelfSigned, serverName)
+                val auth =
+                    authManager.authenticateWithQuickConnect(
+                        baseUrl = baseUrl,
+                        secret = secret,
+                        trustSelfSigned = trustSelfSigned,
+                        serverName = serverName,
+                        lanUrl = lanUrl,
+                        tailscaleUrl = tailscaleUrl,
+                        connectionMode = connectionMode,
+                    )
                 handleAuthResult(auth)
                 return
             }
@@ -207,6 +247,8 @@ class JellyfinViewModel(
                     it.copy(
                         isConnected = true,
                         baseUrl = session.baseUrl,
+                        tailscaleUrl = session.tailscaleUrl,
+                        connectionMode = session.connectionMode,
                         username = session.username,
                         serverName = session.serverName,
                         trustSelfSigned = session.trustSelfSignedCerts,

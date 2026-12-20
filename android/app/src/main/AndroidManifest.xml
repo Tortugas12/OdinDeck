@@ -113,6 +113,16 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Android 15 User-Initiated Data Transfer (UIDT) Jellyfin Offline Media Downloader -->
+        <service
+            android:name=".data.jellyfin.offline.JellyfinDownloadJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name=".data.jellyfin.offline.JellyfinDownloadActionReceiver"
+            android:exported="false" />
+
         <!-- Companion & Quick Console MediaSession discovery without requesting AudioFocus -->
         <service
             android:name=".core.media.OdinDeckMediaNotificationListener"

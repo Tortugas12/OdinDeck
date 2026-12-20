@@ -114,6 +114,9 @@ internal fun rememberHostCallbacks(
                             xrSession::clearPrompt,
                             cur.modalState,
                         )
+                    if (HostNavCoordinator.shouldClearMediaDetailOnDismiss(cur.modalState, overlay)) {
+                        deps.jellyfinViewModel?.selectMediaItem(null)
+                    }
                     setters.onModalChanged(overlay)
                 }
                 val backFx = { feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
@@ -247,6 +250,14 @@ internal fun collectShellUiState(
                     }
                 }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
         }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
+    ConnectionTestBannerEffects(deps)
+    val hasJellyfinDownloads by
+        remember(deps.jellyfinDownloadsViewModel) {
+            deps.jellyfinDownloadsViewModel
+                ?.uiState
+                ?.map { it.hasAnyDownloadsOrLocalFolder }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
@@ -261,12 +272,23 @@ internal fun collectShellUiState(
         settingsFocusState,
         filterEditingFieldKey,
         tailscaleStatus.isConnected,
-        remember(prefs.enabledPluginIds) { PluginRegistry.visibleTabs(prefs.enabledPluginIds) },
+        remember(
+            prefs.enabledPluginIds,
+            prefs.jellyfinLocalFolderUri,
+            prefs.jellyfinMoviesFolderUri,
+            prefs.jellyfinTvFolderUri,
+        ) {
+            PluginRegistry.visibleTabs(
+                enabledPluginIds = prefs.enabledPluginIds,
+                hasLocalMediaFolder = prefs.hasAnyJellyfinLocalFolder(),
+            )
+        },
         remember(prefs.enabledPluginIds) { PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds) },
         freeStorageBytes,
         prefs.gridColumns,
         hasDownloadTasks,
         isRedumpConfigured,
+        hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder(),
     )
 }
 
@@ -343,9 +365,11 @@ internal fun OdinDeckSideEffects(
         deps.settingsViewModel.emitBanner(null)
         deps.redumpImporterViewModel?.clearActionBanner()
     }
+    JellyfinPendingSyncEffect(deps)
     LaunchedEffect(streams.resumeEvents) {
         streams.resumeEvents.collect { nowMs ->
             deps.streamingServicesViewModel.refresh()
+            flushJellyfinSyncIfConnected(deps)
             if (latestLastLaunchWasPcStream) {
                 latestCallbacks.onClearPcStreamLaunch()
                 deps.launcherViewModel.triggerUsbAnywhereUndoIfNeeded()
@@ -360,5 +384,79 @@ internal fun OdinDeckSideEffects(
     }
     LaunchedEffect(streams.gamepadActions) {
         streams.gamepadActions.collect { latestCallbacks.onGamepadAction(it) }
+    }
+}
+
+@Composable
+private fun JellyfinPendingSyncEffect(deps: HostDeps) {
+    LaunchedEffect(deps.jellyfinViewModel, deps.jellyfinDownloadsViewModel) {
+        val jfVm = deps.jellyfinViewModel ?: return@LaunchedEffect
+        val dlVm = deps.jellyfinDownloadsViewModel ?: return@LaunchedEffect
+        jfVm.connectionState
+            .map { it.isConnected }
+            .distinctUntilChanged()
+            .collect { connected ->
+                if (connected) {
+                    dlVm.flushPendingSyncToServer()
+                }
+            }
+    }
+}
+
+private fun flushJellyfinSyncIfConnected(deps: HostDeps) {
+    val isConnected =
+        deps.jellyfinViewModel
+            ?.connectionState
+            ?.value
+            ?.isConnected == true
+    if (isConnected) {
+        deps.jellyfinDownloadsViewModel?.flushPendingSyncToServer()
+    }
+}
+
+@Composable
+private fun ConnectionTestBannerEffects(deps: HostDeps) {
+    RedumpConnectionBannerEffect(deps)
+    JellyfinConnectionBannerEffect(deps)
+}
+
+@Composable
+private fun RedumpConnectionBannerEffect(deps: HostDeps) {
+    val redumpState by (deps.redumpImporterViewModel?.uiState?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
+    var wasTesting by remember { mutableStateOf(false) }
+    LaunchedEffect(redumpState?.isTestingConnection, redumpState?.connectionStatusMessage, redumpState?.isConnected) {
+        val st = redumpState ?: return@LaunchedEffect
+        val finished = wasTesting && !st.isTestingConnection
+        wasTesting = st.isTestingConnection
+        if (finished) {
+            val detail = st.connectionStatusMessage?.takeIf { it.isNotBlank() }
+            val msg =
+                if (st.isConnected) {
+                    detail ?: "Importer connected"
+                } else {
+                    detail?.let { "Importer connection failed: $it" } ?: "Importer connection failed"
+                }
+            deps.launcherViewModel.postBanner(msg, isError = !st.isConnected)
+        }
+    }
+}
+
+@Composable
+private fun JellyfinConnectionBannerEffect(deps: HostDeps) {
+    val jellyfinConn by (deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
+    var wasBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(jellyfinConn?.isBusy, jellyfinConn?.errorMessage, jellyfinConn?.statusMessage) {
+        val st = jellyfinConn ?: return@LaunchedEffect
+        val finished = wasBusy && !st.isBusy
+        wasBusy = st.isBusy
+        if (finished) {
+            val err = st.errorMessage?.takeIf { it.isNotBlank() }
+            val ok = st.statusMessage?.takeIf { it.isNotBlank() }
+            when {
+                err != null -> deps.launcherViewModel.postBanner(err, isError = true)
+                ok != null && !ok.startsWith("Testing") && !ok.startsWith("Connecting") ->
+                    deps.launcherViewModel.postBanner(ok, isError = false)
+            }
+        }
     }
 }

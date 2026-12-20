@@ -167,9 +167,12 @@ internal suspend fun acquireFocusWithRetry(
     focusRequester: FocusRequester,
     inputModeManager: InputModeManager,
     maxAttempts: Int = MAX_FOCUS_ATTACH_RETRIES,
+    isWindowFocused: () -> Boolean = { true },
 ): Boolean {
     repeat(maxAttempts) {
+        if (!isWindowFocused()) return false
         withFrameNanos { }
+        if (!isWindowFocused()) return false
         runCatching { inputModeManager.requestInputMode(InputMode.Keyboard) }
         val acquired = runCatching { focusRequester.requestFocus() }.getOrDefault(false)
         if (acquired) return true
@@ -224,7 +227,12 @@ fun RequestInitialFocus(
         if (!shouldAttemptFocusAcquire(acquiredForEpoch, effectiveEpoch, enabled, effectiveWindowFocused)) {
             return@LaunchedEffect
         }
-        if (acquireFocusWithRetry(focusRequester, inputModeManager)) {
+        if (acquireFocusWithRetry(
+                focusRequester = focusRequester,
+                inputModeManager = inputModeManager,
+                isWindowFocused = { windowInfo.isWindowFocused || isExternalPresentation },
+            )
+        ) {
             acquiredForEpoch = effectiveEpoch
         }
     }

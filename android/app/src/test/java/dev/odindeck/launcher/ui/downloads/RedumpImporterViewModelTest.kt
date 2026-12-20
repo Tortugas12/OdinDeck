@@ -29,22 +29,18 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RedumpImporterViewModelTest {
     @Test
-    fun `resolveVisibleDownloadsSubTabs hides sub-tabs when unconfigured and gates Trash on permission`() {
+    fun `resolveVisibleDownloadsSubTabs hides sub-tabs when unconfigured and omits Trash`() {
         assertEquals(
-            listOf(DownloadsSubTab.ROMM),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = false, canViewTrash = true),
+            listOf(DownloadsSubTab.DEVICE),
+            resolveVisibleDownloadsSubTabs(isRedumpConfigured = false),
         )
         assertEquals(
-            listOf(DownloadsSubTab.ROMM, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true, canViewTrash = false),
+            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
+            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true),
         )
         assertEquals(
-            listOf(DownloadsSubTab.ROMM, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE, DownloadsSubTab.TRASH),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true, canViewTrash = true),
-        )
-        assertEquals(
-            DownloadsSubTab.ROMM,
-            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.TRASH, listOf(DownloadsSubTab.ROMM, DownloadsSubTab.BROWSE)),
+            DownloadsSubTab.DEVICE,
+            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.BROWSE)),
         )
     }
 
@@ -170,7 +166,7 @@ class RedumpImporterViewModelTest {
             assertTrue(state.permissions.canViewTrash)
             assertTrue(state.permissions.canEmptyTrash)
             assertEquals(listOf("gc", "ps2"), state.availableSystems)
-            assertEquals(4, state.visibleSubTabs.size)
+            assertEquals(3, state.visibleSubTabs.size)
         }
 
     @Test
@@ -239,7 +235,7 @@ class RedumpImporterViewModelTest {
             advanceUntilIdle()
             assertFalse(vm.uiState.value.isConfigured)
             assertFalse(vm.uiState.value.permissions.canViewTrash)
-            assertEquals(listOf(DownloadsSubTab.ROMM), vm.uiState.value.visibleSubTabs)
+            assertEquals(listOf(DownloadsSubTab.DEVICE), vm.uiState.value.visibleSubTabs)
             assertNull(vm.uiState.value.actionError)
         }
 }

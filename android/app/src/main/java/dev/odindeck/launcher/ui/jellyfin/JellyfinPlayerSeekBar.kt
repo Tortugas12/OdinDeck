@@ -137,9 +137,11 @@ internal fun resolveHiddenHudKeyAction(
     return when (keyCode) {
         KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
             if (repeatCount == 0) DirectSeekKeyAction.TOGGLE_PLAY_PAUSE else DirectSeekKeyAction.PASS_THROUGH
-        KeyEvent.KEYCODE_DPAD_LEFT -> DirectSeekKeyAction.SEEK_BACK
-        KeyEvent.KEYCODE_DPAD_RIGHT -> DirectSeekKeyAction.SEEK_FORWARD
-        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        ->
             if (repeatCount == 0) DirectSeekKeyAction.SHOW_HUD else DirectSeekKeyAction.PASS_THROUGH
         else -> DirectSeekKeyAction.PASS_THROUGH
     }

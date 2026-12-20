@@ -91,8 +91,8 @@ import kotlinx.coroutines.launch
 private const val HOME_SCREEN_KEY = "tab:HOME"
 private const val FOCUS_SPOTLIGHT_PRIMARY = "spotlight_primary"
 private const val FOCUS_SPOTLIGHT_DETAILS = "spotlight_details"
-private const val FOCUS_SYNC_LIBRARIES = "sync_libraries"
-private const val FOCUS_OVERVIEW_STATS = "overview_stats"
+internal const val FOCUS_SYNC_LIBRARIES = "sync_libraries"
+internal const val FOCUS_OVERVIEW_STATS = "overview_stats"
 
 @Composable
 private fun rememberRestoredHomeListState(focusMemory: FocusMemoryStore): LazyListState {
@@ -154,7 +154,11 @@ fun HomeScreen(
             resolveHomeFocusTarget(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
         }
     val initialFocus = remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = HOME_SCREEN_KEY to hasSpotlight, enabled = restoredTargetId != null)
+    RequestInitialFocus(
+        focusRequester = initialFocus,
+        key = Triple(HOME_SCREEN_KEY, hasSpotlight, hasLoadedInitialLibrary),
+        enabled = restoredTargetId != null,
+    )
 
     HomeScreenList(
         activeSpotlight = activeSpotlight,
@@ -421,7 +425,7 @@ private fun ContinueWatchingMediaSection(
     }
 }
 
-private fun resolveHomeFocusTarget(
+internal fun resolveHomeFocusTarget(
     savedId: String?,
     hasSpotlight: Boolean,
     favoriteGames: List<GameItem>,
@@ -445,7 +449,7 @@ private fun resolveHomeFocusTarget(
             }
         }
     if (savedId != null && savedId in validIds) return savedId
-    return if (hasSpotlight) FOCUS_SPOTLIGHT_PRIMARY else null
+    return if (hasSpotlight) FOCUS_SPOTLIGHT_PRIMARY else FOCUS_SYNC_LIBRARIES
 }
 
 @Composable

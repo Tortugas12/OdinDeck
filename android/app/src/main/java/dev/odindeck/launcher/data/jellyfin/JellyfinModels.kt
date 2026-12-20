@@ -67,6 +67,7 @@ data class JellyfinItemDto(
     @SerialName("ImageTags") val imageTags: Map<String, String> = emptyMap(),
     @SerialName("BackdropImageTags") val backdropImageTags: List<String> = emptyList(),
     @SerialName("UserData") val userData: JellyfinUserDataDto? = null,
+    @SerialName("MediaSources") val mediaSources: List<JellyfinMediaSourceDto> = emptyList(),
 )
 
 @Serializable
@@ -132,6 +133,7 @@ data class JellyfinMediaSourceDto(
     @SerialName("TranscodingUrl") val transcodingUrl: String? = null,
     @SerialName("MediaStreams") val mediaStreams: List<JellyfinMediaStreamDto> = emptyList(),
     @SerialName("RunTimeTicks") val runTimeTicks: Long? = null,
+    @SerialName("Size") val size: Long? = null,
 )
 
 @Serializable
@@ -175,7 +177,22 @@ data class JellyfinExtraConfig(
     val serverName: String = "",
     val serverId: String = "",
     val serverVersion: String = "",
-)
+    val tailscaleUrl: String = "",
+    val connectionMode: String = CONNECTION_MODE_AUTO,
+) {
+    companion object {
+        const val CONNECTION_MODE_AUTO = "AUTO"
+        const val CONNECTION_MODE_LAN = "LAN"
+        const val CONNECTION_MODE_TAILSCALE = "TAILSCALE"
+
+        fun normalizeConnectionMode(raw: String?): String =
+            when (raw?.trim()?.uppercase()) {
+                CONNECTION_MODE_LAN, "PREFER_LAN" -> CONNECTION_MODE_LAN
+                CONNECTION_MODE_TAILSCALE, "FORCE_TAILSCALE" -> CONNECTION_MODE_TAILSCALE
+                else -> CONNECTION_MODE_AUTO
+            }
+    }
+}
 
 enum class JellyfinMediaType {
     MOVIE,
@@ -218,6 +235,7 @@ data class JellyfinMediaItem(
     val episodeNumber: Int? = null,
     val primaryImageUrl: String? = null,
     val backdropImageUrl: String? = null,
+    val sizeBytes: Long? = null,
 )
 
 data class JellyfinTrackOption(
@@ -250,6 +268,8 @@ data class JellyfinSession(
     val username: String,
     val serverName: String,
     val trustSelfSignedCerts: Boolean,
+    val tailscaleUrl: String = "",
+    val connectionMode: String = JellyfinExtraConfig.CONNECTION_MODE_AUTO,
 )
 
 object JellyfinAuthHeaderBuilder {

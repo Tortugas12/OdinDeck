@@ -163,6 +163,8 @@ class ShizukuAdapter
 
         fun queryResumedActivities(): String = if (!isAvailable()) "" else fileClient.queryResumedActivities()
 
+        fun queryImeStatus(): String = if (!isAvailable()) "" else fileClient.queryImeStatus()
+
         fun forceStopPackage(packageName: String): Boolean = if (!isAvailable()) false else fileClient.forceStopPackage(packageName)
     }
 

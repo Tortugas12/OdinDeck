@@ -4,13 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -22,11 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +38,9 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+import dev.odindeck.launcher.ui.input.launchScrollToHeader
+import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import java.util.Locale
 
 @Composable
@@ -50,53 +52,70 @@ internal fun RedumpQueueTabContent(
     onCancelPriority: (RedumpLiveQueueItemUi) -> Unit,
     onStopTorrent: (String) -> Unit,
     modifier: Modifier = Modifier,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     var pendingCancelItem by remember { mutableStateOf<RedumpLiveQueueItemUi?>(null) }
     var pendingStopItem by remember { mutableStateOf<RedumpLiveQueueItemUi?>(null) }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val isScrolledPastTop = {
+        shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    }
+    val scrollToHeader: () -> Unit = {
+        coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFirstFocus)
+    }
+    val scrollUpModifier =
+        Modifier.scrollToTopOnUp(isScrolledPastTop = isScrolledPastTop, onScrollToTop = scrollToHeader)
 
-    Column(
+    LazyColumn(
+        state = listState,
+        contentPadding = ConsoleScreenChrome.ListContentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier =
             modifier
                 .fillMaxSize()
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
     ) {
-        RedumpQueueSummaryRow(
-            state = state,
-            headerFirstFocus = headerFirstFocus,
-            refreshFocus = if (state.liveItems.isEmpty()) contentFirstFocus else null,
-            onRefresh = onRefresh,
-        )
-        state.liveError?.takeIf { it.isNotBlank() }?.let { err ->
-            Spacer(Modifier.height(8.dp))
-            Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (headerContent != null) {
+            item(key = "qbittorrent_sub_tab_header") {
+                headerContent()
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        if (state.liveItems.isEmpty()) {
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.CloudDownload,
-                title = if (state.isLiveLoading) "Loading qBittorrent Status..." else "No Active or Seeding Torrents",
-                message = "Queue games from the Browse tab to start selective mega-torrent downloads on your server.",
+        item(key = "qbittorrent_summary_row") {
+            RedumpQueueSummaryRow(
+                state = state,
+                refreshFocus = if (state.liveItems.isEmpty()) contentFirstFocus else null,
+                upModifier = scrollUpModifier,
+                onRefresh = onRefresh,
             )
+        }
+        state.liveError?.takeIf { it.isNotBlank() }?.let { err ->
+            item(key = "qbittorrent_live_error") {
+                Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (state.liveItems.isEmpty()) {
+            item(key = "qbittorrent_empty_state") {
+                ConsoleEmptyStateCard(
+                    icon = Icons.Rounded.CloudDownload,
+                    title = if (state.isLiveLoading) "Loading qBittorrent Status..." else "No Active or Seeding Torrents",
+                    message = "Queue games from the Browse tab to start selective mega-torrent downloads on your server.",
+                )
+            }
         } else {
-            LazyColumn(
-                contentPadding = ConsoleScreenChrome.ListContentPadding,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(
-                    items = state.liveItems,
-                    key = { index, item -> "${item.infoHash}:${item.title}:$index" },
-                ) { index, item ->
-                    RedumpLiveQueueCard(
-                        item = item,
-                        canDownload = state.permissions.canDownload,
-                        isBusy = state.busyActionKey != null,
-                        primaryFocus = if (index == 0) contentFirstFocus else null,
-                        upFocus = if (index == 0) headerFirstFocus else null,
-                        onRequestCancel = { pendingCancelItem = item },
-                        onRequestStop = { pendingStopItem = item },
-                    )
-                }
+            itemsIndexed(
+                items = state.liveItems,
+                key = { index, item -> "${item.infoHash}:${item.title}:$index" },
+            ) { index, item ->
+                RedumpLiveQueueCard(
+                    item = item,
+                    canDownload = state.permissions.canDownload,
+                    isBusy = state.busyActionKey != null,
+                    primaryFocus = if (index == 0) contentFirstFocus else null,
+                    upModifier = if (index == 0) scrollUpModifier else Modifier,
+                    onRequestCancel = { pendingCancelItem = item },
+                    onRequestStop = { pendingStopItem = item },
+                )
             }
         }
     }
@@ -127,8 +146,8 @@ internal fun RedumpQueueTabContent(
 @Composable
 private fun RedumpQueueSummaryRow(
     state: RedumpImporterUiState,
-    headerFirstFocus: FocusRequester,
     refreshFocus: FocusRequester?,
+    upModifier: Modifier,
     onRefresh: () -> Unit,
 ) {
     val totalDown = state.liveItems.sumOf { it.downloadSpeed }
@@ -148,7 +167,7 @@ private fun RedumpQueueSummaryRow(
         ConsoleTonalButton(
             onClick = onRefresh,
             focusRequester = refreshFocus,
-            modifier = Modifier.focusProperties { up = headerFirstFocus },
+            modifier = upModifier,
         ) { Text(if (state.isLiveLoading) "Refreshing..." else "Refresh") }
     }
 }
@@ -159,7 +178,7 @@ private fun RedumpLiveQueueCard(
     canDownload: Boolean,
     isBusy: Boolean,
     primaryFocus: FocusRequester?,
-    upFocus: FocusRequester?,
+    upModifier: Modifier,
     onRequestCancel: () -> Unit,
     onRequestStop: () -> Unit,
 ) {
@@ -214,7 +233,6 @@ private fun RedumpLiveQueueCard(
             )
             if (canDownload) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val upModifier = if (upFocus != null) Modifier.focusProperties { up = upFocus } else Modifier
                     if (item.kind != RedumpLiveItemKind.SEEDING && item.canCancelPriority) {
                         ConsoleOutlinedButton(
                             onClick = onRequestCancel,
@@ -248,6 +266,7 @@ private fun CancelPriorityConfirmDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
+        stackButtons = true,
         title = { Text("Cancel Priority?") },
         text = {
             Text(
@@ -256,10 +275,17 @@ private fun CancelPriorityConfirmDialog(
             )
         },
         confirmButton = {
-            ConsoleButton(onClick = onConfirm, focusRequester = initialFocus) { Text("Cancel Priority") }
+            ConsoleButton(
+                onClick = onConfirm,
+                focusRequester = initialFocus,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Cancel Priority", maxLines = 1, softWrap = false) }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss) { Text("Keep Downloading") }
+            ConsoleOutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Keep Downloading", maxLines = 1, softWrap = false) }
         },
     )
 }
@@ -275,6 +301,7 @@ private fun StopSeedingConfirmDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
+        stackButtons = true,
         title = { Text("Stop Seeding?") },
         text = {
             Text(
@@ -283,10 +310,17 @@ private fun StopSeedingConfirmDialog(
             )
         },
         confirmButton = {
-            ConsoleButton(onClick = onConfirm, focusRequester = initialFocus) { Text("Stop Seeding") }
+            ConsoleButton(
+                onClick = onConfirm,
+                focusRequester = initialFocus,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Stop Seeding", maxLines = 1, softWrap = false) }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss) { Text("Keep Seeding") }
+            ConsoleOutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Keep Seeding", maxLines = 1, softWrap = false) }
         },
     )
 }

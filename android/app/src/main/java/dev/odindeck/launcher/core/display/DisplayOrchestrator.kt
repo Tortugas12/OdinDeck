@@ -13,6 +13,7 @@ import com.topjohnwu.superuser.Shell
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.plugin.ExternalPluginBridge
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.storage.RootLibsuAdapter
@@ -525,6 +526,25 @@ class DisplayOrchestrator
                 } else {
                     false
                 }
+            }
+
+        suspend fun queryImeVisibility(): Boolean =
+            withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    val output =
+                        when {
+                            latestPrefs.allowRootSaves && rootAdapter.isAvailable() ->
+                                Shell
+                                    .cmd("dumpsys input_method")
+                                    .exec()
+                                    .out
+                                    .joinToString("\n")
+                            latestPrefs.allowShizukuSaves && shizukuAdapter.isAvailable() ->
+                                shizukuAdapter.queryImeStatus()
+                            else -> ""
+                        }
+                    parseImeShownFromDumpsys(output)
+                }.getOrDefault(false)
             }
 
         companion object {

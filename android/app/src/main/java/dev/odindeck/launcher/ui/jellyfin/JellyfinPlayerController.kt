@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -66,7 +67,7 @@ data class JellyfinPlayerHudCallbacks(
 )
 
 object JellyfinPlayerLogic {
-    const val SEEK_BACKWARD_MS = -10_000L
+    const val SEEK_BACKWARD_MS = -30_000L
     const val SEEK_FORWARD_MS = 30_000L
     const val HEARTBEAT_INTERVAL_MS = 10_000L
     const val POSITION_TICK_MS = 500L
@@ -156,11 +157,20 @@ class JellyfinPlayerController(
     private val _uiState = MutableStateFlow(JellyfinPlayerUiState(isHlsFallbackActive = initialPlan.isHls))
     val uiState: StateFlow<JellyfinPlayerUiState> = _uiState.asStateFlow()
 
+    val isLocalSource: Boolean = JellyfinDownloadsViewModel.isLocalPlaybackPlan(initialPlan)
+
     val exoPlayer: ExoPlayer =
         ExoPlayer
             .Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(okHttpClient)))
-            .setAudioAttributes(
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    if (isLocalSource) {
+                        DefaultDataSource.Factory(context)
+                    } else {
+                        OkHttpDataSource.Factory(okHttpClient)
+                    },
+                ),
+            ).setAudioAttributes(
                 AudioAttributes
                     .Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)

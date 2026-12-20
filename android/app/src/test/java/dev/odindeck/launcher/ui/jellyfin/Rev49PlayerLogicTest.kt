@@ -64,7 +64,7 @@ class Rev49PlayerLogicTest {
     @Test
     fun `clampSeekPosition clamps backward seek to zero and forward seek to duration`() {
         assertEquals(0L, JellyfinPlayerLogic.clampSeekPosition(5_000L, JellyfinPlayerLogic.SEEK_BACKWARD_MS, 120_000L))
-        assertEquals(20_000L, JellyfinPlayerLogic.clampSeekPosition(30_000L, JellyfinPlayerLogic.SEEK_BACKWARD_MS, 120_000L))
+        assertEquals(15_000L, JellyfinPlayerLogic.clampSeekPosition(45_000L, JellyfinPlayerLogic.SEEK_BACKWARD_MS, 120_000L))
         assertEquals(120_000L, JellyfinPlayerLogic.clampSeekPosition(100_000L, JellyfinPlayerLogic.SEEK_FORWARD_MS, 120_000L))
         assertEquals(60_000L, JellyfinPlayerLogic.clampSeekPosition(30_000L, JellyfinPlayerLogic.SEEK_FORWARD_MS, 120_000L))
         assertEquals(45_000L, JellyfinPlayerLogic.clampSeekPosition(15_000L, JellyfinPlayerLogic.SEEK_FORWARD_MS, durationMs = 0L))

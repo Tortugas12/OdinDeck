@@ -186,11 +186,15 @@ class Rev62XrHandoffAndPlayerSeekTest {
     @Test
     fun `Jellyfin hidden-HUD direct seek routing and scrub bar grab-step-clamp-cancel behave deterministically`() {
         assertEquals(
-            DirectSeekKeyAction.SEEK_BACK,
+            DirectSeekKeyAction.SHOW_HUD,
             resolveHiddenHudKeyAction(KeyEvent.KEYCODE_DPAD_LEFT, isDown = true, repeatCount = 0),
         )
         assertEquals(
-            DirectSeekKeyAction.SEEK_FORWARD,
+            DirectSeekKeyAction.SHOW_HUD,
+            resolveHiddenHudKeyAction(KeyEvent.KEYCODE_DPAD_RIGHT, isDown = true, repeatCount = 0),
+        )
+        assertEquals(
+            DirectSeekKeyAction.PASS_THROUGH,
             resolveHiddenHudKeyAction(KeyEvent.KEYCODE_DPAD_RIGHT, isDown = true, repeatCount = 3),
         )
         assertEquals(

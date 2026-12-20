@@ -219,10 +219,14 @@ internal class DualScreenFormState(
 
 internal class JellyfinFormState(
     initialUrl: String,
+    initialTailscaleUrl: String,
+    initialConnectionMode: String,
     initialUsername: String,
     initialTrust: Boolean,
 ) {
     var url by mutableStateOf(initialUrl)
+    var tailscaleUrl by mutableStateOf(initialTailscaleUrl)
+    var connectionMode by mutableStateOf(initialConnectionMode)
     var username by mutableStateOf(initialUsername)
     var password by mutableStateOf("")
     var trustSelfSigned by mutableStateOf(initialTrust)
@@ -261,8 +265,20 @@ internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormS
     val raForm = remember(data.raState.raUsername) { RaFormState(data.raState.raUsername) }
     val dualScreenForm = remember(data.prefs.dualScreenRetroArchPort) { DualScreenFormState(data.prefs.dualScreenRetroArchPort) }
     val jellyfinForm =
-        remember(data.jellyfinState.baseUrl, data.jellyfinState.username, data.jellyfinState.trustSelfSigned) {
-            JellyfinFormState(data.jellyfinState.baseUrl, data.jellyfinState.username, data.jellyfinState.trustSelfSigned)
+        remember(
+            data.jellyfinState.baseUrl,
+            data.jellyfinState.tailscaleUrl,
+            data.jellyfinState.connectionMode,
+            data.jellyfinState.username,
+            data.jellyfinState.trustSelfSigned,
+        ) {
+            JellyfinFormState(
+                data.jellyfinState.baseUrl,
+                data.jellyfinState.tailscaleUrl,
+                data.jellyfinState.connectionMode,
+                data.jellyfinState.username,
+                data.jellyfinState.trustSelfSigned,
+            )
         }
     val redumpForm =
         remember(

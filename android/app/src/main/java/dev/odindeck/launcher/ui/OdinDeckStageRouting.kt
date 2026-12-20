@@ -195,31 +195,27 @@ private fun TabRootStage(
                 StreamingStage(navState, state.effectiveGridColumns, deps, onUpdateNav)
             }
         ConsoleTab.MEDIA ->
-            if (spatial3dActive) {
-                SpatialMediaStage(
-                    navState,
-                    state.filterEditingFieldKey,
-                    state.effectiveGridColumns,
-                    deps,
-                    onUpdateNav,
-                    onUpdateFilterEditing,
-                    hasModalOpen,
-                    onMediaDetailOpenChanged,
-                )
-            } else {
-                MediaStage(
-                    navState,
-                    state.filterEditingFieldKey,
-                    state.effectiveGridColumns,
-                    deps,
-                    onUpdateNav,
-                    onUpdateFilterEditing,
-                    hasModalOpen,
-                    onMediaDetailOpenChanged,
+            MediaTabRoute(
+                state,
+                deps,
+                spatial3dActive,
+                hasModalOpen,
+                onUpdateNav,
+                onUpdateFilterEditing,
+                onMediaDetailOpenChanged,
+            )
+        ConsoleTab.BIOS -> SpatialGlassIfActive(spatial3dActive) { BiosStage(navState, deps, onUpdateNav, onBack) }
+        ConsoleTab.DOWNLOADS ->
+            SpatialGlassIfActive(spatial3dActive) {
+                DownloadsStage(
+                    navState = navState,
+                    filterEditingFieldKey = state.filterEditingFieldKey,
+                    hasModalOpen = hasModalOpen,
+                    deps = deps,
+                    onUpdateNav = onUpdateNav,
+                    onUpdateFilterEditing = onUpdateFilterEditing,
                 )
             }
-        ConsoleTab.BIOS -> SpatialGlassIfActive(spatial3dActive) { BiosStage(navState, deps, onUpdateNav, onBack) }
-        ConsoleTab.DOWNLOADS -> SpatialGlassIfActive(spatial3dActive) { DownloadsStage(deps) }
     }
 }
 
@@ -618,4 +614,40 @@ private fun SpatialSystemCatalogStage(
                 onFilterEditingFieldChange = onUpdateFilterEditing,
             ),
     )
+}
+
+@Composable
+private fun MediaTabRoute(
+    state: ShellUiState,
+    deps: HostDeps,
+    spatial3dActive: Boolean,
+    hasModalOpen: Boolean,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
+    onMediaDetailOpenChanged: (Boolean) -> Unit,
+) {
+    if (spatial3dActive) {
+        SpatialMediaStage(
+            state.navState,
+            state.filterEditingFieldKey,
+            state.effectiveGridColumns,
+            deps,
+            onUpdateNav,
+            onUpdateFilterEditing,
+            hasModalOpen,
+            onMediaDetailOpenChanged,
+        )
+    } else {
+        MediaStage(
+            state.navState,
+            state.filterEditingFieldKey,
+            state.effectiveGridColumns,
+            deps,
+            onUpdateNav,
+            onUpdateFilterEditing,
+            hasModalOpen,
+            state.modalState.hasMediaDetailOpen,
+            onMediaDetailOpenChanged,
+        )
+    }
 }

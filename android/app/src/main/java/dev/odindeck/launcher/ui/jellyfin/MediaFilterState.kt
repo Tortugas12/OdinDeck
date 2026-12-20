@@ -30,12 +30,21 @@ enum class MediaTypeFilter(
     TV_SHOWS("TV Shows"),
 }
 
+enum class MediaSourceFilter(
+    val label: String,
+) {
+    ALL("All"),
+    STREAMING("Streaming"),
+    LOCAL("Local"),
+}
+
 @Immutable
 data class MediaFilterState(
     val query: String = "",
     val watchFilter: MediaWatchFilter = MediaWatchFilter.ALL,
     val sortMode: MediaSortMode = MediaSortMode.TITLE_ASC,
     val typeFilter: MediaTypeFilter = MediaTypeFilter.ALL,
+    val sourceFilter: MediaSourceFilter = MediaSourceFilter.ALL,
     val selectedGenre: String? = null,
 ) {
     val isActive: Boolean
@@ -44,10 +53,14 @@ data class MediaFilterState(
                 watchFilter != MediaWatchFilter.ALL ||
                 sortMode != MediaSortMode.TITLE_ASC ||
                 typeFilter != MediaTypeFilter.ALL ||
+                sourceFilter != MediaSourceFilter.ALL ||
                 selectedGenre != null
 
     val advancedFilterCount: Int
-        get() = (if (typeFilter != MediaTypeFilter.ALL) 1 else 0) + (if (selectedGenre != null) 1 else 0)
+        get() =
+            (if (typeFilter != MediaTypeFilter.ALL) 1 else 0) +
+                (if (sourceFilter != MediaSourceFilter.ALL) 1 else 0) +
+                (if (selectedGenre != null) 1 else 0)
 
     fun nextSortMode(): MediaSortMode {
         val entries = MediaSortMode.entries
@@ -155,5 +168,26 @@ fun buildActiveMediaFilterSummary(filter: MediaFilterState): List<String> =
         if (filter.watchFilter != MediaWatchFilter.ALL) add(filter.watchFilter.label)
         if (filter.sortMode != MediaSortMode.TITLE_ASC) add("Sort: ${filter.sortMode.label}")
         if (filter.typeFilter != MediaTypeFilter.ALL) add(filter.typeFilter.label)
+        if (filter.sourceFilter != MediaSourceFilter.ALL) add(filter.sourceFilter.label)
         filter.selectedGenre?.let { add(it) }
     }
+
+fun matchesSourceFilter(
+    isStreaming: Boolean,
+    isLocal: Boolean,
+    sourceFilter: MediaSourceFilter,
+): Boolean =
+    when (sourceFilter) {
+        MediaSourceFilter.ALL -> true
+        MediaSourceFilter.STREAMING -> isStreaming
+        MediaSourceFilter.LOCAL -> isLocal
+    }
+
+fun applyUnifiedMediaFilters(
+    items: List<UnifiedMediaItem>,
+    filter: MediaFilterState,
+): List<UnifiedMediaItem> {
+    val sourceMatched = items.filter { matchesSourceFilter(it.isStreaming, it.isLocal, filter.sourceFilter) }
+    val byId = sourceMatched.associateBy { it.item.id }
+    return applyMediaFilters(sourceMatched.map { it.item }, filter).mapNotNull { byId[it.id] }
+}

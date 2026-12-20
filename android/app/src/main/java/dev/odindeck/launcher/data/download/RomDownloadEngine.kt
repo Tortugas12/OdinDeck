@@ -97,20 +97,7 @@ internal class DownloadTelemetryTracker(
                 )
             speed
         } else {
-            val estimate =
-                if (elapsedMs >= MIN_ESTIMATE_WINDOW_MS) {
-                    (windowBytes * 1_000L) / elapsedMs
-                } else {
-                    _snapshot.value.currentBytesPerSec
-                }
-            peakBytesPerSec = maxOf(peakBytesPerSec, estimate)
-            _snapshot.value =
-                _snapshot.value.copy(
-                    currentBytesPerSec = estimate,
-                    peakBytesPerSec = peakBytesPerSec,
-                    sessionDownloadedBytes = sessionBytes,
-                )
-            estimate
+            _snapshot.value.currentBytesPerSec
         }
     }
 
@@ -443,33 +430,48 @@ class RomDownloadEngine {
         existingOffset: Long,
         authHeader: String?,
         onProgressNotification: (DownloadProgress) -> Unit,
+        hasRetriedFromZero: Boolean = false,
     ): Long {
         val request = buildDownloadRequest(url, task.etag, existingOffset, authHeader)
+        var action416: Range416Action? = null
         resolveHttpClient().newCall(request).execute().use { response ->
-            if (!response.isSuccessful && response.code != 206) {
-                error(ErrorUnwrapper.mapHttpCode(response.code).message)
-            }
-            val isPartial = response.code == 206 && existingOffset > 0L
-            val startOffset = if (isPartial) existingOffset else 0L
-            val openMode = if (isPartial) "wa" else "w"
-            val body = response.body
-            val totalBytes = resolveTotalBytes(isPartial, startOffset, body.contentLength(), task.totalBytes)
-            val etag = response.header("ETag") ?: task.etag
+            if (response.code == HTTP_RANGE_NOT_SATISFIABLE) {
+                val serverTotal = parseContentRangeTotalBytes(response.header("Content-Range"))
+                action416 = decideRangeNotSatisfiableAction(existingOffset, serverTotal, hasRetriedFromZero)
+            } else {
+                if (!response.isSuccessful && response.code != 206) {
+                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                }
+                val isPartial = response.code == 206 && existingOffset > 0L
+                val startOffset = if (isPartial) existingOffset else 0L
+                val openMode = if (isPartial) "wa" else "w"
+                val body = response.body
+                val totalBytes = resolveTotalBytes(isPartial, startOffset, body.contentLength(), task.totalBytes)
+                val etag = response.header("ETag") ?: task.etag
 
-            val output =
-                safHelper.openOutputStream(Uri.parse(documentUriString), openMode)
-                    ?: error("Failed opening SAF output stream for '${task.fileName}'.")
-            return output.use { stream ->
-                streamToOutputStream(
-                    input = body.byteStream(),
-                    output = stream,
-                    offset = startOffset,
-                    totalBytes = totalBytes,
-                    etag = etag,
-                    task = task,
-                    onProgressNotification = onProgressNotification,
-                )
+                val output =
+                    safHelper.openOutputStream(Uri.parse(documentUriString), openMode)
+                        ?: error("Failed opening SAF output stream for '${task.fileName}'.")
+                return output.use { stream ->
+                    streamToOutputStream(
+                        input = body.byteStream(),
+                        output = stream,
+                        offset = startOffset,
+                        totalBytes = totalBytes,
+                        etag = etag,
+                        task = task,
+                        onProgressNotification = onProgressNotification,
+                    )
+                }
             }
+        }
+        return when (action416) {
+            Range416Action.FINALIZE_COMPLETE -> existingOffset
+            Range416Action.RESTART_FROM_ZERO -> {
+                resetDownloadTaskOffsetAndEtag(downloadTaskDao, task)
+                streamDirectToSafDocument(task.copy(etag = null), url, documentUriString, 0L, authHeader, onProgressNotification, true)
+            }
+            else -> error(ErrorUnwrapper.mapHttpCode(HTTP_RANGE_NOT_SATISFIABLE).message)
         }
     }
 
@@ -581,36 +583,51 @@ class RomDownloadEngine {
         targetFile: File,
         authHeader: String?,
         onProgressNotification: (DownloadProgress) -> Unit,
+        hasRetriedFromZero: Boolean = false,
     ): File {
         var offset = if (partFile.exists()) partFile.length() else 0L
         val request = buildDownloadRequest(url, task.etag, offset, authHeader)
+        var action416: Range416Action? = null
 
         resolveHttpClient().newCall(request).execute().use { response ->
-            if (!response.isSuccessful && response.code != 206) {
-                error(ErrorUnwrapper.mapHttpCode(response.code).message)
-            }
-            val isPartial = response.code == 206
-            if (!isPartial && offset > 0L) {
-                offset = 0L
-                partFile.delete()
-            }
-            val body = response.body
-            val contentLength = body.contentLength()
-            val totalBytes = resolveTotalBytes(isPartial, offset, contentLength, task.totalBytes)
-            val etag = response.header("ETag") ?: task.etag
+            if (response.code == HTTP_RANGE_NOT_SATISFIABLE) {
+                val serverTotal = parseContentRangeTotalBytes(response.header("Content-Range"))
+                action416 = decideRangeNotSatisfiableAction(offset, serverTotal, hasRetriedFromZero)
+            } else {
+                if (!response.isSuccessful && response.code != 206) {
+                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                }
+                val isPartial = response.code == 206
+                if (!isPartial && offset > 0L) {
+                    offset = 0L
+                    partFile.delete()
+                }
+                val body = response.body
+                val contentLength = body.contentLength()
+                val totalBytes = resolveTotalBytes(isPartial, offset, contentLength, task.totalBytes)
+                val etag = response.header("ETag") ?: task.etag
 
-            streamToPartFile(
-                input = body.byteStream(),
-                partFile = partFile,
-                offset = offset,
-                totalBytes = totalBytes,
-                etag = etag,
-                task = task,
-                onProgressNotification = onProgressNotification,
-            )
+                streamToPartFile(
+                    input = body.byteStream(),
+                    partFile = partFile,
+                    offset = offset,
+                    totalBytes = totalBytes,
+                    etag = etag,
+                    task = task,
+                    onProgressNotification = onProgressNotification,
+                )
+            }
         }
 
-        return promotePartFile(partFile, targetFile)
+        return when (action416) {
+            Range416Action.FINALIZE_COMPLETE, null -> promotePartFile(partFile, targetFile)
+            Range416Action.RESTART_FROM_ZERO -> {
+                partFile.delete()
+                resetDownloadTaskOffsetAndEtag(downloadTaskDao, task)
+                downloadWithResume(task.copy(etag = null), url, partFile, targetFile, authHeader, onProgressNotification, true)
+            }
+            Range416Action.FAIL -> error(ErrorUnwrapper.mapHttpCode(HTTP_RANGE_NOT_SATISFIABLE).message)
+        }
     }
 
     private suspend fun streamToOutputStream(
@@ -625,6 +642,7 @@ class RomDownloadEngine {
         val buffer = ByteArray(STREAM_BUFFER_SIZE)
         var bytesWritten = offset
         var lastPersistTime = 0L
+        val itemSpeedTracker = PerItemSpeedTracker()
 
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -634,10 +652,11 @@ class RomDownloadEngine {
             bytesWritten += read
 
             val now = System.currentTimeMillis()
-            val bytesPerSec = telemetryTracker.onBytesTransferred(read.toLong(), now)
+            telemetryTracker.onBytesTransferred(read.toLong(), now)
+            val itemBytesPerSec = itemSpeedTracker.onBytesTransferred(read.toLong(), now)
             if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
                 lastPersistTime = now
-                persistProgress(task, bytesWritten, totalBytes, bytesPerSec, etag, now, onProgressNotification)
+                persistProgress(task, bytesWritten, totalBytes, itemBytesPerSec, etag, now, onProgressNotification)
             }
         }
         output.flush()
@@ -658,6 +677,7 @@ class RomDownloadEngine {
             val buffer = ByteArray(STREAM_BUFFER_SIZE)
             var bytesWritten = offset
             var lastPersistTime = 0L
+            val itemSpeedTracker = PerItemSpeedTracker()
 
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -667,10 +687,11 @@ class RomDownloadEngine {
                 bytesWritten += read
 
                 val now = System.currentTimeMillis()
-                val bytesPerSec = telemetryTracker.onBytesTransferred(read.toLong(), now)
+                telemetryTracker.onBytesTransferred(read.toLong(), now)
+                val itemBytesPerSec = itemSpeedTracker.onBytesTransferred(read.toLong(), now)
                 if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
                     lastPersistTime = now
-                    persistProgress(task, bytesWritten, totalBytes, bytesPerSec, etag, now, onProgressNotification)
+                    persistProgress(task, bytesWritten, totalBytes, itemBytesPerSec, etag, now, onProgressNotification)
                 }
             }
         }
@@ -794,3 +815,81 @@ private fun resolveTotalBytes(
         contentLength > 0L -> contentLength
         else -> fallbackTotal
     }
+
+internal const val HTTP_RANGE_NOT_SATISFIABLE = 416
+
+internal enum class Range416Action {
+    FINALIZE_COMPLETE,
+    RESTART_FROM_ZERO,
+    FAIL,
+}
+
+internal fun parseContentRangeTotalBytes(contentRangeHeader: String?): Long? {
+    val raw = contentRangeHeader?.trim().orEmpty()
+    if (!raw.startsWith("bytes ", ignoreCase = true)) return null
+    val totalPart = raw.substringAfter('/', missingDelimiterValue = "").trim()
+    if (totalPart.isEmpty() || totalPart == "*") return null
+    return totalPart.toLongOrNull()?.takeIf { it > 0L }
+}
+
+internal fun decideRangeNotSatisfiableAction(
+    existingOffset: Long,
+    serverTotalBytes: Long?,
+    hasRetriedFromZero: Boolean,
+): Range416Action =
+    when {
+        serverTotalBytes != null && serverTotalBytes > 0L && existingOffset == serverTotalBytes ->
+            Range416Action.FINALIZE_COMPLETE
+        existingOffset > 0L && !hasRetriedFromZero ->
+            Range416Action.RESTART_FROM_ZERO
+        else ->
+            Range416Action.FAIL
+    }
+
+private suspend fun resetDownloadTaskOffsetAndEtag(
+    downloadTaskDao: DownloadTaskDao,
+    task: DownloadTaskEntity,
+) {
+    downloadTaskDao.updateProgress(
+        taskId = task.taskId,
+        bytesDownloaded = 0L,
+        totalBytes = task.totalBytes,
+        etag = null,
+        status = DownloadStatus.DOWNLOADING.name,
+        updatedAt = System.currentTimeMillis(),
+    )
+}
+
+/**
+ * Independent per-download speed tracker smoothed over a ~1s window so each active card
+ * shows its own throughput rather than the aggregate DownloadTelemetryTracker speed.
+ */
+internal class PerItemSpeedTracker(
+    private val sampleWindowMs: Long = PER_ITEM_SPEED_WINDOW_MS,
+) {
+    private var windowStartMs: Long = 0L
+    private var windowBytes: Long = 0L
+    private var lastSpeedBytesPerSec: Long = 0L
+
+    fun onBytesTransferred(
+        deltaBytes: Long,
+        nowMs: Long,
+    ): Long {
+        if (deltaBytes <= 0L) return lastSpeedBytesPerSec
+        if (windowStartMs == 0L) {
+            windowStartMs = nowMs
+        }
+        windowBytes += deltaBytes
+        val elapsedMs = nowMs - windowStartMs
+        if (elapsedMs >= sampleWindowMs) {
+            lastSpeedBytesPerSec = (windowBytes * 1_000L) / elapsedMs.coerceAtLeast(1L)
+            windowStartMs = nowMs
+            windowBytes = 0L
+        }
+        return lastSpeedBytesPerSec
+    }
+
+    companion object {
+        const val PER_ITEM_SPEED_WINDOW_MS = 1_000L
+    }
+}

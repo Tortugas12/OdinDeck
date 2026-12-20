@@ -69,6 +69,8 @@ class ShizukuFileServiceClient
 
         fun queryResumedActivities(): String = runCatching { ensureService()?.queryResumedActivities().orEmpty() }.getOrDefault("")
 
+        fun queryImeStatus(): String = runCatching { ensureService()?.queryImeStatus().orEmpty() }.getOrDefault("")
+
         fun forceStopPackage(packageName: String): Boolean =
             runCatching { ensureService()?.forceStopPackage(packageName) == true }.getOrDefault(false)
 

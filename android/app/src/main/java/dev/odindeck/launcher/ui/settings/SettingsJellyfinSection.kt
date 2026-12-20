@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.data.jellyfin.JellyfinExtraConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -62,9 +63,11 @@ internal fun LazyListScope.jellyfinSettingsItems(
                 description = "Jellyfin Media is disabled. Sign in or enable it here to show the Media tab and Continue Watching.",
             )
         }
+        jellyfinOfflineSettingsItems(prefs, actions)
         return
     }
     jellyfinEnabledItems(prefs, jellyfinState, form, activeEditingFieldKey, onRequestTextEdit, actions)
+    jellyfinOfflineSettingsItems(prefs, actions)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -80,17 +83,7 @@ private fun LazyListScope.jellyfinEnabledItems(
     jellyfinState.quickConnectCode?.let { code ->
         item(key = "jellyfin_qc_card") { JellyfinQuickConnectCodeCard(code = code) }
     }
-    item(key = "jellyfin_url") {
-        ConsoleTextField(
-            fieldKey = "jellyfin_url",
-            value = form.url,
-            onValueChange = { form.url = it },
-            label = "Server Address or LAN IP (e.g. 192.168.1.50:8096)",
-            activeEditingFieldKey = activeEditingFieldKey,
-            onRequestEdit = onRequestTextEdit,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    jellyfinEndpointItems(form, activeEditingFieldKey, onRequestTextEdit)
     item(key = "jellyfin_credentials") {
         SettingsDualFieldRow(
             leftKey = "jellyfin_username",
@@ -118,6 +111,50 @@ private fun LazyListScope.jellyfinEnabledItems(
             actions.onUpdatePrefs { it.copy(jellyfinUseExternalPlayer = checked) }
         }
     }
+    jellyfinActionItems(jellyfinState, form, actions)
+}
+
+private fun LazyListScope.jellyfinEndpointItems(
+    form: JellyfinFormState,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+) {
+    item(key = "jellyfin_url") {
+        ConsoleTextField(
+            fieldKey = "jellyfin_url",
+            value = form.url,
+            onValueChange = { form.url = it },
+            label = "LAN Server URL (e.g. http://192.168.1.50:8096)",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    item(key = "jellyfin_tailscale_url") {
+        ConsoleTextField(
+            fieldKey = "jellyfin_tailscale_url",
+            value = form.tailscaleUrl,
+            onValueChange = { form.tailscaleUrl = it },
+            label = "Tailscale URL (Optional, e.g. http://100.x.y.z:8096)",
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestEdit = onRequestTextEdit,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    item(key = "jellyfin_connection_mode") {
+        JellyfinConnectionModeRow(
+            selectedMode = form.connectionMode,
+            onSelectMode = { form.connectionMode = it },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.jellyfinActionItems(
+    jellyfinState: JellyfinConnectionUiState,
+    form: JellyfinFormState,
+    actions: SettingsActions,
+) {
     item(key = "jellyfin_actions") {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -125,13 +162,24 @@ private fun LazyListScope.jellyfinEnabledItems(
         ) {
             if (jellyfinState.quickConnectCode == null) {
                 ConsoleButton(
-                    onClick = { actions.onStartJellyfinQuickConnect(form.url, form.trustSelfSigned) },
+                    onClick = {
+                        actions.onStartJellyfinQuickConnect(form.url, form.trustSelfSigned, form.tailscaleUrl, form.connectionMode)
+                    },
                 ) { Text("Quick Connect (6-Digit Code)") }
             } else {
                 ConsoleOutlinedButton(onClick = actions.onCancelJellyfinQuickConnect) { Text("Cancel Quick Connect") }
             }
             ConsoleTonalButton(
-                onClick = { actions.onConnectJellyfin(form.url, form.username, form.password, form.trustSelfSigned) },
+                onClick = {
+                    actions.onConnectJellyfin(
+                        form.url,
+                        form.username,
+                        form.password,
+                        form.trustSelfSigned,
+                        form.tailscaleUrl,
+                        form.connectionMode,
+                    )
+                },
             ) { Text("Sign In with Password") }
         }
     }
@@ -143,6 +191,40 @@ private fun LazyListScope.jellyfinEnabledItems(
             ) {
                 ConsoleTonalButton(onClick = actions.onTestJellyfin) { Text("Test Connection") }
                 ConsoleOutlinedButton(onClick = actions.onDisconnectJellyfin) { Text("Disconnect") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JellyfinConnectionModeRow(
+    selectedMode: String,
+    onSelectMode: (String) -> Unit,
+) {
+    val options =
+        listOf(
+            JellyfinExtraConfig.CONNECTION_MODE_AUTO to "Auto",
+            JellyfinExtraConfig.CONNECTION_MODE_LAN to "LAN",
+            JellyfinExtraConfig.CONNECTION_MODE_TAILSCALE to "Tailscale",
+        )
+    val normalized = JellyfinExtraConfig.normalizeConnectionMode(selectedMode)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Connection Mode",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (mode, label) ->
+                if (normalized == mode) {
+                    ConsoleButton(onClick = { onSelectMode(mode) }) { Text(label) }
+                } else {
+                    ConsoleOutlinedButton(onClick = { onSelectMode(mode) }) { Text(label) }
+                }
             }
         }
     }

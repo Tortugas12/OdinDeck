@@ -77,3 +77,69 @@ object KeyDispatchHelper {
             original.source,
         )
 }
+
+internal const val HELD_DPAD_REPEAT_INTERVAL_MS = 90L
+
+/**
+ * Paces held directional repeat events so Compose LazyColumn/LazyVerticalGrid focus transitions
+ * have time to compose, measure, and bring the next row/card into view without stalling.
+ * Fresh presses (repeatCount == 0), ACTION_UP, and non-directional keys pass immediately.
+ */
+internal class DirectionalRepeatGate(
+    private val minRepeatIntervalMs: Long = HELD_DPAD_REPEAT_INTERVAL_MS,
+) {
+    private var lastAcceptedRepeatKey: Int = KeyEvent.KEYCODE_UNKNOWN
+    private var lastAcceptedRepeatMs: Long = 0L
+
+    fun shouldPass(
+        keyCode: Int,
+        action: Int,
+        repeatCount: Int,
+        eventTimeMs: Long,
+    ): Boolean {
+        if (!isDirectionalNavigationKey(keyCode)) return true
+        if (action == KeyEvent.ACTION_UP) {
+            if (keyCode == lastAcceptedRepeatKey) {
+                reset()
+            }
+            return true
+        }
+        if (action != KeyEvent.ACTION_DOWN) return true
+        if (repeatCount == 0) {
+            lastAcceptedRepeatKey = keyCode
+            lastAcceptedRepeatMs = eventTimeMs
+            return true
+        }
+        val elapsed = eventTimeMs - lastAcceptedRepeatMs
+        return if (keyCode != lastAcceptedRepeatKey || elapsed < 0L || elapsed >= minRepeatIntervalMs) {
+            lastAcceptedRepeatKey = keyCode
+            lastAcceptedRepeatMs = eventTimeMs
+            true
+        } else {
+            false
+        }
+    }
+
+    fun reset() {
+        lastAcceptedRepeatKey = KeyEvent.KEYCODE_UNKNOWN
+        lastAcceptedRepeatMs = 0L
+    }
+}
+
+/**
+ * Rising-edge detector for analog stick deflection so continuous motion events while holding
+ * the stick do not spam focusRecoveryEvents every frame and yank focus back to the top item.
+ */
+internal class AnalogDeflectionEdgeTracker {
+    private var wasDeflected: Boolean = false
+
+    fun onDeflectionSample(isDeflected: Boolean): Boolean {
+        val emit = isDeflected && !wasDeflected
+        wasDeflected = isDeflected
+        return emit
+    }
+
+    fun reset() {
+        wasDeflected = false
+    }
+}
