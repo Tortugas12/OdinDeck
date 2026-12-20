@@ -38,6 +38,9 @@ data class JellyfinDownloadsUiState(
     val isScanning: Boolean = false,
     val wifiOnly: Boolean = true,
     val localFolderUri: String? = null,
+    val moviesFolderUri: String? = null,
+    val tvFolderUri: String? = null,
+    val legacyFolderUri: String? = null,
     val actionMessage: String? = null,
     val actionError: String? = null,
 ) {
@@ -45,7 +48,12 @@ data class JellyfinDownloadsUiState(
         get() = downloads.count { it.isActiveOrQueued }
 
     val hasAnyDownloadsOrLocalFolder: Boolean
-        get() = downloads.isNotEmpty() || !localFolderUri.isNullOrBlank()
+        get() =
+            downloads.isNotEmpty() ||
+                !moviesFolderUri.isNullOrBlank() ||
+                !tvFolderUri.isNullOrBlank() ||
+                !legacyFolderUri.isNullOrBlank() ||
+                !localFolderUri.isNullOrBlank()
 }
 
 @HiltViewModel
@@ -95,15 +103,27 @@ class JellyfinDownloadsViewModel(
     private fun observePreferences() {
         viewModelScope.launch(ioDispatcher) {
             themeRepository.observePreferences().collect { prefs ->
-                val folderChanged = _uiState.value.localFolderUri != prefs.jellyfinLocalFolderUri
+                val prev = _uiState.value
+                val folderChanged =
+                    prev.moviesFolderUri != prefs.jellyfinMoviesFolderUri ||
+                        prev.tvFolderUri != prefs.jellyfinTvFolderUri ||
+                        prev.legacyFolderUri != prefs.jellyfinLocalFolderUri
+                val primaryUri = prefs.effectiveJellyfinMoviesFolderUri() ?: prefs.effectiveJellyfinTvFolderUri()
                 _uiState.update {
                     it.copy(
                         wifiOnly = prefs.jellyfinDownloadWifiOnly,
-                        localFolderUri = prefs.jellyfinLocalFolderUri,
+                        localFolderUri = primaryUri,
+                        moviesFolderUri = prefs.jellyfinMoviesFolderUri,
+                        tvFolderUri = prefs.jellyfinTvFolderUri,
+                        legacyFolderUri = prefs.jellyfinLocalFolderUri,
                     )
                 }
                 if (folderChanged || _uiState.value.localVideos.isEmpty()) {
-                    scanLocalVideosInternal(prefs.jellyfinLocalFolderUri)
+                    scanLocalVideosInternal(
+                        moviesFolderUri = prefs.jellyfinMoviesFolderUri,
+                        tvFolderUri = prefs.jellyfinTvFolderUri,
+                        legacyFolderUri = prefs.jellyfinLocalFolderUri,
+                    )
                 }
             }
         }
@@ -154,7 +174,43 @@ class JellyfinDownloadsViewModel(
     fun removeDownload(downloadId: String) {
         viewModelScope.launch(ioDispatcher) {
             runCatchingCancellable { queueManager.removeDownload(downloadId) }
-            scanLocalVideosInternal(_uiState.value.localFolderUri)
+            rescanCurrentFolders()
+        }
+    }
+
+    fun deleteLocalVideo(video: LocalVideoFile) {
+        viewModelScope.launch(ioDispatcher) {
+            val deleted =
+                runCatchingCancellable { scanner.deleteLocalFile(video.uri) }
+                    .getOrDefault(false)
+            if (deleted) {
+                if (video.isFromJellyfin) {
+                    val downloadId =
+                        video.id.removePrefix("jf:").takeIf { video.id.startsWith("jf:") }
+                            ?: _uiState.value.downloads
+                                .firstOrNull {
+                                    it.itemId == video.jellyfinItemId ||
+                                        (!it.documentUri.isNullOrBlank() && it.documentUri == video.uri)
+                                }?.id
+                    if (downloadId != null) {
+                        runCatchingCancellable { queueManager.removeDownload(downloadId) }
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        actionMessage = "Deleted local file: ${video.fileName}",
+                        actionError = null,
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        actionMessage = null,
+                        actionError = "Could not delete local file: ${video.fileName}",
+                    )
+                }
+            }
+            rescanCurrentFolders()
         }
     }
 
@@ -166,8 +222,17 @@ class JellyfinDownloadsViewModel(
 
     fun refreshLocalVideos() {
         viewModelScope.launch(ioDispatcher) {
-            scanLocalVideosInternal(_uiState.value.localFolderUri)
+            rescanCurrentFolders()
         }
+    }
+
+    private fun rescanCurrentFolders() {
+        val state = _uiState.value
+        scanLocalVideosInternal(
+            moviesFolderUri = state.moviesFolderUri,
+            tvFolderUri = state.tvFolderUri,
+            legacyFolderUri = state.legacyFolderUri,
+        )
     }
 
     fun setWifiOnly(enabled: Boolean) {
@@ -264,10 +329,14 @@ class JellyfinDownloadsViewModel(
         _uiState.update { it.copy(actionMessage = null, actionError = null) }
     }
 
-    private fun scanLocalVideosInternal(folderUri: String?) {
+    private fun scanLocalVideosInternal(
+        moviesFolderUri: String?,
+        tvFolderUri: String?,
+        legacyFolderUri: String?,
+    ) {
         _uiState.update { it.copy(isScanning = true) }
         val result =
-            runCatchingCancellable { scanner.scanFolder(folderUri) }
+            runCatchingCancellable { scanner.scanFolders(moviesFolderUri, tvFolderUri, legacyFolderUri) }
                 .getOrElse { err ->
                     return _uiState.update {
                         it.copy(

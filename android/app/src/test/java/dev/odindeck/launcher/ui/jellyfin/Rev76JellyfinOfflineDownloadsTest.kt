@@ -292,7 +292,8 @@ class Rev76JellyfinOfflineDownloadsTest {
                     ),
                 )
             every { themeRepo.observePreferences() } returns prefsFlow
-            every { scanner.scanFolder(any()) } returns LocalFolderScanResult(LocalFolderScanStatus.OK, emptyList(), "Videos")
+            every { scanner.scanFolders(any(), any(), any()) } returns
+                LocalFolderScanResult(LocalFolderScanStatus.OK, emptyList(), "Videos")
 
             val jfRepo = mockk<JellyfinRepository>()
             coEvery { jfRepo.reportPlaybackStopped(any(), any()) } returns JellyfinResult.Success(Unit)
@@ -487,7 +488,8 @@ class Rev76JellyfinOfflineDownloadsTest {
             val scanner = mockk<LocalVideoScanner>()
             val themeRepo = mockk<ThemePackRepository>(relaxed = true)
             every { themeRepo.observePreferences() } returns MutableStateFlow(LauncherPreferences())
-            every { scanner.scanFolder(any()) } returns LocalFolderScanResult(LocalFolderScanStatus.NO_FOLDER, emptyList(), "")
+            every { scanner.scanFolders(any(), any(), any()) } returns
+                LocalFolderScanResult(LocalFolderScanStatus.NO_FOLDER, emptyList(), "")
 
             val jfRepo = mockk<JellyfinRepository>()
             val offlineError = ErrorUnwrapper.unwrap(IOException("Offline"))

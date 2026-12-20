@@ -6,5 +6,4 @@ enum class MediaSubTab(
     DISCOVER("Discover"),
     MOVIES("Movies"),
     TV_SHOWS("TV Shows"),
-    LOCAL("Local"),
 }

@@ -128,6 +128,18 @@ data class JellyfinOfflineManifest(
     }
 }
 
+enum class LocalMediaFolderKind {
+    MOVIE,
+    TV,
+    LEGACY,
+}
+
+data class ScannedLocalEntry(
+    val entry: SafEntry,
+    val folderKind: LocalMediaFolderKind = LocalMediaFolderKind.LEGACY,
+    val relativeFolderPath: String = "",
+)
+
 data class LocalVideoFile(
     val id: String,
     val title: String,
@@ -146,6 +158,8 @@ data class LocalVideoFile(
     val overview: String = "",
     val primaryImageUrl: String? = null,
     val formatLabel: String? = null,
+    val relativeFolderPath: String = "",
+    val folderKind: LocalMediaFolderKind = LocalMediaFolderKind.LEGACY,
 ) {
     fun toMediaItem(): JellyfinMediaItem =
         JellyfinMediaItem(
@@ -324,6 +338,17 @@ object LocalVideoScannerFilter {
         completedDownloads: List<JellyfinOfflineDownloadRecord>,
         scannedEntries: List<SafEntry>,
         resumeByItemId: Map<String, JellyfinLocalResumeRecord>,
+    ): List<LocalVideoFile> =
+        mergeScannedLocalVideos(
+            completedDownloads = completedDownloads,
+            scannedEntries = scannedEntries.map { ScannedLocalEntry(entry = it) },
+            resumeByItemId = resumeByItemId,
+        )
+
+    fun mergeScannedLocalVideos(
+        completedDownloads: List<JellyfinOfflineDownloadRecord>,
+        scannedEntries: List<ScannedLocalEntry>,
+        resumeByItemId: Map<String, JellyfinLocalResumeRecord>,
     ): List<LocalVideoFile> {
         val downloadsByUri =
             completedDownloads
@@ -334,14 +359,23 @@ object LocalVideoScannerFilter {
 
         val scannedVideos =
             scannedEntries
-                .filter { !it.isDirectory && isSupportedVideoFile(it.name, it.mimeType) }
-                .map { entry ->
+                .filter { !it.entry.isDirectory && isSupportedVideoFile(it.entry.name, it.entry.mimeType) }
+                .map { scanned ->
+                    val entry = scanned.entry
                     val tracked = downloadsByUri[normalizeSafUri(entry.uri)] ?: downloadsByItemId[entry.documentId]
                     if (tracked != null) {
                         matchedDownloadIds += tracked.id
-                        buildFromTrackedDownload(tracked, entry.uri, entry.sizeBytes, entry.mimeType, resumeByItemId)
+                        buildFromTrackedDownload(
+                            tracked = tracked,
+                            uri = entry.uri,
+                            sizeBytes = entry.sizeBytes,
+                            mimeType = entry.mimeType,
+                            resumeByItemId = resumeByItemId,
+                            relativeFolderPath = scanned.relativeFolderPath,
+                            folderKind = scanned.folderKind,
+                        )
                     } else {
-                        buildFromManualEntry(entry, resumeByItemId)
+                        buildFromManualEntry(entry, resumeByItemId, scanned.relativeFolderPath, scanned.folderKind)
                     }
                 }
 
@@ -368,8 +402,20 @@ object LocalVideoScannerFilter {
         sizeBytes: Long,
         mimeType: String,
         resumeByItemId: Map<String, JellyfinLocalResumeRecord>,
+        relativeFolderPath: String = "",
+        folderKind: LocalMediaFolderKind = LocalMediaFolderKind.LEGACY,
     ): LocalVideoFile {
         val resume = resumeByItemId[tracked.itemId]
+        val inferredKind =
+            if (folderKind == LocalMediaFolderKind.LEGACY) {
+                if (tracked.mediaType == JellyfinMediaType.EPISODE.name || !tracked.seriesName.isNullOrBlank()) {
+                    LocalMediaFolderKind.TV
+                } else {
+                    LocalMediaFolderKind.MOVIE
+                }
+            } else {
+                folderKind
+            }
         return LocalVideoFile(
             id = "jf:${tracked.id}",
             title = tracked.title,
@@ -388,12 +434,16 @@ object LocalVideoScannerFilter {
             overview = tracked.overview,
             primaryImageUrl = tracked.primaryImageUrl,
             formatLabel = tracked.format.displayLabel,
+            relativeFolderPath = relativeFolderPath,
+            folderKind = inferredKind,
         )
     }
 
     private fun buildFromManualEntry(
         entry: SafEntry,
         resumeByItemId: Map<String, JellyfinLocalResumeRecord>,
+        relativeFolderPath: String = "",
+        folderKind: LocalMediaFolderKind = LocalMediaFolderKind.LEGACY,
     ): LocalVideoFile {
         val localKey = "local:${entry.uri}"
         val resume = resumeByItemId[localKey]
@@ -420,6 +470,8 @@ object LocalVideoScannerFilter {
                     .substringAfterLast('.', "")
                     .uppercase()
                     .takeIf { it.isNotBlank() },
+            relativeFolderPath = relativeFolderPath,
+            folderKind = folderKind,
         )
     }
 }

@@ -233,7 +233,7 @@ private fun SpatialMediaConnectedContent(
     SpatialMediaFocusEffect(focusRequester, navState.showFilterBar, selectedItem != null)
 
     val activateHeader: (Int) -> Unit = { idx ->
-        activateSpatialMediaHeader(idx, selectedTab, navState, deps, { selectedTab = it }, onUpdateNav)
+        activateSpatialMediaHeader(idx, navState, deps, { selectedTab = it }, onUpdateNav)
     }
     val hasOverlay = navState.showFilterBar || selectedItem != null
     val overlayModel =
@@ -268,7 +268,7 @@ private fun SpatialMediaConnectedContent(
                             activateHeader,
                             {
                                 activeItems.getOrNull(safeItemIndex)?.let { item ->
-                                    openSpatialMediaItem(deps, selectedTab, localVideos, safeItemIndex, item)
+                                    openSpatialMediaItem(deps, localVideos, item)
                                 }
                             },
                             { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
@@ -287,7 +287,7 @@ private fun SpatialMediaConnectedContent(
                 },
                 onSelectItem = { idx, item ->
                     if (!spatialNav.headerFocused && idx == safeItemIndex) {
-                        openSpatialMediaItem(deps, selectedTab, localVideos, idx, item)
+                        openSpatialMediaItem(deps, localVideos, item)
                     } else {
                         spatialNav = spatialNav.copy(headerFocused = false, itemIndex = idx)
                     }
@@ -323,12 +323,10 @@ private fun collectSpatialLocalVideos(deps: HostDeps): List<LocalVideoFile> {
 
 private fun openSpatialMediaItem(
     deps: HostDeps,
-    selectedTab: MediaSubTab,
     localVideos: List<LocalVideoFile>,
-    index: Int,
     item: JellyfinMediaItem,
 ) {
-    val localMatch = if (selectedTab == MediaSubTab.LOCAL) localVideos.getOrNull(index) else null
+    val localMatch = localVideos.firstOrNull { it.jellyfinItemId == item.id || it.id == item.id }
     if (localMatch != null) {
         deps.jellyfinDownloadsViewModel?.playLocalVideo(localMatch)
     } else {
@@ -338,7 +336,6 @@ private fun openSpatialMediaItem(
 
 private fun activateSpatialMediaHeader(
     idx: Int,
-    selectedTab: MediaSubTab,
     navState: ConsoleNavState,
     deps: HostDeps,
     onSelectTab: (MediaSubTab) -> Unit,
@@ -348,14 +345,11 @@ private fun activateSpatialMediaHeader(
         0 -> onSelectTab(MediaSubTab.DISCOVER)
         1 -> onSelectTab(MediaSubTab.MOVIES)
         2 -> onSelectTab(MediaSubTab.TV_SHOWS)
-        3 -> onSelectTab(MediaSubTab.LOCAL)
-        4 -> onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
-        5 ->
-            if (selectedTab == MediaSubTab.LOCAL) {
-                deps.jellyfinDownloadsViewModel?.refreshLocalVideos()
-            } else {
-                deps.jellyfinViewModel?.refreshLibrary()
-            }
+        3 -> onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
+        4 -> {
+            deps.jellyfinViewModel?.refreshLibrary()
+            deps.jellyfinDownloadsViewModel?.refreshLocalVideos()
+        }
     }
 }
 
@@ -512,7 +506,6 @@ private fun rememberSpatialMediaItems(
                 }
             MediaSubTab.MOVIES -> applyMediaFilters(libraryState.movies, filterState.copy(typeFilter = MediaTypeFilter.ALL))
             MediaSubTab.TV_SHOWS -> applyMediaFilters(libraryState.tvShows, filterState.copy(typeFilter = MediaTypeFilter.ALL))
-            MediaSubTab.LOCAL -> localVideos.map { it.toMediaItem() }
         }
     }
 

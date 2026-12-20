@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -32,6 +34,7 @@ import dev.odindeck.launcher.data.redump.RedumpCatalogGameDto
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -123,11 +126,12 @@ fun DownloadsHubScreen(
     RedumpHubLifecycleEffects(selectedSubTab, redumpState.isConfigured, redumpState.isConnected, redumpCallbacks)
 
     var focusHeaderOnTabSwitch by remember { mutableStateOf(false) }
-    val headerFirstFocus = remember { FocusRequester() }
+    val headerFirstFocus = remember(selectedSubTab) { FocusRequester() }
     val contentFirstFocus = remember(selectedSubTab) { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
     val hasFocusableContent = hasSubTabFocusableContent(selectedSubTab, tasks, jellyfinDownloadsState)
     RequestInitialFocus(focusRequester = headerFirstFocus, key = "downloads_hub:$selectedSubTab", enabled = !hasFocusableContent)
-    TabSwitchHeaderFocusEffect(selectedSubTab, focusHeaderOnTabSwitch, headerFirstFocus) { focusHeaderOnTabSwitch = false }
+    TabSwitchHeaderFocusEffect(selectedSubTab, focusHeaderOnTabSwitch, headerFirstFocus, inputMode) { focusHeaderOnTabSwitch = false }
 
     val subTabHeader: @Composable () -> Unit = {
         DownloadsSubTabBar(
@@ -263,18 +267,24 @@ private fun DownloadsHubActiveTabContent(
     }
 }
 
+internal fun shouldRestoreSubTabHeaderFocus(
+    shouldFocusHeader: Boolean,
+    isHeaderRequesterMounted: Boolean,
+): Boolean = shouldFocusHeader && isHeaderRequesterMounted
+
 @Composable
 private fun TabSwitchHeaderFocusEffect(
     selectedSubTab: DownloadsSubTab,
     shouldFocusHeader: Boolean,
     headerFirstFocus: FocusRequester,
+    inputModeManager: InputModeManager,
     onConsumed: () -> Unit,
 ) {
-    LaunchedEffect(selectedSubTab, shouldFocusHeader) {
-        if (shouldFocusHeader) {
-            onConsumed()
+    LaunchedEffect(selectedSubTab, shouldFocusHeader, headerFirstFocus) {
+        if (shouldRestoreSubTabHeaderFocus(shouldFocusHeader, isHeaderRequesterMounted = true)) {
             withFrameNanos { }
-            runCatching { headerFirstFocus.requestFocus() }
+            acquireFocusWithRetry(headerFirstFocus, inputModeManager)
+            onConsumed()
         }
     }
 }

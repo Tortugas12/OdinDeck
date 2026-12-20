@@ -365,6 +365,7 @@ internal fun MediaStage(
         jfDownloadsVm?.uiState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(JellyfinDownloadsUiState()) }
     var pendingDownloadItem by remember { mutableStateOf<dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?>(null) }
+    var selectedUnifiedItem by remember { mutableStateOf<dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem?>(null) }
     val connectionState by
         jellyfinVm?.connectionState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(JellyfinConnectionUiState()) }
@@ -377,8 +378,9 @@ internal fun MediaStage(
     val filterState by
         jellyfinVm?.mediaFilterState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(MediaFilterState()) }
-    LaunchedEffect(selectedItem != null) {
-        onMediaDetailOpenChanged(selectedItem != null)
+    val activeDetailItem = selectedUnifiedItem?.item ?: selectedItem
+    LaunchedEffect(activeDetailItem != null) {
+        onMediaDetailOpenChanged(activeDetailItem != null)
     }
     DisposableEffect(Unit) {
         onDispose { onMediaDetailOpenChanged(false) }
@@ -399,43 +401,39 @@ internal fun MediaStage(
                     onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
                     onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
                     onEditingFieldChange = onUpdateFilterEditing,
-                    isActiveLayer = !hasModalOpen && selectedItem == null,
+                    isActiveLayer = !hasModalOpen && activeDetailItem == null,
                 ),
             downloadsState = jfDownloadsState,
             onPlayLocalVideo = { video -> jfDownloadsVm?.playLocalVideo(video) },
             onRefreshLocal = { jfDownloadsVm?.refreshLocalVideos() },
-            modifier = Modifier.blockFocusEntry(selectedItem != null),
+            onSelectUnifiedItem = { unified ->
+                selectedUnifiedItem = unified
+                if (unified.isStreaming) {
+                    jellyfinVm?.selectMediaItem(unified.item)
+                }
+            },
+            modifier = Modifier.blockFocusEntry(activeDetailItem != null),
         )
-        selectedItem?.let { item ->
-            MediaItemDetailSheet(
-                item = item,
-                seasons = libraryState.seasons,
-                episodes = libraryState.episodes,
-                isLoadingSeries = libraryState.isLoading,
-                onPlay = { target, startOver ->
-                    if (prefs.jellyfinUseExternalPlayer) {
-                        jellyfinVm?.launchExternalPlayer(target, startOver, deps.onLaunchIntent)
-                    } else {
-                        jellyfinVm?.startPlayback(target, startOver)
-                    }
-                },
-                onOpenExternalPlayer = { target, startOver ->
-                    jellyfinVm?.launchExternalPlayer(target, startOver, deps.onLaunchIntent)
-                },
-                onTogglePlayed = { target -> jellyfinVm?.togglePlayed(target) },
-                onDismiss = { jellyfinVm?.selectMediaItem(null) },
-                onDownloadOffline = if (jfDownloadsVm != null) ({ target -> pendingDownloadItem = target }) else null,
-            )
-        }
-        pendingDownloadItem?.let { target ->
-            JellyfinDownloadFormatDialog(
-                title = target.title,
-                sizeBytes = target.sizeBytes,
-                runtimeMs = target.runtimeMs,
-                onSelectFormat = { format -> jfDownloadsVm?.enqueueDownload(target, format) },
-                onDismiss = { pendingDownloadItem = null },
-            )
-        }
+        MediaStageOverlays(
+            activeDetailItem = activeDetailItem,
+            selectedUnifiedItem = selectedUnifiedItem,
+            pendingDownloadItem = pendingDownloadItem,
+            libraryState = libraryState,
+            useExternalPlayer = prefs.jellyfinUseExternalPlayer,
+            jellyfinVm = jellyfinVm,
+            jfDownloadsVm = jfDownloadsVm,
+            callbacks =
+                MediaStageOverlayCallbacks(
+                    onLaunchIntent = deps.onLaunchIntent,
+                    onClearDetail = {
+                        selectedUnifiedItem = null
+                        jellyfinVm?.selectMediaItem(null)
+                    },
+                    onRequestDownload = { pendingDownloadItem = it },
+                    onDismissDownload = { pendingDownloadItem = null },
+                    onClearUnifiedIfDeleted = { selectedUnifiedItem = null },
+                ),
+        )
     }
 }
 
@@ -628,4 +626,69 @@ internal fun OnboardingStage(
             onUpdateNav(ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs))
         },
     )
+}
+
+private data class MediaStageOverlayCallbacks(
+    val onLaunchIntent: (android.content.Intent) -> Unit,
+    val onClearDetail: () -> Unit,
+    val onRequestDownload: (dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem) -> Unit,
+    val onDismissDownload: () -> Unit,
+    val onClearUnifiedIfDeleted: () -> Unit,
+)
+
+@Composable
+private fun MediaStageOverlays(
+    activeDetailItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
+    selectedUnifiedItem: dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem?,
+    pendingDownloadItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
+    libraryState: JellyfinLibraryUiState,
+    useExternalPlayer: Boolean,
+    jellyfinVm: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel?,
+    jfDownloadsVm: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel?,
+    callbacks: MediaStageOverlayCallbacks,
+) {
+    activeDetailItem?.let { item ->
+        MediaItemDetailSheet(
+            item = item,
+            seasons = libraryState.seasons,
+            episodes = libraryState.episodes,
+            isLoadingSeries = libraryState.isLoading,
+            onPlay = { target, startOver ->
+                if (useExternalPlayer) {
+                    jellyfinVm?.launchExternalPlayer(target, startOver, callbacks.onLaunchIntent)
+                } else {
+                    jellyfinVm?.startPlayback(target, startOver)
+                }
+            },
+            onOpenExternalPlayer = { target, startOver ->
+                jellyfinVm?.launchExternalPlayer(target, startOver, callbacks.onLaunchIntent)
+            },
+            onTogglePlayed = { target -> jellyfinVm?.togglePlayed(target) },
+            onDismiss = callbacks.onClearDetail,
+            onDownloadOffline = if (jfDownloadsVm != null) callbacks.onRequestDownload else null,
+            unifiedItem = selectedUnifiedItem,
+            onPlayLocal = if (jfDownloadsVm != null) ({ video, _ -> jfDownloadsVm.playLocalVideo(video) }) else null,
+            onDeleteLocal =
+                if (jfDownloadsVm != null) {
+                    { video ->
+                        jfDownloadsVm.deleteLocalVideo(video)
+                        val isSeries = item.type == dev.odindeck.launcher.data.jellyfin.JellyfinMediaType.SERIES
+                        if (selectedUnifiedItem?.isStreaming != true && !isSeries) {
+                            callbacks.onClearUnifiedIfDeleted()
+                        }
+                    }
+                } else {
+                    null
+                },
+        )
+    }
+    pendingDownloadItem?.let { target ->
+        JellyfinDownloadFormatDialog(
+            title = target.title,
+            sizeBytes = target.sizeBytes,
+            runtimeMs = target.runtimeMs,
+            onSelectFormat = { format -> jfDownloadsVm?.enqueueDownload(target, format) },
+            onDismiss = callbacks.onDismissDownload,
+        )
+    }
 }

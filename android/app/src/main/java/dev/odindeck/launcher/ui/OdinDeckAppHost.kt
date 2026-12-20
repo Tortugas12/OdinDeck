@@ -183,7 +183,7 @@ private fun OdinDeckLoadedHost(
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
     val navStateStore = deps.launcherViewModel.companionRuntime.navStateStore
     var navState by rememberSaveable(stateSaver = ConsoleNavStateSaver) {
-        val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds, !prefs.jellyfinLocalFolderUri.isNullOrBlank())
+        val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds, prefs.hasAnyJellyfinLocalFolder())
         mutableStateOf(navStateStore.resolveOrInit { ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs) })
     }
     var modalState by remember { mutableStateOf(HostModalState()) }

@@ -114,6 +114,15 @@ fun MediaFilterBar(
                 onToggleAdvanced = { showAdvanced = !showAdvanced },
                 onFilterChange = onFilterChange,
             )
+            MediaLabeledFilterRow(label = "Source") {
+                items(MediaSourceFilter.entries, key = { it.name }) { source ->
+                    ConsoleFilterChip(
+                        selected = filter.sourceFilter == source,
+                        onClick = { onFilterChange(filter.copy(sourceFilter = source)) },
+                        label = { Text(source.label, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
             AnimatedVisibility(visible = showAdvanced) {
                 MediaFilterAdvancedSections(
                     filter = filter,

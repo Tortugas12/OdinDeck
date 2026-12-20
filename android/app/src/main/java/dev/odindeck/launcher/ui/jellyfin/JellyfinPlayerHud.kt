@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,7 @@ import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import java.util.Locale
 
@@ -66,14 +69,25 @@ fun JellyfinPlayerHud(
     hudWakeEpoch: Int = 0,
     displayIsPlaying: Boolean = uiState.isPlaying,
     displayPositionMs: Long = uiState.positionMs,
+    preferTracksFocusOnWake: Boolean = false,
 ) {
     val playPauseFocus = remember { FocusRequester() }
+    val tracksFocus = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
     RequestInitialFocus(
         focusRequester = playPauseFocus,
         key = item?.id ?: "player_hud",
         restoreWithStageEpoch = false,
-        extraRestoreEpoch = hudWakeEpoch,
+        extraRestoreEpoch = if (preferTracksFocusOnWake) 0 else hudWakeEpoch,
     )
+    LaunchedEffect(hudWakeEpoch, preferTracksFocusOnWake) {
+        if (preferTracksFocusOnWake && hudWakeEpoch > 0) {
+            val acquired = acquireFocusWithRetry(tracksFocus, inputModeManager)
+            if (!acquired) {
+                acquireFocusWithRetry(playPauseFocus, inputModeManager)
+            }
+        }
+    }
     Box(modifier = modifier.fillMaxSize().topmostFocusClamp(true)) {
         PlayerTopBar(
             item = item,
@@ -104,6 +118,7 @@ fun JellyfinPlayerHud(
             hasPrevEpisode = hasPrevEpisode,
             hasNextEpisode = hasNextEpisode,
             playPauseFocus = playPauseFocus,
+            tracksFocus = tracksFocus,
             callbacks = callbacks,
             scrubState = scrubState,
             onScrubStateChange = onScrubStateChange,
@@ -182,6 +197,7 @@ private fun PlayerBottomBar(
     hasPrevEpisode: Boolean,
     hasNextEpisode: Boolean,
     playPauseFocus: FocusRequester,
+    tracksFocus: FocusRequester,
     callbacks: JellyfinPlayerHudCallbacks,
     scrubState: JellyfinScrubState,
     onScrubStateChange: (JellyfinScrubState) -> Unit,
@@ -234,7 +250,7 @@ private fun PlayerBottomBar(
                         Icon(Icons.Rounded.SkipNext, contentDescription = "Next Episode")
                     }
                 }
-                ConsoleOutlinedButton(onClick = callbacks.onOpenTrackPicker) {
+                ConsoleOutlinedButton(onClick = callbacks.onOpenTrackPicker, focusRequester = tracksFocus) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
                     Text("Tracks")
@@ -286,7 +302,11 @@ fun JellyfinTrackPickerModal(
     onDismiss: () -> Unit,
 ) {
     val firstFocus = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
     RequestInitialFocus(focusRequester = firstFocus, key = "track_picker", restoreWithStageEpoch = false)
+    LaunchedEffect(Unit) {
+        acquireFocusWithRetry(firstFocus, inputModeManager)
+    }
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)),
         contentAlignment = Alignment.Center,

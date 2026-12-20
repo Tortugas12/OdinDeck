@@ -269,10 +269,15 @@ internal fun collectShellUiState(
         settingsFocusState,
         filterEditingFieldKey,
         tailscaleStatus.isConnected,
-        remember(prefs.enabledPluginIds, prefs.jellyfinLocalFolderUri) {
+        remember(
+            prefs.enabledPluginIds,
+            prefs.jellyfinLocalFolderUri,
+            prefs.jellyfinMoviesFolderUri,
+            prefs.jellyfinTvFolderUri,
+        ) {
             PluginRegistry.visibleTabs(
                 enabledPluginIds = prefs.enabledPluginIds,
-                hasLocalMediaFolder = !prefs.jellyfinLocalFolderUri.isNullOrBlank(),
+                hasLocalMediaFolder = prefs.hasAnyJellyfinLocalFolder(),
             )
         },
         remember(prefs.enabledPluginIds) { PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds) },
@@ -280,7 +285,7 @@ internal fun collectShellUiState(
         prefs.gridColumns,
         hasDownloadTasks,
         isRedumpConfigured,
-        hasJellyfinDownloads || !prefs.jellyfinLocalFolderUri.isNullOrBlank(),
+        hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder(),
     )
 }
 

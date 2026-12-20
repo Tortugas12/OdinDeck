@@ -38,11 +38,25 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
             actions.onUpdatePrefs { it.copy(jellyfinDownloadWifiOnly = checked) }
         }
     }
-    item(key = "jellyfin_local_folder") {
-        JellyfinLocalFolderPickerRow(
-            folderUri = prefs.jellyfinLocalFolderUri,
+    item(key = "jellyfin_movies_folder") {
+        JellyfinSafFolderPickerRow(
+            title = "Movies SAF Folder",
+            emptyHint = "Not selected — pick a folder for offline movie downloads and manual local movies.",
+            folderUri = prefs.jellyfinMoviesFolderUri,
+            legacyFallbackUri = prefs.jellyfinLocalFolderUri,
             onFolderPicked = { uri ->
-                actions.onUpdatePrefs { it.copy(jellyfinLocalFolderUri = uri) }
+                actions.onUpdatePrefs { it.copy(jellyfinMoviesFolderUri = uri) }
+            },
+        )
+    }
+    item(key = "jellyfin_tv_folder") {
+        JellyfinSafFolderPickerRow(
+            title = "TV Shows SAF Folder",
+            emptyHint = "Not selected — pick a folder for offline episodes and Show Name / SxxExx TV files.",
+            folderUri = prefs.jellyfinTvFolderUri,
+            legacyFallbackUri = prefs.jellyfinLocalFolderUri,
+            onFolderPicked = { uri ->
+                actions.onUpdatePrefs { it.copy(jellyfinTvFolderUri = uri) }
             },
         )
     }
@@ -50,8 +64,11 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun JellyfinLocalFolderPickerRow(
+private fun JellyfinSafFolderPickerRow(
+    title: String,
+    emptyHint: String,
     folderUri: String?,
+    legacyFallbackUri: String?,
     onFolderPicked: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -65,21 +82,23 @@ private fun JellyfinLocalFolderPickerRow(
                 onFolderPicked(uri.toString())
             }
         }
+    val displayText =
+        when {
+            !folderUri.isNullOrBlank() -> "Configured: ${formatSafDisplayName(folderUri)}"
+            !legacyFallbackUri.isNullOrBlank() ->
+                "Using legacy folder: ${formatSafDisplayName(legacyFallbackUri)} — pick a dedicated folder to separate Movies & TV."
+            else -> emptyHint
+        }
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = "Local Video Folder",
+            text = title,
             style = MaterialTheme.typography.titleSmall,
         )
         Text(
-            text =
-                if (folderUri.isNullOrBlank()) {
-                    "Not selected — pick a folder for offline Jellyfin downloads and local video files."
-                } else {
-                    "Configured: ${folderUri.substringAfterLast("%3A").substringAfterLast(':').ifBlank { folderUri }}"
-                },
+            text = displayText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -98,3 +117,5 @@ private fun JellyfinLocalFolderPickerRow(
         }
     }
 }
+
+private fun formatSafDisplayName(uri: String): String = uri.substringAfterLast("%3A").substringAfterLast(':').ifBlank { uri }

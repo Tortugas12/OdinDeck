@@ -126,10 +126,23 @@ data class LauncherPreferences(
     val jellyfinShowContinueWatchingOnHome: Boolean = true,
     val jellyfinUseExternalPlayer: Boolean = false,
     val jellyfinLocalFolderUri: String? = null,
+    val jellyfinMoviesFolderUri: String? = null,
+    val jellyfinTvFolderUri: String? = null,
     val jellyfinDownloadWifiOnly: Boolean = true,
     val mediaSkipIntervalsByPackage: Map<String, Int> = emptyMap(),
     val edgeSwipeGesturesEnabled: Boolean = true,
 ) {
+    fun effectiveJellyfinMoviesFolderUri(): String? =
+        jellyfinMoviesFolderUri?.takeIf { it.isNotBlank() } ?: jellyfinLocalFolderUri?.takeIf { it.isNotBlank() }
+
+    fun effectiveJellyfinTvFolderUri(): String? =
+        jellyfinTvFolderUri?.takeIf { it.isNotBlank() } ?: jellyfinLocalFolderUri?.takeIf { it.isNotBlank() }
+
+    fun hasAnyJellyfinLocalFolder(): Boolean =
+        !jellyfinMoviesFolderUri.isNullOrBlank() ||
+            !jellyfinTvFolderUri.isNullOrBlank() ||
+            !jellyfinLocalFolderUri.isNullOrBlank()
+
     fun isPluginEnabled(pluginId: String): Boolean = pluginId in enabledPluginIds
 
     fun isExternalPluginEnabled(pluginId: String): Boolean = pluginId !in disabledExternalPluginIds
@@ -482,6 +495,8 @@ class ThemePackRepository {
     private val keyJellyfinShowContinueWatchingOnHome = booleanPreferencesKey("jellyfin_show_continue_watching_home")
     private val keyJellyfinUseExternalPlayer = booleanPreferencesKey("jellyfin_use_external_player")
     private val keyJellyfinLocalFolderUri = stringPreferencesKey("jellyfin_local_folder_uri")
+    private val keyJellyfinMoviesFolderUri = stringPreferencesKey("jellyfin_movies_folder_uri")
+    private val keyJellyfinTvFolderUri = stringPreferencesKey("jellyfin_tv_folder_uri")
     private val keyJellyfinDownloadWifiOnly = booleanPreferencesKey("jellyfin_download_wifi_only")
 
     val builtinDark: ThemePack = BUILTIN_DARK
@@ -708,6 +723,16 @@ class ThemePackRepository {
         } else {
             p.remove(keyJellyfinLocalFolderUri)
         }
+        if (updated.jellyfinMoviesFolderUri != null) {
+            p[keyJellyfinMoviesFolderUri] = updated.jellyfinMoviesFolderUri
+        } else {
+            p.remove(keyJellyfinMoviesFolderUri)
+        }
+        if (updated.jellyfinTvFolderUri != null) {
+            p[keyJellyfinTvFolderUri] = updated.jellyfinTvFolderUri
+        } else {
+            p.remove(keyJellyfinTvFolderUri)
+        }
         p[keyJellyfinDownloadWifiOnly] = updated.jellyfinDownloadWifiOnly
         val encodedSkipIntervals = encodeSkipIntervals(updated.mediaSkipIntervalsByPackage)
         if (encodedSkipIntervals.isNotEmpty()) {
@@ -828,6 +853,8 @@ class ThemePackRepository {
             jellyfinShowContinueWatchingOnHome = p.orDefault(keyJellyfinShowContinueWatchingOnHome, true),
             jellyfinUseExternalPlayer = p.orDefault(keyJellyfinUseExternalPlayer, false),
             jellyfinLocalFolderUri = p[keyJellyfinLocalFolderUri],
+            jellyfinMoviesFolderUri = p[keyJellyfinMoviesFolderUri],
+            jellyfinTvFolderUri = p[keyJellyfinTvFolderUri],
             jellyfinDownloadWifiOnly = p.orDefault(keyJellyfinDownloadWifiOnly, true),
             mediaSkipIntervalsByPackage = decodeSkipIntervals(p[KEY_MEDIA_SKIP_INTERVALS]),
             edgeSwipeGesturesEnabled = p.orDefault(KEY_EDGE_SWIPE_GESTURES, true),

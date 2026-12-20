@@ -118,6 +118,7 @@ private class PlayerInteractiveState {
     var hudInteractionToken by mutableIntStateOf(0)
     var hudWakeEpoch by mutableIntStateOf(0)
     var showTrackPicker by mutableStateOf(false)
+    var preferTracksFocusOnWake by mutableStateOf(false)
     var playerHasFocus by mutableStateOf(false)
     var scrubState by mutableStateOf(JellyfinScrubState())
     var isTriggerScrubbing by mutableStateOf(false)
@@ -131,7 +132,10 @@ private class PlayerInteractiveState {
         get() = scrubState.isGrabbed || isTriggerScrubbing
 
     fun bumpHud() {
-        if (!hudVisible) hudWakeEpoch += 1
+        if (!hudVisible) {
+            preferTracksFocusOnWake = false
+            hudWakeEpoch += 1
+        }
         hudVisible = true
         hudInteractionToken += 1
         backToExitGuard.reset()
@@ -202,7 +206,11 @@ private class PlayerInteractiveState {
             }
             showTrackPicker -> {
                 showTrackPicker = false
-                bumpHud()
+                preferTracksFocusOnWake = true
+                hudWakeEpoch += 1
+                hudVisible = true
+                hudInteractionToken += 1
+                backToExitGuard.reset()
             }
             hudVisible -> {
                 hudVisible = false
@@ -218,8 +226,17 @@ private class PlayerInteractiveState {
             scrubState = cancelScrub(scrubState)
             if (!isTriggerScrubbing) frozenPlayingState = null
         }
+        val closing = showTrackPicker
         showTrackPicker = !showTrackPicker
-        bumpHud()
+        if (closing) {
+            preferTracksFocusOnWake = true
+            hudWakeEpoch += 1
+            hudVisible = true
+            hudInteractionToken += 1
+            backToExitGuard.reset()
+        } else {
+            bumpHud()
+        }
     }
 
     fun showDirectSeekPill(
@@ -247,6 +264,7 @@ private class PlayerInteractiveState {
             directSeekPillText = directSeekPillText,
             displayIsPlaying = frozenPlayingState ?: uiState.isPlaying,
             displayPositionMs = triggerScrubPositionMs ?: uiState.positionMs,
+            preferTracksFocusOnWake = preferTracksFocusOnWake,
         )
 }
 
@@ -463,6 +481,7 @@ private data class PlayerOverlayUiFlags(
     val directSeekPillText: String? = null,
     val displayIsPlaying: Boolean = false,
     val displayPositionMs: Long = 0L,
+    val preferTracksFocusOnWake: Boolean = false,
 )
 
 private data class PlayerOverlayActions(
@@ -534,6 +553,7 @@ private fun PlayerOverlayContent(
                 hudWakeEpoch = flags.hudWakeEpoch,
                 displayIsPlaying = flags.displayIsPlaying,
                 displayPositionMs = flags.displayPositionMs,
+                preferTracksFocusOnWake = flags.preferTracksFocusOnWake,
             )
         }
         AnimatedVisibility(

@@ -48,6 +48,28 @@ internal fun shouldRescheduleJellyfinDownloadJob(
     currentStatus: JellyfinOfflineDownloadStatus?,
 ): Boolean = isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED
 
+internal fun resolveDownloadFolderUri(
+    record: JellyfinOfflineDownloadRecord,
+    moviesFolderUri: String?,
+    tvFolderUri: String?,
+    legacyFolderUri: String?,
+): String? {
+    val isTv =
+        record.mediaType == dev.odindeck.launcher.data.jellyfin.JellyfinMediaType.EPISODE.name ||
+            record.mediaType == dev.odindeck.launcher.data.jellyfin.JellyfinMediaType.SERIES.name ||
+            !record.seriesName.isNullOrBlank()
+    val preferred = if (isTv) tvFolderUri else moviesFolderUri
+    return preferred?.takeIf { it.isNotBlank() } ?: legacyFolderUri?.takeIf { it.isNotBlank() }
+}
+
+internal fun resolveTvSubfolderPath(record: JellyfinOfflineDownloadRecord): String? {
+    val series = record.seriesName?.trim().orEmpty()
+    if (series.isBlank()) return null
+    val season = record.seasonNumber
+    val cleanSeries = series.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifBlank { return null }
+    return if (season != null) "$cleanSeries/Season ${season.toString().padStart(2, '0')}" else cleanSeries
+}
+
 internal fun canRunFallbackDownloadOnNetwork(
     wifiOnly: Boolean,
     isUnmeteredNetwork: Boolean,
@@ -162,7 +184,13 @@ class JellyfinDownloadJobService : JobService() {
                 )
             }
         val prefs = themeRepository.observePreferences().first()
-        val folderUri = prefs.jellyfinLocalFolderUri
+        val folderUri =
+            resolveDownloadFolderUri(
+                record = record,
+                moviesFolderUri = prefs.jellyfinMoviesFolderUri,
+                tvFolderUri = prefs.jellyfinTvFolderUri,
+                legacyFolderUri = prefs.jellyfinLocalFolderUri,
+            )
         return downloadEngine.executeDownload(
             record = record,
             okHttpClient = okHttpClient,
@@ -189,8 +217,9 @@ class JellyfinDownloadJobService : JobService() {
                 "Not enough storage space on selected Local Video Folder."
             }
             val treeUri = Uri.parse(folderUri)
+            val subFolder = resolveTvSubfolderPath(record)
             val mimeType = if (record.format == JellyfinDownloadFormat.ORIGINAL) "video/*" else "video/mp4"
-            val exported = safHelper.copyFileToSaf(treeUri, null, partFile, record.fileName, mimeType).getOrNull()
+            val exported = safHelper.copyFileToSaf(treeUri, subFolder, partFile, record.fileName, mimeType).getOrNull()
             if (!exported.isNullOrBlank()) {
                 return exported
             }
@@ -454,7 +483,13 @@ class JellyfinDownloadQueueManager
                             )
                             return@launch
                         }
-                        val folderUri = prefs.jellyfinLocalFolderUri
+                        val folderUri =
+                            resolveDownloadFolderUri(
+                                record = record,
+                                moviesFolderUri = prefs.jellyfinMoviesFolderUri,
+                                tvFolderUri = prefs.jellyfinTvFolderUri,
+                                legacyFolderUri = prefs.jellyfinLocalFolderUri,
+                            )
                         downloadEngine.executeDownload(
                             record = record,
                             okHttpClient = client,
@@ -493,8 +528,9 @@ class JellyfinDownloadQueueManager
                     "Not enough storage space on selected Local Video Folder."
                 }
                 val treeUri = Uri.parse(folderUri)
+                val subFolder = resolveTvSubfolderPath(record)
                 val mimeType = if (record.format == JellyfinDownloadFormat.ORIGINAL) "video/*" else "video/mp4"
-                val exported = safHelper.copyFileToSaf(treeUri, null, partFile, record.fileName, mimeType).getOrNull()
+                val exported = safHelper.copyFileToSaf(treeUri, subFolder, partFile, record.fileName, mimeType).getOrNull()
                 if (!exported.isNullOrBlank()) return exported
             }
             val fallbackDir = File(context.filesDir, "jellyfin_offline/media").apply { mkdirs() }
