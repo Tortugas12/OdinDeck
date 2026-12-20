@@ -71,7 +71,8 @@ import dev.odindeck.launcher.ui.jellyfin.LocalPlayerTriggerEvents
 import dev.odindeck.launcher.ui.jellyfin.LocalSetMediaPlayerActive
 import dev.odindeck.launcher.ui.jellyfin.PlayerTrigger
 import dev.odindeck.launcher.ui.jellyfin.PlayerTriggerEvent
-import dev.odindeck.launcher.ui.jellyfin.isPlayerFallbackKeyCode
+import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerFallbackKeyCode
+import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
@@ -340,22 +341,17 @@ class MainActivity : ComponentActivity() {
         event: KeyEvent,
         decision: KeyDispatchDecision,
     ) {
-        if (!isMediaPlayerOpen || event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return
-        val fallbackKeyCode =
-            if (decision is KeyDispatchDecision.RemapToDpadCenter) KeyEvent.KEYCODE_DPAD_CENTER else event.keyCode
-        if (isPlayerFallbackKeyCode(fallbackKeyCode)) {
-            playerKeyFallbackEvents.tryEmit(fallbackKeyCode)
-        }
+        resolveMediaPlayerFallbackKeyCode(
+            isMediaPlayerOpen = isMediaPlayerOpen,
+            eventAction = event.action,
+            repeatCount = event.repeatCount,
+            eventKeyCode = event.keyCode,
+            decision = decision,
+        )?.let { playerKeyFallbackEvents.tryEmit(it) }
     }
 
     private fun tryHandleMediaPlayerTriggerKey(event: KeyEvent): Boolean {
-        if (!isMediaPlayerOpen) return false
-        val trigger =
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_BUTTON_L2 -> PlayerTrigger.L2
-                KeyEvent.KEYCODE_BUTTON_R2 -> PlayerTrigger.R2
-                else -> return false
-            }
+        val trigger = resolveMediaPlayerTrigger(isMediaPlayerOpen, event.keyCode) ?: return false
         val isFreshDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         val isUp = event.action == KeyEvent.ACTION_UP
         if (isFreshDown || isUp) {

@@ -53,6 +53,7 @@ import androidx.media3.ui.PlayerView
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
@@ -140,6 +141,14 @@ private class PlayerInteractiveState {
             preferTracksFocusOnWake = false
             hudWakeEpoch += 1
         }
+        hudVisible = true
+        hudInteractionToken += 1
+        backToExitGuard.reset()
+    }
+
+    fun wakeHudForFocus() {
+        preferTracksFocusOnWake = false
+        hudWakeEpoch += 1
         hudVisible = true
         hudInteractionToken += 1
         backToExitGuard.reset()
@@ -643,6 +652,37 @@ internal enum class PlayerFallbackKeyAction {
     TOGGLE_PLAY_PAUSE,
 }
 
+internal fun resolveMediaPlayerFallbackKeyCode(
+    isMediaPlayerOpen: Boolean,
+    eventAction: Int,
+    repeatCount: Int,
+    eventKeyCode: Int,
+    decision: KeyDispatchDecision,
+): Int? {
+    if (!isMediaPlayerOpen || eventAction != KeyEvent.ACTION_DOWN || repeatCount != 0) return null
+    val fallbackKeyCode =
+        if (decision is KeyDispatchDecision.RemapToDpadCenter) KeyEvent.KEYCODE_DPAD_CENTER else eventKeyCode
+    return fallbackKeyCode.takeIf(::isPlayerFallbackKeyCode)
+}
+
+internal fun resolveMediaPlayerTrigger(
+    isMediaPlayerOpen: Boolean,
+    keyCode: Int,
+): PlayerTrigger? {
+    if (!isMediaPlayerOpen) return null
+    return when (keyCode) {
+        KeyEvent.KEYCODE_BUTTON_L2 -> PlayerTrigger.L2
+        KeyEvent.KEYCODE_BUTTON_R2 -> PlayerTrigger.R2
+        else -> null
+    }
+}
+
+internal fun shouldBumpWakeEpochOnHudFocusPulse(
+    hudVisible: Boolean,
+    showTrackPicker: Boolean,
+    playerHasFocus: Boolean,
+): Boolean = hudVisible && !showTrackPicker && !playerHasFocus
+
 internal fun isPlayerFallbackKeyCode(keyCode: Int): Boolean =
     keyCode == KeyEvent.KEYCODE_DPAD_UP ||
         keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
@@ -688,8 +728,9 @@ private fun PlayerFocusRecoveryEffect(
                 acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
             } else {
                 delay(PLAYER_INITIAL_HUD_SETTLE_MS)
-                if (!playerHasFocus) {
+                if (shouldBumpWakeEpochOnHudFocusPulse(hudVisible, showTrackPicker, playerHasFocus)) {
                     onWakeHud()
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
                     acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
                 }
             }
@@ -790,13 +831,13 @@ private fun PlayerFallbackKeyEffect(
                 ) ?: return@collect
             when (action) {
                 PlayerFallbackKeyAction.WAKE_HUD -> {
-                    state.bumpHud()
+                    state.wakeHudForFocus()
                     inputModeManager.requestInputMode(InputMode.Keyboard)
                     acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
                 }
                 PlayerFallbackKeyAction.TOGGLE_PLAY_PAUSE -> {
                     controller?.togglePlayPause()
-                    state.bumpHud()
+                    state.wakeHudForFocus()
                     inputModeManager.requestInputMode(InputMode.Keyboard)
                     acquireFocusWithRetry(rootFocus, inputModeManager, maxAttempts = PLAYER_FOCUS_RETRY_ATTEMPTS)
                 }

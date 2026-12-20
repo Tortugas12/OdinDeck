@@ -17,6 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.AbstractComposeView
@@ -49,6 +50,14 @@ import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
 import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
 import dev.odindeck.launcher.ui.input.isAnalogStickDeflected
 import dev.odindeck.launcher.ui.input.isDirectionalNavigationKey
+import dev.odindeck.launcher.ui.jellyfin.AnalogTriggerHysteresis
+import dev.odindeck.launcher.ui.jellyfin.LocalPlayerKeyFallbackEvents
+import dev.odindeck.launcher.ui.jellyfin.LocalPlayerTriggerEvents
+import dev.odindeck.launcher.ui.jellyfin.LocalSetMediaPlayerActive
+import dev.odindeck.launcher.ui.jellyfin.PlayerTrigger
+import dev.odindeck.launcher.ui.jellyfin.PlayerTriggerEvent
+import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerFallbackKeyCode
+import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +103,11 @@ class ExternalMainActivity : ComponentActivity() {
     private val streamingServicesViewModel: StreamingServicesViewModel by viewModels()
 
     private val gamepadActions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 16)
+    private val playerTriggerEvents = MutableSharedFlow<PlayerTriggerEvent>(extraBufferCapacity = 16)
+    private val playerKeyFallbackEvents = MutableSharedFlow<Int>(extraBufferCapacity = 16)
+    private val l2TriggerHysteresis = AnalogTriggerHysteresis()
+    private val r2TriggerHysteresis = AnalogTriggerHysteresis()
+    private var isMediaPlayerOpen: Boolean = false
     private val resumeEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private val directionalRepeatGate = DirectionalRepeatGate()
@@ -182,29 +196,35 @@ class ExternalMainActivity : ComponentActivity() {
                     ),
                 depthStep = xrSbsUiDepthStep,
             ) {
-                OdinDeckAppHost(
-                    gamepadActions = gamepadActions,
-                    resumeEvents = resumeEvents,
-                    focusRecoveryEvents = focusRecoveryEvents,
-                    onLaunchIntent = ::launchExternalIntentSafely,
-                    onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
-                    onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
-                    onOpenOverlayPermissionSettings = {
-                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                        runCatching { startActivity(intent) }
-                    },
-                    onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                    onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                    onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                    onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
-                    onPickSystemIcon = { platformId, slug ->
-                        pendingSystemIconTarget = platformId to slug
-                        pickSystemIconLauncher.launch(arrayOf("image/*"))
-                    },
-                    launcherViewModel = launcherViewModel,
-                    settingsViewModel = settingsViewModel,
-                    streamingServicesViewModel = streamingServicesViewModel,
-                )
+                CompositionLocalProvider(
+                    LocalPlayerKeyFallbackEvents provides playerKeyFallbackEvents,
+                    LocalPlayerTriggerEvents provides playerTriggerEvents,
+                    LocalSetMediaPlayerActive provides ::setMediaPlayerActive,
+                ) {
+                    OdinDeckAppHost(
+                        gamepadActions = gamepadActions,
+                        resumeEvents = resumeEvents,
+                        focusRecoveryEvents = focusRecoveryEvents,
+                        onLaunchIntent = ::launchExternalIntentSafely,
+                        onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
+                        onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
+                        onOpenOverlayPermissionSettings = {
+                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                            runCatching { startActivity(intent) }
+                        },
+                        onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                        onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                        onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                        onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
+                        onPickSystemIcon = { platformId, slug ->
+                            pendingSystemIconTarget = platformId to slug
+                            pickSystemIconLauncher.launch(arrayOf("image/*"))
+                        },
+                        launcherViewModel = launcherViewModel,
+                        settingsViewModel = settingsViewModel,
+                        streamingServicesViewModel = streamingServicesViewModel,
+                    )
+                }
             }
         }
         window.decorView.post {
@@ -253,23 +273,59 @@ class ExternalMainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun emitMediaPlayerFallbackKeyIfNeeded(
+        event: KeyEvent,
+        decision: KeyDispatchDecision,
+    ) {
+        resolveMediaPlayerFallbackKeyCode(
+            isMediaPlayerOpen = isMediaPlayerOpen,
+            eventAction = event.action,
+            repeatCount = event.repeatCount,
+            eventKeyCode = event.keyCode,
+            decision = decision,
+        )?.let { playerKeyFallbackEvents.tryEmit(it) }
+    }
+
+    private fun tryHandleMediaPlayerTriggerKey(event: KeyEvent): Boolean {
+        val trigger = resolveMediaPlayerTrigger(isMediaPlayerOpen, event.keyCode) ?: return false
+        val isFreshDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        val isUp = event.action == KeyEvent.ACTION_UP
+        if (isFreshDown || isUp) {
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(trigger, isPressed = isFreshDown, isAnalog = false))
+        }
+        return true
+    }
+
+    private fun setMediaPlayerActive(active: Boolean) {
+        isMediaPlayerOpen = active
+        if (!active) {
+            l2TriggerHysteresis.reset()
+            r2TriggerHysteresis.reset()
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = false, isAnalog = true))
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = false, isAnalog = true))
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = false, isAnalog = false))
+            playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = false, isAnalog = false))
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
             return true
         }
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDirectionalNavigationKey(event.keyCode)) {
             focusRecoveryEvents.tryEmit(Unit)
         }
-        return when (
-            val decision =
-                KeyDispatchHelper.decide(
-                    keyCode = event.keyCode,
-                    action = event.action,
-                    repeatCount = event.repeatCount,
-                    swapNintendoButtons = swapNintendoButtons,
-                    isCtrlPressed = event.isCtrlPressed,
-                )
-        ) {
+        val decision =
+            KeyDispatchHelper.decide(
+                keyCode = event.keyCode,
+                action = event.action,
+                repeatCount = event.repeatCount,
+                swapNintendoButtons = swapNintendoButtons,
+                isCtrlPressed = event.isCtrlPressed,
+            )
+        emitMediaPlayerFallbackKeyIfNeeded(event, decision)
+        return when (decision) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
                 super.dispatchKeyEvent(KeyDispatchHelper.buildRemappedDpadCenterEvent(event))
                 true
@@ -283,6 +339,17 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (isMediaPlayerOpen &&
+            ev.action == MotionEvent.ACTION_MOVE &&
+            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        ) {
+            l2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER))?.let { pressed ->
+                playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = pressed, isAnalog = true))
+            }
+            r2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER))?.let { pressed ->
+                playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = pressed, isAnalog = true))
+            }
+        }
         if (ev.action == MotionEvent.ACTION_MOVE &&
             (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         ) {
