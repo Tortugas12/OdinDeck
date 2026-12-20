@@ -41,6 +41,7 @@ sealed interface DeviceDownloadItem {
     val key: String
     val title: String
     val bucket: DeviceDownloadBucket
+    val createdAt: Long
     val updatedAt: Long
 
     data class Romm(
@@ -50,6 +51,7 @@ sealed interface DeviceDownloadItem {
         override val key: String get() = "romm:${task.taskId}"
         override val title: String get() = task.gameTitle
         override val bucket: DeviceDownloadBucket get() = classifyRommDownloadBucket(task.status)
+        override val createdAt: Long get() = task.createdAt
         override val updatedAt: Long get() = task.updatedAt
     }
 
@@ -59,6 +61,7 @@ sealed interface DeviceDownloadItem {
         override val key: String get() = "jellyfin:${record.id}"
         override val title: String get() = record.title
         override val bucket: DeviceDownloadBucket get() = classifyJellyfinDownloadBucket(record.status)
+        override val createdAt: Long get() = record.createdAt
         override val updatedAt: Long get() = record.updatedAt
     }
 }
@@ -94,8 +97,8 @@ fun mergeDeviceDownloads(
     val jfItems = jellyfinDownloads.map { record -> DeviceDownloadItem.Jellyfin(record = record) }
     return (rommItems + jfItems).sortedWith(
         compareBy<DeviceDownloadItem> { it.bucket.ordinal }
-            .thenByDescending { it.updatedAt }
-            .thenBy { it.title.lowercase() },
+            .thenBy { it.createdAt }
+            .thenBy { it.key },
     )
 }
 

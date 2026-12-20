@@ -172,17 +172,10 @@ class JellyfinDownloadJobService : JobService() {
         params: JobParameters,
         record: JellyfinOfflineDownloadRecord,
     ): Result<JellyfinOfflineDownloadRecord> {
-        val session = authManager.getCurrentSession()
-        val okHttpClient = authManager.buildOkHttpClient(session?.trustSelfSignedCerts ?: false, session?.accessToken)
-        val authHeader =
-            session?.let {
-                JellyfinAuthHeaderBuilder.build(
-                    deviceName = Build.MODEL.orEmpty(),
-                    deviceId = it.deviceId,
-                    version = "2.0.0",
-                    accessToken = it.accessToken,
-                )
-            }
+        val candidates =
+            authManager
+                .getSessionCandidates()
+                .ifEmpty { listOfNotNull(authManager.getCurrentSession()) }
         val prefs = themeRepository.observePreferences().first()
         val folderUri =
             resolveDownloadFolderUri(
@@ -191,19 +184,53 @@ class JellyfinDownloadJobService : JobService() {
                 tvFolderUri = prefs.jellyfinTvFolderUri,
                 legacyFolderUri = prefs.jellyfinLocalFolderUri,
             )
-        return downloadEngine.executeDownload(
-            record = record,
-            okHttpClient = okHttpClient,
-            authHeader = authHeader,
-            freeSpaceBytesProvider = {
-                queryAvailableSpaceBytes(this@JellyfinDownloadJobService, folderUri)
-            },
-            exportToDestination = { partFile, rec -> exportDownloadedFile(partFile, rec, folderUri) },
-            onProgress = { progress ->
-                val pct = (progress.fraction * 100).toInt()
-                postNotification(params, record.id, record.title, pct, false, isPaused = false)
-            },
-        )
+        if (candidates.isEmpty()) {
+            return downloadEngine.executeDownload(
+                record = record,
+                okHttpClient = authManager.buildOkHttpClient(false, null),
+                authHeader = null,
+                freeSpaceBytesProvider = { queryAvailableSpaceBytes(this@JellyfinDownloadJobService, folderUri) },
+                exportToDestination = { partFile, rec -> exportDownloadedFile(partFile, rec, folderUri) },
+                onProgress = { progress ->
+                    postNotification(params, record.id, record.title, (progress.fraction * 100).toInt(), false, isPaused = false)
+                },
+            )
+        }
+        val candidateUrls = candidates.map { it.baseUrl }
+        var lastResult: Result<JellyfinOfflineDownloadRecord>? = null
+        for (session in candidates) {
+            val timeoutSec = JellyfinAuthManager.candidateConnectTimeoutSeconds(session.baseUrl, candidateUrls)
+            val okHttpClient = authManager.buildOkHttpClient(session.trustSelfSignedCerts, session.accessToken, timeoutSec)
+            val authHeader =
+                JellyfinAuthHeaderBuilder.build(
+                    deviceName = Build.MODEL.orEmpty(),
+                    deviceId = session.deviceId,
+                    version = "2.0.0",
+                    accessToken = session.accessToken,
+                )
+            val candidateRecord =
+                record.copy(
+                    downloadUrl = JellyfinDownloadUrlBuilder.buildUrlForFormat(session.baseUrl, record.itemId, record.format),
+                )
+            val result =
+                downloadEngine.executeDownload(
+                    record = candidateRecord,
+                    okHttpClient = okHttpClient,
+                    authHeader = authHeader,
+                    freeSpaceBytesProvider = { queryAvailableSpaceBytes(this@JellyfinDownloadJobService, folderUri) },
+                    exportToDestination = { partFile, rec -> exportDownloadedFile(partFile, rec, folderUri) },
+                    onProgress = { progress ->
+                        postNotification(params, record.id, record.title, (progress.fraction * 100).toInt(), false, isPaused = false)
+                    },
+                )
+            if (result.isSuccess) {
+                authManager.recordWorkingBaseUrl(session.baseUrl)
+                return result
+            }
+            authManager.clearCachedBaseUrlIfMatches(session.baseUrl)
+            lastResult = result
+        }
+        return lastResult ?: Result.failure(IllegalStateException("Jellyfin server is not configured."))
     }
 
     private fun exportDownloadedFile(

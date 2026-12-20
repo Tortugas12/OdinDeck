@@ -180,10 +180,41 @@ class JellyfinRepository
             }
 
         private suspend fun <T> withSession(block: suspend (JellyfinSession, JellyfinApi) -> JellyfinResult<T>): JellyfinResult<T> {
-            val session = authManager.getCurrentSession() ?: return JellyfinResult.Unconfigured
-            val api = authManager.createApi(session.baseUrl, session.trustSelfSignedCerts, session.accessToken)
-            return runCatchingCancellable { block(session, api) }
-                .getOrElse { err -> JellyfinResult.Error(ErrorUnwrapper.unwrap(err)) }
+            val candidates =
+                authManager
+                    .getSessionCandidates()
+                    .ifEmpty { listOfNotNull(authManager.getCurrentSession()) }
+            if (candidates.isEmpty()) return JellyfinResult.Unconfigured
+            val candidateUrls = candidates.map { it.baseUrl }
+            var lastResult: JellyfinResult<T>? = null
+            for (session in candidates) {
+                val timeoutSec = JellyfinAuthManager.candidateConnectTimeoutSeconds(session.baseUrl, candidateUrls)
+                val api = authManager.createApi(session.baseUrl, session.trustSelfSignedCerts, session.accessToken, timeoutSec)
+                val result =
+                    runCatchingCancellable { block(session, api) }
+                        .getOrElse { err ->
+                            authManager.clearCachedBaseUrlIfMatches(session.baseUrl)
+                            JellyfinResult.Error(ErrorUnwrapper.unwrap(err))
+                        }
+                if (result is JellyfinResult.Success) {
+                    authManager.recordWorkingBaseUrl(session.baseUrl)
+                    return result
+                }
+                lastResult = result
+                val isRetryableNetwork =
+                    result is JellyfinResult.Error &&
+                        result.error.category in
+                        setOf(
+                            ErrorUnwrapper.ErrorCategory.TIMEOUT,
+                            ErrorUnwrapper.ErrorCategory.CONNECTION_RESET,
+                            ErrorUnwrapper.ErrorCategory.UNREACHABLE_HOST,
+                            ErrorUnwrapper.ErrorCategory.TLS_CERTIFICATE,
+                        )
+                if (!isRetryableNetwork) {
+                    return result
+                }
+            }
+            return lastResult ?: JellyfinResult.Unconfigured
         }
 
         private fun buildPlaybackPlan(

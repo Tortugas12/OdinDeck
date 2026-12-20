@@ -177,7 +177,22 @@ data class JellyfinExtraConfig(
     val serverName: String = "",
     val serverId: String = "",
     val serverVersion: String = "",
-)
+    val tailscaleUrl: String = "",
+    val connectionMode: String = CONNECTION_MODE_AUTO,
+) {
+    companion object {
+        const val CONNECTION_MODE_AUTO = "AUTO"
+        const val CONNECTION_MODE_LAN = "LAN"
+        const val CONNECTION_MODE_TAILSCALE = "TAILSCALE"
+
+        fun normalizeConnectionMode(raw: String?): String =
+            when (raw?.trim()?.uppercase()) {
+                CONNECTION_MODE_LAN, "PREFER_LAN" -> CONNECTION_MODE_LAN
+                CONNECTION_MODE_TAILSCALE, "FORCE_TAILSCALE" -> CONNECTION_MODE_TAILSCALE
+                else -> CONNECTION_MODE_AUTO
+            }
+    }
+}
 
 enum class JellyfinMediaType {
     MOVIE,
@@ -253,6 +268,8 @@ data class JellyfinSession(
     val username: String,
     val serverName: String,
     val trustSelfSignedCerts: Boolean,
+    val tailscaleUrl: String = "",
+    val connectionMode: String = JellyfinExtraConfig.CONNECTION_MODE_AUTO,
 )
 
 object JellyfinAuthHeaderBuilder {

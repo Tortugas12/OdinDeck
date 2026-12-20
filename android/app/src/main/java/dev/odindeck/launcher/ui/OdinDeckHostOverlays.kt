@@ -436,8 +436,12 @@ internal fun buildHostSettingsActions(
             }
         },
         onRefreshDisplays = companion.orchestrator::refreshDisplays,
-        onConnectJellyfin = { url, user, pass, trust -> deps.jellyfinViewModel?.connectWithPassword(url, user, pass, trust) },
-        onStartJellyfinQuickConnect = { url, trust -> deps.jellyfinViewModel?.startQuickConnect(url, trust) },
+        onConnectJellyfin = { url, user, pass, trust, tsUrl, mode ->
+            deps.jellyfinViewModel?.connectWithPassword(url, user, pass, trust, tsUrl, mode)
+        },
+        onStartJellyfinQuickConnect = { url, trust, tsUrl, mode ->
+            deps.jellyfinViewModel?.startQuickConnect(url, trust, tsUrl, mode)
+        },
         onCancelJellyfinQuickConnect = { deps.jellyfinViewModel?.cancelQuickConnect() },
         onTestJellyfin = { deps.jellyfinViewModel?.testConnection() },
         onDisconnectJellyfin = { deps.jellyfinViewModel?.disconnect() },

@@ -25,16 +25,16 @@ import org.junit.jupiter.api.Test
 
 class Rev78UnifiedDownloadsAndFocusTest {
     @Test
-    fun `unified device downloads merges and sorts Active then Queued then Paused or Failed then Completed`() {
-        val rommCompleted = rommTask("r-done", "Zelda Completed", DownloadStatus.COMPLETED, updatedAt = 500L)
-        val rommQueued = rommTask("r-queued", "Metroid Queued", DownloadStatus.QUEUED, updatedAt = 300L)
-        val rommActive = rommTask("r-active", "Mario Active", DownloadStatus.DOWNLOADING, updatedAt = 100L)
-        val rommFailed = rommTask("r-failed", "F-Zero Failed", DownloadStatus.FAILED, updatedAt = 200L)
+    fun `unified device downloads merges and sorts Active then Queued then Paused or Failed then Completed by start order`() {
+        val rommCompleted = rommTask("r-done", "Zelda Completed", DownloadStatus.COMPLETED, createdAt = 200L, updatedAt = 500L)
+        val rommQueued = rommTask("r-queued", "Metroid Queued", DownloadStatus.QUEUED, createdAt = 100L, updatedAt = 300L)
+        val rommActive = rommTask("r-active", "Mario Active", DownloadStatus.DOWNLOADING, createdAt = 300L, updatedAt = 900L)
+        val rommFailed = rommTask("r-failed", "F-Zero Failed", DownloadStatus.FAILED, createdAt = 250L, updatedAt = 200L)
 
-        val jfActive = jfRecord("j-active", "Dune Active", JellyfinOfflineDownloadStatus.DOWNLOADING, updatedAt = 400L)
-        val jfPaused = jfRecord("j-paused", "Blade Paused", JellyfinOfflineDownloadStatus.PAUSED, updatedAt = 350L)
-        val jfQueued = jfRecord("j-queued", "Alien Queued", JellyfinOfflineDownloadStatus.QUEUED, updatedAt = 250L)
-        val jfDone = jfRecord("j-done", "Interstellar Done", JellyfinOfflineDownloadStatus.COMPLETED, updatedAt = 600L)
+        val jfActive = jfRecord("j-active", "Dune Active", JellyfinOfflineDownloadStatus.DOWNLOADING, createdAt = 150L, updatedAt = 400L)
+        val jfPaused = jfRecord("j-paused", "Blade Paused", JellyfinOfflineDownloadStatus.PAUSED, createdAt = 120L, updatedAt = 350L)
+        val jfQueued = jfRecord("j-queued", "Alien Queued", JellyfinOfflineDownloadStatus.QUEUED, createdAt = 180L, updatedAt = 250L)
+        val jfDone = jfRecord("j-done", "Interstellar Done", JellyfinOfflineDownloadStatus.COMPLETED, createdAt = 50L, updatedAt = 600L)
 
         val merged =
             mergeDeviceDownloads(
@@ -56,6 +56,52 @@ class Rev78UnifiedDownloadsAndFocusTest {
             ),
             merged.map { it.key },
         )
+    }
+
+    @Test
+    fun `active downloads keep start order across progress ticks changing updatedAt bytes and speed`() {
+        val first = rommTask("r1", "Mercenaries", DownloadStatus.DOWNLOADING, createdAt = 1_000L, updatedAt = 1_100L)
+        val second = rommTask("r2", "James Bond 007", DownloadStatus.DOWNLOADING, createdAt = 2_000L, updatedAt = 2_100L)
+        val third =
+            jfRecord(
+                id = "j3",
+                title = "Dune",
+                status = JellyfinOfflineDownloadStatus.DOWNLOADING,
+                createdAt = 2_000L,
+                updatedAt = 2_200L,
+                bytesDownloaded = 100L,
+                speedBytesPerSec = 500L,
+            )
+
+        val before =
+            mergeDeviceDownloads(
+                rommTasks = listOf(second, first),
+                liveProgress =
+                    mapOf(
+                        "r1" to DownloadProgress("r1", "g1", 10L, 100L, DownloadStatus.DOWNLOADING, bytesPerSec = 100L),
+                        "r2" to DownloadProgress("r2", "g2", 20L, 100L, DownloadStatus.DOWNLOADING, bytesPerSec = 900L),
+                    ),
+                jellyfinDownloads = listOf(third),
+            )
+
+        val after =
+            mergeDeviceDownloads(
+                rommTasks =
+                    listOf(
+                        second.copy(bytesDownloaded = 80L, updatedAt = 9_999L),
+                        first.copy(bytesDownloaded = 15L, updatedAt = 5_000L),
+                    ),
+                liveProgress =
+                    mapOf(
+                        "r1" to DownloadProgress("r1", "g1", 15L, 100L, DownloadStatus.DOWNLOADING, bytesPerSec = 5_000L),
+                        "r2" to DownloadProgress("r2", "g2", 80L, 100L, DownloadStatus.DOWNLOADING, bytesPerSec = 10L),
+                    ),
+                jellyfinDownloads = listOf(third.copy(bytesDownloaded = 90L, speedBytesPerSec = 10_000L, updatedAt = 12_000L)),
+            )
+
+        val expectedOrder = listOf("romm:r1", "jellyfin:j3", "romm:r2")
+        assertEquals(expectedOrder, before.map { it.key })
+        assertEquals(expectedOrder, after.map { it.key })
     }
 
     @Test
@@ -183,7 +229,8 @@ class Rev78UnifiedDownloadsAndFocusTest {
         id: String,
         title: String,
         status: DownloadStatus,
-        updatedAt: Long,
+        createdAt: Long = 0L,
+        updatedAt: Long = 0L,
     ): DownloadTaskEntity =
         DownloadTaskEntity(
             taskId = id,
@@ -196,6 +243,7 @@ class Rev78UnifiedDownloadsAndFocusTest {
             targetPath = "/roms/snes/$id.sfc",
             partFilePath = "/roms/snes/$id.sfc.part",
             status = status.name,
+            createdAt = createdAt,
             updatedAt = updatedAt,
         )
 
@@ -203,6 +251,7 @@ class Rev78UnifiedDownloadsAndFocusTest {
         id: String,
         title: String,
         status: JellyfinOfflineDownloadStatus,
+        createdAt: Long = 0L,
         updatedAt: Long = 100L,
         bytesDownloaded: Long = 0L,
         speedBytesPerSec: Long = 0L,
@@ -215,6 +264,7 @@ class Rev78UnifiedDownloadsAndFocusTest {
             status = status,
             bytesDownloaded = bytesDownloaded,
             speedBytesPerSec = speedBytesPerSec,
+            createdAt = createdAt,
             updatedAt = updatedAt,
         )
 }
