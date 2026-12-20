@@ -55,7 +55,7 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Redump I
      # Optional, for VITURE Beast XR hardware integration:
      adb install -r plugins/viture-beast-plugin/build/outputs/apk/debug/viture-beast-plugin-debug.apk
      ```
-   - *(Windows Playnite Bridge only)* Download `OdinDeckPlayniteBridge-v1.0.0.pext` from the GitHub Release (or [`releases/OdinDeckPlayniteBridge-v1.0.0.pext`](releases/OdinDeckPlayniteBridge-v1.0.0.pext) once rebuilt).
+   - *(Windows Playnite Bridge only)* Download `OdinDeckPlayniteBridge-v0.8.0.pext` from the GitHub Release (or [`releases/OdinDeckPlayniteBridge-v0.8.0.pext`](releases/OdinDeckPlayniteBridge-v0.8.0.pext) once rebuilt).
 2. **Complete Onboarding:** Follow the on-screen checklist to set OdinDeck as your **Default Home**, select your base ROM folder via Android SAF, and optionally connect **RomM** or **Playnite Bridge**.
 3. **Optional Permissions:**
    - Grant **Notification Access** from the **Media** tab or overlay for live media controls (on sideloaded Android 13+ builds, use the built-in **App Info** helper to allow restricted settings).
@@ -96,7 +96,7 @@ Requirements: **JDK 21**, Android SDK (`local.properties`, `compileSdk 37.1` / `
 
 OdinDeck is organized into three Gradle modules—`:app`, `:plugin-api`, and `:viture-beast-plugin`—keeping the main launcher and IPC contract 100% MIT-licensed:
 
-- `:plugin-api` defines the AIDL/JSON contract (`dev.odindeck.PLUGIN`) secured by the signature-level permission `dev.odindeck.permission.BIND_PLUGIN_HOST` and runtime `checkSignatures` verification.
+- `:plugin-api` defines the AIDL/JSON contract (`dev.odindeck.PLUGIN`) secured by the signature-level permission `dev.odindeck.launcher.permission.BIND_PLUGIN_HOST` and runtime `checkSignatures` verification.
 - `:viture-beast-plugin` compiles cleanly without proprietary binaries (`ADAPTER_FALLBACK` mode). To enable live VITURE hardware control locally, point `vitureSdkDir` in gitignored `local.properties` at the official VITURE XR Glasses C SDK (`v2.4.3+`); proprietary SDK files are never committed to this repo.
 
 ## Contributing & License

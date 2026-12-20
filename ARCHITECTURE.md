@@ -1,6 +1,6 @@
 # OdinDeck Architecture & Invariants
 
-Release baseline: `v2.0.0` (from `main` @ `305655a` — `app` `v2.0.0` / `versionCode 30`, `viture-beast-plugin` `v1.5.0` / `versionCode 5`, `playnite-bridge` `v1.0.0`).
+Release baseline: `v2.0.0` (from `main` @ `2bb0a68` — `app` `v2.0.0` / `versionCode 30`, `viture-beast-plugin` `v1.5.0` / `versionCode 5`, `playnite-bridge` `v0.8.0`). Current `main` @ `a6b3f5b` includes PR #26 (Jellyfin offline downloads and player focus parity).
 
 ## 1. Repository & Module Layout
 
@@ -44,7 +44,7 @@ The display layer lives under `dev.odindeck.launcher.core.display` and is split 
 
 ## 4. Downloads Hub & Optional Redump Importer Integration
 
-- **Config-Driven `DownloadsSubTab` Hub (`ui/downloads/DownloadsHubScreen.kt`):** Lives inside `ConsoleTab.DOWNLOADS` (wrapped by `SpatialGlassIfActive`). When Redump Importer's server URL is blank, the sub-tab bar is hidden completely and `DownloadQueueScreen` (`RomM → Handheld Downloads`) renders identically to stock behavior. When configured, the hub exposes `RomM`, `qBittorrent`, `Browse`, and permission-gated `Trash` sub-tabs, with explicit Up/Down focus links and empty-state fallback to `headerFirstFocus`. The enum/resolver is structured so future offline download tabs (such as Jellyfin offline downloads) can slot in cleanly.
+- **Config-Driven `DownloadsSubTab` Hub (`ui/downloads/DownloadsHubScreen.kt`):** Lives inside `ConsoleTab.DOWNLOADS` (wrapped by `SpatialGlassIfActive`). When Redump Importer's server URL is blank, the sub-tab bar is hidden completely and `DownloadQueueScreen` (`RomM → Handheld Downloads`) renders identically to stock behavior. When configured, the hub exposes `RomM`, `qBittorrent`, `Browse`, and permission-gated `Trash` sub-tabs, with explicit Up/Down focus links and empty-state fallback to `headerFirstFocus`. Jellyfin offline downloads (`JellyfinDownloadEngine`, `JellyfinDownloadJobService`, and the `Device Downloads` sub-tab) are now integrated alongside `RomM`, `qBittorrent`, `Browse`, and `Trash`.
 - **Networking & Auth (`data/redump/`):** Uses **OkHttp 5.5.1 + Retrofit 3.0.0 + `kotlinx.serialization` 1.13.0** (`dev.odindeck.launcher.data.redump.*` so R8 keeps `**$$serializer`), reusing `TlsHelper`, `EndpointResolver`, and `ErrorUnwrapper`. Authenticates via `Authorization: Bearer <token>` against `redump-importer` v1.4.1+ (`GET /api/auth/me` for RBAC permissions). Enforces the **strict 403 non-wipe guard**: credentials are never cleared on `403`, and tokens are only removed after a confirmed `401` on `/api/auth/me`.
 - **Storage (Zero Schema Migration):** Stores the Bearer token in `SecretStore.KEY_REDUMP_IMPORTER_TOKEN` and connection settings in Room `server_configs` (`key = "redump_importer"`, optional Tailscale URL in `extraJson`, `trustSelfSignedCerts`), keeping `OdinDeckDatabase` at `version = 3`.
 - **Lifecycle-Scoped Polling (`RedumpImporterViewModel`):** Separate `@HiltViewModel` with injectable `ioDispatcher` and `runCatchingCancellable`. Live `qBittorrent` polling runs strictly inside `repeatOnLifecycle(Lifecycle.State.RESUMED)` while the user is on `ConsoleTab.DOWNLOADS`.
@@ -58,7 +58,7 @@ The display layer lives under `dev.odindeck.launcher.core.display` and is split 
 
 ## 6. Security, Storage & Network Constraints
 
-- **Plugin IPC Security:** `dev.odindeck.permission.BIND_PLUGIN_HOST` uses `signature` protection (scoped with `${applicationId}` for side-by-side Debug/Release installs) alongside runtime `checkSignatures` checks on both host and plugin.
+- **Plugin IPC Security:** `dev.odindeck.launcher.permission.BIND_PLUGIN_HOST` uses `signature` protection (scoped with `${applicationId}` for side-by-side Debug/Release installs) alongside runtime `checkSignatures` checks on both host and plugin.
 - **Network Security Config (`android/app/src/main/res/xml/network_security_config.xml`):**
   - `<base-config cleartextTrafficPermitted="true">` with `<certificates src="system" />` only is intentionally retained because Android's XML network security config does not support CIDR ranges or IP wildcards for user-configured self-hosted LAN and Tailscale HTTP servers (RomM, Redump Importer, Playnite Bridge, Jellyfin, Apollo, USB Anywhere).
   - **16** public internet API and CDN domains (`api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com`, `retroachievements.org`, `media.retroachievements.org`, `www.steamgriddb.com`, `cdn2.steamgriddb.com`, `api.screenscraper.fr`, `neoclone.screenscraper.fr`, `api.igdb.com`, `images.igdb.com`, `id.twitch.tv`, `thumbnails.libretro.com`, `www.xbox.com`) are pinned to HTTPS-only (`cleartextTrafficPermitted="false"`) with system CAs only.

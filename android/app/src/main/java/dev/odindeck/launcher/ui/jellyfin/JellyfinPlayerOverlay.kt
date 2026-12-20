@@ -422,6 +422,8 @@ private fun buildHudCallbacks(
         onExit = onExit,
     )
 
+private val SharedPlayerOkHttpClient: OkHttpClient by lazy { OkHttpClient() }
+
 @Composable
 private fun rememberJellyfinPlayerController(
     context: Context,
@@ -436,9 +438,9 @@ private fun rememberJellyfinPlayerController(
     LaunchedEffect(plan.itemId, plan.streamUrl) {
         val client =
             if (isLocal) {
-                OkHttpClient()
+                SharedPlayerOkHttpClient
             } else {
-                withContext(Dispatchers.IO) { jellyfinViewModel.buildPlayerOkHttpClient() } ?: OkHttpClient()
+                withContext(Dispatchers.IO) { jellyfinViewModel.buildPlayerOkHttpClient() } ?: SharedPlayerOkHttpClient
             }
         controller =
             JellyfinPlayerController(

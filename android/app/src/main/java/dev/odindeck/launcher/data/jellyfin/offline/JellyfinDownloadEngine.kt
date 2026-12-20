@@ -1,6 +1,9 @@
 package dev.odindeck.launcher.data.jellyfin.offline
 
 import dev.odindeck.launcher.core.model.runCatchingCancellable
+import dev.odindeck.launcher.data.download.Range416Action
+import dev.odindeck.launcher.data.download.decideRangeNotSatisfiableAction
+import dev.odindeck.launcher.data.download.parseContentRangeTotalBytes
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
@@ -8,8 +11,11 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 data class JellyfinDownloadProgressUpdate(
     val downloadId: String,
@@ -20,6 +26,19 @@ data class JellyfinDownloadProgressUpdate(
     val fraction: Float
         get() = if (totalBytes > 0L) (bytesDownloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
 }
+
+internal class JellyfinHttpException(
+    val code: Int,
+    message: String,
+) : IllegalStateException(message)
+
+internal fun isTransientJellyfinDownloadError(error: Throwable): Boolean =
+    when (error) {
+        is JellyfinHttpException -> error.code == 408 || error.code == 429 || error.code in 500..599
+        is SSLHandshakeException, is SSLPeerUnverifiedException -> false
+        is IOException -> true
+        else -> false
+    }
 
 /**
  * Streaming HTTP download engine for Jellyfin offline media.
@@ -64,21 +83,68 @@ class JellyfinDownloadEngine
             )
 
             return runCatchingCancellable {
-                val request = buildRequest(record, existingBytes, authHeader)
+                executeAttempt(
+                    record = record,
+                    okHttpClient = okHttpClient,
+                    authHeader = authHeader,
+                    partFile = partFile,
+                    existingBytes = existingBytes,
+                    hasRetriedFromZero = false,
+                    exportToDestination = exportToDestination,
+                    onProgress = onProgress,
+                )
+            }.onFailure { err ->
+                val msg = err.message ?: "Download failed."
+                val targetStatus =
+                    if (isTransientJellyfinDownloadError(err)) {
+                        JellyfinOfflineDownloadStatus.QUEUED
+                    } else {
+                        JellyfinOfflineDownloadStatus.FAILED
+                    }
+                val persistedBytes = if (partFile.exists()) partFile.length() else existingBytes
+                store.updateDownloadStatus(
+                    id = record.id,
+                    status = targetStatus,
+                    bytesDownloaded = persistedBytes,
+                    errorMessage = msg,
+                )
+            }
+        }
+
+        private suspend fun executeAttempt(
+            record: JellyfinOfflineDownloadRecord,
+            okHttpClient: OkHttpClient,
+            authHeader: String?,
+            partFile: File,
+            existingBytes: Long,
+            hasRetriedFromZero: Boolean,
+            exportToDestination: suspend (partFile: File, record: JellyfinOfflineDownloadRecord) -> String,
+            onProgress: ((JellyfinDownloadProgressUpdate) -> Unit)?,
+        ): JellyfinOfflineDownloadRecord {
+            val request = buildRequest(record, existingBytes, authHeader)
+            val outcome =
                 okHttpClient.newCall(request).execute().use { response ->
                     handleHttpResponse(
                         response = response,
                         record = record,
                         partFile = partFile,
                         existingBytes = existingBytes,
+                        hasRetriedFromZero = hasRetriedFromZero,
                         exportToDestination = exportToDestination,
                         onProgress = onProgress,
                     )
                 }
-            }.onFailure { err ->
-                val msg = err.message ?: "Download failed."
-                store.updateDownloadStatus(record.id, JellyfinOfflineDownloadStatus.FAILED, errorMessage = msg)
-            }
+            if (outcome != null) return outcome
+            return executeAttempt(
+                record = record,
+                okHttpClient = okHttpClient,
+                authHeader = authHeader,
+                partFile = partFile,
+                existingBytes = 0L,
+                hasRetriedFromZero = true,
+                exportToDestination = exportToDestination,
+                onProgress = onProgress,
+            )
         }
 
         suspend fun cancelAndCleanup(id: String) {
@@ -109,12 +175,28 @@ class JellyfinDownloadEngine
             record: JellyfinOfflineDownloadRecord,
             partFile: File,
             existingBytes: Long,
+            hasRetriedFromZero: Boolean,
             exportToDestination: suspend (partFile: File, record: JellyfinOfflineDownloadRecord) -> String,
             onProgress: ((JellyfinDownloadProgressUpdate) -> Unit)?,
-        ): JellyfinOfflineDownloadRecord {
+        ): JellyfinOfflineDownloadRecord? {
             val code = response.code
-            if (code == 416 && existingBytes > 0L) {
-                return finalizeCompletedDownload(record, partFile, existingBytes, exportToDestination)
+            if (code == HTTP_RANGE_NOT_SATISFIABLE) {
+                val serverTotal = parseContentRangeTotalBytes(response.header("Content-Range"))
+                return when (decideRangeNotSatisfiableAction(existingBytes, serverTotal, hasRetriedFromZero)) {
+                    Range416Action.FINALIZE_COMPLETE ->
+                        finalizeCompletedDownload(record, partFile, existingBytes, exportToDestination)
+                    Range416Action.RESTART_FROM_ZERO -> {
+                        if (partFile.exists()) partFile.delete()
+                        store.updateDownloadStatus(
+                            id = record.id,
+                            status = JellyfinOfflineDownloadStatus.DOWNLOADING,
+                            bytesDownloaded = 0L,
+                        )
+                        null
+                    }
+                    Range416Action.FAIL ->
+                        throw JellyfinHttpException(code, "Jellyfin download range mismatch (416).")
+                }
             }
             validateHttpStatus(code, response.isSuccessful)
             val isAppend = code == 206 && record.format.supportsRangeResume && existingBytes > 0L
@@ -154,7 +236,9 @@ class JellyfinDownloadEngine
                     !isSuccessful -> "Jellyfin download failed with HTTP $code."
                     else -> null
                 }
-            check(message == null) { message.orEmpty() }
+            if (message != null) {
+                throw JellyfinHttpException(code, message)
+            }
         }
 
         private fun resolveTotalBytes(
@@ -249,6 +333,7 @@ class JellyfinDownloadEngine
         }
 
         companion object {
+            const val HTTP_RANGE_NOT_SATISFIABLE = 416
             const val STREAM_BUFFER_BYTES = 64 * 1024
             const val PROGRESS_EMIT_INTERVAL_MS = 400L
             const val MIN_FREE_SPACE_BUFFER_BYTES = 64L * 1024L * 1024L

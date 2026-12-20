@@ -19,9 +19,11 @@ import android.os.PersistableBundle
 import android.os.StatFs
 import android.provider.DocumentsContract
 import android.system.Os
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.BuildConfig
 import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.runCatchingCancellable
@@ -43,10 +45,28 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal const val MAX_JELLYFIN_TRANSIENT_RETRIES = 3
+
 internal fun shouldRescheduleJellyfinDownloadJob(
     isFailure: Boolean,
     currentStatus: JellyfinOfflineDownloadStatus?,
-): Boolean = isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED
+    attemptCount: Int = 0,
+    maxRetries: Int = MAX_JELLYFIN_TRANSIENT_RETRIES,
+): Boolean = isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED && attemptCount < maxRetries
+
+internal fun copyPartFileAndCleanup(
+    partFile: File,
+    targetFile: File,
+): Boolean {
+    if (partFile.renameTo(targetFile)) return true
+    val expectedSize = partFile.length()
+    partFile.copyTo(targetFile, overwrite = true)
+    val copyVerified = targetFile.exists() && targetFile.length() == expectedSize
+    if (copyVerified) {
+        partFile.delete()
+    }
+    return copyVerified
+}
 
 internal fun resolveDownloadFolderUri(
     record: JellyfinOfflineDownloadRecord,
@@ -121,6 +141,7 @@ class JellyfinDownloadJobService : JobService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val transientRetryCounts = ConcurrentHashMap<String, Int>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val downloadId = params.extras.getString(EXTRA_DOWNLOAD_ID) ?: return false
@@ -137,11 +158,28 @@ class JellyfinDownloadJobService : JobService() {
                     }
                     postNotification(params, record.id, record.title, 0, true, isPaused = false)
                     val result = runDownload(params, record)
+                    val attemptCount =
+                        if (result.isFailure) {
+                            transientRetryCounts.merge(downloadId, 1, Int::plus) ?: 1
+                        } else {
+                            transientRetryCounts.remove(downloadId)
+                            0
+                        }
+                    val currentStatus = store.getDownload(downloadId)?.status
                     val shouldReschedule =
                         shouldRescheduleJellyfinDownloadJob(
                             isFailure = result.isFailure,
-                            currentStatus = store.getDownload(downloadId)?.status,
+                            currentStatus = currentStatus,
+                            attemptCount = attemptCount - 1,
                         )
+                    if (!shouldReschedule && result.isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED) {
+                        transientRetryCounts.remove(downloadId)
+                        store.updateDownloadStatus(
+                            id = downloadId,
+                            status = JellyfinOfflineDownloadStatus.FAILED,
+                            errorMessage = "Download failed after $attemptCount transient network retries.",
+                        )
+                    }
                     jobFinished(params, shouldReschedule)
                 } finally {
                     activeJobs.remove(downloadId)
@@ -205,7 +243,7 @@ class JellyfinDownloadJobService : JobService() {
                 JellyfinAuthHeaderBuilder.build(
                     deviceName = Build.MODEL.orEmpty(),
                     deviceId = session.deviceId,
-                    version = "2.0.0",
+                    version = BuildConfig.VERSION_NAME,
                     accessToken = session.accessToken,
                 )
             val candidateRecord =
@@ -250,11 +288,14 @@ class JellyfinDownloadJobService : JobService() {
             if (!exported.isNullOrBlank()) {
                 return exported
             }
+            Log.w(TAG, "SAF export failed for ${record.fileName}; falling back to internal app storage")
+        } else if (!folderUri.isNullOrBlank()) {
+            Log.w(TAG, "SAF permission missing for $folderUri; saving ${record.fileName} to internal app storage")
         }
         val fallbackDir = File(filesDir, "jellyfin_offline/media").apply { mkdirs() }
         val target = File(fallbackDir, record.fileName)
-        if (!partFile.renameTo(target)) {
-            partFile.copyTo(target, overwrite = true)
+        check(copyPartFileAndCleanup(partFile, target)) {
+            "Failed to verify internal copy for ${record.fileName}."
         }
         return Uri.fromFile(target).toString()
     }
@@ -324,6 +365,7 @@ class JellyfinDownloadJobService : JobService() {
         const val ACTION_PAUSE = "dev.odindeck.launcher.action.JELLYFIN_PAUSE"
         const val ACTION_RESUME = "dev.odindeck.launcher.action.JELLYFIN_RESUME"
         const val ACTION_CANCEL = "dev.odindeck.launcher.action.JELLYFIN_CANCEL"
+        private const val TAG = "JellyfinDownloadJob"
         private const val NOTIFICATION_ID_BASE = 5100
     }
 }
@@ -502,10 +544,19 @@ class JellyfinDownloadQueueManager
                     try {
                         val record = store.getDownload(downloadId) ?: return@launch
                         val session = authManager.getCurrentSession()
-                        val client = authManager.buildOkHttpClient(session?.trustSelfSignedCerts ?: false, session?.accessToken)
+                        val client =
+                            authManager.buildOkHttpClient(
+                                session?.trustSelfSignedCerts ?: false,
+                                session?.accessToken,
+                            )
                         val authHeader =
                             session?.let {
-                                JellyfinAuthHeaderBuilder.build(Build.MODEL.orEmpty(), it.deviceId, "2.0.0", it.accessToken)
+                                JellyfinAuthHeaderBuilder.build(
+                                    Build.MODEL.orEmpty(),
+                                    it.deviceId,
+                                    BuildConfig.VERSION_NAME,
+                                    it.accessToken,
+                                )
                             }
                         val prefs = themeRepository.observePreferences().first()
                         if (!isNetworkEligibleForDownload(prefs.jellyfinDownloadWifiOnly)) {
@@ -565,16 +616,22 @@ class JellyfinDownloadQueueManager
                 val mimeType = if (record.format == JellyfinDownloadFormat.ORIGINAL) "video/*" else "video/mp4"
                 val exported = safHelper.copyFileToSaf(treeUri, subFolder, partFile, record.fileName, mimeType).getOrNull()
                 if (!exported.isNullOrBlank()) return exported
+                Log.w(TAG, "SAF fallback export failed for ${record.fileName}; saving to internal app storage")
+            } else if (!folderUri.isNullOrBlank()) {
+                Log.w(TAG, "SAF permission missing for $folderUri; saving ${record.fileName} to internal app storage")
             }
             val fallbackDir = File(context.filesDir, "jellyfin_offline/media").apply { mkdirs() }
             val target = File(fallbackDir, record.fileName)
-            if (!partFile.renameTo(target)) partFile.copyTo(target, overwrite = true)
+            check(copyPartFileAndCleanup(partFile, target)) {
+                "Failed to verify internal fallback copy for ${record.fileName}."
+            }
             return Uri.fromFile(target).toString()
         }
 
         private fun jobIdFor(downloadId: String): Int = 20_000 + (downloadId.hashCode() and 0x7FFF)
 
         companion object {
+            private const val TAG = "JellyfinDownloadQueue"
             const val WAITING_FOR_WIFI_MESSAGE = "Waiting for Wi-Fi (Wi-Fi-only downloads enabled)."
         }
     }

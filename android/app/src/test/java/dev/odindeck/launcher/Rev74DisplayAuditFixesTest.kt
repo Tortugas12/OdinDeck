@@ -192,7 +192,7 @@ class Rev74DisplayAuditFixesTest {
         store.put(SecretStore.KEY_APOLLO_PASSWORD, "recovered")
         assertEquals("recovered", store.get(SecretStore.KEY_APOLLO_PASSWORD))
         assertEquals(2, attempts)
-        assertTrue(deleted.contains("odindeck_secure_prefs"))
+        assertFalse(deleted.contains("odindeck_secure_prefs"))
         assertFalse(store.isUsingEphemeralFallback)
     }
 
@@ -212,7 +212,7 @@ class Rev74DisplayAuditFixesTest {
         store.put(SecretStore.KEY_PLAYNITE_TOKEN, "ram-token")
         assertTrue(store.isUsingEphemeralFallback)
         assertEquals(2, attempts)
-        assertTrue(deleted.contains("odindeck_secure_prefs"))
+        assertFalse(deleted.contains("odindeck_secure_prefs"))
         assertEquals("ram-token", store.get(SecretStore.KEY_PLAYNITE_TOKEN))
 
         store.remove(SecretStore.KEY_PLAYNITE_TOKEN)

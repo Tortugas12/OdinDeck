@@ -69,12 +69,12 @@ class EncryptedSecretStore internal constructor(
         runCatching { deletePrefs("${SECURE_PREFS_PREFIX}_fallback") }
         runCatching { prefsFactory() }
             .recoverCatching { firstError ->
-                Log.w(TAG, "Encrypted prefs init failed; deleting corrupted store and retrying", firstError)
-                runCatching { deletePrefs(SECURE_PREFS_NAME) }
+                // Retry once without wiping stored credentials in case of a transient Keystore glitch.
+                Log.w(TAG, "Encrypted prefs init failed; retrying without wiping stored credentials", firstError)
                 prefsFactory()
             }.onFailure { secondError ->
                 isUsingEphemeralFallback = true
-                Log.e(TAG, "Encrypted prefs retry failed; falling back to ephemeral in-memory store", secondError)
+                Log.e(TAG, "Encrypted prefs retry failed; preserving store and using ephemeral RAM fallback", secondError)
             }.getOrNull()
     }
 

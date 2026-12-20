@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Jellyfin offline downloads & Device Downloads hub** (`rev_75`–`rev_89`, merged in PR #26): background UIDT `JobService`, HTTP Range pause/resume, per-item speed/ETA telemetry, anchored stats banner, local media detail delete action, and dual-screen `ExternalMainActivity` fallback D-pad/trigger support.
+
+### Fixed
+- **TLS host scoping (`rev_90`):** Replaced blind trust-all `LanPermissiveTrustManager` with `LanScopedTrustManager` scoped to verified LAN/local/Tailscale hosts, delegating public hosts to the platform default `X509TrustManager` and blocking cross-host HTTPS redirects from LAN to non-LAN hosts.
+- **Jellyfin HTTP `416` handling (`rev_90`):** Reused `RomDownloadEngine` `Content-Range` helpers to finalize only when `existingBytes == serverTotalBytes > 0`, otherwise deleting stale `.part` data and retrying once from byte `0`.
+- **Transient download retries (`rev_90`):** Marked transient network/HTTP errors (`408`, `429`, `5xx`, `IOException`) as `QUEUED` with bounded `JobService` retries (`MAX_JELLYFIN_TRANSIENT_RETRIES = 3`).
+- **Storage cleanup & SAF warnings (`rev_90`):** Verified internal fallback copy size before deleting `.part` files (`copyPartFileAndCleanup`), logged non-silent warnings when SAF export falls back to internal storage, and replaced hardcoded `"2.0.0"` auth header versions with `BuildConfig.VERSION_NAME`.
+- **`SecretStore` safety (`rev_90`):** Removed destructive `deletePrefs` wipe on first Keystore init failure so initialization retries once without deleting credentials.
+- **Archive extraction bounds (`rev_90`):** Enforced entry-count, cumulative uncompressed byte, and compression ratio ceilings for `.zip` and `.7z` extraction, deleting partial output on breach.
+- **Player client reuse & docs alignment (`rev_90`):** Reused a shared lazy `OkHttpClient` in `JellyfinPlayerOverlay`, aligned `OdinDeckPlayniteBridge-v0.8.0.pext` and `dev.odindeck.launcher.permission.BIND_PLUGIN_HOST` references, and updated `ARCHITECTURE.md`.
+
 ## [2.0.0] - 2026-12-17
 
 First public release (`:app` **`v2.0.0`** / `versionCode 30`, `:viture-beast-plugin` **`v1.5.0`** / `versionCode 5`, `playnite-bridge` **`v1.0.0`**), prepared from `main` @ `2bb0a68`.
@@ -37,4 +49,4 @@ First public release (`:app` **`v2.0.0`** / `versionCode 30`, `:viture-beast-plu
 
 ### Removed
 - Removed unreachable `CompanionYieldedSurface`, `CompanionCommand.WakeFromYield`, and `wakeFromYield()`.
-- Removed previously committed APKs from `releases/` and renamed Playnite Bridge release package to `releases/OdinDeckPlayniteBridge-v1.0.0.pext` (keeping `releases/playnite-bridge/`).
+- Removed previously committed APKs from `releases/` and renamed Playnite Bridge release package to `releases/OdinDeckPlayniteBridge-v0.8.0.pext` (keeping `releases/playnite-bridge/`).
