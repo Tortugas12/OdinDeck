@@ -99,36 +99,7 @@ internal fun rememberHostCallbacks(
         }
     val performBack: () -> Unit =
         remember(deps, feedback, rootView) {
-            {
-                val cur = latest.value
-                if (!cur.modalState.hasAnyOpen && deps.jellyfinViewModel?.selectedMediaItem?.value != null) {
-                    deps.jellyfinViewModel.selectMediaItem(null)
-                    feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
-                    return@remember
-                }
-                val dismiss = {
-                    val overlay =
-                        HostNavCoordinator.dismissTopOverlay(
-                            cur.shellState.activeConflict,
-                            xrSession.pendingGame.value,
-                            xrSession::clearPrompt,
-                            cur.modalState,
-                        )
-                    if (HostNavCoordinator.shouldClearMediaDetailOnDismiss(cur.modalState, overlay)) {
-                        deps.jellyfinViewModel?.selectMediaItem(null)
-                    }
-                    setters.onModalChanged(overlay)
-                }
-                val backFx = { feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
-                HostNavCoordinator.dispatchBack(
-                    cur.shellState,
-                    { setters.onFilterEditingChanged(null) },
-                    setters.onSettingsFocusChanged,
-                    dismiss,
-                    applyNav,
-                    backFx,
-                )
-            }
+            { performHostBack(latest.value, deps, xrSession, setters, applyNav, feedback, rootView) }
         }
     val recenterXrAnchor: () -> Unit =
         remember(deps, xrSession) { { HostNavCoordinator.recenterXrAnchorIfAnchored(deps, xrSession) } }
@@ -163,6 +134,46 @@ internal fun rememberHostCallbacks(
             onExitSettings,
         )
     }
+}
+
+private fun performHostBack(
+    cur: HostCallbackInputs,
+    deps: HostDeps,
+    xrSession: dev.odindeck.launcher.core.display.XrSessionController,
+    setters: HostStateSetters,
+    applyNav: (ConsoleNavState) -> Unit,
+    feedback: ConsoleFeedbackManager,
+    rootView: android.view.View,
+) {
+    val hasLiveMediaDetail = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+    val effectiveModal =
+        if (hasLiveMediaDetail && !cur.modalState.hasMediaDetailOpen) {
+            cur.modalState.copy(hasMediaDetailOpen = true)
+        } else {
+            cur.modalState
+        }
+    val dismiss = {
+        val overlay =
+            HostNavCoordinator.dismissTopOverlay(
+                cur.shellState.activeConflict,
+                xrSession.pendingGame.value,
+                xrSession::clearPrompt,
+                effectiveModal,
+            )
+        if (HostNavCoordinator.shouldClearMediaDetailOnDismiss(effectiveModal, overlay)) {
+            deps.jellyfinViewModel?.selectMediaItem(null)
+        }
+        setters.onModalChanged(overlay)
+    }
+    val backFx = { feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
+    HostNavCoordinator.dispatchBack(
+        cur.shellState.copy(modalState = effectiveModal),
+        { setters.onFilterEditingChanged(null) },
+        setters.onSettingsFocusChanged,
+        dismiss,
+        applyNav,
+        backFx,
+    )
 }
 
 @Composable
@@ -319,7 +330,10 @@ internal fun OdinDeckSideEffects(
             resolveSystemBackAction(
                 isXrAnchorActive = isXrAnchorActive,
                 hasPhysicalGamepad = hasConnectedPhysicalGamepad(),
-                hasOpenModal = latestShellState.modalState.hasAnyOpen || hasJellyfinDetailOpen,
+                hasOpenModal =
+                    latestShellState.modalState.hasAnyOpen ||
+                        latestShellState.modalState.hasMediaDetailOpen ||
+                        hasJellyfinDetailOpen,
             )
         ) {
             SystemBackAction.RECENTER_XR_ANCHOR -> latestCallbacks.onRecenterXrAnchor()

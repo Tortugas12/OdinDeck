@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,14 +45,18 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.display.CompanionCommand
+import dev.odindeck.launcher.core.display.CompanionMediaInspectorState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.model.SourceType
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaType
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import java.util.Locale
 
 @Composable
 fun CompanionBrowsingInspector(
@@ -58,6 +64,7 @@ fun CompanionBrowsingInspector(
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
     modifier: Modifier = Modifier,
+    focusedMedia: CompanionMediaInspectorState? = null,
     onOpenAppDrawer: () -> Unit = {},
     showStandaloneChrome: Boolean = true,
 ) {
@@ -66,21 +73,189 @@ fun CompanionBrowsingInspector(
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxSize().focusProperties { canFocus = false },
     ) {
-        if (game == null) {
-            CompanionEmptyInspector(
-                isDimmed = isDimmed,
-                onCommand = onCommand,
-                onOpenAppDrawer = onOpenAppDrawer,
-                showStandaloneChrome = showStandaloneChrome,
+        when {
+            focusedMedia != null ->
+                CompanionMediaPopulatedInspector(
+                    media = focusedMedia,
+                    isDimmed = isDimmed,
+                    onCommand = onCommand,
+                    showStandaloneChrome = showStandaloneChrome,
+                )
+            game != null ->
+                CompanionPopulatedInspector(
+                    game = game,
+                    isDimmed = isDimmed,
+                    onCommand = onCommand,
+                    onOpenAppDrawer = onOpenAppDrawer,
+                    showStandaloneChrome = showStandaloneChrome,
+                )
+            else ->
+                CompanionEmptyInspector(
+                    isDimmed = isDimmed,
+                    onCommand = onCommand,
+                    onOpenAppDrawer = onOpenAppDrawer,
+                    showStandaloneChrome = showStandaloneChrome,
+                )
+        }
+    }
+}
+
+internal data class CompanionMediaDisplaySummary(
+    val title: String,
+    val subtitle: String,
+    val heroImageUrl: String?,
+    val metadataPills: List<String>,
+    val overview: String,
+    val episodeBadge: String?,
+)
+
+internal fun buildCompanionMediaDisplaySummary(media: CompanionMediaInspectorState): CompanionMediaDisplaySummary {
+    val item = media.item
+    val episode = media.focusedEpisode?.takeIf { item.type == JellyfinMediaType.SERIES }
+    val subtitle = buildCompanionMediaSubtitle(item.type, media.isStreaming, media.isLocal)
+    val displayItem: JellyfinMediaItem = episode ?: item
+    return CompanionMediaDisplaySummary(
+        title = episode?.title ?: item.title,
+        subtitle = if (episode != null) "${item.title} · $subtitle" else subtitle,
+        heroImageUrl = episode?.backdropImageUrl ?: item.backdropImageUrl ?: item.primaryImageUrl,
+        metadataPills = buildCompanionMediaPills(displayItem, item.genres),
+        overview = episode?.overview?.takeIf { it.isNotBlank() } ?: item.overview,
+        episodeBadge = episode?.let(::formatEpisodeBadge),
+    )
+}
+
+private fun buildCompanionMediaSubtitle(
+    type: JellyfinMediaType,
+    isStreaming: Boolean,
+    isLocal: Boolean,
+): String {
+    val typeLabel =
+        when (type) {
+            JellyfinMediaType.SERIES -> "TV Series"
+            JellyfinMediaType.EPISODE -> "Episode"
+            else -> "Movie"
+        }
+    val sources =
+        buildList {
+            if (isStreaming) add("Jellyfin")
+            if (isLocal) add("Local")
+        }.joinToString(" · ")
+    return listOfNotNull(typeLabel, sources.takeIf { it.isNotBlank() }).joinToString(" · ")
+}
+
+private fun formatEpisodeBadge(episode: JellyfinMediaItem): String {
+    val seasonPart = episode.seasonNumber?.let { "S$it" }.orEmpty()
+    val episodePart = episode.episodeNumber?.let { "E$it" }.orEmpty()
+    return "$seasonPart$episodePart".ifBlank { "Episode" }
+}
+
+private fun buildCompanionMediaPills(
+    displayItem: JellyfinMediaItem,
+    genres: List<String>,
+): List<String> =
+    buildList {
+        displayItem.year?.let { add(it.toString()) }
+        if (displayItem.runtimeMs > 0L) add(formatCompanionRuntime(displayItem.runtimeMs))
+        displayItem.communityRating?.let { add(String.format(Locale.US, "★ %.1f", it)) }
+        genres.take(2).forEach { add(it) }
+    }
+
+private fun formatCompanionRuntime(runtimeMs: Long): String {
+    val mins = (runtimeMs / 60_000L).coerceAtLeast(1L)
+    val hours = mins / 60L
+    val rem = mins % 60L
+    return if (hours > 0L) "${hours}h ${rem}m" else "${rem}m"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CompanionMediaPopulatedInspector(
+    media: CompanionMediaInspectorState,
+    isDimmed: Boolean,
+    onCommand: (CompanionCommand) -> Unit,
+    showStandaloneChrome: Boolean = true,
+) {
+    val summary = buildCompanionMediaDisplaySummary(media)
+    Column(
+        modifier = Modifier.fillMaxSize().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(148.dp)
+                    .clip(RoundedCornerShape(ConsoleScreenChrome.TileCornerRadius))
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            if (!summary.heroImageUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = summary.heroImageUrl,
+                    contentDescription = summary.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.9f)),
+                            ),
+                        ),
             )
-        } else {
-            CompanionPopulatedInspector(
-                game = game,
-                isDimmed = isDimmed,
-                onCommand = onCommand,
-                onOpenAppDrawer = onOpenAppDrawer,
-                showStandaloneChrome = showStandaloneChrome,
-            )
+            if (showStandaloneChrome) {
+                Box(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
+                    CompanionPowerPills(isDimmed = isDimmed, onCommand = onCommand)
+                }
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                summary.episodeBadge?.let { badge ->
+                    CompanionBadgePill(text = badge, containerColor = MaterialTheme.colorScheme.primary)
+                }
+                Text(
+                    text = summary.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = summary.subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (summary.metadataPills.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                summary.metadataPills.forEach { pill ->
+                    CompanionBadgePill(
+                        text = pill,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
+            }
+        }
+        if (summary.overview.isNotBlank()) {
+            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Text(
+                    text = summary.overview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

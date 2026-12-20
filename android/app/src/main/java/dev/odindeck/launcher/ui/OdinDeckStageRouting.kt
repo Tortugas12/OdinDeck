@@ -148,7 +148,17 @@ private fun TabRootStage(
     val hasModalOpen = state.modalState.hasAnyOpen
     val onMediaDetailOpenChanged: (Boolean) -> Unit = { open ->
         if (state.modalState.hasMediaDetailOpen != open) {
-            onUpdateModal(state.modalState.copy(hasMediaDetailOpen = open))
+            onUpdateModal(
+                state.modalState.copy(
+                    hasMediaDetailOpen = open,
+                    hasMediaDetailDialogOpen = if (open) state.modalState.hasMediaDetailDialogOpen else false,
+                ),
+            )
+        }
+    }
+    val onMediaDetailDialogOpenChanged: (Boolean) -> Unit = { open ->
+        if (state.modalState.hasMediaDetailDialogOpen != open) {
+            onUpdateModal(state.modalState.copy(hasMediaDetailDialogOpen = open))
         }
     }
     when (tab) {
@@ -203,6 +213,7 @@ private fun TabRootStage(
                 onUpdateNav,
                 onUpdateFilterEditing,
                 onMediaDetailOpenChanged,
+                onMediaDetailDialogOpenChanged,
             )
         ConsoleTab.BIOS -> SpatialGlassIfActive(spatial3dActive) { BiosStage(navState, deps, onUpdateNav, onBack) }
         ConsoleTab.DOWNLOADS ->
@@ -625,6 +636,7 @@ private fun MediaTabRoute(
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onMediaDetailOpenChanged: (Boolean) -> Unit,
+    onMediaDetailDialogOpenChanged: (Boolean) -> Unit,
 ) {
     if (spatial3dActive) {
         SpatialMediaStage(
@@ -647,7 +659,9 @@ private fun MediaTabRoute(
             onUpdateFilterEditing,
             hasModalOpen,
             state.modalState.hasMediaDetailOpen,
+            state.modalState.hasMediaDetailDialogOpen,
             onMediaDetailOpenChanged,
+            onMediaDetailDialogOpenChanged,
         )
     }
 }

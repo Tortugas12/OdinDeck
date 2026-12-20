@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.CompanionMediaInspectorState
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.model.GameItem
@@ -52,6 +53,7 @@ internal fun CompanionBrowsingHost(
     onOpenAppDrawer: () -> Unit,
     modifier: Modifier = Modifier,
     focusedGame: GameItem? = null,
+    focusedMedia: CompanionMediaInspectorState? = null,
     mediaSnapshot: MediaSessionSnapshot = MediaSessionSnapshot(),
     mediaController: CompanionMediaController? = null,
     installedApps: List<InstalledAppItem> = emptyList(),
@@ -65,6 +67,7 @@ internal fun CompanionBrowsingHost(
                 if (!hasXrBeast) {
                     CompanionBrowsingInspector(
                         game = focusedGame,
+                        focusedMedia = focusedMedia,
                         isDimmed = state.isDimmed,
                         onCommand = onCommand,
                         onOpenAppDrawer = onOpenAppDrawer,
@@ -73,6 +76,7 @@ internal fun CompanionBrowsingHost(
                     CompanionBrowsingXrDeck(
                         state = state,
                         focusedGame = focusedGame,
+                        focusedMedia = focusedMedia,
                         onCommand = onCommand,
                         onOpenAppDrawer = onOpenAppDrawer,
                     )
@@ -109,6 +113,7 @@ internal fun CompanionBrowsingHost(
 private fun CompanionBrowsingXrDeck(
     state: CompanionDisplayState,
     focusedGame: GameItem? = null,
+    focusedMedia: CompanionMediaInspectorState? = null,
     onCommand: (CompanionCommand) -> Unit,
     onOpenAppDrawer: () -> Unit,
 ) {
@@ -142,6 +147,7 @@ private fun CompanionBrowsingXrDeck(
                     else ->
                         CompanionBrowsingInspector(
                             game = focusedGame,
+                            focusedMedia = focusedMedia,
                             isDimmed = state.isDimmed,
                             onCommand = onCommand,
                             onOpenAppDrawer = onOpenAppDrawer,

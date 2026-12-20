@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -27,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -36,7 +38,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
+import dev.odindeck.launcher.core.storage.SecretStoreFallbackNotice
 import dev.odindeck.launcher.data.apps.InstalledAppItem
+import dev.odindeck.launcher.data.jellyfin.offline.JellyfinStorageFallbackNotice
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.resolveCouchModeScale
@@ -351,9 +355,10 @@ private fun OdinDeckShell(
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
             Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
-                if (navState.isHudVisible) {
+                if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                     ShellHudBar(navState, state, deps, cb, spatial3dActive)
                 }
+                NonFocusableFallbackNotices()
                 AnimatedContent(
                     targetState = navState,
                     contentKey = { it.screenKey },
@@ -397,23 +402,30 @@ private fun OdinDeckShell(
                     onUpdateNav = cb.onUpdateNav,
                     onUpdateModal = setters.onModalChanged,
                     onFocusApp = setters.onFocusApp,
-                    onDismissModal = {
-                        if (state.modalState.hasPending3dDialog) {
-                            deps.launcherViewModel.companionRuntime.xrSession
-                                .clearPrompt()
-                        } else {
-                            if (state.modalState.hasMediaDetailOpen) {
-                                deps.jellyfinViewModel?.selectMediaItem(null)
-                            }
-                            setters.onModalChanged(HostNavCoordinator.dismissTopModalLayer(state.modalState))
-                        }
-                    },
+                    onDismissModal = { dismissHostModal(deps, state.modalState, setters.onModalChanged) },
                     onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
                 )
             }
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
         }
     }
+}
+
+private fun dismissHostModal(
+    deps: HostDeps,
+    currentModal: HostModalState,
+    onModalChanged: (HostModalState) -> Unit,
+) {
+    if (currentModal.hasPending3dDialog) {
+        deps.launcherViewModel.companionRuntime.xrSession
+            .clearPrompt()
+        return
+    }
+    val nextModal = HostNavCoordinator.dismissTopModalLayer(currentModal)
+    if (HostNavCoordinator.shouldClearMediaDetailOnDismiss(currentModal, nextModal)) {
+        deps.jellyfinViewModel?.selectMediaItem(null)
+    }
+    onModalChanged(nextModal)
 }
 
 @Composable
@@ -442,6 +454,48 @@ private fun HostJellyfinPlayerOverlay(
                     onLaunchIntent = deps.onLaunchIntent,
                     onDismiss = jfVm::clearPlayback,
                     downloadsViewModel = deps.jellyfinDownloadsViewModel,
+                )
+            }
+        }
+    }
+}
+
+internal fun resolveFallbackNoticeMessages(
+    secretFallbackActive: Boolean,
+    safFallbackWarning: String?,
+): List<String> =
+    buildList {
+        if (secretFallbackActive) {
+            add("Secure credential storage unavailable; tokens are stored temporarily in memory for this session.")
+        }
+        if (!safFallbackWarning.isNullOrBlank()) {
+            add(safFallbackWarning)
+        }
+    }
+
+@Composable
+private fun NonFocusableFallbackNotices() {
+    val secretFallback by SecretStoreFallbackNotice.isActive.collectAsStateWithLifecycle()
+    val safWarning by JellyfinStorageFallbackNotice.warningMessage.collectAsStateWithLifecycle()
+    val notices = resolveFallbackNoticeMessages(secretFallback, safWarning)
+    if (notices.isEmpty()) return
+    Column(
+        modifier =
+            Modifier
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .focusProperties { canFocus = false },
+    ) {
+        notices.forEach { message ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.padding(vertical = 2.dp).focusProperties { canFocus = false },
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).focusProperties { canFocus = false },
                 )
             }
         }

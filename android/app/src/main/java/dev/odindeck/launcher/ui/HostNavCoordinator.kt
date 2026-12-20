@@ -33,6 +33,7 @@ internal data class HostModalState(
     val hasActiveConflict: Boolean = false,
     val hasActiveMediaPlayer: Boolean = false,
     val hasMediaDetailOpen: Boolean = false,
+    val hasMediaDetailDialogOpen: Boolean = false,
 ) {
     val showAppDrawer: Boolean get() = activeDrawer == ActiveDrawer.APPS
     val showQuickDrawer: Boolean get() = activeDrawer == ActiveDrawer.QUICK_CONSOLE
@@ -118,6 +119,11 @@ internal object HostNavCoordinator {
     ) {
         val navState = state.navState
         val hasModalOpen = state.modalState.hasAnyOpen
+        if (!hasModalOpen && state.modalState.hasMediaDetailOpen) {
+            onBackFeedback()
+            onDismissModal()
+            return
+        }
         if (!hasModalOpen && navState.showFilterBar && state.filterEditingFieldKey != null) {
             onClearFilterEdit()
             onBackFeedback()
@@ -183,12 +189,17 @@ internal object HostNavCoordinator {
                     showGlobalSearch = false,
                     isGlobalSearchEditing = false,
                     hasPending3dDialog = false,
-                    hasMediaDetailOpen = false,
                 )
             modal.activeDrawer != null -> modal.clearDrawers()
+            modal.hasMediaDetailDialogOpen -> modal.copy(hasMediaDetailDialogOpen = false)
             modal.hasMediaDetailOpen -> modal.copy(hasMediaDetailOpen = false)
             else -> HostModalState()
         }
+
+    fun shouldShowShellHud(
+        navState: ConsoleNavState,
+        modalState: HostModalState,
+    ): Boolean = navState.isHudVisible && !modalState.hasMediaDetailOpen
 
     fun shouldClearMediaDetailOnDismiss(
         previous: HostModalState,
@@ -276,7 +287,7 @@ internal object HostNavCoordinator {
                 triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.BACK -> onBack()
             GamepadAction.RECENTER_XR_ANCHOR ->
-                if (modalState.hasAnyOpen) {
+                if (modalState.hasAnyOpen || modalState.hasMediaDetailOpen) {
                     onBack()
                 } else {
                     onRecenterXrAnchor()

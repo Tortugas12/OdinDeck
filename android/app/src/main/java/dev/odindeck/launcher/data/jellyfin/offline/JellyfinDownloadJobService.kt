@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -37,6 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
@@ -46,6 +50,66 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 internal const val MAX_JELLYFIN_TRANSIENT_RETRIES = 3
+
+object JellyfinStorageFallbackNotice {
+    private val mutableWarning = MutableStateFlow<String?>(null)
+    val warningMessage: StateFlow<String?> = mutableWarning.asStateFlow()
+
+    fun report(
+        fileName: String,
+        reason: String,
+    ) {
+        mutableWarning.value = "Saved $fileName to internal storage ($reason)."
+    }
+
+    fun clear() {
+        mutableWarning.value = null
+    }
+}
+
+internal interface RetryCountStore {
+    fun get(downloadId: String): Int
+
+    fun put(
+        downloadId: String,
+        count: Int,
+    )
+
+    fun remove(downloadId: String)
+}
+
+internal class SharedPrefsRetryCountStore(
+    private val prefs: SharedPreferences,
+) : RetryCountStore {
+    override fun get(downloadId: String): Int = prefs.getInt(downloadId, 0)
+
+    override fun put(
+        downloadId: String,
+        count: Int,
+    ) {
+        prefs.edit().putInt(downloadId, count).apply()
+    }
+
+    override fun remove(downloadId: String) {
+        prefs.edit().remove(downloadId).apply()
+    }
+}
+
+internal class JellyfinRetryTracker(
+    private val store: RetryCountStore,
+) {
+    fun recordFailure(downloadId: String): Int {
+        val next = store.get(downloadId) + 1
+        store.put(downloadId, next)
+        return next
+    }
+
+    fun clear(downloadId: String) {
+        store.remove(downloadId)
+    }
+
+    fun currentCount(downloadId: String): Int = store.get(downloadId)
+}
 
 internal fun shouldRescheduleJellyfinDownloadJob(
     isFailure: Boolean,
@@ -141,7 +205,10 @@ class JellyfinDownloadJobService : JobService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
-    private val transientRetryCounts = ConcurrentHashMap<String, Int>()
+    private val retryTracker: JellyfinRetryTracker by lazy {
+        val prefs = getSharedPreferences(RETRY_PREFS_NAME, Context.MODE_PRIVATE)
+        JellyfinRetryTracker(SharedPrefsRetryCountStore(prefs))
+    }
 
     override fun onStartJob(params: JobParameters): Boolean {
         val downloadId = params.extras.getString(EXTRA_DOWNLOAD_ID) ?: return false
@@ -160,9 +227,9 @@ class JellyfinDownloadJobService : JobService() {
                     val result = runDownload(params, record)
                     val attemptCount =
                         if (result.isFailure) {
-                            transientRetryCounts.merge(downloadId, 1, Int::plus) ?: 1
+                            retryTracker.recordFailure(downloadId)
                         } else {
-                            transientRetryCounts.remove(downloadId)
+                            retryTracker.clear(downloadId)
                             0
                         }
                     val currentStatus = store.getDownload(downloadId)?.status
@@ -170,10 +237,10 @@ class JellyfinDownloadJobService : JobService() {
                         shouldRescheduleJellyfinDownloadJob(
                             isFailure = result.isFailure,
                             currentStatus = currentStatus,
-                            attemptCount = attemptCount - 1,
+                            attemptCount = attemptCount,
                         )
                     if (!shouldReschedule && result.isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED) {
-                        transientRetryCounts.remove(downloadId)
+                        retryTracker.clear(downloadId)
                         store.updateDownloadStatus(
                             id = downloadId,
                             status = JellyfinOfflineDownloadStatus.FAILED,
@@ -289,8 +356,10 @@ class JellyfinDownloadJobService : JobService() {
                 return exported
             }
             Log.w(TAG, "SAF export failed for ${record.fileName}; falling back to internal app storage")
+            JellyfinStorageFallbackNotice.report(record.fileName, "SAF export failed")
         } else if (!folderUri.isNullOrBlank()) {
             Log.w(TAG, "SAF permission missing for $folderUri; saving ${record.fileName} to internal app storage")
+            JellyfinStorageFallbackNotice.report(record.fileName, "SAF permission missing")
         }
         val fallbackDir = File(filesDir, "jellyfin_offline/media").apply { mkdirs() }
         val target = File(fallbackDir, record.fileName)
@@ -367,6 +436,7 @@ class JellyfinDownloadJobService : JobService() {
         const val ACTION_CANCEL = "dev.odindeck.launcher.action.JELLYFIN_CANCEL"
         private const val TAG = "JellyfinDownloadJob"
         private const val NOTIFICATION_ID_BASE = 5100
+        private const val RETRY_PREFS_NAME = "jellyfin_download_retries"
     }
 }
 

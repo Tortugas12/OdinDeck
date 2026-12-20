@@ -2,6 +2,7 @@ package dev.odindeck.launcher.core.display
 
 import androidx.compose.runtime.Immutable
 import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.telemetry.RetroArchCommand
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.plugin.XrCommandDto
@@ -16,6 +17,14 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+
+@Immutable
+data class CompanionMediaInspectorState(
+    val item: JellyfinMediaItem,
+    val isStreaming: Boolean = true,
+    val isLocal: Boolean = false,
+    val focusedEpisode: JellyfinMediaItem? = null,
+)
 
 enum class CompanionMode {
     BROWSING,
@@ -150,6 +159,9 @@ class CompanionSessionBus
         private val mutableFocusedGame = MutableStateFlow<GameItem?>(null)
         val focusedGame: StateFlow<GameItem?> = mutableFocusedGame.asStateFlow()
 
+        private val mutableFocusedMedia = MutableStateFlow<CompanionMediaInspectorState?>(null)
+        val focusedMedia: StateFlow<CompanionMediaInspectorState?> = mutableFocusedMedia.asStateFlow()
+
         private val mutableCommands = MutableSharedFlow<CompanionCommand>(extraBufferCapacity = 16)
         val commands: SharedFlow<CompanionCommand> = mutableCommands.asSharedFlow()
 
@@ -172,6 +184,12 @@ class CompanionSessionBus
         fun updateFocusedGame(game: GameItem?) {
             if (mutableFocusedGame.value != game) {
                 mutableFocusedGame.value = game
+            }
+        }
+
+        fun updateFocusedMedia(media: CompanionMediaInspectorState?) {
+            if (mutableFocusedMedia.value != media) {
+                mutableFocusedMedia.value = media
             }
         }
 

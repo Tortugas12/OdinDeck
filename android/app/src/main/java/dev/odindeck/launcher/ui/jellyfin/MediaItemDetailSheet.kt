@@ -1,8 +1,6 @@
 package dev.odindeck.launcher.ui.jellyfin
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -39,16 +37,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -65,8 +63,10 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.HeroBackdrop
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
@@ -96,6 +96,9 @@ fun MediaItemDetailSheet(
     unifiedItem: UnifiedMediaItem? = null,
     onPlayLocal: ((LocalVideoFile, startOver: Boolean) -> Unit)? = null,
     onDeleteLocal: ((LocalVideoFile) -> Unit)? = null,
+    onFocusedEpisodeChanged: ((JellyfinMediaItem?) -> Unit)? = null,
+    onDeleteDialogOpenChanged: ((Boolean) -> Unit)? = null,
+    dismissDialogEpoch: Int = 0,
 ) {
     val swapButtons = LocalSwapNintendoButtons.current
     val initialFocus = remember(item.id) { FocusRequester() }
@@ -103,6 +106,14 @@ fun MediaItemDetailSheet(
     val isStreaming = unifiedItem?.isStreaming ?: true
     val localFile = unifiedItem?.localFile
     val isLocal = unifiedItem?.isLocal ?: false
+
+    MediaDetailLifecycleEffects(
+        hasPendingDelete = pendingDelete != null,
+        dismissDialogEpoch = dismissDialogEpoch,
+        onClearPendingDelete = { pendingDelete = null },
+        onDeleteDialogOpenChanged = onDeleteDialogOpenChanged,
+        onFocusedEpisodeChanged = onFocusedEpisodeChanged,
+    )
 
     BackHandler(enabled = pendingDelete == null) { onDismiss() }
     RequestInitialFocus(focusRequester = initialFocus, key = "media_detail:${item.id}")
@@ -133,6 +144,7 @@ fun MediaItemDetailSheet(
             onTogglePlayed = onTogglePlayed,
             onDownloadOffline = onDownloadOffline,
             onRequestDeleteLocal = { file, title -> pendingDelete = PendingLocalDelete(file, title) },
+            onFocusedEpisodeChanged = onFocusedEpisodeChanged,
             onDismiss = onDismiss,
         )
 
@@ -141,16 +153,10 @@ fun MediaItemDetailSheet(
             modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { keyEvent ->
-                    val native = keyEvent.nativeKeyEvent
-                    val decision = KeyDispatchHelper.decide(native.keyCode, native.action, native.repeatCount, swapButtons)
-                    if (pendingDelete == null && decision is KeyDispatchDecision.EmitAndConsume && decision.action == GamepadAction.BACK) {
-                        if (decision.shouldEmit) onDismiss()
-                        true
-                    } else {
-                        false
-                    }
+                    handleMediaDetailBackKey(keyEvent.nativeKeyEvent, swapButtons, pendingDelete == null, onDismiss)
                 },
     ) {
+        HeroBackdrop(heroUrl = item.backdropImageUrl ?: item.primaryImageUrl)
         MediaDetailPageContent(
             item = item,
             isStreaming = isStreaming,
@@ -181,27 +187,67 @@ fun MediaItemDetailSheet(
     }
 }
 
-private fun buildMediaDetailSubtitle(
+@Composable
+private fun MediaDetailLifecycleEffects(
+    hasPendingDelete: Boolean,
+    dismissDialogEpoch: Int,
+    onClearPendingDelete: () -> Unit,
+    onDeleteDialogOpenChanged: ((Boolean) -> Unit)?,
+    onFocusedEpisodeChanged: ((JellyfinMediaItem?) -> Unit)?,
+) {
+    LaunchedEffect(hasPendingDelete) { onDeleteDialogOpenChanged?.invoke(hasPendingDelete) }
+    LaunchedEffect(dismissDialogEpoch) {
+        if (dismissDialogEpoch > 0 && hasPendingDelete) onClearPendingDelete()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onDeleteDialogOpenChanged?.invoke(false)
+            onFocusedEpisodeChanged?.invoke(null)
+        }
+    }
+}
+
+private fun handleMediaDetailBackKey(
+    native: android.view.KeyEvent,
+    swapButtons: Boolean,
+    canDismiss: Boolean,
+    onDismiss: () -> Unit,
+): Boolean {
+    if (!canDismiss) return false
+    val decision = KeyDispatchHelper.decide(native.keyCode, native.action, native.repeatCount, swapButtons)
+    return if (decision is KeyDispatchDecision.EmitAndConsume && decision.action == GamepadAction.BACK) {
+        if (decision.shouldEmit) onDismiss()
+        true
+    } else {
+        false
+    }
+}
+
+internal fun buildMediaDetailSubtitle(
     item: JellyfinMediaItem,
     isStreaming: Boolean,
     isLocal: Boolean,
 ): String {
     val typeLabel =
         when (item.type) {
-            JellyfinMediaType.SERIES -> "TV SHOW"
-            JellyfinMediaType.EPISODE -> "EPISODE"
-            else -> "MOVIE"
+            JellyfinMediaType.SERIES -> "TV Series"
+            JellyfinMediaType.EPISODE -> "Episode"
+            else -> "Movie"
         }
     val sources =
         buildList {
-            if (isStreaming) add("STREAMING")
-            if (isLocal) add("LOCAL")
-        }.joinToString(" • ")
-    return listOfNotNull(item.seriesName, typeLabel, sources.takeIf { it.isNotBlank() }).joinToString(" • ")
+            if (isStreaming) add("Jellyfin")
+            if (isLocal) add("Local")
+        }.joinToString(" · ")
+    return listOfNotNull(
+        item.seriesName?.takeIf { it.isNotBlank() },
+        typeLabel,
+        sources.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
 }
 
 @Composable
-private fun DetailHeroSection(
+private fun MediaDetailHeroSection(
     item: JellyfinMediaItem,
     isStreaming: Boolean,
     isLocal: Boolean,
@@ -209,120 +255,144 @@ private fun DetailHeroSection(
     initialFocus: FocusRequester,
     callbacks: DetailSheetCallbacks,
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            DetailBackdropBanner(item = item, isStreaming = isStreaming, isLocal = isLocal)
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DetailMetadataRow(item)
-                if (item.overview.isNotBlank()) {
-                    Text(
-                        text = item.overview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                DetailActionButtons(
-                    item = item,
-                    isStreaming = isStreaming,
-                    localFile = localFile,
-                    initialFocus = initialFocus,
-                    onPlay = callbacks.onPlay,
-                    onPlayLocal = callbacks.onPlayLocal,
-                    onOpenExternalPlayer = callbacks.onOpenExternalPlayer,
-                    onTogglePlayed = callbacks.onTogglePlayed,
-                    onDownloadOffline = callbacks.onDownloadOffline,
-                    onRequestDeleteLocal = callbacks.onRequestDeleteLocal,
-                )
+    val isCompactPortrait = rememberIsCompactPortrait()
+    if (isCompactPortrait) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                MediaDetailPosterArt(item)
             }
+            MediaDetailMetadataColumn(
+                item = item,
+                isStreaming = isStreaming,
+                isLocal = isLocal,
+                localFile = localFile,
+                initialFocus = initialFocus,
+                callbacks = callbacks,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            MediaDetailPosterArt(item)
+            MediaDetailMetadataColumn(
+                item = item,
+                isStreaming = isStreaming,
+                isLocal = isLocal,
+                localFile = localFile,
+                initialFocus = initialFocus,
+                callbacks = callbacks,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
-private fun DetailBackdropBanner(
+private fun MediaDetailPosterArt(item: JellyfinMediaItem) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.width(160.dp).aspectRatio(0.68f),
+    ) {
+        val poster = item.primaryImageUrl ?: item.backdropImageUrl
+        if (!poster.isNullOrBlank()) {
+            AsyncImage(
+                model = poster,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaDetailMetadataColumn(
     item: JellyfinMediaItem,
     isStreaming: Boolean,
     isLocal: Boolean,
+    localFile: LocalVideoFile?,
+    initialFocus: FocusRequester,
+    callbacks: DetailSheetCallbacks,
+    modifier: Modifier = Modifier,
 ) {
-    Box(modifier = Modifier.fillMaxWidth().height(190.dp)) {
-        val hero = item.backdropImageUrl ?: item.primaryImageUrl
-        if (hero != null) {
-            AsyncImage(model = hero, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DetailMetadataRow(item = item, isStreaming = isStreaming, isLocal = isLocal)
+        if (item.overview.isNotBlank()) {
+            Text(
+                text = item.overview,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Box(
-            modifier =
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), MaterialTheme.colorScheme.surfaceContainerHigh)),
-                ),
+        DetailPrimaryActionRow(
+            item = item,
+            isStreaming = isStreaming,
+            localFile = localFile,
+            initialFocus = initialFocus,
+            onPlay = callbacks.onPlay,
+            onPlayLocal = callbacks.onPlayLocal,
+            onDownloadOffline = callbacks.onDownloadOffline,
+            onRequestDeleteLocal = callbacks.onRequestDeleteLocal,
         )
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 14.dp),
-        ) {
-            item.primaryImageUrl?.let { poster ->
-                AsyncImage(
-                    model = poster,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(84.dp).aspectRatio(0.68f).clip(RoundedCornerShape(10.dp)),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                item.seriesName?.let { series ->
-                    Text(series, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                }
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    if (isStreaming) MetaPill("Streaming")
-                    if (isLocal) MetaPill("Local")
-                }
-            }
-        }
+        DetailSecondaryActionRow(
+            item = item,
+            isStreaming = isStreaming,
+            hasPrimaryButton =
+                (item.type != JellyfinMediaType.SERIES && (isStreaming || localFile != null)) ||
+                    (item.type != JellyfinMediaType.SERIES && isStreaming && callbacks.onDownloadOffline != null),
+            initialFocus = initialFocus,
+            onOpenExternalPlayer = callbacks.onOpenExternalPlayer,
+            onTogglePlayed = callbacks.onTogglePlayed,
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailMetadataRow(item: JellyfinMediaItem) {
+private fun DetailMetadataRow(
+    item: JellyfinMediaItem,
+    isStreaming: Boolean,
+    isLocal: Boolean,
+) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item.year?.let { MetaPill(it.toString()) }
         if (item.runtimeMs > 0L) MetaPill(formatRuntimeMs(item.runtimeMs))
         item.communityRating?.let { MetaPill(String.format(Locale.US, "★ %.1f", it)) }
         item.genres.take(3).forEach { MetaPill(it) }
+        if (isStreaming) MetaPill("Streaming")
+        if (isLocal) MetaPill("Local")
     }
 }
 
 @Composable
 private fun MetaPill(text: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+    ) {
         Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailActionButtons(
+private fun DetailPrimaryActionRow(
     item: JellyfinMediaItem,
     isStreaming: Boolean,
     localFile: LocalVideoFile?,
     initialFocus: FocusRequester,
     onPlay: (JellyfinMediaItem, startOver: Boolean) -> Unit,
     onPlayLocal: ((LocalVideoFile, startOver: Boolean) -> Unit)?,
-    onOpenExternalPlayer: (JellyfinMediaItem, startOver: Boolean) -> Unit,
-    onTogglePlayed: (JellyfinMediaItem) -> Unit,
     onDownloadOffline: ((JellyfinMediaItem) -> Unit)?,
     onRequestDeleteLocal: (LocalVideoFile, String) -> Unit,
 ) {
@@ -383,22 +453,39 @@ private fun DetailActionButtons(
                 Text(spec.deleteLocalLabel)
             }
         }
-        if (isPlayable && isStreaming) {
-            ConsoleOutlinedButton(onClick = { onOpenExternalPlayer(item, false) }, modifier = Modifier.heightIn(min = 48.dp)) {
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailSecondaryActionRow(
+    item: JellyfinMediaItem,
+    isStreaming: Boolean,
+    hasPrimaryButton: Boolean,
+    initialFocus: FocusRequester,
+    onOpenExternalPlayer: (JellyfinMediaItem, startOver: Boolean) -> Unit,
+    onTogglePlayed: (JellyfinMediaItem) -> Unit,
+) {
+    val isPlayable = item.type != JellyfinMediaType.SERIES
+    if (!isStreaming) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConsoleFilterChip(
+            selected = item.isPlayed,
+            onClick = { onTogglePlayed(item) },
+            focusRequester = if (!hasPrimaryButton) initialFocus else null,
+            leadingIcon = {
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+            label = { Text(if (item.isPlayed) "Watched" else "Unwatched") },
+        )
+        if (isPlayable) {
+            ConsoleOutlinedButton(
+                onClick = { onOpenExternalPlayer(item, false) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("External Player")
-            }
-        }
-        if (isStreaming) {
-            ConsoleOutlinedButton(
-                onClick = { onTogglePlayed(item) },
-                focusRequester = if (!isPlayable) initialFocus else null,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (item.isPlayed) "Mark Unwatched" else "Mark Watched")
             }
         }
     }
@@ -407,6 +494,7 @@ private fun DetailActionButtons(
 @Composable
 private fun EpisodeRow(
     entry: UnifiedEpisodeEntry,
+    onFocused: () -> Unit,
     onPlayStream: () -> Unit,
     onPlayLocal: () -> Unit,
     onExternal: () -> Unit,
@@ -427,11 +515,12 @@ private fun EpisodeRow(
     val primaryAction: () -> Unit = if (spec.showStreamButton) onPlayStream else onPlayLocal
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .onFocusChanged { if (it.hasFocus) onFocused() }
                 .consoleClickable(interactionSource = interaction, onClick = primaryAction)
                 .consoleFocusRing(focused, 10.dp, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
     ) {
@@ -537,6 +626,7 @@ private data class DetailSheetCallbacks(
     val onTogglePlayed: (JellyfinMediaItem) -> Unit,
     val onDownloadOffline: ((JellyfinMediaItem) -> Unit)?,
     val onRequestDeleteLocal: (LocalVideoFile, String) -> Unit,
+    val onFocusedEpisodeChanged: ((JellyfinMediaItem?) -> Unit)?,
     val onDismiss: () -> Unit,
 )
 
@@ -571,7 +661,7 @@ private fun MediaDetailPageContent(
             )
         }
         item(key = "media_detail_hero", contentType = "detail_hero") {
-            DetailHeroSection(
+            MediaDetailHeroSection(
                 item = item,
                 isStreaming = isStreaming,
                 isLocal = isLocal,
@@ -613,6 +703,7 @@ private fun MediaDetailPageContent(
                 items(visibleEpisodes, key = { it.item.id }, contentType = { "episode_row" }) { entry ->
                     EpisodeRow(
                         entry = entry,
+                        onFocused = { callbacks.onFocusedEpisodeChanged?.invoke(entry.item) },
                         onPlayStream = { callbacks.onPlay(entry.item, false) },
                         onPlayLocal = { entry.localFile?.let { callbacks.onPlayLocal?.invoke(it, false) } },
                         onExternal = { callbacks.onOpenExternalPlayer(entry.item, false) },

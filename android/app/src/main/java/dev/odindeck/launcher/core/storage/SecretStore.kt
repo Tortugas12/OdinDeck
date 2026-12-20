@@ -6,6 +6,9 @@ import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,6 +16,15 @@ import javax.inject.Singleton
 /**
  * Interface for storing sensitive API tokens, cookies, and credentials.
  */
+object SecretStoreFallbackNotice {
+    private val mutableActive = MutableStateFlow(false)
+    val isActive: StateFlow<Boolean> = mutableActive.asStateFlow()
+
+    internal fun reportFallback(active: Boolean) {
+        mutableActive.value = active
+    }
+}
+
 interface SecretStore {
     fun get(key: String): String?
 
@@ -74,6 +86,7 @@ class EncryptedSecretStore internal constructor(
                 prefsFactory()
             }.onFailure { secondError ->
                 isUsingEphemeralFallback = true
+                SecretStoreFallbackNotice.reportFallback(true)
                 Log.e(TAG, "Encrypted prefs retry failed; preserving store and using ephemeral RAM fallback", secondError)
             }.getOrNull()
     }

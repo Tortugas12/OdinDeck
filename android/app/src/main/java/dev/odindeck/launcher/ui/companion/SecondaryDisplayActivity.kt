@@ -48,6 +48,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionAppLauncher
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.CompanionMediaInspectorState
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.display.CompanionSessionBus
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
@@ -457,6 +458,7 @@ internal fun CompanionScreenHost(
             retroArchStatus = retroArchStatus,
             achievements = achievements,
             focusedGameFlow = sessionBus.focusedGame,
+            focusedMediaFlow = sessionBus.focusedMedia,
             isAppDrawerOpen = isAppDrawerOpen,
             installedApps = installedApps,
             recentAppPackages = prefs.recentCompanionAppPackages,
@@ -483,6 +485,7 @@ internal fun CompanionRootScreen(
     onPageChanged: (Int) -> Unit,
     onCommand: (CompanionCommand) -> Unit,
     focusedGameFlow: StateFlow<GameItem?>? = null,
+    focusedMediaFlow: StateFlow<CompanionMediaInspectorState?>? = null,
     isAppDrawerOpen: Boolean = false,
     installedApps: List<InstalledAppItem> = emptyList(),
     recentAppPackages: List<String> = emptyList(),
@@ -510,9 +513,11 @@ internal fun CompanionRootScreen(
             CompanionMode.YIELDED -> Unit
             CompanionMode.BROWSING -> {
                 val focusedGame = focusedGameFlow?.collectAsStateWithLifecycle()?.value
+                val focusedMedia = focusedMediaFlow?.collectAsStateWithLifecycle()?.value
                 CompanionBrowsingHost(
                     state = state,
                     focusedGame = focusedGame,
+                    focusedMedia = focusedMedia,
                     onCommand = onCommand,
                     onOpenAppDrawer = onOpenAppDrawer,
                     mediaSnapshot = mediaSnapshot,
