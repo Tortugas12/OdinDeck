@@ -407,6 +407,10 @@ private fun buildHudCallbacks(
             controller?.seekTo(target)
             onBumpHud()
         },
+        onStartOver = {
+            controller?.startOver()
+            onBumpHud()
+        },
         onPrevEpisode = { onSwitchEpisode(prevEpisode) },
         onNextEpisode = { onSwitchEpisode(nextEpisode) },
         onOpenTrackPicker = onOpenTrackPicker,

@@ -135,14 +135,14 @@ class Rev95MediaDetailAndFollowUpsTest {
     fun `dismiss peel order preserves media detail until blocking dialogs drawers and inner dialogs close`() {
         val stacked =
             HostModalState(
-                quickActionsGame = sampleGame,
+                assignCollectionsGame = sampleGame,
                 activeDrawer = ActiveDrawer.APPS,
                 hasMediaDetailDialogOpen = true,
                 hasMediaDetailOpen = true,
             )
 
         val step1 = HostNavCoordinator.dismissTopModalLayer(stacked)
-        assertNull(step1.quickActionsGame)
+        assertNull(step1.assignCollectionsGame)
         assertEquals(ActiveDrawer.APPS, step1.activeDrawer)
         assertTrue(step1.hasMediaDetailDialogOpen)
         assertTrue(step1.hasMediaDetailOpen)

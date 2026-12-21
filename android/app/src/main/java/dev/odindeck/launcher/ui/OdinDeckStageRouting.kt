@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -164,7 +165,7 @@ private fun TabRootStage(
     when (tab) {
         ConsoleTab.HOME ->
             if (spatial3dActive) {
-                SpatialHomeStage(navState, !hasModalOpen, deps, onUpdateNav, onUpdateModal)
+                SpatialHomeStage(navState, !hasModalOpen, deps, onUpdateNav)
             } else {
                 HomeStage(navState, deps, onUpdateNav, onUpdateModal)
             }
@@ -257,6 +258,9 @@ private fun HomeStage(
     val showMediaCw =
         dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds &&
             prefs.jellyfinShowContinueWatchingOnHome
+    DisposableEffect(deps.jellyfinViewModel) {
+        onDispose { deps.jellyfinViewModel?.focusedMediaItem?.value = null }
+    }
     HomeScreen(
         recentGames = recentGames,
         favoriteGames = favoriteGames,
@@ -274,10 +278,24 @@ private fun HomeStage(
                     onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, p.id))
                 },
                 onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onQuickResumeGame = { g -> deps.launchOrDownload(g) },
-                onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
-                onFocusGame = { g -> deps.launcherViewModel.updateFocusedGame(g) },
-                onFocusHero = { url -> deps.launcherViewModel.updateFocusedGame(null, url) },
+                onQuickResumeGame = { g ->
+                    if (dev.odindeck.launcher.ui.detail
+                            .resolveGamePrimaryAction(g) ==
+                        dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
+                    ) {
+                        deps.launchOrDownload(g)
+                    } else {
+                        onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id))
+                    }
+                },
+                onFocusGame = { g ->
+                    deps.jellyfinViewModel?.focusedMediaItem?.value = null
+                    deps.launcherViewModel.updateFocusedGame(g)
+                },
+                onFocusHero = { url ->
+                    deps.jellyfinViewModel?.focusedMediaItem?.value = null
+                    deps.launcherViewModel.updateFocusedGame(null, url)
+                },
                 onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
                 onOpenAppsCategory = { cat ->
                     onUpdateModal(HostModalState(activeDrawer = ActiveDrawer.APPS, appDrawerCategory = cat))
@@ -291,13 +309,79 @@ private fun HomeStage(
                     onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.ALL_GAMES))
                 },
                 onOpenMediaItem = { mediaItem ->
-                    deps.jellyfinViewModel?.selectMediaItem(mediaItem)
-                    onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))
+                    handleHomeMediaPrimaryAction(mediaItem, navState, deps, prefs.jellyfinUseExternalPlayer, onUpdateNav)
+                },
+                onOpenMediaDetails = { mediaItem ->
+                    openHomeMediaDetails(mediaItem, navState, deps, onUpdateNav)
+                },
+                onFocusMediaItem = { mediaItem ->
+                    if (mediaItem != null) {
+                        deps.launcherViewModel.updateFocusedGame(null)
+                    }
+                    deps.jellyfinViewModel?.focusedMediaItem?.value = mediaItem?.let { buildHomeUnifiedMediaItem(it, deps) }
                 },
                 onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
                 onWakePc = deps.launcherViewModel::wakePcHost,
             ),
     )
+}
+
+private fun buildHomeUnifiedMediaItem(
+    mediaItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem,
+    deps: HostDeps,
+): dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem {
+    val localVideos =
+        deps.jellyfinDownloadsViewModel
+            ?.uiState
+            ?.value
+            ?.localVideos
+            .orEmpty()
+    val matchedLocal = localVideos.firstOrNull { it.jellyfinItemId == mediaItem.id }
+    return dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem(
+        item = mediaItem,
+        isStreaming = true,
+        isLocal = matchedLocal != null,
+        localFile = matchedLocal,
+    )
+}
+
+private fun openHomeMediaDetails(
+    mediaItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem,
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    val unified = buildHomeUnifiedMediaItem(mediaItem, deps)
+    deps.jellyfinViewModel?.pendingDetailUnifiedItem?.value = unified
+    deps.jellyfinViewModel?.selectMediaItem(mediaItem)
+    onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))
+}
+
+private fun handleHomeMediaPrimaryAction(
+    mediaItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem,
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    useExternalPlayer: Boolean,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    val jfVm = deps.jellyfinViewModel
+    val jfDlVm = deps.jellyfinDownloadsViewModel
+    val unified = buildHomeUnifiedMediaItem(mediaItem, deps)
+    if (jfVm != null) {
+        jfVm.playMediaImmediately(
+            unified = unified,
+            useExternalPlayer = useExternalPlayer,
+            onLaunchIntent = deps.onLaunchIntent,
+            onPlayLocal = jfDlVm?.let { dl -> { video -> dl.playLocalVideo(video) } },
+            onFallbackOpenDetails = { u ->
+                jfVm.pendingDetailUnifiedItem.value = u
+                jfVm.selectMediaItem(u.item)
+                onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))
+            },
+        )
+    } else {
+        onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))
+    }
 }
 
 @Composable
@@ -323,7 +407,16 @@ private fun AllGamesStage(
         showFilterBar = navState.showFilterBar,
         onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
         onFilterChange = deps.launcherViewModel::updateFilter,
-        onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+        onOpenGame = { g ->
+            if (dev.odindeck.launcher.ui.detail
+                    .resolveGamePrimaryAction(g) ==
+                dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
+            ) {
+                deps.launchOrDownload(g)
+            } else {
+                onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id))
+            }
+        },
         onFocusGame = { g -> deps.launcherViewModel.updateFocusedGame(g) },
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
@@ -332,7 +425,7 @@ private fun AllGamesStage(
         libraryLayoutMode = prefs.libraryLayoutMode,
         collections = collections,
         onManageCollections = { onUpdateModal(HostModalState(showManageCollections = true)) },
-        onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+        onOpenQuickActions = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
         isActiveLayer = isActiveLayer,
@@ -405,7 +498,16 @@ private fun SystemCatalogStage(
         showFilterBar = navState.showFilterBar,
         onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
         onFilterChange = deps.launcherViewModel::updateFilter,
-        onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+        onOpenGame = { g ->
+            if (dev.odindeck.launcher.ui.detail
+                    .resolveGamePrimaryAction(g) ==
+                dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
+            ) {
+                deps.launchOrDownload(g)
+            } else {
+                onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id))
+            }
+        },
         onFocusGame = { g -> deps.launcherViewModel.updateFocusedGame(g) },
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onBack = onBack,
@@ -428,7 +530,7 @@ private fun SystemCatalogStage(
             },
         onToggleFavoritePlatform = activePlatform?.let { p -> { deps.launcherViewModel.togglePlatformFavorite(p) } },
         onWakePc = if (activePlatform?.sourceType == SourceType.PLAYNITE_PC) deps.launcherViewModel::wakePcHost else null,
-        onOpenQuickActions = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+        onOpenQuickActions = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
         isActiveLayer = isActiveLayer,
@@ -441,7 +543,6 @@ private fun SpatialHomeStage(
     isActiveLayer: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
-    onUpdateModal: (HostModalState) -> Unit,
 ) {
     val recentGames by deps.launcherViewModel.recentGames.collectAsStateWithLifecycle()
     val favoriteGames by deps.launcherViewModel.favoriteGames.collectAsStateWithLifecycle()
@@ -477,7 +578,14 @@ private fun SpatialHomeStage(
                 onSelectItem = { item ->
                     when (item) {
                         is XrCarouselItem.Game ->
-                            onUpdateNav(ConsoleNavReducer.openGameDetail(navState, item.game.id))
+                            if (dev.odindeck.launcher.ui.detail
+                                    .resolveGamePrimaryAction(item.game) ==
+                                dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
+                            ) {
+                                deps.launchOrDownload(item.game)
+                            } else {
+                                onUpdateNav(ConsoleNavReducer.openGameDetail(navState, item.game.id))
+                            }
                         is XrCarouselItem.Platform -> {
                             deps.launcherViewModel.selectPlatform(item.platform.id)
                             onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, item.platform.id))
@@ -489,7 +597,7 @@ private fun SpatialHomeStage(
                         }
                     }
                 },
-                onQuickActionGame = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+                onQuickActionGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
                 onSelectHomeCategory = { selectedCategory = it },
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
             ),
@@ -562,8 +670,17 @@ private fun SpatialAllGamesStage(
             ),
         actions =
             XrSpatialXmbActions(
-                onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onQuickActionGame = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+                onOpenGame = { g ->
+                    if (dev.odindeck.launcher.ui.detail
+                            .resolveGamePrimaryAction(g) ==
+                        dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
+                    ) {
+                        deps.launchOrDownload(g)
+                    } else {
+                        onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id))
+                    }
+                },
+                onQuickActionGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
                 onFocusedGameChanged = { g -> deps.launcherViewModel.updateFocusedGame(g) },
                 onBack = onBack,
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
@@ -614,8 +731,17 @@ private fun SpatialSystemCatalogStage(
             ),
         actions =
             XrSpatialXmbActions(
-                onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onQuickActionGame = { g -> onUpdateModal(HostModalState(quickActionsGame = g)) },
+                onOpenGame = { g ->
+                    if (dev.odindeck.launcher.ui.detail
+                            .resolveGamePrimaryAction(g) ==
+                        dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
+                    ) {
+                        deps.launchOrDownload(g)
+                    } else {
+                        onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id))
+                    }
+                },
+                onQuickActionGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
                 onFocusedGameChanged = { g -> deps.launcherViewModel.updateFocusedGame(g) },
                 onBack = onBack,
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },

@@ -1,5 +1,8 @@
 package dev.odindeck.launcher.ui.detail
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,6 +36,8 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -52,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -77,8 +83,99 @@ import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.jellyfin.formatLocalFileSize
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import java.io.File
+
+enum class GamePrimaryAction {
+    LAUNCH,
+    OPEN_DETAILS,
+}
+
+data class ManagedLocalRomInfo(
+    val fileName: String,
+    val sizeBytes: Long,
+    val path: String,
+)
+
+fun resolveGamePrimaryAction(game: GameItem): GamePrimaryAction =
+    if (game.isInstalled) GamePrimaryAction.LAUNCH else GamePrimaryAction.OPEN_DETAILS
+
+fun resolveManagedLocalRomInfo(
+    game: GameItem,
+    contentResolver: ContentResolver? = null,
+): ManagedLocalRomInfo? {
+    if (!game.isInstalled || game.sourceType != SourceType.ROMM) return null
+    val rawPath = game.localPath?.takeIf { it.isNotBlank() } ?: return null
+    if (rawPath.startsWith("content://", ignoreCase = true)) {
+        return resolveManagedSafRomInfo(game, rawPath, contentResolver)
+    }
+    val file = File(rawPath)
+    if (!file.exists()) return null
+    val sizeBytes =
+        if (file.isDirectory) {
+            file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } else {
+            file.length()
+        }
+    return ManagedLocalRomInfo(
+        fileName = file.name,
+        sizeBytes = sizeBytes,
+        path = rawPath,
+    )
+}
+
+private fun resolveManagedSafRomInfo(
+    game: GameItem,
+    rawPath: String,
+    contentResolver: ContentResolver?,
+): ManagedLocalRomInfo? {
+    val afterSlash = rawPath.substringAfterLast('/', rawPath)
+    val fallbackName =
+        afterSlash
+            .substringAfterLast("%2F", afterSlash)
+            .ifBlank { "${game.title} ROM" }
+    if (contentResolver == null) {
+        return ManagedLocalRomInfo(fileName = fallbackName, sizeBytes = 0L, path = rawPath)
+    }
+    return querySafRomInfo(rawPath, fallbackName, contentResolver)
+}
+
+private fun querySafRomInfo(
+    rawPath: String,
+    fallbackName: String,
+    contentResolver: ContentResolver,
+): ManagedLocalRomInfo? {
+    val uri = Uri.parse(rawPath)
+    val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+    val cursor =
+        try {
+            contentResolver.query(uri, projection, null, null, null)
+        } catch (_: SecurityException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        } ?: return null
+    return cursor.use { c ->
+        if (!c.moveToFirst()) return@use null
+        val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+        val displayName =
+            if (nameIdx >= 0 && !c.isNull(nameIdx)) {
+                c.getString(nameIdx).orEmpty().ifBlank { fallbackName }
+            } else {
+                fallbackName
+            }
+        val sizeBytes =
+            if (sizeIdx >= 0 && !c.isNull(sizeIdx)) {
+                c.getLong(sizeIdx).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+        ManagedLocalRomInfo(fileName = displayName, sizeBytes = sizeBytes, path = rawPath)
+    }
+}
 
 @Composable
 fun GameDetailScreen(
@@ -338,30 +435,18 @@ private fun GameDetailActionRow(
     actions: GameDetailActions,
 ) {
     var showArtworkMenu by remember(game.id) { mutableStateOf(false) }
+    var showDeleteConfirm by remember(game.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val managedLocalRom =
+        remember(game.id, game.isInstalled, game.sourceType, game.localPath, context) {
+            resolveManagedLocalRomInfo(game, context.contentResolver)
+        }
     FlowRow(
         modifier = Modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (game.sourceType == SourceType.PLAYNITE_PC) {
-            ConsoleButton(
-                onClick = actions.onLaunchViaArtemis,
-                focusRequester = primaryFocusRequester,
-            ) {
-                Icon(Icons.Rounded.PlayArrow, null)
-                Spacer(Modifier.width(6.dp))
-                Text(if (game.isInstalled) "Launch via Artemis" else "Install & Stream")
-            }
-        } else {
-            ConsoleButton(
-                onClick = actions.onPrimaryAction,
-                focusRequester = primaryFocusRequester,
-            ) {
-                Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
-                Spacer(Modifier.width(6.dp))
-                Text(primaryButtonLabel(game))
-            }
-        }
+        GameDetailPrimaryButton(game, primaryFocusRequester, actions)
         ConsoleTonalButton(onClick = actions.onToggleFavorite) {
             Icon(
                 imageVector = Icons.Rounded.Favorite,
@@ -376,6 +461,13 @@ private fun GameDetailActionRow(
             Spacer(Modifier.width(6.dp))
             Text("Collections")
         }
+        if (game.isInstalled && game.sourceType == SourceType.ROMM) {
+            ConsoleTonalButton(onClick = actions.onSyncSavesNow) {
+                Icon(Icons.Rounded.Sync, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Sync Saves Now", maxLines = 1, softWrap = false)
+            }
+        }
         if (isXrConnected || is3dSbsCapable) {
             ConsoleTonalButton(onClick = actions.onLaunchIn3dSbs) {
                 Text("Launch in 3D SBS")
@@ -386,14 +478,59 @@ private fun GameDetailActionRow(
             Spacer(Modifier.width(6.dp))
             Text("Artwork…")
         }
+        ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
+            Icon(Icons.Rounded.VisibilityOff, null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (game.isHidden) "Unhide" else "Hide", maxLines = 1, softWrap = false)
+        }
+        if (managedLocalRom != null) {
+            ConsoleOutlinedButton(onClick = { showDeleteConfirm = true }) {
+                Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.width(6.dp))
+                Text("Delete Local File", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+            }
+        }
     }
     if (showArtworkMenu) {
         GameDetailArtworkMenuDialog(
             game = game,
             is3dSbsCapable = is3dSbsCapable,
+            managedLocalRom = managedLocalRom,
+            onRequestDeleteLocal = { showDeleteConfirm = true },
             actions = actions,
             onDismiss = { showArtworkMenu = false },
         )
+    }
+    if (showDeleteConfirm && managedLocalRom != null) {
+        LocalRomDeleteConfirmDialog(
+            file = managedLocalRom,
+            onDismiss = { showDeleteConfirm = false },
+            onConfirm = {
+                showDeleteConfirm = false
+                actions.onDeleteLocalRom()
+            },
+        )
+    }
+}
+
+@Composable
+private fun GameDetailPrimaryButton(
+    game: GameItem,
+    primaryFocusRequester: FocusRequester,
+    actions: GameDetailActions,
+) {
+    if (game.sourceType == SourceType.PLAYNITE_PC) {
+        ConsoleButton(onClick = actions.onLaunchViaArtemis, focusRequester = primaryFocusRequester) {
+            Icon(Icons.Rounded.PlayArrow, null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (game.isInstalled) "Launch via Artemis" else "Install & Stream")
+        }
+    } else {
+        ConsoleButton(onClick = actions.onPrimaryAction, focusRequester = primaryFocusRequester) {
+            Icon(if (game.isInstalled) Icons.Rounded.PlayArrow else Icons.Rounded.CloudDownload, null)
+            Spacer(Modifier.width(6.dp))
+            Text(primaryButtonLabel(game))
+        }
     }
 }
 
@@ -401,6 +538,8 @@ private fun GameDetailActionRow(
 private fun GameDetailArtworkMenuDialog(
     game: GameItem,
     is3dSbsCapable: Boolean,
+    managedLocalRom: ManagedLocalRomInfo?,
+    onRequestDeleteLocal: () -> Unit,
     actions: GameDetailActions,
     onDismiss: () -> Unit,
 ) {
@@ -461,23 +600,63 @@ private fun GameDetailArtworkMenuDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (game.isHidden) "Unhide Game" else "Hide Game") }
-                if (game.isInstalled && game.sourceType == SourceType.ROMM) {
+                if (managedLocalRom != null) {
                     ConsoleOutlinedButton(
                         onClick = {
                             onDismiss()
-                            actions.onDeleteLocalRom()
+                            onRequestDeleteLocal()
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Rounded.Delete, null)
+                        Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete Local ROM")
+                        Text("Delete Local File", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         },
         confirmButton = {
             ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+internal fun LocalRomDeleteConfirmDialog(
+    file: ManagedLocalRomInfo,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val swapNintendo = LocalSwapNintendoButtons.current
+    val cancelFocus = rememberDialogInitialFocusRequester("delete_local_rom")
+    val sizeText = remember(file.sizeBytes) { formatLocalFileSize(file.sizeBytes) }
+    ConsoleAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
+        title = { Text("Delete Local File?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "This permanently removes the local ROM file from your device storage. Saves, playtime, and metadata are kept.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "File: ${file.fileName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Size: $sizeText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        dismissButton = {
+            ConsoleOutlinedButton(onClick = onDismiss, focusRequester = cancelFocus) { Text("Cancel") }
+        },
+        confirmButton = {
+            ConsoleButton(onClick = onConfirm) { Text("Delete") }
         },
     )
 }

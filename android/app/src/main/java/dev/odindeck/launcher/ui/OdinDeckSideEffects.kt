@@ -191,7 +191,13 @@ private fun rememberGamepadActionDispatcher(
     return remember(deps, applyNav, onBack, recenterXrAnchor, feedback, rootView) {
         { action ->
             val cur = latest.value
-            val focus = HostFocusState(deps.launcherViewModel.focusedGame.value, cur.focusedPlatform, cur.focusedApp)
+            val focus =
+                HostFocusState(
+                    focusedGame = deps.launcherViewModel.focusedGame.value,
+                    focusedPlatform = cur.focusedPlatform,
+                    focusedApp = cur.focusedApp,
+                    focusedMedia = deps.jellyfinViewModel?.focusedMediaItem?.value,
+                )
             val tabs = PluginRegistry.visibleTabs(cur.prefs.enabledPluginIds)
             val sections = PluginRegistry.visibleSettingsSections(cur.prefs.enabledPluginIds)
             val tabFx = { feedback.onTabSwitch(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
@@ -217,6 +223,16 @@ private fun rememberGamepadActionDispatcher(
                 onMediaNextTrack = {
                     deps.launcherViewModel.companionRuntime.mediaController
                         .skipToNext()
+                },
+                onOpenGameDetails = { g ->
+                    applyNav(ConsoleNavReducer.openGameDetail(cur.shellState.navState, g.id))
+                },
+                onOpenMediaDetails = { unified ->
+                    deps.jellyfinViewModel?.pendingDetailUnifiedItem?.value = unified
+                    if (unified.isStreaming) deps.jellyfinViewModel?.selectMediaItem(unified.item)
+                    if (cur.shellState.navState.currentDestination != TabDestination.Root(ConsoleTab.MEDIA)) {
+                        applyNav(ConsoleNavReducer.selectTab(cur.shellState.navState, ConsoleTab.MEDIA))
+                    }
                 },
             )
         }

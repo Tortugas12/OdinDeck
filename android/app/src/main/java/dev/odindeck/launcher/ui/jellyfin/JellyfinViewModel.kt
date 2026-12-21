@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @Immutable
@@ -89,10 +91,13 @@ class JellyfinViewModel(
 
     private val _selectedMediaItem = MutableStateFlow<JellyfinMediaItem?>(null)
     val selectedMediaItem: StateFlow<JellyfinMediaItem?> = _selectedMediaItem.asStateFlow()
+    val focusedMediaItem = MutableStateFlow<UnifiedMediaItem?>(null)
+    val pendingDetailUnifiedItem = MutableStateFlow<UnifiedMediaItem?>(null)
 
     val mediaFilterState: MutableStateFlow<MediaFilterState> = MutableStateFlow(MediaFilterState())
 
     private var quickConnectJob: Job? = null
+    private val inFlightSeriesPlayIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     init {
         viewModelScope.launch(ioDispatcher) {
@@ -242,7 +247,9 @@ class JellyfinViewModel(
     private suspend fun handleAuthResult(result: Result<JellyfinSession>) {
         result
             .onSuccess { session ->
-                enableJellyfinPlugin()
+                themeRepository.updatePreferences { prefs ->
+                    prefs.copy(enabledPluginIds = prefs.enabledPluginIds + PluginId.JELLYFIN)
+                }
                 _connectionState.update {
                     it.copy(
                         isConnected = true,
@@ -270,12 +277,6 @@ class JellyfinViewModel(
                     )
                 }
             }
-    }
-
-    private suspend fun enableJellyfinPlugin() {
-        themeRepository.updatePreferences { prefs ->
-            prefs.copy(enabledPluginIds = prefs.enabledPluginIds + PluginId.JELLYFIN)
-        }
     }
 
     fun testConnection() {
@@ -427,6 +428,62 @@ class JellyfinViewModel(
         }
     }
 
+    fun playMediaImmediately(
+        unified: UnifiedMediaItem,
+        useExternalPlayer: Boolean,
+        onLaunchIntent: (Intent) -> Unit,
+        onPlayLocal: ((dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile) -> Unit)?,
+        onFallbackOpenDetails: (UnifiedMediaItem) -> Unit,
+    ) {
+        if (unified.item.type == JellyfinMediaType.SERIES && unified.isStreaming) {
+            val seriesId = unified.item.id
+            if (!inFlightSeriesPlayIds.add(seriesId)) return
+            viewModelScope.launch(ioDispatcher) {
+                try {
+                    val episodes =
+                        (repository.getEpisodes(seriesId) as? JellyfinResult.Success)?.data
+                            ?: emptyList()
+                    val target = resolveMediaPrimaryPlayTarget(unified, episodes)
+                    if (target is MediaPrimaryPlayTarget.OpenDetails ||
+                        (target is MediaPrimaryPlayTarget.PlayLocal && onPlayLocal == null)
+                    ) {
+                        withContext(Dispatchers.Main) { onFallbackOpenDetails(unified) }
+                    } else {
+                        dispatchResolvedPlayTarget(
+                            target = target,
+                            unified = unified,
+                            onPlayLocal = onPlayLocal,
+                            onPlayStream = { item, startOver ->
+                                if (useExternalPlayer) {
+                                    launchExternalPlayer(item, startOver, onLaunchIntent)
+                                } else {
+                                    startPlayback(item, startOver)
+                                }
+                            },
+                            onFallbackOpenDetails = onFallbackOpenDetails,
+                        )
+                    }
+                } finally {
+                    inFlightSeriesPlayIds.remove(seriesId)
+                }
+            }
+            return
+        }
+        dispatchResolvedPlayTarget(
+            target = resolveMediaPrimaryPlayTarget(unified),
+            unified = unified,
+            onPlayLocal = onPlayLocal,
+            onPlayStream = { item, startOver ->
+                if (useExternalPlayer) {
+                    launchExternalPlayer(item, startOver, onLaunchIntent)
+                } else {
+                    startPlayback(item, startOver)
+                }
+            },
+            onFallbackOpenDetails = onFallbackOpenDetails,
+        )
+    }
+
     fun selectMediaItem(item: JellyfinMediaItem?) {
         _selectedMediaItem.value = item
         if (item == null) {
@@ -465,5 +522,21 @@ class JellyfinViewModel(
     companion object {
         private const val QUICK_CONNECT_POLL_MS = 2_000L
         private const val QUICK_CONNECT_MAX_POLLS = 60
+    }
+}
+
+private fun dispatchResolvedPlayTarget(
+    target: MediaPrimaryPlayTarget,
+    unified: UnifiedMediaItem,
+    onPlayLocal: ((dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile) -> Unit)?,
+    onPlayStream: (JellyfinMediaItem, Boolean) -> Unit,
+    onFallbackOpenDetails: (UnifiedMediaItem) -> Unit,
+) {
+    when (target) {
+        is MediaPrimaryPlayTarget.PlayLocal -> {
+            if (onPlayLocal != null) onPlayLocal(target.file) else onFallbackOpenDetails(unified)
+        }
+        is MediaPrimaryPlayTarget.PlayStream -> onPlayStream(target.item, target.startOver)
+        is MediaPrimaryPlayTarget.OpenDetails -> onFallbackOpenDetails(unified)
     }
 }

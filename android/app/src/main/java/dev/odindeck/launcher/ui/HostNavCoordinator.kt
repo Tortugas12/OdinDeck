@@ -10,6 +10,7 @@ import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem
 import dev.odindeck.launcher.ui.settings.SettingsBackOutcome
 import dev.odindeck.launcher.ui.settings.SettingsCategory
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
@@ -18,7 +19,6 @@ import dev.odindeck.plugin.Xr3DofMode
 
 @Immutable
 internal data class HostModalState(
-    val quickActionsGame: GameItem? = null,
     val assignCollectionsGame: GameItem? = null,
     val showManageCollections: Boolean = false,
     val activeDrawer: ActiveDrawer? = null,
@@ -42,7 +42,7 @@ internal data class HostModalState(
 
     val hasBlockingDialog: Boolean
         get() =
-            listOf(quickActionsGame, assignCollectionsGame, editingPlatform, menuApp).any { it != null } ||
+            listOf(assignCollectionsGame, editingPlatform, menuApp).any { it != null } ||
                 showManageCollections ||
                 showGlobalSearch ||
                 hasPending3dDialog ||
@@ -67,6 +67,7 @@ internal data class HostFocusState(
     val focusedGame: GameItem? = null,
     val focusedPlatform: PlatformItem? = null,
     val focusedApp: InstalledAppItem? = null,
+    val focusedMedia: UnifiedMediaItem? = null,
 )
 
 @Immutable
@@ -181,7 +182,6 @@ internal object HostNavCoordinator {
             modal.showGlobalSearch && modal.isGlobalSearchEditing -> modal.copy(isGlobalSearchEditing = false)
             modal.hasBlockingDialog ->
                 modal.copy(
-                    quickActionsGame = null,
                     assignCollectionsGame = null,
                     showManageCollections = false,
                     editingPlatform = null,
@@ -267,6 +267,8 @@ internal object HostNavCoordinator {
         onRecenterXrAnchor: () -> Unit = {},
         onMediaPrevTrack: () -> Unit = {},
         onMediaNextTrack: () -> Unit = {},
+        onOpenGameDetails: (GameItem) -> Unit = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+        onOpenMediaDetails: (UnifiedMediaItem) -> Unit = {},
     ) {
         if (navState.showOnboarding || modalState.hasActiveMediaPlayer) return
         when (action) {
@@ -284,7 +286,15 @@ internal object HostNavCoordinator {
             ->
                 handleOverlayToggle(action, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.QUICK_ACTIONS ->
-                triggerContextAction(navState, focusState, modalState, onConfirmFeedback, onUpdateModal)
+                triggerContextAction(
+                    navState = navState,
+                    focusState = focusState,
+                    modalState = modalState,
+                    onConfirmFeedback = onConfirmFeedback,
+                    onUpdateModal = onUpdateModal,
+                    onOpenGameDetails = onOpenGameDetails,
+                    onOpenMediaDetails = onOpenMediaDetails,
+                )
             GamepadAction.BACK -> onBack()
             GamepadAction.RECENTER_XR_ANCHOR ->
                 if (modalState.hasAnyOpen || modalState.hasMediaDetailOpen) {
@@ -403,6 +413,8 @@ internal object HostNavCoordinator {
         modalState: HostModalState,
         onConfirmFeedback: () -> Unit,
         onUpdateModal: (HostModalState) -> Unit,
+        onOpenGameDetails: (GameItem) -> Unit,
+        onOpenMediaDetails: (UnifiedMediaItem) -> Unit,
     ) {
         if (modalState.showAppDrawer && !modalState.hasBlockingDialog && focusState.focusedApp != null) {
             onConfirmFeedback()
@@ -418,9 +430,17 @@ internal object HostNavCoordinator {
                 onConfirmFeedback()
                 onUpdateModal(HostModalState(editingPlatform = focusState.focusedPlatform))
             }
+            dest == TabDestination.Root(ConsoleTab.MEDIA) && focusState.focusedMedia != null -> {
+                onConfirmFeedback()
+                onOpenMediaDetails(focusState.focusedMedia)
+            }
+            focusState.focusedMedia != null && dest == TabDestination.Root(ConsoleTab.HOME) -> {
+                onConfirmFeedback()
+                onOpenMediaDetails(focusState.focusedMedia)
+            }
             focusState.focusedGame != null -> {
                 onConfirmFeedback()
-                onUpdateModal(HostModalState(quickActionsGame = focusState.focusedGame))
+                onOpenGameDetails(focusState.focusedGame)
             }
         }
     }

@@ -392,7 +392,15 @@ private fun OdinDeckShell(
                     )
                 }
                 val mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state
-                ShellHintBar(navState, state, prefs, spatial3dActive, mediaStateFlow, cb.onGamepadAction)
+                ShellHintBar(
+                    navState = navState,
+                    state = state,
+                    prefs = prefs,
+                    spatial3dActive = spatial3dActive,
+                    mediaStateFlow = mediaStateFlow,
+                    focusedGameFlow = deps.launcherViewModel.focusedGame,
+                    onGamepadAction = cb.onGamepadAction,
+                )
             }
             Box(modifier = Modifier.fillMaxSize().blockFocusEntry(activePlaybackPlan != null)) {
                 ShellOverlays(
@@ -528,6 +536,7 @@ private fun ShellHintBar(
     prefs: LauncherPreferences,
     spatial3dActive: Boolean,
     mediaStateFlow: kotlinx.coroutines.flow.StateFlow<dev.odindeck.launcher.core.media.MediaSessionSnapshot>?,
+    focusedGameFlow: kotlinx.coroutines.flow.StateFlow<dev.odindeck.launcher.core.model.GameItem?>,
     onGamepadAction: (GamepadAction) -> Unit,
 ) {
     val hasPhysicalGamepad = rememberHasPhysicalGamepad()
@@ -535,6 +544,11 @@ private fun ShellHintBar(
         shouldShowGamepadHintBar(prefs.hideControlHintsWithGamepad, hasPhysicalGamepad)
     ) {
         val hasActiveMedia = mediaStateFlow?.collectAsStateWithLifecycle()?.value?.activeSession != null
+        val focusedGameIsInstalled =
+            focusedGameFlow
+                .collectAsStateWithLifecycle()
+                .value
+                ?.isInstalled != false
         val hintLayout =
             resolveHintBarLayout(
                 navState = navState,
@@ -543,6 +557,7 @@ private fun ShellHintBar(
                 hasDownloads = state.hasDownloadTasks,
                 hasRedumpImporter = state.isRedumpImporterConfigured,
                 hasJellyfinDownloads = state.hasJellyfinDownloads,
+                focusedGameIsInstalled = focusedGameIsInstalled,
             )
         GamepadHintBar(
             swapNintendoButtons = state.swapNintendoButtons,

@@ -318,6 +318,7 @@ internal fun GameDetailStage(
                     onLaunchViaArtemis = { deps.launchOrDownload(current) },
                     onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
                     onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
+                    onSyncSavesNow = { deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves) },
                     onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
                     onToggle3dSbsCapable = {
                         deps.launcherViewModel.companionRuntime.xrSession
@@ -378,6 +379,7 @@ internal fun MediaStage(
     var pendingDownloadItem by remember { mutableStateOf<dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?>(null) }
     var selectedUnifiedItem by remember { mutableStateOf<dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem?>(null) }
     var focusedEpisode by remember { mutableStateOf<dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?>(null) }
+    PendingMediaDetailSyncEffect(jellyfinVm) { pending -> selectedUnifiedItem = pending }
     var hasDeleteDialogOpen by remember { mutableStateOf(false) }
     var dismissDeleteDialogEpoch by remember { mutableIntStateOf(0) }
     val activeDetailItem = selectedUnifiedItem?.item ?: selectedItem
@@ -403,28 +405,25 @@ internal fun MediaStage(
     val (discoverListState, mediaGridState) = rememberMediaScrollStates()
     Box(modifier = Modifier.fillMaxSize()) {
         if (activeDetailItem == null) {
-            val gridParams =
-                MediaStageGridParams(
+            val openDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit = { u ->
+                selectedUnifiedItem = u
+                if (u.isStreaming) jellyfinVm?.selectMediaItem(u.item)
+            }
+            MediaStageGridContent(
+                buildMediaStageGridParams(
                     navState = navState,
-                    connectionState = connectionState,
-                    libraryState = libraryState,
-                    filterState = filterState,
-                    jfDownloadsState = jfDownloadsState,
+                    ui = ui,
                     gridColumns = gridColumns,
                     filterEditingFieldKey = filterEditingFieldKey,
                     hasModalOpen = hasModalOpen,
-                    discoverListState = discoverListState,
-                    mediaGridState = mediaGridState,
-                    jellyfinVm = jellyfinVm,
-                    jfDownloadsVm = jfDownloadsVm,
+                    scrollStates = discoverListState to mediaGridState,
+                    deps = deps,
+                    useExternalPlayer = prefs.jellyfinUseExternalPlayer,
                     onUpdateNav = onUpdateNav,
                     onUpdateFilterEditing = onUpdateFilterEditing,
-                    onSelectUnified = { u ->
-                        selectedUnifiedItem = u
-                        if (u.isStreaming) jellyfinVm?.selectMediaItem(u.item)
-                    },
-                )
-            MediaStageGridContent(gridParams)
+                    onOpenDetails = openDetails,
+                ),
+            )
         }
         val overlayCallbacks =
             MediaStageOverlayCallbacks(
@@ -693,6 +692,8 @@ private data class MediaStageGridParams(
     val onUpdateNav: (ConsoleNavState) -> Unit,
     val onUpdateFilterEditing: (String?) -> Unit,
     val onSelectUnified: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
+    val onOpenUnifiedDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
+    val onFocusUnifiedItem: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem?) -> Unit,
 )
 
 @Composable
@@ -718,6 +719,8 @@ private fun MediaStageGridContent(p: MediaStageGridParams) {
         onPlayLocalVideo = { video -> p.jfDownloadsVm?.playLocalVideo(video) },
         onRefreshLocal = { p.jfDownloadsVm?.refreshLocalVideos() },
         onSelectUnifiedItem = p.onSelectUnified,
+        onOpenUnifiedDetails = p.onOpenUnifiedDetails,
+        onFocusUnifiedItem = p.onFocusUnifiedItem,
         discoverListState = p.discoverListState,
         gridState = p.mediaGridState,
     )
@@ -791,6 +794,91 @@ private fun MediaStageOverlays(
             onSelectFormat = { format -> jfDownloadsVm?.enqueueDownload(target, format) },
             onDismiss = callbacks.onDismissDownload,
         )
+    }
+}
+
+private fun buildMediaStageGridParams(
+    navState: ConsoleNavState,
+    ui: MediaStageCollectedState,
+    gridColumns: Int,
+    filterEditingFieldKey: String?,
+    hasModalOpen: Boolean,
+    scrollStates: Pair<LazyListState, LazyGridState>,
+    deps: HostDeps,
+    useExternalPlayer: Boolean,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
+    onOpenDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
+): MediaStageGridParams =
+    MediaStageGridParams(
+        navState = navState,
+        connectionState = ui.connectionState,
+        libraryState = ui.libraryState,
+        filterState = ui.filterState,
+        jfDownloadsState = ui.downloadsState,
+        gridColumns = gridColumns,
+        filterEditingFieldKey = filterEditingFieldKey,
+        hasModalOpen = hasModalOpen,
+        discoverListState = scrollStates.first,
+        mediaGridState = scrollStates.second,
+        jellyfinVm = deps.jellyfinViewModel,
+        jfDownloadsVm = deps.jellyfinDownloadsViewModel,
+        onUpdateNav = onUpdateNav,
+        onUpdateFilterEditing = onUpdateFilterEditing,
+        onSelectUnified = { u ->
+            dispatchMediaPrimarySelect(
+                u,
+                useExternalPlayer,
+                deps.jellyfinViewModel,
+                deps.jellyfinDownloadsViewModel,
+                deps.onLaunchIntent,
+                onOpenDetails,
+            )
+        },
+        onOpenUnifiedDetails = onOpenDetails,
+        onFocusUnifiedItem = { u -> deps.jellyfinViewModel?.focusedMediaItem?.value = u },
+    )
+
+private fun dispatchMediaPrimarySelect(
+    unified: dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem,
+    useExternalPlayer: Boolean,
+    jellyfinVm: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel?,
+    jfDownloadsVm: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel?,
+    onLaunchIntent: (android.content.Intent) -> Unit,
+    onOpenDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
+) {
+    when {
+        jellyfinVm != null ->
+            jellyfinVm.playMediaImmediately(
+                unified = unified,
+                useExternalPlayer = useExternalPlayer,
+                onLaunchIntent = onLaunchIntent,
+                onPlayLocal = jfDownloadsVm?.let { dl -> { video -> dl.playLocalVideo(video) } },
+                onFallbackOpenDetails = onOpenDetails,
+            )
+        unified.isLocal && unified.localFile != null && jfDownloadsVm != null ->
+            jfDownloadsVm.playLocalVideo(unified.localFile)
+        else -> onOpenDetails(unified)
+    }
+}
+
+@Composable
+private fun PendingMediaDetailSyncEffect(
+    jellyfinVm: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel?,
+    onOpenUnified: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
+) {
+    val pendingDetailUnified by
+        jellyfinVm?.pendingDetailUnifiedItem?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(null) }
+    LaunchedEffect(pendingDetailUnified) {
+        pendingDetailUnified?.let { pending ->
+            onOpenUnified(pending)
+            if (pending.isStreaming) jellyfinVm?.selectMediaItem(pending.item)
+            jellyfinVm?.pendingDetailUnifiedItem?.value = null
+        }
+    }
+    DisposableEffect(jellyfinVm) {
+        onDispose { jellyfinVm?.focusedMediaItem?.value = null }
     }
 }
 

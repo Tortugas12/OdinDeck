@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subtitles
@@ -241,6 +242,11 @@ private fun PlayerBottomBar(
                     ConsoleTonalButton(onClick = callbacks.onPrevEpisode) {
                         Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous Episode")
                     }
+                }
+                ConsoleTonalButton(onClick = callbacks.onStartOver) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Start Over", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Start Over", maxLines = 1, softWrap = false)
                 }
                 ConsoleTonalButton(onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_BACKWARD_MS) }) {
                     Icon(Icons.Rounded.Replay30, contentDescription = "Seek back 30s")

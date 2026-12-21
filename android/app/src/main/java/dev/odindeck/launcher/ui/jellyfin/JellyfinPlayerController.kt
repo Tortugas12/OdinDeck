@@ -58,6 +58,7 @@ data class JellyfinPlayerHudCallbacks(
     val onTogglePlayPause: () -> Unit,
     val onSeekBy: (Long) -> Unit,
     val onSeekTo: (Long) -> Unit,
+    val onStartOver: () -> Unit = {},
     val onPrevEpisode: () -> Unit,
     val onNextEpisode: () -> Unit,
     val onOpenTrackPicker: () -> Unit,
@@ -238,6 +239,14 @@ class JellyfinPlayerController(
         exoPlayer.seekTo(target)
         _uiState.update { it.copy(positionMs = target) }
         if (!stoppedReported) onReportProgress(activePlan, target, !exoPlayer.isPlaying)
+    }
+
+    fun startOver() {
+        if (isReleased) return
+        exoPlayer.seekTo(0L)
+        exoPlayer.play()
+        _uiState.update { it.copy(positionMs = 0L, isPlaying = true) }
+        if (!stoppedReported) onReportProgress(activePlan, 0L, false)
     }
 
     fun selectAudioTrack(track: PlayerTrackItem) {

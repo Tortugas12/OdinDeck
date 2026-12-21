@@ -78,7 +78,6 @@ class Rev93MediaDetailFullPageTest {
     fun `all remaining blocking dialog and drawer flags still block main stage`() {
         val blockingStates =
             listOf(
-                HostModalState(quickActionsGame = sampleGame),
                 HostModalState(assignCollectionsGame = sampleGame),
                 HostModalState(showManageCollections = true),
                 HostModalState(editingPlatform = samplePlatform),

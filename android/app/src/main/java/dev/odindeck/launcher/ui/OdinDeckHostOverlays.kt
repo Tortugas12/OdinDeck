@@ -121,6 +121,7 @@ internal fun resolveHintBarLayout(
     hasDownloads: Boolean = false,
     hasRedumpImporter: Boolean = false,
     hasJellyfinDownloads: Boolean = false,
+    focusedGameIsInstalled: Boolean = true,
 ): GamepadHintBarLayout =
     when {
         navState.isSettingsOpen -> resolveSettingsHintBarLayout(settingsFocusState)
@@ -156,7 +157,8 @@ internal fun resolveHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
                 contextual =
                     buildList {
-                        add(GamepadHint("CONFIRM", "Select"))
+                        add(GamepadHint("CONFIRM", "Play"))
+                        add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
                         if (navState.showFilterBar) {
                             add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
                         }
@@ -173,14 +175,14 @@ internal fun resolveHintBarLayout(
             )
         navState.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS) ->
             resolveDownloadsHintBarLayout(navState, hasDownloads, hasRedumpImporter, hasJellyfinDownloads)
-        navState.supportsFilterBar -> resolveFilterableHintBarLayout(navState)
+        navState.supportsFilterBar -> resolveFilterableHintBarLayout(navState, focusedGameIsInstalled)
         else ->
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
                 contextual =
                     listOf(
-                        GamepadHint("CONFIRM", "Select"),
-                        GamepadHint("X", "Actions", GamepadAction.QUICK_ACTIONS),
+                        GamepadHint("CONFIRM", if (focusedGameIsInstalled) "Play" else "Details"),
+                        GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS),
                     ),
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
@@ -233,12 +235,15 @@ private fun resolveSettingsHintBarLayout(settingsFocusState: SettingsFocusState)
             )
     }
 
-private fun resolveFilterableHintBarLayout(navState: ConsoleNavState): GamepadHintBarLayout =
+private fun resolveFilterableHintBarLayout(
+    navState: ConsoleNavState,
+    focusedGameIsInstalled: Boolean = true,
+): GamepadHintBarLayout =
     GamepadHintBarLayout(
         leftPinned = listOf(HintBarAnchors.tabNav),
         contextual =
             buildList {
-                add(GamepadHint("CONFIRM", "Details"))
+                add(GamepadHint("CONFIRM", if (focusedGameIsInstalled) "Play" else "Details"))
                 if (navState.showFilterBar || navState.currentDestination is TabDestination.SystemCatalog) {
                     add(
                         GamepadHint(
@@ -248,7 +253,7 @@ private fun resolveFilterableHintBarLayout(navState: ConsoleNavState): GamepadHi
                         ),
                     )
                 }
-                add(GamepadHint("X", "Actions", GamepadAction.QUICK_ACTIONS))
+                add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
                 add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
             },
         rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
@@ -261,6 +266,7 @@ internal fun resolveHintsForState(
     hasDownloads: Boolean = false,
     hasRedumpImporter: Boolean = false,
     hasJellyfinDownloads: Boolean = false,
+    focusedGameIsInstalled: Boolean = true,
 ): List<GamepadHint> =
     resolveHintBarLayout(
         navState,
@@ -269,6 +275,7 @@ internal fun resolveHintsForState(
         hasDownloads,
         hasRedumpImporter,
         hasJellyfinDownloads,
+        focusedGameIsInstalled,
     ).allHints
 
 @Composable

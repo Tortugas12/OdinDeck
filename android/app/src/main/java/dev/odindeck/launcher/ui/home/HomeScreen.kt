@@ -246,8 +246,8 @@ private fun HomeScreenList(
                     recentGames = recentGames,
                     restoredFocusId = restoredTargetId,
                     initialFocus = initialFocus,
-                    onOpenGame = actions.onOpenGame,
-                    onOpenQuickActions = actions.onOpenQuickActions,
+                    onOpenGame = actions.onQuickResumeGame,
+                    onOpenQuickActions = actions.onOpenGame,
                     onFocusGame = { game -> onFocusGame("recent:${game.id}", game) },
                 )
             }
@@ -257,6 +257,8 @@ private fun HomeScreenList(
                 ContinueWatchingMediaSection(
                     items = continueWatchingMedia,
                     onOpenMediaItem = actions.onOpenMediaItem,
+                    onOpenMediaDetails = actions.onOpenMediaDetails,
+                    onFocusMediaItem = actions.onFocusMediaItem,
                 )
             }
         }
@@ -406,6 +408,8 @@ private fun ContinuePlayingSection(
 private fun ContinueWatchingMediaSection(
     items: List<JellyfinMediaItem>,
     onOpenMediaItem: (JellyfinMediaItem) -> Unit,
+    onOpenMediaDetails: (JellyfinMediaItem) -> Unit,
+    onFocusMediaItem: (JellyfinMediaItem?) -> Unit,
 ) {
     Column {
         SectionTitle("Continue Watching")
@@ -418,6 +422,8 @@ private fun ContinueWatchingMediaSection(
                 MediaPosterCard(
                     item = item,
                     onClick = { onOpenMediaItem(item) },
+                    onLongClick = { onOpenMediaDetails(item) },
+                    onFocused = { onFocusMediaItem(item) },
                     modifier = Modifier.width(132.dp),
                 )
             }
@@ -742,7 +748,7 @@ private fun FavoritesHubSection(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Favorite any game or system (X → Favorite) or pin any app in Apps to keep it here.",
+                    text = "Favorite any game or system (X → Details → Favorite) or pin any app in Apps to keep it here.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
@@ -757,8 +763,8 @@ private fun FavoritesHubSection(
                     items(favoriteGames, key = { it.id }, contentType = { "game_tile" }) { game ->
                         SquareGameTile(
                             game = game,
-                            onClick = { actions.onOpenGame(game) },
-                            onLongClick = { actions.onOpenQuickActions(game) },
+                            onClick = { actions.onQuickResumeGame(game) },
+                            onLongClick = { actions.onOpenGame(game) },
                             onFocused = { onFocusGame(game) },
                             focusRequester = if (restoredFocusId == "fav:${game.id}") initialFocusRequester else null,
                             modifier = Modifier.width(142.dp),

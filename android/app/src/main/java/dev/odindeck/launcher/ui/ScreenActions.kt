@@ -56,7 +56,6 @@ data class HomeActions(
     val onOpenPlatform: (PlatformItem) -> Unit,
     val onOpenGame: (GameItem) -> Unit,
     val onQuickResumeGame: (GameItem) -> Unit = onOpenGame,
-    val onOpenQuickActions: (GameItem) -> Unit = {},
     val onFocusGame: (GameItem?) -> Unit = {},
     val onFocusHero: (String?) -> Unit,
     val onLaunchApp: (String) -> Unit,
@@ -66,6 +65,8 @@ data class HomeActions(
     val onOpenStats: () -> Unit = {},
     val onSelectCollection: (String?) -> Unit = {},
     val onOpenMediaItem: (dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem) -> Unit = {},
+    val onOpenMediaDetails: (dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem) -> Unit = onOpenMediaItem,
+    val onFocusMediaItem: (dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?) -> Unit = {},
     val onSyncNow: () -> Unit,
     val onWakePc: () -> Unit,
 )
@@ -85,6 +86,7 @@ data class GameDetailActions(
     val onLaunchViaArtemis: () -> Unit = onPrimaryAction,
     val onSetCompletionStatus: (CompletionStatus) -> Unit = {},
     val onOpenCollections: () -> Unit = {},
+    val onSyncSavesNow: () -> Unit = {},
     val onDeleteLocalRom: () -> Unit,
     val onToggleFavorite: () -> Unit,
     val onToggleHidden: () -> Unit,
@@ -205,21 +207,6 @@ enum class ConsoleTab(
     BIOS("BIOS"),
     DOWNLOADS("Downloads"),
 }
-
-@Immutable
-data class QuickActionsCallbacks(
-    val onLaunchOrDownload: (GameItem) -> Unit,
-    val onLaunchIn3dSbs: ((GameItem) -> Unit)? = null,
-    val onOpenDetails: (GameItem) -> Unit,
-    val onSyncSavesNow: (GameItem) -> Unit,
-    val onToggleFavorite: (GameItem) -> Unit,
-    val onCycleCompletionStatus: (GameItem) -> Unit = {},
-    val onOpenCollections: (GameItem) -> Unit = {},
-    val onDeleteLocalRom: (GameItem) -> Unit,
-    val onToggleHidden: (GameItem) -> Unit,
-    val onToggle3dSbsCapable: (GameItem) -> Unit = {},
-    val onDismiss: () -> Unit,
-)
 
 @Immutable
 data class StreamingActions(

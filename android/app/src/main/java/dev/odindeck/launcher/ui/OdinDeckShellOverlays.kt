@@ -21,7 +21,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.display.HandheldExternalMode
-import dev.odindeck.launcher.core.display.XrLaunchPolicy
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -36,7 +35,6 @@ import dev.odindeck.launcher.ui.components.EditMediaSourcesPopup
 import dev.odindeck.launcher.ui.components.Launch3dModeDialog
 import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.MediaOverlayCard
-import dev.odindeck.launcher.ui.components.QuickActionsModal
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
 import dev.odindeck.launcher.ui.search.GlobalSearchOverlay
 import dev.odindeck.launcher.ui.settings.SettingsCategory
@@ -68,7 +66,7 @@ internal fun ShellOverlays(
                 },
             )
         }
-        HostDialogOverlays(state, prefs, collections, deps, onUpdateNav, onUpdateModal, onDismissModal)
+        HostDialogOverlays(state, prefs, collections, deps, onUpdateModal, onDismissModal)
         val activeDrawer =
             resolveActiveDrawerFocusTarget(
                 activeDrawer = state.modalState.activeDrawer,
@@ -183,7 +181,6 @@ private fun HostDialogOverlays(
     prefs: LauncherPreferences,
     collections: List<GameCollection>,
     deps: HostDeps,
-    onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateModal: (HostModalState) -> Unit,
     onDismissModal: () -> Unit,
 ) {
@@ -198,42 +195,6 @@ private fun HostDialogOverlays(
                 deps.launchOrDownload(target, launchIn3dSbs = use3d)
             },
             onDismiss = xrSession::clearPrompt,
-        )
-    }
-    state.modalState.quickActionsGame?.let { target ->
-        val sessionBus = deps.launcherViewModel.companionRuntime.sessionBus
-        val isXrConnected by
-            remember(sessionBus) {
-                sessionBus.state
-                    .map { it.xrState?.isConnected == true }
-                    .distinctUntilChanged()
-            }.collectAsStateWithLifecycle(initialValue = false)
-        val liveGame by
-            remember(target.id) { deps.launcherViewModel.observeGame(target.id) }
-                .collectAsStateWithLifecycle(initialValue = target)
-        val resolvedGame = liveGame ?: target
-        QuickActionsModal(
-            game = resolvedGame,
-            callbacks =
-                QuickActionsCallbacks(
-                    onLaunchOrDownload = { g -> deps.launchOrDownload(g) },
-                    onLaunchIn3dSbs =
-                        if (isXrConnected) {
-                            { g -> deps.launchOrDownload(g, launchIn3dSbs = true) }
-                        } else {
-                            null
-                        },
-                    onOpenDetails = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(state.navState, g.id)) },
-                    onSyncSavesNow = { deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves) },
-                    onToggleFavorite = { g -> deps.launcherViewModel.updateGameFlag(g, toggleFavorite = true) },
-                    onCycleCompletionStatus = { g -> deps.launcherViewModel.setCompletionStatus(g.id, g.completionStatus.next()) },
-                    onOpenCollections = { g -> onUpdateModal(HostModalState(assignCollectionsGame = g)) },
-                    onDeleteLocalRom = { g -> deps.launcherViewModel.offloadLocalRom(g.id) },
-                    onToggleHidden = { g -> deps.launcherViewModel.updateGameFlag(g, toggleHidden = true) },
-                    onToggle3dSbsCapable = { g -> xrSession.toggleGame3dCapable(g.id) },
-                    onDismiss = onDismissModal,
-                ),
-            is3dSbsCapable = XrLaunchPolicy.isGame3dCapable(resolvedGame.platformSlug, resolvedGame.id, prefs.sbs3dGameIds),
         )
     }
     state.modalState.assignCollectionsGame?.let { target ->

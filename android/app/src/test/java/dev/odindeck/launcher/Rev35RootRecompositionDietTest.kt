@@ -128,7 +128,7 @@ class Rev35RootRecompositionDietTest {
     @Test
     fun `handleGlobalGamepadAction handles quick actions, drawers, blocking dialogs, and xr recenter`() {
         val game = sampleGame()
-        var capturedModal = HostModalState()
+        var capturedDetailGame: GameItem? = null
         var recenterCalled = false
 
         HostNavCoordinator.handleGlobalGamepadAction(
@@ -137,13 +137,14 @@ class Rev35RootRecompositionDietTest {
             focusState = HostFocusState(focusedGame = game),
             modalState = HostModalState(),
             onUpdateNav = {},
-            onUpdateModal = { capturedModal = it },
+            onUpdateModal = {},
             onResetSettingsFocus = {},
             onBack = {},
             onTabFeedback = {},
             onConfirmFeedback = {},
+            onOpenGameDetails = { capturedDetailGame = it },
         )
-        assertEquals(game, capturedModal.quickActionsGame)
+        assertEquals(game, capturedDetailGame)
 
         var drawerModal = HostModalState()
         HostNavCoordinator.handleGlobalGamepadAction(
@@ -165,7 +166,7 @@ class Rev35RootRecompositionDietTest {
             action = GamepadAction.APP_DRAWER,
             navState = ConsoleNavState(activeTab = ConsoleTab.HOME),
             focusState = HostFocusState(),
-            modalState = HostModalState(quickActionsGame = game),
+            modalState = HostModalState(assignCollectionsGame = game),
             onUpdateNav = {},
             onUpdateModal = { blockedUpdated = true },
             onResetSettingsFocus = {},

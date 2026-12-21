@@ -78,6 +78,8 @@ fun MediaScreen(
     onPlayLocalVideo: (LocalVideoFile) -> Unit = {},
     onRefreshLocal: () -> Unit = {},
     onSelectUnifiedItem: ((UnifiedMediaItem) -> Unit)? = null,
+    onOpenUnifiedDetails: ((UnifiedMediaItem) -> Unit)? = null,
+    onFocusUnifiedItem: ((UnifiedMediaItem?) -> Unit)? = null,
     discoverListState: LazyListState = rememberLazyListState(),
     gridState: LazyGridState = rememberLazyGridState(),
 ) {
@@ -109,6 +111,13 @@ fun MediaScreen(
     val resetFiltersAction: (() -> Unit)? = if (filterActive) ({ filterConfig.onFilterChange(MediaFilterState()) }) else null
     val handleSelectUnified: (UnifiedMediaItem) -> Unit = { unified ->
         dispatchUnifiedSelection(unified, onSelectUnifiedItem, onPlayLocalVideo, onSelectItem)
+    }
+    val handleOpenDetails: (UnifiedMediaItem) -> Unit = { unified ->
+        if (onOpenUnifiedDetails != null) {
+            onOpenUnifiedDetails(unified)
+        } else {
+            dispatchUnifiedSelection(unified, onSelectUnifiedItem, onPlayLocalVideo, onSelectItem)
+        }
     }
     val refreshAction: () -> Unit = {
         if (connectionState.isConnected) onRefresh()
@@ -150,7 +159,7 @@ fun MediaScreen(
         filtered = filtered,
         gridColumns = gridColumns,
         focusTargets = MediaTabFocusTargets(libraryFirstFocus, headerFocusTarget),
-        onSelectUnifiedItem = handleSelectUnified,
+        cardCallbacks = MediaCardCallbacks(handleSelectUnified, handleOpenDetails, onFocusUnifiedItem),
         onRefresh = refreshAction,
         resetFiltersAction = resetFiltersAction,
         headerContent = headerContent,
@@ -163,6 +172,12 @@ fun MediaScreen(
 private data class MediaTabFocusTargets(
     val firstItem: FocusRequester,
     val header: FocusRequester?,
+)
+
+private data class MediaCardCallbacks(
+    val onSelect: (UnifiedMediaItem) -> Unit,
+    val onOpenDetails: (UnifiedMediaItem) -> Unit,
+    val onFocus: ((UnifiedMediaItem?) -> Unit)?,
 )
 
 @Composable
@@ -200,7 +215,7 @@ private fun MediaTabBody(
     filtered: FilteredMediaState,
     gridColumns: Int,
     focusTargets: MediaTabFocusTargets,
-    onSelectUnifiedItem: (UnifiedMediaItem) -> Unit,
+    cardCallbacks: MediaCardCallbacks,
     onRefresh: () -> Unit,
     resetFiltersAction: (() -> Unit)?,
     headerContent: (@Composable () -> Unit)? = null,
@@ -217,7 +232,7 @@ private fun MediaTabBody(
                     emptyTitle = "No matching movies or shows",
                     firstItemFocusRequester = focusTargets.firstItem,
                     headerFocusRequester = focusTargets.header,
-                    onSelectUnifiedItem = onSelectUnifiedItem,
+                    cardCallbacks = cardCallbacks,
                     onResetFilters = resetFiltersAction,
                     headerContent = headerContent,
                     gridState = gridState,
@@ -230,7 +245,7 @@ private fun MediaTabBody(
                     unifiedCatalog = unifiedCatalog,
                     firstItemFocusRequester = focusTargets.firstItem,
                     headerFocusRequester = focusTargets.header,
-                    onSelectUnifiedItem = onSelectUnifiedItem,
+                    cardCallbacks = cardCallbacks,
                     onRefresh = onRefresh,
                     headerContent = headerContent,
                     listState = discoverListState,
@@ -244,7 +259,7 @@ private fun MediaTabBody(
                 emptyTitle = if (filterActive) "No matching movies" else "No movies in library",
                 firstItemFocusRequester = focusTargets.firstItem,
                 headerFocusRequester = focusTargets.header,
-                onSelectUnifiedItem = onSelectUnifiedItem,
+                cardCallbacks = cardCallbacks,
                 onResetFilters = resetFiltersAction,
                 headerContent = headerContent,
                 gridState = gridState,
@@ -257,7 +272,7 @@ private fun MediaTabBody(
                 emptyTitle = if (filterActive) "No matching TV shows" else "No TV shows in library",
                 firstItemFocusRequester = focusTargets.firstItem,
                 headerFocusRequester = focusTargets.header,
-                onSelectUnifiedItem = onSelectUnifiedItem,
+                cardCallbacks = cardCallbacks,
                 onResetFilters = resetFiltersAction,
                 headerContent = headerContent,
                 gridState = gridState,
@@ -396,7 +411,7 @@ private fun MediaDiscoverContent(
     unifiedCatalog: UnifiedMediaCatalog,
     firstItemFocusRequester: FocusRequester,
     headerFocusRequester: FocusRequester?,
-    onSelectUnifiedItem: (UnifiedMediaItem) -> Unit,
+    cardCallbacks: MediaCardCallbacks,
     onRefresh: () -> Unit,
     headerContent: (@Composable () -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
@@ -475,7 +490,7 @@ private fun MediaDiscoverContent(
                     items = items,
                     firstItemFocusRequester = if (shelfIndex == 0) firstItemFocusRequester else null,
                     upModifier = if (shelfIndex == 0) scrollUpModifier else Modifier,
-                    onSelectUnifiedItem = onSelectUnifiedItem,
+                    cardCallbacks = cardCallbacks,
                 )
             }
         }
@@ -488,7 +503,7 @@ private fun MediaShelfRow(
     items: List<UnifiedMediaItem>,
     firstItemFocusRequester: FocusRequester?,
     upModifier: Modifier,
-    onSelectUnifiedItem: (UnifiedMediaItem) -> Unit,
+    cardCallbacks: MediaCardCallbacks,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -511,7 +526,9 @@ private fun MediaShelfRow(
                     item = unified.item,
                     isStreaming = unified.isStreaming,
                     isLocal = unified.isLocal,
-                    onClick = { onSelectUnifiedItem(unified) },
+                    onClick = { cardCallbacks.onSelect(unified) },
+                    onLongClick = { cardCallbacks.onOpenDetails(unified) },
+                    onFocused = { cardCallbacks.onFocus?.invoke(unified) },
                     modifier = cardModifier,
                 )
             }
@@ -526,7 +543,7 @@ private fun MediaPosterGrid(
     emptyTitle: String,
     firstItemFocusRequester: FocusRequester,
     headerFocusRequester: FocusRequester?,
-    onSelectUnifiedItem: (UnifiedMediaItem) -> Unit,
+    cardCallbacks: MediaCardCallbacks,
     onResetFilters: (() -> Unit)? = null,
     headerContent: (@Composable () -> Unit)? = null,
     gridState: LazyGridState = rememberLazyGridState(),
@@ -588,7 +605,9 @@ private fun MediaPosterGrid(
                 item = unified.item,
                 isStreaming = unified.isStreaming,
                 isLocal = unified.isLocal,
-                onClick = { onSelectUnifiedItem(unified) },
+                onClick = { cardCallbacks.onSelect(unified) },
+                onLongClick = { cardCallbacks.onOpenDetails(unified) },
+                onFocused = { cardCallbacks.onFocus?.invoke(unified) },
                 modifier = cardModifier,
             )
         }

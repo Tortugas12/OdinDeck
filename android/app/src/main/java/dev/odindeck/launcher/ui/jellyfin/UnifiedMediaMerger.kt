@@ -429,6 +429,61 @@ fun resolveMediaDetailActions(
     }
 }
 
+sealed class MediaPrimaryPlayTarget {
+    data class PlayLocal(
+        val file: LocalVideoFile,
+        val startOver: Boolean = false,
+    ) : MediaPrimaryPlayTarget()
+
+    data class PlayStream(
+        val item: JellyfinMediaItem,
+        val startOver: Boolean = false,
+    ) : MediaPrimaryPlayTarget()
+
+    data class OpenDetails(
+        val item: JellyfinMediaItem,
+    ) : MediaPrimaryPlayTarget()
+}
+
+fun resolveMediaPrimaryPlayTarget(
+    unified: UnifiedMediaItem,
+    seriesEpisodes: List<JellyfinMediaItem> = emptyList(),
+): MediaPrimaryPlayTarget =
+    when {
+        unified.item.type == JellyfinMediaType.SERIES -> resolveSeriesPrimaryPlayTarget(unified, seriesEpisodes)
+        unified.isLocal && unified.localFile != null -> MediaPrimaryPlayTarget.PlayLocal(unified.localFile, startOver = false)
+        unified.isStreaming -> MediaPrimaryPlayTarget.PlayStream(unified.item, startOver = false)
+        else -> MediaPrimaryPlayTarget.OpenDetails(unified.item)
+    }
+
+private fun resolveSeriesPrimaryPlayTarget(
+    unified: UnifiedMediaItem,
+    seriesEpisodes: List<JellyfinMediaItem>,
+): MediaPrimaryPlayTarget {
+    val mergedEpisodes = mergeSeriesEpisodes(seriesEpisodes, unified.localEpisodes)
+    val target =
+        mergedEpisodes.firstOrNull(::isEpisodeInProgress)
+            ?: mergedEpisodes.firstOrNull { !isEpisodePlayed(it) }
+            ?: return MediaPrimaryPlayTarget.OpenDetails(unified.item)
+    return when {
+        target.isLocal && target.localFile != null -> MediaPrimaryPlayTarget.PlayLocal(target.localFile, startOver = false)
+        target.isStreaming -> MediaPrimaryPlayTarget.PlayStream(target.item, startOver = false)
+        else -> MediaPrimaryPlayTarget.OpenDetails(unified.item)
+    }
+}
+
+private fun isEpisodeInProgress(entry: UnifiedEpisodeEntry): Boolean {
+    val local = entry.localFile
+    val localInProgress = local != null && !local.isPlayed && local.resumePositionMs > 0L
+    val streamInProgress = entry.isStreaming && !entry.item.isPlayed && entry.item.resumePositionMs > 0L
+    return localInProgress || streamInProgress
+}
+
+private fun isEpisodePlayed(entry: UnifiedEpisodeEntry): Boolean {
+    val local = entry.localFile
+    return if (local != null && !entry.isStreaming) local.isPlayed else entry.item.isPlayed
+}
+
 fun resolveInitialMediaSubTab(isConnected: Boolean): MediaSubTab = if (isConnected) MediaSubTab.DISCOVER else MediaSubTab.MOVIES
 
 fun formatLocalFileSize(sizeBytes: Long): String {
