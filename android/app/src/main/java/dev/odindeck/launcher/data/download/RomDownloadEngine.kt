@@ -32,9 +32,14 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
+
+internal class SystemPreemptionCancellationException(
+    message: String = "Download job preempted by system",
+) : CancellationException(message)
 
 @Immutable
 data class DownloadProgress(
@@ -207,6 +212,7 @@ class RomDownloadEngine {
 
     private val telemetryTracker = DownloadTelemetryTracker()
     val telemetry: StateFlow<DownloadTelemetrySnapshot> = telemetryTracker.snapshot
+    private val consecutiveRetryCounts = ConcurrentHashMap<String, Int>()
 
     suspend fun executeTask(
         task: DownloadTaskEntity,
@@ -240,6 +246,7 @@ class RomDownloadEngine {
     }
 
     suspend fun cancelAndCleanup(taskId: String) {
+        consecutiveRetryCounts.remove(taskId)
         val task = downloadTaskDao.getById(taskId) ?: return
         cleanupStaging(File(task.partFilePath))
         downloadTaskDao.updateStatus(taskId, DownloadStatus.CANCELLED.name, null, System.currentTimeMillis())
@@ -260,6 +267,7 @@ class RomDownloadEngine {
     }
 
     suspend fun removeFinishedTask(taskId: String) {
+        consecutiveRetryCounts.remove(taskId)
         val task = downloadTaskDao.getById(taskId) ?: return
         val isFinished =
             task.status == DownloadStatus.COMPLETED.name ||
@@ -268,6 +276,10 @@ class RomDownloadEngine {
         if (!isFinished) return
         downloadTaskDao.deleteById(taskId)
         _liveProgress.update { it - taskId }
+    }
+
+    fun resetRetryCount(taskId: String) {
+        consecutiveRetryCounts.remove(taskId)
     }
 
     fun markPausedInLiveProgress(taskId: String) {
@@ -314,18 +326,10 @@ class RomDownloadEngine {
             markCompleted(task, safEntry.uri, finalSize, onProgressNotification)
             Result.success(File(task.targetPath))
         } catch (ce: CancellationException) {
-            withContext(NonCancellable) {
-                downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
-            }
+            handleCancellation(task.taskId, ce)
             throw ce
         } catch (err: Exception) {
-            val friendly = ErrorUnwrapper.unwrap(err)
-            downloadTaskDao.updateStatus(
-                taskId = task.taskId,
-                status = DownloadStatus.FAILED.name,
-                errorMessage = friendly.message,
-                updatedAt = System.currentTimeMillis(),
-            )
+            handleFailure(task.taskId, err)
             Result.failure(err)
         }
 
@@ -359,27 +363,62 @@ class RomDownloadEngine {
             markCompleted(task, persistedPathOrUri, finalSize, onProgressNotification)
             Result.success(stagedOutcome.primaryFile)
         } catch (ce: CancellationException) {
-            withContext(NonCancellable) {
-                downloadTaskDao.updateStatus(task.taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
-            }
+            handleCancellation(task.taskId, ce)
             throw ce
         } catch (err: Exception) {
-            val friendly = ErrorUnwrapper.unwrap(err)
-            if (!friendly.isRetryable) {
+            val nextStatus = handleFailure(task.taskId, err)
+            if (nextStatus == DownloadStatus.FAILED && !ErrorUnwrapper.unwrap(err).isRetryable) {
                 cleanupStagingOnExit = true
             }
-            downloadTaskDao.updateStatus(
-                taskId = task.taskId,
-                status = DownloadStatus.FAILED.name,
-                errorMessage = friendly.message,
-                updatedAt = System.currentTimeMillis(),
-            )
             Result.failure(err)
         } finally {
             if (cleanupStagingOnExit) {
                 cleanupStaging(partFile)
             }
         }
+    }
+
+    private suspend fun handleCancellation(
+        taskId: String,
+        ce: CancellationException,
+    ) {
+        withContext(NonCancellable) {
+            val currentStatus = downloadTaskDao.getById(taskId)?.status
+            val nextStatus =
+                resolveRommCancellationStatus(
+                    isSystemPreemption = ce is SystemPreemptionCancellationException,
+                    currentStatus = currentStatus,
+                )
+            if (nextStatus != null) {
+                downloadTaskDao.updateStatus(
+                    taskId = taskId,
+                    status = nextStatus.name,
+                    errorMessage = null,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            }
+        }
+    }
+
+    private suspend fun handleFailure(
+        taskId: String,
+        err: Exception,
+    ): DownloadStatus {
+        val friendly = ErrorUnwrapper.unwrap(err)
+        val attempts = consecutiveRetryCounts.getOrDefault(taskId, 0)
+        val nextStatus = resolveRommFailureStatus(friendly.isRetryable, attempts)
+        if (nextStatus == DownloadStatus.QUEUED) {
+            consecutiveRetryCounts[taskId] = attempts + 1
+        } else {
+            consecutiveRetryCounts.remove(taskId)
+        }
+        downloadTaskDao.updateStatus(
+            taskId = taskId,
+            status = nextStatus.name,
+            errorMessage = if (nextStatus == DownloadStatus.FAILED) friendly.message else null,
+            updatedAt = System.currentTimeMillis(),
+        )
+        return nextStatus
     }
 
     private suspend fun failInsufficientSpace(task: DownloadTaskEntity): Result<File> {
@@ -440,7 +479,12 @@ class RomDownloadEngine {
                 action416 = decideRangeNotSatisfiableAction(existingOffset, serverTotal, hasRetriedFromZero)
             } else {
                 if (!response.isSuccessful && response.code != 206) {
-                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                    val mapped = ErrorUnwrapper.mapHttpCode(response.code)
+                    if (mapped.isRetryable) {
+                        throw IOException(mapped.message)
+                    } else {
+                        error(mapped.message)
+                    }
                 }
                 val isPartial = response.code == 206 && existingOffset > 0L
                 val startOffset = if (isPartial) existingOffset else 0L
@@ -549,6 +593,7 @@ class RomDownloadEngine {
         onProgressNotification: (DownloadProgress) -> Unit,
     ) {
         val now = System.currentTimeMillis()
+        consecutiveRetryCounts.remove(task.taskId)
         downloadTaskDao.updateProgress(
             taskId = task.taskId,
             bytesDownloaded = finalSize,
@@ -595,7 +640,12 @@ class RomDownloadEngine {
                 action416 = decideRangeNotSatisfiableAction(offset, serverTotal, hasRetriedFromZero)
             } else {
                 if (!response.isSuccessful && response.code != 206) {
-                    error(ErrorUnwrapper.mapHttpCode(response.code).message)
+                    val mapped = ErrorUnwrapper.mapHttpCode(response.code)
+                    if (mapped.isRetryable) {
+                        throw IOException(mapped.message)
+                    } else {
+                        error(mapped.message)
+                    }
                 }
                 val isPartial = response.code == 206
                 if (!isPartial && offset > 0L) {
@@ -706,6 +756,9 @@ class RomDownloadEngine {
         now: Long,
         onProgressNotification: (DownloadProgress) -> Unit,
     ) {
+        if (bytesWritten > 0L) {
+            consecutiveRetryCounts.remove(task.taskId)
+        }
         downloadTaskDao.updateProgress(
             taskId = task.taskId,
             bytesDownloaded = bytesWritten,

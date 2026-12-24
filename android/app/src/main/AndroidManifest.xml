@@ -10,6 +10,7 @@
     <!-- Android 15 User-Initiated Data Transfer (UIDT) for multi-GB ROM downloads -->
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Storage access uses least-privilege Android Storage Access Framework (SAF) folder grants only -->
 
