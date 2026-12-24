@@ -13,24 +13,24 @@ import org.junit.jupiter.api.Test
 
 class Rev87DownloadsStabilityAndSpeedTest {
     @Test
-    fun `pausing or resuming an unfinished item keeps its exact row position while completed sinks to bottom`() {
+    fun `active download pins to top while queued and paused stay in FIFO order and completed sinks to bottom`() {
         val taskA = task("a", "Game A", DownloadStatus.DOWNLOADING, createdAt = 100L)
         val taskB = task("b", "Game B", DownloadStatus.QUEUED, createdAt = 200L)
-        val jfC = jf("c", "Movie C", JellyfinOfflineDownloadStatus.DOWNLOADING, createdAt = 300L)
+        val jfC = jf("c", "Movie C", JellyfinOfflineDownloadStatus.QUEUED, createdAt = 300L)
 
         val initial = mergeDeviceDownloads(listOf(taskB, taskA), emptyMap(), listOf(jfC))
         assertEquals(listOf("romm:a", "romm:b", "jellyfin:c"), initial.map { it.key })
 
-        // Pause Game A and Resume Game B -> exact same order, zero jumping!
+        // Prioritize / start Game B while pausing Game A -> active Game B pins to top!
         val afterToggle =
             mergeDeviceDownloads(
                 listOf(taskB.copy(status = DownloadStatus.DOWNLOADING.name), taskA.copy(status = DownloadStatus.PAUSED.name)),
                 emptyMap(),
                 listOf(jfC.copy(status = JellyfinOfflineDownloadStatus.PAUSED)),
             )
-        assertEquals(listOf("romm:a", "romm:b", "jellyfin:c"), afterToggle.map { it.key })
+        assertEquals(listOf("romm:b", "romm:a", "jellyfin:c"), afterToggle.map { it.key })
 
-        // Complete Game A -> only completed sinks to the bottom
+        // Complete Game A -> active Game B stays at top, completed Game A sinks to bottom
         val afterComplete =
             mergeDeviceDownloads(
                 listOf(taskB.copy(status = DownloadStatus.DOWNLOADING.name), taskA.copy(status = DownloadStatus.COMPLETED.name)),

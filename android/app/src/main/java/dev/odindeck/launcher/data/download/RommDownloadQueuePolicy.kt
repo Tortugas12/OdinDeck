@@ -5,7 +5,7 @@ import dev.odindeck.launcher.data.db.DownloadTaskEntity
 
 internal const val DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS = 1
 internal const val MIN_MAX_CONCURRENT_ROMM_DOWNLOADS = 1
-internal const val MAX_MAX_CONCURRENT_ROMM_DOWNLOADS = 2
+internal const val MAX_MAX_CONCURRENT_ROMM_DOWNLOADS = 1
 internal const val MAX_RETRYABLE_NETWORK_ATTEMPTS = 8
 internal const val PREFS_NAME_ROMM_DOWNLOADS = "odindeck_romm_downloads_prefs"
 internal const val PREF_KEY_MAX_CONCURRENT_DOWNLOADS = "max_concurrent_romm_downloads"
@@ -70,6 +70,7 @@ internal fun selectRommTasksToStart(
     maxConcurrent: Int,
     activeTaskIds: Set<String> = emptySet(),
     backoffTaskIds: Set<String> = emptySet(),
+    prioritizedTaskId: String? = null,
 ): List<DownloadTaskEntity> {
     val cap = clampMaxConcurrentRommDownloads(maxConcurrent)
     val activeCount =
@@ -85,7 +86,10 @@ internal fun selectRommTasksToStart(
             it.status == DownloadStatus.QUEUED.name &&
                 it.taskId !in activeTaskIds &&
                 it.taskId !in backoffTaskIds
-        }.sortedWith(compareBy<DownloadTaskEntity> { it.createdAt }.thenBy { it.taskId })
-        .take(availableSlots)
+        }.sortedWith(
+            compareBy<DownloadTaskEntity> { if (it.taskId == prioritizedTaskId) 0 else 1 }
+                .thenBy { it.createdAt }
+                .thenBy { it.taskId },
+        ).take(availableSlots)
         .toList()
 }

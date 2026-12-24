@@ -69,6 +69,7 @@ fun DownloadQueueScreen(
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onPrioritize: (String) -> Unit = {},
     telemetry: DownloadTelemetrySnapshot = DownloadTelemetrySnapshot(),
     onClearFinished: () -> Unit = {},
     onRemove: (String) -> Unit = {},
@@ -158,6 +159,7 @@ fun DownloadQueueScreen(
                     item = item,
                     onPause = onPause,
                     onResume = onResume,
+                    onPrioritize = onPrioritize,
                     onCancel = onCancel,
                     onRemove = onRemove,
                     jellyfinCallbacks = jellyfinCallbacks,
@@ -182,6 +184,7 @@ private fun DeviceDownloadRow(
     item: DeviceDownloadItem,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
+    onPrioritize: (String) -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     jellyfinCallbacks: JellyfinDownloadsCallbacks,
@@ -202,6 +205,7 @@ private fun DeviceDownloadRow(
                 statusLabel = statusLabel,
                 onPause = onPause,
                 onResume = onResume,
+                onPrioritize = onPrioritize,
                 onCancel = onCancel,
                 onRemove = onRemove,
                 onFocused = onFocused,
@@ -244,6 +248,7 @@ private fun DownloadTaskCard(
     statusLabel: String,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
+    onPrioritize: (String) -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     onFocused: () -> Unit,
@@ -302,6 +307,7 @@ private fun DownloadTaskCard(
                 task = task,
                 onPause = onPause,
                 onResume = onResume,
+                onPrioritize = onPrioritize,
                 onCancel = onCancel,
                 onRemove = onRemove,
                 primaryFocus = primaryFocus,
@@ -316,6 +322,7 @@ private fun DownloadTaskActionsRow(
     task: DownloadTaskEntity,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
+    onPrioritize: (String) -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     primaryFocus: FocusRequester?,
@@ -323,28 +330,45 @@ private fun DownloadTaskActionsRow(
 ) {
     val upMod = upModifier
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val canStartNow = task.status == DownloadStatus.QUEUED.name
         val canPause = task.status == DownloadStatus.DOWNLOADING.name || task.status == DownloadStatus.QUEUED.name
         val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
         val canCancel = task.status != DownloadStatus.COMPLETED.name && task.status != DownloadStatus.CANCELLED.name
         val canRemove = task.isFinishedStatus()
-        if (canPause || canResume) {
+        if (canStartNow) {
             ConsoleTonalButton(
-                onClick = { if (canPause) onPause(task.taskId) else onResume(task.taskId) },
+                onClick = { onPrioritize(task.taskId) },
                 focusRequester = primaryFocus,
                 modifier = upMod,
-            ) { Text(if (canPause) "Pause" else "Resume") }
+            ) { Text("Start Now") }
+        }
+        if (canPause || canResume) {
+            val buttonFocus = if (!canStartNow) primaryFocus else null
+            if (canStartNow) {
+                ConsoleOutlinedButton(
+                    onClick = { onPause(task.taskId) },
+                    focusRequester = buttonFocus,
+                    modifier = upMod,
+                ) { Text("Pause") }
+            } else {
+                ConsoleTonalButton(
+                    onClick = { if (canPause) onPause(task.taskId) else onResume(task.taskId) },
+                    focusRequester = buttonFocus,
+                    modifier = upMod,
+                ) { Text(if (canPause) "Pause" else "Resume") }
+            }
         }
         if (canCancel) {
             ConsoleOutlinedButton(
                 onClick = { onCancel(task.taskId) },
-                focusRequester = if (!canPause && !canResume) primaryFocus else null,
+                focusRequester = if (!canStartNow && !canPause && !canResume) primaryFocus else null,
                 modifier = upMod,
             ) { Text("Cancel") }
         }
         if (canRemove) {
             ConsoleOutlinedButton(
                 onClick = { onRemove(task.taskId) },
-                focusRequester = if (!canPause && !canResume && !canCancel) primaryFocus else null,
+                focusRequester = if (!canStartNow && !canPause && !canResume && !canCancel) primaryFocus else null,
                 modifier = upMod,
             ) { Text("Remove") }
         }

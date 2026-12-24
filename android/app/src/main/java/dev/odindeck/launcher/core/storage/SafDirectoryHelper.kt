@@ -190,6 +190,12 @@ class SafDirectoryHelper
             mode: String,
         ): OutputStream? = runCatching { context.contentResolver.openOutputStream(documentUri, mode) }.getOrNull()
 
+        fun openFileDescriptor(
+            documentUri: Uri,
+            mode: String,
+        ): android.os.ParcelFileDescriptor? =
+            runCatching { context.contentResolver.openFileDescriptor(documentUri, mode) }.getOrNull()
+
         fun openInputStream(documentUri: Uri): InputStream? =
             runCatching { context.contentResolver.openInputStream(documentUri) }.getOrNull()
 

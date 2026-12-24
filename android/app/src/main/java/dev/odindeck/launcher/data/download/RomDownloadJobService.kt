@@ -144,6 +144,10 @@ class RomDownloadJobService : JobService() {
         return true
     }
 
+    override fun onNetworkChanged(params: JobParameters) {
+        // Active HTTP transfers handle transient network changes via retry/resume.
+    }
+
     override fun onDestroy() {
         activeJobs.clear()
         serviceScope.cancel()
@@ -186,6 +190,8 @@ class DownloadQueueManager
         private val activeFallbackJobs = ConcurrentHashMap<String, Job>()
         private val scheduledOrRunningTaskIds = ConcurrentHashMap.newKeySet<String>()
         private val backoffPendingTaskIds = ConcurrentHashMap.newKeySet<String>()
+        @Volatile
+        private var prioritizedTaskId: String? = null
         private val queuePumpMutex = Mutex()
         private val prefs by lazy {
             context.getSharedPreferences(PREFS_NAME_ROMM_DOWNLOADS, Context.MODE_PRIVATE)
@@ -206,6 +212,9 @@ class DownloadQueueManager
         }
 
         fun onTaskStarted(taskId: String) {
+            if (prioritizedTaskId == taskId) {
+                prioritizedTaskId = null
+            }
             backoffPendingTaskIds.remove(taskId)
             scheduledOrRunningTaskIds.add(taskId)
         }
@@ -235,6 +244,7 @@ class DownloadQueueManager
                         maxConcurrent = mutableMaxConcurrentDownloads.value,
                         activeTaskIds = scheduledOrRunningTaskIds,
                         backoffTaskIds = backoffPendingTaskIds,
+                        prioritizedTaskId = prioritizedTaskId,
                     )
                 for (nextTask in toStart) {
                     scheduledOrRunningTaskIds.add(nextTask.taskId)
@@ -310,6 +320,9 @@ class DownloadQueueManager
         }
 
         suspend fun pauseTask(taskId: String) {
+            if (prioritizedTaskId == taskId) {
+                prioritizedTaskId = null
+            }
             // Persist PAUSED before cancelling JobScheduler so any resulting onStopJob
             // SystemPreemptionCancellationException preserves PAUSED instead of reverting to QUEUED.
             downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
@@ -322,6 +335,38 @@ class DownloadQueueManager
             pumpQueue()
         }
 
+        /**
+         * Steam-style "Start Now": preempts any currently active download back to [DownloadStatus.QUEUED]
+         * (preserving its progress so it resumes automatically afterward) and immediately starts [taskId].
+         */
+        suspend fun prioritizeTask(taskId: String) {
+            downloadTaskDao.getById(taskId) ?: return
+            val now = System.currentTimeMillis()
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            val activeTasks = downloadTaskDao.observeActive().first()
+            val otherActiveIds =
+                (
+                    activeTasks
+                        .filter { it.status == DownloadStatus.DOWNLOADING.name }
+                        .map { it.taskId } + scheduledOrRunningTaskIds
+                ).filter { it != taskId }.distinct()
+
+            prioritizedTaskId = taskId
+            downloadEngine.resetRetryCount(taskId)
+            backoffPendingTaskIds.remove(taskId)
+            downloadTaskDao.updateStatus(taskId, DownloadStatus.QUEUED.name, null, now)
+
+            for (otherId in otherActiveIds) {
+                downloadTaskDao.updateStatus(otherId, DownloadStatus.QUEUED.name, null, now)
+                downloadEngine.markPausedInLiveProgress(otherId)
+                scheduler?.cancel(jobIdFor(otherId))
+                activeFallbackJobs.remove(otherId)?.cancel()
+                backoffPendingTaskIds.remove(otherId)
+                scheduledOrRunningTaskIds.remove(otherId)
+            }
+            pumpQueue()
+        }
+
         suspend fun resumeTask(taskId: String) {
             downloadTaskDao.getById(taskId) ?: return
             downloadEngine.resetRetryCount(taskId)
@@ -331,6 +376,9 @@ class DownloadQueueManager
         }
 
         suspend fun cancelTask(taskId: String) {
+            if (prioritizedTaskId == taskId) {
+                prioritizedTaskId = null
+            }
             downloadEngine.cancelAndCleanup(taskId)
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))

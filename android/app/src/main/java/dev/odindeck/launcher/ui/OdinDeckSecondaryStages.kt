@@ -259,6 +259,7 @@ internal fun DownloadsStage(
         freeStorageBytes = freeStorageBytes,
         onPause = { deps.launcherViewModel.manageDownload(it, "pause") },
         onResume = { deps.launcherViewModel.manageDownload(it, "resume") },
+        onPrioritize = { deps.launcherViewModel.manageDownload(it, "prioritize") },
         onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
         onClearFinished = { deps.launcherViewModel.manageDownload("", "clear_finished") },
         onRemove = { deps.launcherViewModel.manageDownload(it, "remove") },

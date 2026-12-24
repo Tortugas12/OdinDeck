@@ -674,6 +674,7 @@ class LauncherViewModel(
             when (action) {
                 "pause" -> launchCoordinator.pauseDownload(taskId)
                 "resume" -> launchCoordinator.resumeDownload(taskId)
+                "prioritize" -> launchCoordinator.prioritizeDownload(taskId)
                 "cancel" -> launchCoordinator.cancelDownload(taskId)
                 "clear_finished" -> downloadEngine.clearFinishedTasks()
                 "remove" -> downloadEngine.removeFinishedTask(taskId)

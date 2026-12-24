@@ -117,11 +117,10 @@ class Rev98CompanionAndDownloadsFixTest {
     @Test
     fun `romm queue enforces max concurrent cap and auto-starts next queued in FIFO order`() {
         assertEquals(1, DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS)
-        assertEquals(2, MAX_MAX_CONCURRENT_ROMM_DOWNLOADS)
+        assertEquals(1, MAX_MAX_CONCURRENT_ROMM_DOWNLOADS)
         assertEquals(MIN_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(0))
         assertEquals(MIN_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(-3))
-        assertEquals(2, clampMaxConcurrentRommDownloads(2))
-        assertEquals(MAX_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(3))
+        assertEquals(MAX_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(2))
         assertEquals(MAX_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(99))
 
         assertTrue(isRommTaskRunnableStatus(DownloadStatus.QUEUED.name))
@@ -140,6 +139,10 @@ class Rev98CompanionAndDownloadsFixTest {
         val firstBatch = selectRommTasksToStart(initialQueue, maxConcurrent = 1)
         assertEquals(listOf("a"), firstBatch.map { it.taskId })
 
+        // Prioritizing a queued item jumps it to the front ahead of earlier FIFO tasks
+        val prioritizedBatch = selectRommTasksToStart(initialQueue, maxConcurrent = 1, prioritizedTaskId = "c")
+        assertEquals(listOf("c"), prioritizedBatch.map { it.taskId })
+
         val whileOneActive =
             listOf(
                 rommTask("a", DownloadStatus.DOWNLOADING, 10L),
@@ -147,14 +150,9 @@ class Rev98CompanionAndDownloadsFixTest {
                 rommTask("c", DownloadStatus.QUEUED, 30L),
             )
         assertTrue(selectRommTasksToStart(whileOneActive, maxConcurrent = 1, activeTaskIds = setOf("a")).isEmpty())
+        assertTrue(selectRommTasksToStart(whileOneActive, maxConcurrent = 5, activeTaskIds = setOf("a")).isEmpty())
 
-        // Raising cap live to 2 immediately starts task b
-        assertEquals(
-            listOf("b"),
-            selectRommTasksToStart(whileOneActive, maxConcurrent = 2, activeTaskIds = setOf("a")).map { it.taskId },
-        )
-
-        // Pausing / completing / failing / cancelling task a frees a slot for task c
+        // Pausing / completing / failing / cancelling task a frees the single slot for task b
         for (terminalStatus in listOf(
             DownloadStatus.COMPLETED,
             DownloadStatus.FAILED,
@@ -164,13 +162,12 @@ class Rev98CompanionAndDownloadsFixTest {
             val updated =
                 listOf(
                     rommTask("a", terminalStatus, 10L),
-                    rommTask("b", DownloadStatus.DOWNLOADING, 20L),
+                    rommTask("b", DownloadStatus.QUEUED, 20L),
                     rommTask("c", DownloadStatus.QUEUED, 30L),
-                    rommTask("d", DownloadStatus.QUEUED, 40L),
                 )
             assertEquals(
-                listOf("c"),
-                selectRommTasksToStart(updated, maxConcurrent = 2, activeTaskIds = setOf("b")).map { it.taskId },
+                listOf("b"),
+                selectRommTasksToStart(updated, maxConcurrent = 1).map { it.taskId },
             )
         }
     }
@@ -306,19 +303,17 @@ class Rev98CompanionAndDownloadsFixTest {
         val queue =
             listOf(
                 rommTask("a", DownloadStatus.QUEUED, 10L),
-                rommTask("b", DownloadStatus.DOWNLOADING, 20L),
+                rommTask("b", DownloadStatus.QUEUED, 20L),
                 rommTask("c", DownloadStatus.QUEUED, 30L),
-                rommTask("d", DownloadStatus.QUEUED, 40L),
             )
         // Task "a" was stopped/rescheduled for JobScheduler backoff:
-        // it must NOT be immediately re-scheduled by pumpQueue(), and must NOT stall "c".
+        // it must NOT be immediately re-scheduled by pumpQueue(), and must NOT stall "b".
         val next =
             selectRommTasksToStart(
                 tasks = queue,
-                maxConcurrent = 2,
-                activeTaskIds = setOf("b"),
+                maxConcurrent = 1,
                 backoffTaskIds = setOf("a"),
             )
-        assertEquals(listOf("c"), next.map { it.taskId })
+        assertEquals(listOf("b"), next.map { it.taskId })
     }
 }

@@ -494,6 +494,25 @@ class RomDownloadEngine {
                 val totalBytes = resolveTotalBytes(isPartial, startOffset, body.contentLength(), task.totalBytes)
                 val etag = response.header("ETag") ?: task.etag
 
+                val pfd = safHelper.openFileDescriptor(Uri.parse(documentUriString), openMode)
+                if (pfd != null && runCatching { pfd.fileDescriptor?.valid() == true }.getOrDefault(false)) {
+                    val syncStorage = { runCatching { pfd.fileDescriptor.sync() }.let {} }
+                    return BufferedOutputStream(
+                        android.os.ParcelFileDescriptor.AutoCloseOutputStream(pfd),
+                        SAF_WRITE_BUFFER_SIZE,
+                    ).use { stream ->
+                        streamToOutputStream(
+                            input = body.byteStream(),
+                            output = stream,
+                            offset = startOffset,
+                            totalBytes = totalBytes,
+                            etag = etag,
+                            task = task,
+                            onProgressNotification = onProgressNotification,
+                            syncStorage = syncStorage,
+                        )
+                    }
+                }
                 val output =
                     safHelper.openOutputStream(Uri.parse(documentUriString), openMode)
                         ?: error("Failed opening SAF output stream for '${task.fileName}'.")
@@ -689,9 +708,11 @@ class RomDownloadEngine {
         etag: String?,
         task: DownloadTaskEntity,
         onProgressNotification: (DownloadProgress) -> Unit,
+        syncStorage: () -> Unit = {},
     ): Long {
         val buffer = ByteArray(STREAM_BUFFER_SIZE)
         var bytesWritten = offset
+        var bytesSinceLastSync = 0L
         var lastUiEmitTime = 0L
         var lastPersistTime = 0L
         val itemSpeedTracker = PerItemSpeedTracker()
@@ -702,6 +723,12 @@ class RomDownloadEngine {
             if (read == -1) break
             output.write(buffer, 0, read)
             bytesWritten += read
+            bytesSinceLastSync += read
+            if (bytesSinceLastSync >= SYNC_INTERVAL_BYTES) {
+                output.flush()
+                syncStorage()
+                bytesSinceLastSync = 0L
+            }
 
             val now = System.currentTimeMillis()
             telemetryTracker.onBytesTransferred(read.toLong(), now)
@@ -717,6 +744,7 @@ class RomDownloadEngine {
             }
         }
         output.flush()
+        syncStorage()
         return bytesWritten
     }
 
@@ -733,6 +761,7 @@ class RomDownloadEngine {
             raf.seek(offset)
             val buffer = ByteArray(STREAM_BUFFER_SIZE)
             var bytesWritten = offset
+            var bytesSinceLastSync = 0L
             var lastUiEmitTime = 0L
             var lastPersistTime = 0L
             val itemSpeedTracker = PerItemSpeedTracker()
@@ -743,6 +772,11 @@ class RomDownloadEngine {
                 if (read == -1) break
                 raf.write(buffer, 0, read)
                 bytesWritten += read
+                bytesSinceLastSync += read
+                if (bytesSinceLastSync >= SYNC_INTERVAL_BYTES) {
+                    runCatching { raf.fd.sync() }
+                    bytesSinceLastSync = 0L
+                }
 
                 val now = System.currentTimeMillis()
                 telemetryTracker.onBytesTransferred(read.toLong(), now)
@@ -757,6 +791,7 @@ class RomDownloadEngine {
                     emitLiveProgressOnly(task, bytesWritten, totalBytes, itemBytesPerSec)
                 }
             }
+            runCatching { raf.fd.sync() }
         }
     }
 
@@ -861,6 +896,7 @@ class RomDownloadEngine {
     companion object {
         private const val STREAM_BUFFER_SIZE = 256 * 1024
         private const val SAF_WRITE_BUFFER_SIZE = 512 * 1024
+        private const val SYNC_INTERVAL_BYTES = 16L * 1024L * 1024L
         private const val UI_PROGRESS_INTERVAL_MS = 500L
         private const val DB_PERSIST_INTERVAL_MS = 2_000L
     }
