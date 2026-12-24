@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,7 +105,14 @@ fun DownloadQueueScreen(
     val (clearUpMod, firstCardUpMod) =
         rememberDownloadUpModifiers(listState, coroutineScope, headerFirstFocus, clearCompletedFocus, hasFinishedTasks)
     val initialFocus = contentFirstFocus ?: remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = unifiedItems.isNotEmpty())
+    val targetItemKey = unifiedItems.getOrNull(targetIndex)?.key
+    val isTargetItemVisible by
+        remember(listState, targetItemKey) {
+            derivedStateOf {
+                targetItemKey != null && listState.layoutInfo.visibleItemsInfo.any { it.key == targetItemKey }
+            }
+        }
+    RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = isTargetItemVisible)
     val completionAnchor =
         rememberCompletionFocusAnchor(
             unifiedItems = unifiedItems,

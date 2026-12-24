@@ -116,10 +116,12 @@ class Rev98CompanionAndDownloadsFixTest {
 
     @Test
     fun `romm queue enforces max concurrent cap and auto-starts next queued in FIFO order`() {
-        assertEquals(2, DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS)
+        assertEquals(1, DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS)
+        assertEquals(2, MAX_MAX_CONCURRENT_ROMM_DOWNLOADS)
         assertEquals(MIN_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(0))
         assertEquals(MIN_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(-3))
-        assertEquals(3, clampMaxConcurrentRommDownloads(3))
+        assertEquals(2, clampMaxConcurrentRommDownloads(2))
+        assertEquals(MAX_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(3))
         assertEquals(MAX_MAX_CONCURRENT_ROMM_DOWNLOADS, clampMaxConcurrentRommDownloads(99))
 
         assertTrue(isRommTaskRunnableStatus(DownloadStatus.QUEUED.name))
@@ -135,21 +137,21 @@ class Rev98CompanionAndDownloadsFixTest {
                 rommTask("c", DownloadStatus.QUEUED, 30L),
                 rommTask("d", DownloadStatus.QUEUED, 40L),
             )
-        val firstBatch = selectRommTasksToStart(initialQueue, maxConcurrent = 2)
-        assertEquals(listOf("a", "b"), firstBatch.map { it.taskId })
+        val firstBatch = selectRommTasksToStart(initialQueue, maxConcurrent = 1)
+        assertEquals(listOf("a"), firstBatch.map { it.taskId })
 
-        val whileTwoActive =
+        val whileOneActive =
             listOf(
                 rommTask("a", DownloadStatus.DOWNLOADING, 10L),
                 rommTask("b", DownloadStatus.QUEUED, 20L),
                 rommTask("c", DownloadStatus.QUEUED, 30L),
             )
-        assertTrue(selectRommTasksToStart(whileTwoActive, maxConcurrent = 2, activeTaskIds = setOf("a", "b")).isEmpty())
+        assertTrue(selectRommTasksToStart(whileOneActive, maxConcurrent = 1, activeTaskIds = setOf("a")).isEmpty())
 
-        // Raising cap live to 3 immediately starts task c
+        // Raising cap live to 2 immediately starts task b
         assertEquals(
-            listOf("c"),
-            selectRommTasksToStart(whileTwoActive, maxConcurrent = 3, activeTaskIds = setOf("a", "b")).map { it.taskId },
+            listOf("b"),
+            selectRommTasksToStart(whileOneActive, maxConcurrent = 2, activeTaskIds = setOf("a")).map { it.taskId },
         )
 
         // Pausing / completing / failing / cancelling task a frees a slot for task c

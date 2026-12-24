@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -496,7 +497,7 @@ class RomDownloadEngine {
                 val output =
                     safHelper.openOutputStream(Uri.parse(documentUriString), openMode)
                         ?: error("Failed opening SAF output stream for '${task.fileName}'.")
-                return output.use { stream ->
+                return BufferedOutputStream(output, SAF_WRITE_BUFFER_SIZE).use { stream ->
                     streamToOutputStream(
                         input = body.byteStream(),
                         output = stream,
@@ -691,6 +692,7 @@ class RomDownloadEngine {
     ): Long {
         val buffer = ByteArray(STREAM_BUFFER_SIZE)
         var bytesWritten = offset
+        var lastUiEmitTime = 0L
         var lastPersistTime = 0L
         val itemSpeedTracker = PerItemSpeedTracker()
 
@@ -704,9 +706,14 @@ class RomDownloadEngine {
             val now = System.currentTimeMillis()
             telemetryTracker.onBytesTransferred(read.toLong(), now)
             val itemBytesPerSec = itemSpeedTracker.onBytesTransferred(read.toLong(), now)
-            if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
+            val isComplete = totalBytes > 0L && bytesWritten >= totalBytes
+            if (now - lastPersistTime >= DB_PERSIST_INTERVAL_MS || isComplete) {
                 lastPersistTime = now
+                lastUiEmitTime = now
                 persistProgress(task, bytesWritten, totalBytes, itemBytesPerSec, etag, now, onProgressNotification)
+            } else if (now - lastUiEmitTime >= UI_PROGRESS_INTERVAL_MS) {
+                lastUiEmitTime = now
+                emitLiveProgressOnly(task, bytesWritten, totalBytes, itemBytesPerSec)
             }
         }
         output.flush()
@@ -726,6 +733,7 @@ class RomDownloadEngine {
             raf.seek(offset)
             val buffer = ByteArray(STREAM_BUFFER_SIZE)
             var bytesWritten = offset
+            var lastUiEmitTime = 0L
             var lastPersistTime = 0L
             val itemSpeedTracker = PerItemSpeedTracker()
 
@@ -739,11 +747,38 @@ class RomDownloadEngine {
                 val now = System.currentTimeMillis()
                 telemetryTracker.onBytesTransferred(read.toLong(), now)
                 val itemBytesPerSec = itemSpeedTracker.onBytesTransferred(read.toLong(), now)
-                if (now - lastPersistTime >= PROGRESS_INTERVAL_MS || bytesWritten == totalBytes) {
+                val isComplete = totalBytes > 0L && bytesWritten >= totalBytes
+                if (now - lastPersistTime >= DB_PERSIST_INTERVAL_MS || isComplete) {
                     lastPersistTime = now
+                    lastUiEmitTime = now
                     persistProgress(task, bytesWritten, totalBytes, itemBytesPerSec, etag, now, onProgressNotification)
+                } else if (now - lastUiEmitTime >= UI_PROGRESS_INTERVAL_MS) {
+                    lastUiEmitTime = now
+                    emitLiveProgressOnly(task, bytesWritten, totalBytes, itemBytesPerSec)
                 }
             }
+        }
+    }
+
+    private fun emitLiveProgressOnly(
+        task: DownloadTaskEntity,
+        bytesWritten: Long,
+        totalBytes: Long,
+        bytesPerSec: Long,
+    ) {
+        _liveProgress.update {
+            it +
+                (
+                    task.taskId to
+                        DownloadProgress(
+                            taskId = task.taskId,
+                            gameId = task.gameId,
+                            bytesDownloaded = bytesWritten,
+                            totalBytes = totalBytes,
+                            status = DownloadStatus.DOWNLOADING,
+                            bytesPerSec = bytesPerSec,
+                        )
+                )
         }
     }
 
@@ -824,8 +859,10 @@ class RomDownloadEngine {
     }
 
     companion object {
-        private const val STREAM_BUFFER_SIZE = 64 * 1024
-        private const val PROGRESS_INTERVAL_MS = 400L
+        private const val STREAM_BUFFER_SIZE = 256 * 1024
+        private const val SAF_WRITE_BUFFER_SIZE = 512 * 1024
+        private const val UI_PROGRESS_INTERVAL_MS = 500L
+        private const val DB_PERSIST_INTERVAL_MS = 2_000L
     }
 }
 
