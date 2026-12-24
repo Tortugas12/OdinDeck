@@ -118,6 +118,14 @@ class GameLaunchCoordinator
 
         suspend fun cancelDownload(taskId: String) = downloadQueueManager.cancelTask(taskId)
 
+        val emulatorRepository: EmulatorRegistryRepository
+            get() = emulatorRegistry
+
+        val maxConcurrentRommDownloads: kotlinx.coroutines.flow.StateFlow<Int>
+            get() = downloadQueueManager.maxConcurrentDownloads
+
+        suspend fun setMaxConcurrentRommDownloads(limit: Int) = downloadQueueManager.setMaxConcurrentDownloads(limit)
+
         private suspend fun launchPcGame(
             game: GameItem,
             ultraWideConfiguredUuid: String?,

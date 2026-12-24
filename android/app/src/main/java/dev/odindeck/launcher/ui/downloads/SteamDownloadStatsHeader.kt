@@ -12,7 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.data.download.DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS
 import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
+import dev.odindeck.launcher.data.download.MAX_MAX_CONCURRENT_ROMM_DOWNLOADS
+import dev.odindeck.launcher.data.download.MIN_MAX_CONCURRENT_ROMM_DOWNLOADS
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import java.util.Locale
 
@@ -68,6 +71,8 @@ internal fun SteamDownloadStatsHeader(
     modifier: Modifier = Modifier,
     clearCompletedFocus: FocusRequester? = null,
     clearCompletedModifier: Modifier = Modifier,
+    maxConcurrentRommDownloads: Int = DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS,
+    onMaxConcurrentRommDownloadsChange: ((Int) -> Unit)? = null,
 ) {
     val freeGb = freeStorageBytes / BYTES_PER_GB.toDouble()
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -81,13 +86,25 @@ internal fun SteamDownloadStatsHeader(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
-            if (hasFinishedTasks) {
-                ConsoleOutlinedButton(
-                    onClick = onClearFinished,
-                    focusRequester = clearCompletedFocus,
-                    modifier = clearCompletedModifier,
-                ) {
-                    Text("Clear Completed")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onMaxConcurrentRommDownloadsChange != null) {
+                    MaxActiveDownloadsStepper(
+                        value = maxConcurrentRommDownloads,
+                        onValueChange = onMaxConcurrentRommDownloadsChange,
+                        modifier = clearCompletedModifier,
+                    )
+                }
+                if (hasFinishedTasks) {
+                    ConsoleOutlinedButton(
+                        onClick = onClearFinished,
+                        focusRequester = clearCompletedFocus,
+                        modifier = clearCompletedModifier,
+                    ) {
+                        Text("Clear Completed")
+                    }
                 }
             }
         }
@@ -141,5 +158,41 @@ private fun StatMetric(
             maxLines = 1,
             softWrap = false,
         )
+    }
+}
+
+@Composable
+private fun MaxActiveDownloadsStepper(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Max Active",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+        ConsoleOutlinedButton(
+            onClick = { onValueChange((value - 1).coerceAtLeast(MIN_MAX_CONCURRENT_ROMM_DOWNLOADS)) },
+            enabled = value > MIN_MAX_CONCURRENT_ROMM_DOWNLOADS,
+        ) { Text("-") }
+        Text(
+            text = value.toString(),
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+        )
+        ConsoleOutlinedButton(
+            onClick = { onValueChange((value + 1).coerceAtMost(MAX_MAX_CONCURRENT_ROMM_DOWNLOADS)) },
+            enabled = value < MAX_MAX_CONCURRENT_ROMM_DOWNLOADS,
+        ) { Text("+") }
     }
 }

@@ -250,6 +250,7 @@ internal fun DownloadsStage(
                 onClearFinished = { jfDownloadsVm?.clearFinishedDownloads() },
             )
         }
+    val maxConcurrentRommDownloads by deps.launcherViewModel.maxConcurrentRommDownloads.collectAsStateWithLifecycle()
     DownloadsHubScreen(
         tasks = downloads,
         liveProgress = liveProgress,
@@ -276,6 +277,8 @@ internal fun DownloadsStage(
                 onUpdateNav(updated)
             }
         },
+        maxConcurrentRommDownloads = maxConcurrentRommDownloads,
+        onMaxConcurrentRommDownloadsChange = { deps.launcherViewModel.manageDownload(it.toString(), "set_max_concurrent") },
     )
 }
 

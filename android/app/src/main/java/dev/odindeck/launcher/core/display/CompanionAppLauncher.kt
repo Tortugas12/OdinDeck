@@ -1,9 +1,11 @@
 package dev.odindeck.launcher.core.display
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.inputmethod.InputMethodManager
@@ -32,6 +34,8 @@ internal const val OUTSIDE_TOUCH_REFOCUS_DEBOUNCE_MS = 350L
 internal const val RESUME_REFOCUS_FOLLOWUP_DELAY_MS = 200L
 internal const val IME_POLL_INTERVAL_MS = 250L
 internal const val IME_WATCH_MAX_DURATION_MS = 120_000L
+internal const val COMPANION_LAUNCH_RESUME_GRACE_MS = 1_000L
+internal const val COMPANION_PRESENTATION_DISMISS_SETTLE_MS = 120L
 private const val DEFAULT_EXTERNAL_WIDTH_PX = 1920
 private const val DEFAULT_EXTERNAL_HEIGHT_PX = 1080
 private const val MAX_RECENT_COMPANION_APPS = 4
@@ -63,6 +67,24 @@ internal fun buildRootDisplayFocusCommand(
     return "input -d $displayId motionevent DOWN $centerX $bottomY && " +
         "input -d $displayId motionevent CANCEL $centerX $bottomY"
 }
+
+internal const val COMPANION_APP_LAUNCH_FLAGS: Int =
+    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+
+internal fun applyCompanionLaunchFlags(intent: Intent): Intent =
+    intent.apply {
+        addFlags(COMPANION_APP_LAUNCH_FLAGS)
+    }
+
+internal fun shouldClearActiveCompanionAppOnResume(
+    elapsedSinceLaunchMs: Long,
+    graceMs: Long = COMPANION_LAUNCH_RESUME_GRACE_MS,
+): Boolean = elapsedSinceLaunchMs < 0L || elapsedSinceLaunchMs >= graceMs
+
+internal fun resolveLaunchDisplayContext(
+    hostActivity: Activity?,
+    fallbackContext: Context,
+): Context = hostActivity?.takeIf { !it.isFinishing && !it.isDestroyed } ?: fallbackContext
 
 internal fun resolveCompanionTargetDisplayId(state: CompanionDisplayState): Int? =
     when {
@@ -147,6 +169,9 @@ class CompanionAppLauncher
         private var outsideTouchRefocusJob: Job? = null
         private var imeDismissWatcherJob: Job? = null
 
+        @Volatile
+        private var lastCompanionLaunchElapsedMs: Long = 0L
+
         fun launchOnCompanionDisplay(
             packageName: String,
             appLabel: String = packageName,
@@ -157,30 +182,51 @@ class CompanionAppLauncher
 
             val snapshot = sessionBus.state.value
             val targetDisplayId = resolveCompanionTargetDisplayId(snapshot) ?: return false
-            val launchIntent = appsRepository.buildLaunchIntent(packageName) ?: return false
+            val launchIntent =
+                appsRepository.buildLaunchIntent(packageName)?.let(::applyCompanionLaunchFlags) ?: return false
             val am = context.getSystemService(ActivityManager::class.java)
             val allowed = am?.isActivityStartAllowedOnDisplay(context, targetDisplayId, launchIntent) == true
             if (!allowed) return false
 
-            if (snapshot.activeCompanionDisplayId == targetDisplayId && snapshot.mode == CompanionMode.BROWSING) {
-                displayOrchestrator.suspendPresentationForCompanionApp()
-            }
+            val dismissedPresentation =
+                if (snapshot.activeCompanionDisplayId == targetDisplayId && snapshot.mode == CompanionMode.BROWSING) {
+                    displayOrchestrator.suspendPresentationForCompanionApp()
+                } else {
+                    false
+                }
 
+            val launchContext = resolveLaunchDisplayContext(displayOrchestrator.activeHostActivity, context)
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId)
-            val started =
-                runCatchingCancellable { context.startActivity(launchIntent, options.toBundle()) }
+            val startAction = {
+                runCatchingCancellable { launchContext.startActivity(launchIntent, options.toBundle()) }
                     .onFailure { err -> Log.w(TAG, "launchOnCompanionDisplay failed displayId=$targetDisplayId", err) }
                     .isSuccess
-            if (!started) {
-                displayOrchestrator.resumeFromCompanionApp()
-                return false
+            }
+            if (!dismissedPresentation) {
+                val started = startAction()
+                if (!started) {
+                    displayOrchestrator.resumeFromCompanionApp()
+                    return false
+                }
             }
 
+            lastCompanionLaunchElapsedMs = SystemClock.elapsedRealtime()
             sessionBus.updateState { current ->
                 current.copy(
                     activeCompanionAppPackage = packageName,
                     activeCompanionAppDisplayId = targetDisplayId,
                 )
+            }
+
+            if (dismissedPresentation) {
+                scope.launch {
+                    delay(COMPANION_PRESENTATION_DISMISS_SETTLE_MS)
+                    if (sessionBus.state.value.activeCompanionAppPackage != packageName) return@launch
+                    val started = startAction()
+                    if (!started) {
+                        clearActiveCompanionApp(onlyIfOnDisplayId = targetDisplayId)
+                    }
+                }
             }
 
             scope.launch {
@@ -307,11 +353,24 @@ class CompanionAppLauncher
             }
         }
 
+        fun clearActiveCompanionAppIfSettled(onlyIfOnDisplayId: Int? = null) {
+            val launchMs = lastCompanionLaunchElapsedMs
+            if (launchMs > 0L) {
+                val elapsed = SystemClock.elapsedRealtime() - launchMs
+                if (!shouldClearActiveCompanionAppOnResume(elapsed)) {
+                    Log.d(TAG, "clearActiveCompanionAppIfSettled skipped during launch grace elapsed=${elapsed}ms")
+                    return
+                }
+            }
+            clearActiveCompanionApp(onlyIfOnDisplayId = onlyIfOnDisplayId)
+        }
+
         fun clearActiveCompanionApp(onlyIfOnDisplayId: Int? = null) {
             val currentDisplayId = sessionBus.state.value.activeCompanionAppDisplayId
             if (onlyIfOnDisplayId != null && currentDisplayId != null && currentDisplayId != onlyIfOnDisplayId) {
                 return
             }
+            lastCompanionLaunchElapsedMs = 0L
             refocusJob?.cancel()
             refocusJob = null
             outsideTouchRefocusJob?.cancel()

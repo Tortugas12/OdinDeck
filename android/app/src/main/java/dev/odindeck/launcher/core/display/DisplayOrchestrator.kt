@@ -412,6 +412,7 @@ class DisplayOrchestrator
                         isPcStreamingSession = false,
                         isRetroArchSession = false,
                         yieldReason = null,
+                        isDimmed = false,
                     )
                 } else {
                     val blackout = latestPrefs.dualScreenBlackoutOnIdle || current.isBlackedOut
@@ -424,6 +425,7 @@ class DisplayOrchestrator
                         isRetroArchSession = false,
                         yieldReason = null,
                         isBlackedOut = blackout,
+                        isDimmed = false,
                     )
                 }
             }
@@ -496,6 +498,7 @@ class DisplayOrchestrator
                 val nextBlackout = !current.isBlackedOut
                 current.copy(
                     isBlackedOut = nextBlackout,
+                    isDimmed = resolveDimmedAfterBlackoutToggle(current.isDimmed, nextBlackout),
                     mode = resolveUnblackedMode(current, nextBlackout),
                 )
             }
@@ -507,9 +510,7 @@ class DisplayOrchestrator
             }
         }
 
-        fun suspendPresentationForCompanionApp() {
-            companionSurface.dismissPresentationOnly()
-        }
+        fun suspendPresentationForCompanionApp(): Boolean = companionSurface.dismissPresentationOnly()
 
         fun dismissExternalMainPresentation() = externalMainHost.stop()
 

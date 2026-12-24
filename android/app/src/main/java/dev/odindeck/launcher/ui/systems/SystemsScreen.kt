@@ -340,6 +340,8 @@ internal fun SystemIconActionDialog(
     onScrapeArtwork: () -> Unit,
     onResetDefault: () -> Unit,
     onDismiss: () -> Unit,
+    defaultEmulatorLabel: String? = null,
+    onPickDefaultEmulator: (() -> Unit)? = null,
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val isCompactPortrait = rememberIsCompactPortrait()
@@ -373,6 +375,20 @@ internal fun SystemIconActionDialog(
                     Icon(Icons.Rounded.ImageSearch, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Scrape System Artwork", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                if (onPickDefaultEmulator != null) {
+                    val emuText =
+                        if (!defaultEmulatorLabel.isNullOrBlank()) {
+                            "Default Emulator: $defaultEmulatorLabel"
+                        } else {
+                            "Default Emulator"
+                        }
+                    ConsoleTonalButton(
+                        onClick = onPickDefaultEmulator,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(emuText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 ConsoleTonalButton(
                     onClick = onToggleFavorite,

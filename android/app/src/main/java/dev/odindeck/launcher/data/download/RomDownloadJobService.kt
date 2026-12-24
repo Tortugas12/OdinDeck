@@ -25,9 +25,17 @@ import dev.odindeck.launcher.data.romm.RommAuthManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -54,6 +62,9 @@ class RomDownloadJobService : JobService() {
     @Inject
     lateinit var authManager: RommAuthManager
 
+    @Inject
+    lateinit var downloadQueueManager: DownloadQueueManager
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
 
@@ -64,9 +75,12 @@ class RomDownloadJobService : JobService() {
         }
         val job =
             serviceScope.launch {
+                var shouldCallFinished = false
                 try {
+                    downloadQueueManager.onTaskStarted(taskId)
                     val task = downloadTaskDao.getById(taskId)
-                    if (task == null) {
+                    if (task == null || !isRommTaskRunnableStatus(task.status)) {
+                        shouldCallFinished = true
                         jobFinished(params, false)
                         return@launch
                     }
@@ -97,9 +111,17 @@ class RomDownloadJobService : JobService() {
                             isFailure = result.isFailure,
                             currentStatus = downloadTaskDao.getById(taskId)?.status,
                         )
+                    shouldCallFinished = !shouldReschedule
                     jobFinished(params, shouldReschedule)
                 } finally {
                     activeJobs.remove(taskId)
+                    withContext(NonCancellable) {
+                        if (shouldCallFinished) {
+                            downloadQueueManager.onTaskFinished(taskId)
+                        } else {
+                            downloadQueueManager.onTaskStoppedForRetry(taskId)
+                        }
+                    }
                 }
             }
         activeJobs[taskId] = job
@@ -157,6 +179,64 @@ class DownloadQueueManager
     ) {
         private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val activeFallbackJobs = ConcurrentHashMap<String, Job>()
+        private val scheduledOrRunningTaskIds = ConcurrentHashMap.newKeySet<String>()
+        private val backoffPendingTaskIds = ConcurrentHashMap.newKeySet<String>()
+        private val queuePumpMutex = Mutex()
+        private val prefs by lazy {
+            context.getSharedPreferences(PREFS_NAME_ROMM_DOWNLOADS, Context.MODE_PRIVATE)
+        }
+        private val mutableMaxConcurrentDownloads =
+            MutableStateFlow(
+                clampMaxConcurrentRommDownloads(
+                    prefs.getInt(PREF_KEY_MAX_CONCURRENT_DOWNLOADS, DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS),
+                ),
+            )
+        val maxConcurrentDownloads: StateFlow<Int> = mutableMaxConcurrentDownloads.asStateFlow()
+
+        suspend fun setMaxConcurrentDownloads(limit: Int) {
+            val clamped = clampMaxConcurrentRommDownloads(limit)
+            prefs.edit().putInt(PREF_KEY_MAX_CONCURRENT_DOWNLOADS, clamped).apply()
+            mutableMaxConcurrentDownloads.value = clamped
+            pumpQueue()
+        }
+
+        fun onTaskStarted(taskId: String) {
+            backoffPendingTaskIds.remove(taskId)
+            scheduledOrRunningTaskIds.add(taskId)
+        }
+
+        suspend fun onTaskStoppedForRetry(taskId: String) {
+            scheduledOrRunningTaskIds.remove(taskId)
+            backoffPendingTaskIds.add(taskId)
+            pumpQueue()
+        }
+
+        suspend fun onTaskFinished(taskId: String) {
+            backoffPendingTaskIds.remove(taskId)
+            scheduledOrRunningTaskIds.remove(taskId)
+            pumpQueue()
+        }
+
+        suspend fun pumpQueue() {
+            queuePumpMutex.withLock {
+                val activeAndQueued =
+                    downloadTaskDao.observeActive().first().filter { isRommTaskRunnableStatus(it.status) }
+                val liveIds = activeAndQueued.map { it.taskId }.toSet()
+                scheduledOrRunningTaskIds.retainAll(liveIds)
+                backoffPendingTaskIds.retainAll(liveIds)
+                val toStart =
+                    selectRommTasksToStart(
+                        tasks = activeAndQueued,
+                        maxConcurrent = mutableMaxConcurrentDownloads.value,
+                        activeTaskIds = scheduledOrRunningTaskIds,
+                        backoffTaskIds = backoffPendingTaskIds,
+                    )
+                for (nextTask in toStart) {
+                    scheduledOrRunningTaskIds.add(nextTask.taskId)
+                    scheduleUidtJob(nextTask)
+                }
+            }
+        }
 
         suspend fun enqueueRomDownload(
             game: GameEntity,
@@ -206,7 +286,7 @@ class DownloadQueueManager
                     updatedAt = now,
                 )
             downloadTaskDao.upsert(task)
-            scheduleUidtJob(task)
+            pumpQueue()
             return Result.success(task)
         }
 
@@ -228,21 +308,28 @@ class DownloadQueueManager
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
+            backoffPendingTaskIds.remove(taskId)
+            scheduledOrRunningTaskIds.remove(taskId)
             downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
             downloadEngine.markPausedInLiveProgress(taskId)
+            pumpQueue()
         }
 
         suspend fun resumeTask(taskId: String) {
-            val task = downloadTaskDao.getById(taskId) ?: return
+            downloadTaskDao.getById(taskId) ?: return
+            backoffPendingTaskIds.remove(taskId)
             downloadTaskDao.updateStatus(taskId, DownloadStatus.QUEUED.name, null, System.currentTimeMillis())
-            scheduleUidtJob(task)
+            pumpQueue()
         }
 
         suspend fun cancelTask(taskId: String) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
+            backoffPendingTaskIds.remove(taskId)
+            scheduledOrRunningTaskIds.remove(taskId)
             downloadEngine.cancelAndCleanup(taskId)
+            pumpQueue()
         }
 
         private fun scheduleUidtJob(task: DownloadTaskEntity) {
@@ -282,11 +369,13 @@ class DownloadQueueManager
                 fallbackScope.launch {
                     try {
                         val task = downloadTaskDao.getById(taskId) ?: return@launch
+                        if (!isRommTaskRunnableStatus(task.status)) return@launch
                         val token = authManager.getStoredToken()
                         val authHeader = token?.let { authManager.buildBearerHeader(it) }
                         downloadEngine.executeTask(task, authHeader)
                     } finally {
                         activeFallbackJobs.remove(taskId)
+                        onTaskFinished(taskId)
                     }
                 }
             activeFallbackJobs[taskId] = job

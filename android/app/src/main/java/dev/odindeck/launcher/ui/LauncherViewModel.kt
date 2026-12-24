@@ -660,6 +660,12 @@ class LauncherViewModel(
         }
     }
 
+    val emulatorRepository: dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
+        get() = launchCoordinator.emulatorRepository
+
+    val maxConcurrentRommDownloads: StateFlow<Int>
+        get() = launchCoordinator.maxConcurrentRommDownloads
+
     fun manageDownload(
         taskId: String,
         action: String,
@@ -671,6 +677,7 @@ class LauncherViewModel(
                 "cancel" -> launchCoordinator.cancelDownload(taskId)
                 "clear_finished" -> downloadEngine.clearFinishedTasks()
                 "remove" -> downloadEngine.removeFinishedTask(taskId)
+                "set_max_concurrent" -> taskId.toIntOrNull()?.let { launchCoordinator.setMaxConcurrentRommDownloads(it) }
             }
         }
     }

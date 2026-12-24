@@ -55,6 +55,11 @@ internal fun shouldAttachCompanionSurface(
         }
     }
 
+internal fun resolveDimmedAfterBlackoutToggle(
+    currentDimmed: Boolean,
+    nextBlackout: Boolean,
+): Boolean = if (!nextBlackout) false else currentDimmed
+
 internal fun resolveUnblackedMode(
     current: CompanionDisplayState,
     blackout: Boolean,
@@ -242,6 +247,7 @@ internal fun applyDisconnectedCompanionState(
         current
             .copy(
                 mode = CompanionMode.DISCONNECTED,
+                isDimmed = false,
                 detectedDisplays = inventory.displays,
                 activeCompanionDisplayId = null,
                 oledShiftEnabled = prefs.dualScreenOledShift,

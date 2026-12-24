@@ -80,6 +80,31 @@ data class ResolvedEmulator(
         get() = override?.customExtraKey?.takeIf { it.isNotBlank() } ?: spec.extraKey
 }
 
+/**
+ * Picks the best installed emulator for [platformSlug]:
+ * 1. Installed standalone emulators (preserves curated `emulators.json` order, e.g. melonDS / WatermelonDS over RetroArch).
+ * 2. Installed RetroArch when the matching `defaultCores[platformSlug]` core is present (or no core is declared).
+ * 3. Any remaining installed candidate as a last-resort fallback.
+ */
+internal fun selectBestInstalledEmulator(
+    candidates: List<ResolvedEmulator>,
+    platformSlug: String,
+    retroArchCoreInstalled: (packageName: String, coreName: String) -> Boolean = { _, _ -> true },
+): ResolvedEmulator? {
+    val installed = candidates.filter { it.isInstalled }
+    if (installed.isEmpty()) return null
+    val normalizedSlug = platformSlug.lowercase()
+    val standalone = installed.firstOrNull { it.spec.romArgType != RomArgType.RETROARCH }
+    if (standalone != null) return standalone
+    val retroArchWithCore =
+        installed.firstOrNull { emu ->
+            val pkg = emu.installedPackage ?: return@firstOrNull false
+            val coreName = emu.spec.defaultCores[normalizedSlug] ?: return@firstOrNull true
+            retroArchCoreInstalled(pkg, coreName)
+        }
+    return retroArchWithCore ?: installed.firstOrNull()
+}
+
 @Singleton
 class EmulatorRegistryRepository
     @Inject
@@ -125,14 +150,24 @@ class EmulatorRegistryRepository
 
         suspend fun getGameOverride(gameId: String): EmulatorOverrideEntity? = overrideDao.getByKey("game:$gameId")
 
+        suspend fun getPlatformOverride(platformSlug: String): EmulatorOverrideEntity? = overrideDao.getByKey(platformSlug.lowercase())
+
+        suspend fun resolveForPlatform(platformSlug: String): ResolvedEmulator? =
+            resolveWithOverride(platformSlug, overrideDao.getByKey(platformSlug.lowercase()))
+
         suspend fun resolveForGame(
             platformSlug: String,
             gameId: String,
         ): ResolvedEmulator? {
             val gameOverride = overrideDao.getByKey("game:$gameId")
             val platformOverride = overrideDao.getByKey(platformSlug.lowercase())
-            val activeOverride = gameOverride ?: platformOverride
+            return resolveWithOverride(platformSlug, gameOverride ?: platformOverride)
+        }
 
+        private fun resolveWithOverride(
+            platformSlug: String,
+            activeOverride: EmulatorOverrideEntity?,
+        ): ResolvedEmulator? {
             if (activeOverride != null) {
                 val matchedSpec =
                     cachedSpecs.firstOrNull { it.id == activeOverride.emulatorId }
@@ -155,17 +190,33 @@ class EmulatorRegistryRepository
                 return ResolvedEmulator(matchedSpec, pkg, activeOverride)
             }
 
-            val candidates =
-                cachedSpecs.filter { spec ->
-                    spec.platformSlugs.any { it.equals(platformSlug, ignoreCase = true) }
-                }
-            val installedMatch =
-                candidates.firstNotNullOfOrNull { spec ->
-                    findInstalledPackage(spec.packageNames)?.let { pkg ->
-                        ResolvedEmulator(spec, pkg)
-                    }
-                }
-            return installedMatch ?: candidates.firstOrNull()?.let { ResolvedEmulator(it, null) }
+            val candidates = getCandidateEmulatorsForPlatform(platformSlug)
+            val bestInstalled =
+                selectBestInstalledEmulator(
+                    candidates = candidates,
+                    platformSlug = platformSlug,
+                    retroArchCoreInstalled = ::isRetroArchCoreInstalled,
+                )
+            return bestInstalled ?: candidates.firstOrNull()
+        }
+
+        private fun isRetroArchCoreInstalled(
+            packageName: String,
+            coreName: String,
+        ): Boolean {
+            val normalizedCore = coreName.trim().lowercase()
+            if (normalizedCore.isBlank()) return true
+            val fileName = "${normalizedCore}_libretro_android.so"
+            val candidateDirs =
+                listOf(
+                    File("/data/user/0/$packageName/cores"),
+                    File("/data/data/$packageName/cores"),
+                    File("/storage/emulated/0/RetroArch/cores"),
+                    File("/storage/emulated/0/Android/data/$packageName/files/cores"),
+                )
+            return runCatching {
+                candidateDirs.any { dir -> File(dir, fileName).exists() }
+            }.getOrDefault(false)
         }
 
         suspend fun saveOverride(override: EmulatorOverrideEntity) {

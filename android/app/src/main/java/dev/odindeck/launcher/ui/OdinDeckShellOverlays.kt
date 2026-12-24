@@ -9,15 +9,22 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.display.HandheldExternalMode
@@ -44,6 +51,7 @@ import dev.odindeck.launcher.ui.systems.SystemIconActionDialog
 import dev.odindeck.plugin.XrDeviceStateDto
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun ShellOverlays(
@@ -248,8 +256,54 @@ private fun HostSystemIconActionDialog(
 ) {
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
     val liveTarget = platforms.firstOrNull { it.id == target.id } ?: target
+    val slug =
+        liveTarget.fsSlug
+            .ifBlank { liveTarget.slug }
+            .lowercase()
+    val repo = deps.launcherViewModel.emulatorRepository
+    val overrides by remember(repo) { repo.observeOverrides() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    var showEmulatorPicker by remember(slug) { mutableStateOf(false) }
+    var activeEmulator by remember(slug) { mutableStateOf<dev.odindeck.launcher.data.emulator.ResolvedEmulator?>(null) }
+    var compatibleEmulators by remember(slug) { mutableStateOf<List<dev.odindeck.launcher.data.emulator.ResolvedEmulator>>(emptyList()) }
+    var otherEmulators by remember(slug) { mutableStateOf<List<dev.odindeck.launcher.data.emulator.ResolvedEmulator>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(slug, overrides) {
+        activeEmulator = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repo.resolveForPlatform(slug) }
+        compatibleEmulators =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repo.getCandidateEmulatorsForPlatform(slug) }
+        otherEmulators =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repo.getOtherInstalledEmulators(slug) }
+    }
+    if (showEmulatorPicker) {
+        val currentOverride = overrides.firstOrNull { it.key == slug }
+        SystemDefaultEmulatorDialog(
+            platformName = liveTarget.name,
+            activeEmulator = activeEmulator,
+            hasExplicitSystemOverride = currentOverride != null,
+            compatibleEmulators = compatibleEmulators,
+            otherInstalledEmulators = otherEmulators,
+            onUseAuto = {
+                coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) { repo.clearOverride(slug) }
+                showEmulatorPicker = false
+            },
+            onSelectEmulator = { emu ->
+                val entity =
+                    dev.odindeck.launcher.data.db.EmulatorOverrideEntity(
+                        key = slug,
+                        emulatorId = emu.spec.id,
+                        customPackageName = emu.installedPackage,
+                    )
+                coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) { repo.saveOverride(entity) }
+                showEmulatorPicker = false
+            },
+            onDismiss = { showEmulatorPicker = false },
+        )
+        return
+    }
     SystemIconActionDialog(
         platform = liveTarget,
+        defaultEmulatorLabel = activeEmulator?.spec?.displayName,
+        onPickDefaultEmulator = { showEmulatorPicker = true },
         onToggleFavorite = {
             onDismissModal()
             deps.launcherViewModel.togglePlatformFavorite(liveTarget)
@@ -273,6 +327,60 @@ private fun HostSystemIconActionDialog(
             deps.launcherViewModel.resetCustomSystemIcon(liveTarget)
         },
         onDismiss = onDismissModal,
+    )
+}
+
+@Composable
+private fun SystemDefaultEmulatorDialog(
+    platformName: String,
+    activeEmulator: dev.odindeck.launcher.data.emulator.ResolvedEmulator?,
+    hasExplicitSystemOverride: Boolean,
+    compatibleEmulators: List<dev.odindeck.launcher.data.emulator.ResolvedEmulator>,
+    otherInstalledEmulators: List<dev.odindeck.launcher.data.emulator.ResolvedEmulator>,
+    onUseAuto: () -> Unit,
+    onSelectEmulator: (dev.odindeck.launcher.data.emulator.ResolvedEmulator) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    dev.odindeck.launcher.ui.components.ConsoleAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("$platformName Default Emulator") },
+        text = {
+            androidx.compose.foundation.layout.Column(
+                modifier =
+                    Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement =
+                    androidx.compose.foundation.layout.Arrangement
+                        .spacedBy(8.dp),
+            ) {
+                dev.odindeck.launcher.ui.components.ConsoleOutlinedButton(
+                    onClick = onUseAuto,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val autoSuffix = if (!hasExplicitSystemOverride) " (Current)" else ""
+                    Text("Auto (Recommended)$autoSuffix", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                val options = compatibleEmulators + otherInstalledEmulators
+                options.forEach { emu ->
+                    val isSelected = hasExplicitSystemOverride && activeEmulator?.spec?.id == emu.spec.id
+                    val statusTag =
+                        when {
+                            isSelected -> " (Current)"
+                            emu.isInstalled -> " (Installed)"
+                            else -> " (Not Installed)"
+                        }
+                    dev.odindeck.launcher.ui.components.ConsoleTonalButton(
+                        onClick = { onSelectEmulator(emu) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("${emu.spec.displayName}$statusTag", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            dev.odindeck.launcher.ui.components
+                .ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+        },
     )
 }
 

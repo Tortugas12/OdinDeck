@@ -27,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
+import dev.odindeck.launcher.data.download.DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS
 import dev.odindeck.launcher.data.download.DownloadProgress
 import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadRecord
@@ -90,6 +91,8 @@ fun DownloadsHubScreen(
     onBrowseEditingFieldChange: ((String?) -> Unit)? = null,
     isActiveLayer: Boolean = true,
     onSelectedSubTabChanged: (DownloadsSubTab) -> Unit = {},
+    maxConcurrentRommDownloads: Int = DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS,
+    onMaxConcurrentRommDownloadsChange: ((Int) -> Unit)? = null,
 ) {
     val visibleTabs = remember(redumpState.isConfigured) { resolveVisibleDownloadsSubTabs(redumpState.isConfigured) }
     if (visibleTabs.size <= 1) {
@@ -107,6 +110,8 @@ fun DownloadsHubScreen(
             onRemove = onRemove,
             jellyfinDownloads = jellyfinDownloadsState.downloads,
             jellyfinCallbacks = jellyfinCallbacks,
+            maxConcurrentRommDownloads = maxConcurrentRommDownloads,
+            onMaxConcurrentRommDownloadsChange = onMaxConcurrentRommDownloadsChange,
         )
         return
     }
@@ -133,22 +138,15 @@ fun DownloadsHubScreen(
     RequestInitialFocus(focusRequester = headerFirstFocus, key = "downloads_hub:$selectedSubTab", enabled = !hasFocusableContent)
     TabSwitchHeaderFocusEffect(selectedSubTab, focusHeaderOnTabSwitch, headerFirstFocus, inputMode) { focusHeaderOnTabSwitch = false }
 
+    val deviceActiveCount = tasks.count { it.status == "DOWNLOADING" } + jellyfinDownloadsState.activeDownloadCount
+    val onSelectTab: (DownloadsSubTab) -> Unit = {
+        if (it.name != selectedSubTabName) {
+            focusHeaderOnTabSwitch = true
+            selectedSubTabName = it.name
+        }
+    }
     val subTabHeader: @Composable () -> Unit = {
-        DownloadsSubTabBar(
-            visibleTabs = visibleTabs,
-            selectedSubTab = selectedSubTab,
-            deviceActiveCount =
-                tasks.count { it.status == "DOWNLOADING" } + jellyfinDownloadsState.activeDownloadCount,
-            redumpState = redumpState,
-            headerFirstFocus = headerFirstFocus,
-            hasFocusableContent = hasFocusableContent,
-            onSelectTab = {
-                if (it.name != selectedSubTabName) {
-                    focusHeaderOnTabSwitch = true
-                    selectedSubTabName = it.name
-                }
-            },
-        )
+        DownloadsSubTabBar(visibleTabs, selectedSubTab, deviceActiveCount, redumpState, headerFirstFocus, hasFocusableContent, onSelectTab)
     }
 
     DownloadsHubActiveTabContent(
@@ -166,6 +164,8 @@ fun DownloadsHubScreen(
                 onRemove = onRemove,
                 jellyfinDownloads = jellyfinDownloadsState.downloads,
                 jellyfinCallbacks = jellyfinCallbacks,
+                maxConcurrentRommDownloads = maxConcurrentRommDownloads,
+                onMaxConcurrentRommDownloadsChange = onMaxConcurrentRommDownloadsChange,
             ),
         redumpState = redumpState,
         redumpCallbacks = redumpCallbacks,
@@ -196,6 +196,8 @@ private data class DeviceDownloadsBundle(
     val onRemove: (String) -> Unit,
     val jellyfinDownloads: List<JellyfinOfflineDownloadRecord>,
     val jellyfinCallbacks: JellyfinDownloadsCallbacks,
+    val maxConcurrentRommDownloads: Int,
+    val onMaxConcurrentRommDownloadsChange: ((Int) -> Unit)?,
 )
 
 private data class BrowseFilterUiState(
@@ -236,6 +238,8 @@ private fun DownloadsHubActiveTabContent(
                 headerContent = headerContent,
                 headerFirstFocus = headerFirstFocus,
                 contentFirstFocus = contentFirstFocus,
+                maxConcurrentRommDownloads = device.maxConcurrentRommDownloads,
+                onMaxConcurrentRommDownloadsChange = device.onMaxConcurrentRommDownloadsChange,
             )
         DownloadsSubTab.QBITTORRENT ->
             RedumpQueueTabContent(

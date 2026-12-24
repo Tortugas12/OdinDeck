@@ -119,3 +119,30 @@ fun combineDeviceDownloadTelemetry(
         speedHistoryBytesPerSec = rommTelemetry.speedHistoryBytesPerSec,
     )
 }
+
+/**
+ * When the currently focused download row transitions into [DeviceDownloadBucket.COMPLETED]
+ * and sinks to the bottom section, returns the key of the neighbor row that should receive
+ * focus so Compose's LazyColumn does not scroll the viewport down to follow the completed row.
+ */
+fun resolveFocusTransferKeyOnCompletion(
+    previousItems: List<DeviceDownloadItem>,
+    currentItems: List<DeviceDownloadItem>,
+    focusedKey: String?,
+): String? {
+    val previousIndex = focusedKey?.let { key -> previousItems.indexOfFirst { it.key == key } } ?: -1
+    val previousItem = previousItems.getOrNull(previousIndex)
+    val currentItem = focusedKey?.let { key -> currentItems.firstOrNull { it.key == key } }
+    val justCompleted =
+        previousItem != null &&
+            currentItem != null &&
+            previousItem.bucket != DeviceDownloadBucket.COMPLETED &&
+            currentItem.bucket == DeviceDownloadBucket.COMPLETED
+    if (!justCompleted) return null
+    val unfinished = currentItems.filter { it.bucket != DeviceDownloadBucket.COMPLETED }
+    return if (unfinished.isEmpty()) {
+        currentItems.firstOrNull()?.key?.takeIf { it != focusedKey }
+    } else {
+        unfinished[previousIndex.coerceIn(0, unfinished.lastIndex)].key
+    }
+}

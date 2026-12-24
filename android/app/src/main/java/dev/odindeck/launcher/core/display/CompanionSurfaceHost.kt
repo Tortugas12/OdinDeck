@@ -115,8 +115,10 @@ internal class CompanionSurfaceHost(
         activeActivityDisplayId = null
     }
 
-    fun dismissPresentationOnly() {
+    fun dismissPresentationOnly(): Boolean {
+        val wasShowing = activePresentation?.isShowing == true
         activePresentation?.dismiss()
         activePresentation = null
+        return wasShowing
     }
 }

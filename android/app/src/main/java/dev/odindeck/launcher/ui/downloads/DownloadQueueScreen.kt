@@ -19,11 +19,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
+import dev.odindeck.launcher.data.download.DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS
 import dev.odindeck.launcher.data.download.DownloadProgress
 import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadRecord
@@ -73,6 +76,8 @@ fun DownloadQueueScreen(
     headerContent: (@Composable () -> Unit)? = null,
     headerFirstFocus: FocusRequester? = null,
     contentFirstFocus: FocusRequester? = null,
+    maxConcurrentRommDownloads: Int = DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS,
+    onMaxConcurrentRommDownloadsChange: ((Int) -> Unit)? = null,
 ) {
     val unifiedItems =
         remember(tasks, liveProgress, jellyfinDownloads) {
@@ -100,6 +105,13 @@ fun DownloadQueueScreen(
         rememberDownloadUpModifiers(listState, coroutineScope, headerFirstFocus, clearCompletedFocus, hasFinishedTasks)
     val initialFocus = contentFirstFocus ?: remember { FocusRequester() }
     RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = unifiedItems.isNotEmpty())
+    val completionAnchor =
+        rememberCompletionFocusAnchor(
+            unifiedItems = unifiedItems,
+            listState = listState,
+            focusMemory = focusMemory,
+            initialFocusedKey = saved?.lastFocusedItemId,
+        )
 
     LazyColumn(
         state = listState,
@@ -119,6 +131,8 @@ fun DownloadQueueScreen(
                 },
                 clearCompletedFocus = clearCompletedFocus,
                 clearCompletedModifier = clearUpMod,
+                maxConcurrentRommDownloads = maxConcurrentRommDownloads,
+                onMaxConcurrentRommDownloadsChange = onMaxConcurrentRommDownloadsChange,
                 modifier = if (headerContent == null) Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding) else Modifier,
             )
         }
@@ -139,9 +153,16 @@ fun DownloadQueueScreen(
                     onCancel = onCancel,
                     onRemove = onRemove,
                     jellyfinCallbacks = jellyfinCallbacks,
-                    primaryFocus = if (index == targetIndex) initialFocus else null,
+                    primaryFocus =
+                        when {
+                            completionAnchor.pendingTransferKey == item.key -> completionAnchor.requester
+                            index == targetIndex -> initialFocus
+                            else -> null
+                        },
                     upModifier = if (index == 0) firstCardUpMod else Modifier,
-                    onFocused = { focusMemory.recordFocus(DOWNLOADS_SCREEN_KEY, item.key) },
+                    onFocused = {
+                        completionAnchor.onFocused(item.key)
+                    },
                 )
             }
         }
@@ -342,4 +363,61 @@ private fun rememberDownloadUpModifiers(
             scrollTo(if (hasFinishedTasks) clearCompletedFocus else headerFirstFocus)
         }
     return clearMod to firstCardMod
+}
+
+private class CompletionFocusAnchorState(
+    val requester: FocusRequester,
+    val pendingTransferKey: String?,
+    val onFocused: (String) -> Unit,
+)
+
+@Composable
+private fun rememberCompletionFocusAnchor(
+    unifiedItems: List<DeviceDownloadItem>,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    focusMemory: dev.odindeck.launcher.ui.input.FocusMemoryStore,
+    initialFocusedKey: String?,
+): CompletionFocusAnchorState {
+    val previousItemsRef = remember { mutableStateOf<List<DeviceDownloadItem>>(emptyList()) }
+    var focusedItemKey by remember { mutableStateOf(initialFocusedKey) }
+    var pendingFocusTransferKey by remember { mutableStateOf<String?>(null) }
+    var pendingScrollAnchor by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val focusTransferRequester = remember { FocusRequester() }
+    LaunchedEffect(unifiedItems) {
+        val transferKey =
+            resolveFocusTransferKeyOnCompletion(
+                previousItems = previousItemsRef.value,
+                currentItems = unifiedItems,
+                focusedKey = focusedItemKey,
+            )
+        val anchor = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        previousItemsRef.value = unifiedItems
+        if (transferKey != null) {
+            focusedItemKey = transferKey
+            focusMemory.recordFocus(DOWNLOADS_SCREEN_KEY, transferKey)
+            pendingScrollAnchor = anchor
+            pendingFocusTransferKey = transferKey
+        }
+    }
+    LaunchedEffect(pendingFocusTransferKey) {
+        val key = pendingFocusTransferKey ?: return@LaunchedEffect
+        val anchor = pendingScrollAnchor
+        withFrameNanos { }
+        if (anchor != null && !listState.isScrollInProgress) {
+            listState.scrollToItem(anchor.first, anchor.second)
+        }
+        runCatching { focusTransferRequester.requestFocus() }
+        if (pendingFocusTransferKey == key) {
+            pendingFocusTransferKey = null
+            pendingScrollAnchor = null
+        }
+    }
+    return CompletionFocusAnchorState(
+        requester = focusTransferRequester,
+        pendingTransferKey = pendingFocusTransferKey,
+        onFocused = { key ->
+            focusedItemKey = key
+            focusMemory.recordFocus(DOWNLOADS_SCREEN_KEY, key)
+        },
+    )
 }

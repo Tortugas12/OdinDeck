@@ -2,10 +2,12 @@ package dev.odindeck.launcher.ui.companion
 
 import android.app.Presentation
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
 import android.view.KeyEvent
+import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -119,6 +121,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         )
         window.decorView.isFocusable = true
         window.decorView.isFocusableInTouchMode = true
+        applyCleanCompanionWindowAttributes(window)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
         displayOrchestrator.onCompanionActivityAttached(currentDisplayId())
@@ -188,9 +191,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyCleanCompanionWindowAttributes(window)
         applyImmersiveFullscreen(window)
         mediaController.refreshSessions()
-        companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = currentDisplayId())
+        companionAppLauncher.clearActiveCompanionAppIfSettled(onlyIfOnDisplayId = currentDisplayId())
     }
 
     override fun onDestroy() {
@@ -212,6 +216,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            applyCleanCompanionWindowAttributes(window)
             applyImmersiveFullscreen(window)
         }
     }
@@ -240,6 +245,7 @@ class SecondaryDisplayPresentation(
         super.onCreate(savedInstanceState)
         savedStateRegistryController.performRestore(savedInstanceState)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        window?.let { applyCleanCompanionWindowAttributes(it) }
         window?.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
@@ -282,6 +288,7 @@ class SecondaryDisplayPresentation(
     override fun onStart() {
         super.onStart()
         if (!isDestroyed) {
+            window?.let { applyCleanCompanionWindowAttributes(it) }
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
@@ -314,6 +321,31 @@ class SecondaryDisplayPresentation(
     }
 }
 
+internal data class CompanionWindowAppearance(
+    val clearDimBehindFlag: Boolean = true,
+    val dimAmount: Float = 0f,
+    val screenBrightness: Float = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+    val colorMode: Int = ActivityInfo.COLOR_MODE_DEFAULT,
+    val decorAlpha: Float = 1f,
+)
+
+internal fun resolveCleanCompanionWindowAppearance(): CompanionWindowAppearance = CompanionWindowAppearance()
+
+internal fun applyCleanCompanionWindowAttributes(window: Window) {
+    val appearance = resolveCleanCompanionWindowAppearance()
+    if (appearance.clearDimBehindFlag) {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+    }
+    val params = window.attributes
+    params.dimAmount = appearance.dimAmount
+    params.screenBrightness = appearance.screenBrightness
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        params.colorMode = appearance.colorMode
+    }
+    window.attributes = params
+    window.decorView.alpha = appearance.decorAlpha
+}
+
 internal fun shouldFinishCompanionHost(
     isActivityHost: Boolean,
     state: CompanionDisplayState,
@@ -328,6 +360,11 @@ internal fun shouldFinishCompanionHost(
             state.mode == CompanionMode.YIELDED ||
             (state.mode == CompanionMode.IN_GAME && state.activeCompanionDisplayId != null)
     }
+
+internal fun resolveCompanionContentAlpha(
+    mode: CompanionMode,
+    isDimmed: Boolean,
+): Float = if (isDimmed && (mode == CompanionMode.BROWSING || mode == CompanionMode.IN_GAME)) 0.45f else 1f
 
 internal fun resolveCompanionTelemetryIntervalMs(
     mode: CompanionMode,
@@ -495,13 +532,12 @@ internal fun CompanionRootScreen(
     onDismissAppDrawer: () -> Unit = {},
     onLaunchCompanionApp: (String) -> Unit = {},
 ) {
-    val contentAlpha = if (state.isDimmed) 0.45f else 1f
+    val contentAlpha = resolveCompanionContentAlpha(state.mode, state.isDimmed)
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .alpha(contentAlpha)
                 .focusProperties {
                     canFocus = false
                     onEnter = { cancelFocusChange() }
@@ -514,30 +550,34 @@ internal fun CompanionRootScreen(
             CompanionMode.BROWSING -> {
                 val focusedGame = focusedGameFlow?.collectAsStateWithLifecycle()?.value
                 val focusedMedia = focusedMediaFlow?.collectAsStateWithLifecycle()?.value
-                CompanionBrowsingHost(
-                    state = state,
-                    focusedGame = focusedGame,
-                    focusedMedia = focusedMedia,
-                    onCommand = onCommand,
-                    onOpenAppDrawer = onOpenAppDrawer,
-                    mediaSnapshot = mediaSnapshot,
-                    mediaController = mediaController,
-                    installedApps = installedApps,
-                )
+                Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
+                    CompanionBrowsingHost(
+                        state = state,
+                        focusedGame = focusedGame,
+                        focusedMedia = focusedMedia,
+                        onCommand = onCommand,
+                        onOpenAppDrawer = onOpenAppDrawer,
+                        mediaSnapshot = mediaSnapshot,
+                        mediaController = mediaController,
+                        installedApps = installedApps,
+                    )
+                }
             }
             CompanionMode.IN_GAME ->
-                CompanionInGameDeck(
-                    state = state,
-                    telemetry = telemetry,
-                    retroArchStatus = retroArchStatus,
-                    achievements = achievements,
-                    onPageChanged = onPageChanged,
-                    onCommand = onCommand,
-                    onOpenAppDrawer = onOpenAppDrawer,
-                    mediaSnapshot = mediaSnapshot,
-                    mediaController = mediaController,
-                    installedApps = installedApps,
-                )
+                Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
+                    CompanionInGameDeck(
+                        state = state,
+                        telemetry = telemetry,
+                        retroArchStatus = retroArchStatus,
+                        achievements = achievements,
+                        onPageChanged = onPageChanged,
+                        onCommand = onCommand,
+                        onOpenAppDrawer = onOpenAppDrawer,
+                        mediaSnapshot = mediaSnapshot,
+                        mediaController = mediaController,
+                        installedApps = installedApps,
+                    )
+                }
         }
         CompanionAppDrawerSheet(
             isOpen = isAppDrawerOpen,
