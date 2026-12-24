@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -398,11 +399,19 @@ private fun OdinDeckShell(
         ) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             val (safeZoneHorizDp, safeZoneVertDp) = rememberShellSafeZonePaddingDp(deps)
+            val ultraWideMaxDp = rememberUltraWideMaxWidthDp()
+            val widthBoundModifier =
+                if (ultraWideMaxDp != null) {
+                    Modifier.align(androidx.compose.ui.Alignment.Center).widthIn(max = ultraWideMaxDp.dp)
+                } else {
+                    Modifier
+                }
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
             Column(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .then(widthBoundModifier)
                         .displayCutoutPadding()
                         .padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
                         .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged),
@@ -435,6 +444,7 @@ private fun OdinDeckShell(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .then(widthBoundModifier)
                         .displayCutoutPadding()
                         .padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
                         .blockFocusEntry(activePlaybackPlan != null),
@@ -472,6 +482,16 @@ private fun rememberShellSafeZonePaddingDp(deps: HostDeps): Pair<Int, Int> {
     return dev.odindeck.launcher.ui.components.resolveDisplaySafeZonePaddingDp(
         couchModeActive = displayState.first,
         isXr2dActive = isXr2dActive,
+    )
+}
+
+@Composable
+private fun rememberUltraWideMaxWidthDp(): Int? {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return dev.odindeck.launcher.ui.components.resolveUltraWideMaxWidthDp(
+        screenWidthDp = config.screenWidthDp,
+        screenHeightDp = config.screenHeightDp,
+        isSbsActive = LocalSbsStereoActive.current,
     )
 }
 

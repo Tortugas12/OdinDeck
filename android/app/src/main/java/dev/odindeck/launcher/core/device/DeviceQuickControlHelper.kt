@@ -74,6 +74,7 @@ data class DeviceQuickControlState(
     val rotationMode: SystemRotationMode = SystemRotationMode.AUTO,
     val tailscaleInstalled: Boolean = false,
     val vpnActive: Boolean = false,
+    val castActive: Boolean = false,
 )
 
 object DeviceQuickControlHelper {
@@ -93,8 +94,18 @@ object DeviceQuickControlHelper {
             rotationMode = readRotationMode(context),
             tailscaleInstalled = isTailscaleAppInstalled(context),
             vpnActive = isAnyVpnActive(context),
+            castActive = isCastRouteActive(context),
         )
     }
+
+    @Suppress("DEPRECATION")
+    private fun isCastRouteActive(context: Context): Boolean =
+        runCatching {
+            val router = context.getSystemService(Context.MEDIA_ROUTER_SERVICE) as? android.media.MediaRouter
+            val route = router?.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_VIDEO)
+            val presentation = route?.presentationDisplay
+            presentation != null && presentation.displayId != android.view.Display.DEFAULT_DISPLAY
+        }.getOrDefault(false)
 
     fun setBrightness(
         context: Context,

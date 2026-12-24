@@ -89,7 +89,7 @@ class DisplayOrchestrator
         private var hostActivityRef: WeakReference<Activity>? = null
         internal val activeHostActivity: Activity?
             get() = hostActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
-        private var lastKnownDisplayShapes: Map<Int, Pair<Int, Int>> = emptyMap()
+        private var lastKnownDisplayShapes: Map<Int, DisplayShapeFingerprint> = emptyMap()
         private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
 
         @Volatile
@@ -111,7 +111,7 @@ class DisplayOrchestrator
                     val currentShapes =
                         dm.displays.associate { display ->
                             val desc = toDescriptor(display)
-                            desc.displayId to (desc.widthPx to desc.heightPx)
+                            desc.displayId to DisplayShapeFingerprint(desc.widthPx, desc.heightPx, desc.flags, desc.name)
                         }
                     if (currentShapes != lastKnownDisplayShapes) {
                         refreshDisplays()
@@ -216,7 +216,8 @@ class DisplayOrchestrator
             val dm = displayManager ?: return
             val wirelessCastDisplayId = resolveActiveWirelessPresentationDisplayId(context)
             val descriptors = dm.displays.map { toDescriptor(it, wirelessCastDisplayId) }
-            lastKnownDisplayShapes = descriptors.associate { it.displayId to (it.widthPx to it.heightPx) }
+            lastKnownDisplayShapes =
+                descriptors.associate { it.displayId to DisplayShapeFingerprint(it.widthPx, it.heightPx, it.flags, it.name) }
             val inventory =
                 DisplayClassifier.buildInventory(
                     descriptors = descriptors,
@@ -596,3 +597,10 @@ private fun attachCompanionDisplay(
         hostActivity = hostActivity,
     )
 }
+
+private data class DisplayShapeFingerprint(
+    val widthPx: Int,
+    val heightPx: Int,
+    val flags: Int,
+    val name: String,
+)

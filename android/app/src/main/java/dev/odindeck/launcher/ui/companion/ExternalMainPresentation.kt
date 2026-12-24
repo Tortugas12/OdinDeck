@@ -54,6 +54,10 @@ class ExternalMainPresentation(
         savedStateRegistryController.performRestore(savedInstanceState)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         applyImmersiveFullscreen()
+        window?.let {
+            dev.odindeck.launcher.ui.input
+                .installImmersiveInsetsGuard(it)
+        }
         val view =
             ComposeView(context).apply {
                 isFocusable = true

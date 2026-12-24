@@ -168,8 +168,15 @@ fun AppDrawerContent(
                     )
                 }
             }
+            val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+            val confirmGlyph =
+                dev.odindeck.launcher.ui.components
+                    .resolveHintButtonLabel("CONFIRM", swapNintendo)
+            val backGlyph =
+                dev.odindeck.launcher.ui.components
+                    .resolveHintButtonLabel("BACK", swapNintendo)
             Text(
-                text = "A Launch · X Options · L3 / B Close",
+                text = "$confirmGlyph Launch · X Options · L3 / $backGlyph Close",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

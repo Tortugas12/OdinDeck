@@ -266,7 +266,7 @@ internal fun applyDisconnectedCompanionState(
         current
             .copy(
                 mode = CompanionMode.DISCONNECTED,
-                isDimmed = false,
+                isDimmed = if (inventory.selectedExternal != null) current.isDimmed else false,
                 detectedDisplays = inventory.displays,
                 activeCompanionDisplayId = null,
                 oledShiftEnabled = prefs.dualScreenOledShift,

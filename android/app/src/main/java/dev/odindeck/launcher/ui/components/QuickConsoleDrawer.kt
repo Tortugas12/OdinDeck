@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -137,9 +137,10 @@ fun BoxScope.QuickConsoleDrawer(
         modifier =
             modifier
                 .align(Alignment.CenterEnd)
-                .padding(top = 12.dp, bottom = 12.dp, end = endPadding)
+                .padding(top = 12.dp, bottom = 12.dp, start = 16.dp, end = endPadding)
                 .fillMaxHeight()
-                .width(340.dp),
+                .fillMaxWidth(0.88f)
+                .widthIn(max = 340.dp),
     ) {
         val firstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current

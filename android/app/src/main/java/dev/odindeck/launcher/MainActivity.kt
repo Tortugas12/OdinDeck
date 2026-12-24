@@ -589,6 +589,9 @@ class MainActivity : ComponentActivity() {
         emitMediaPlayerFallbackKeyIfNeeded(event, decision)
         return when (decision) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    focusRecoveryEvents.tryEmit(Unit)
+                }
                 val remapped = KeyDispatchHelper.buildRemappedDpadCenterEvent(event)
                 if (!companionRuntime.orchestrator.dispatchExternalMainKeyEvent(remapped)) {
                     super.dispatchKeyEvent(remapped)

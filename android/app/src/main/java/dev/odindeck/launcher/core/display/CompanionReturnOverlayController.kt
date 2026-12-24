@@ -244,7 +244,8 @@ class CompanionReturnOverlayController
                         val deltaY = event.rawY - startRawY
                         if (abs(deltaY) > DRAG_SLOP_PX) dragged = true
                         if (dragged) {
-                            params.y = startY + deltaY.toInt()
+                            val maxOffsetY = ((v.resources.displayMetrics.heightPixels / 2) - v.height).coerceAtLeast(0)
+                            params.y = (startY + deltaY.toInt()).coerceIn(-maxOffsetY, maxOffsetY)
                             runCatchingCancellable { wm.updateViewLayout(v.parent as View, params) }
                                 .onFailure { err -> Log.w(TAG, "updateViewLayout failed", err) }
                         }

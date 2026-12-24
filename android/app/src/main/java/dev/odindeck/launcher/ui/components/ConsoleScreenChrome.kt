@@ -87,6 +87,15 @@ internal fun resolveDisplaySafeZonePaddingDp(
         else -> 0 to 0
     }
 
+internal fun resolveUltraWideMaxWidthDp(
+    screenWidthDp: Int,
+    screenHeightDp: Int,
+    isSbsActive: Boolean,
+): Int? {
+    if (isSbsActive || screenHeightDp <= 0) return null
+    return if (screenWidthDp.toFloat() / screenHeightDp.toFloat() > 2.4f) 1360 else null
+}
+
 internal fun resolveEffectiveGridColumns(
     gridColumns: Int,
     isSystemsScreen: Boolean = false,

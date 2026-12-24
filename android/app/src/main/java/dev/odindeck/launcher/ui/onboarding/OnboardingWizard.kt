@@ -152,8 +152,15 @@ fun OnboardingWizard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+                        val confirmGlyph =
+                            dev.odindeck.launcher.ui.components
+                                .resolveHintButtonLabel("CONFIRM", swapNintendo)
+                        val backGlyph =
+                            dev.odindeck.launcher.ui.components
+                                .resolveHintButtonLabel("BACK", swapNintendo)
                         Text(
-                            text = stringResource(R.string.onboarding_controller_hint),
+                            text = "D-pad to move · $confirmGlyph to select · $backGlyph to skip",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

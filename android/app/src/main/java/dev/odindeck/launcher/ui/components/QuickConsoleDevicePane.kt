@@ -241,7 +241,7 @@ private fun QuickToggleGridItem(
                 modifier,
             )
         QuickToggleId.CAST ->
-            QuickTileButton(Icons.Rounded.Cast, "Cast", false, actions.onOpenCast, modifier)
+            QuickTileButton(Icons.Rounded.Cast, "Cast", deviceState.castActive, actions.onOpenCast, modifier)
         QuickToggleId.DND ->
             QuickTileButton(Icons.Rounded.DoNotDisturbOn, "DND", deviceState.dndEnabled, actions.onToggleDnd, modifier)
         QuickToggleId.AYN_PERF ->

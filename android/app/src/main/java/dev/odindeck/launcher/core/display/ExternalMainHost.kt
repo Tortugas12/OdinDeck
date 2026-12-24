@@ -339,6 +339,13 @@ internal class ExternalMainHost(
         runCatchingCancellable { activePresentation?.dismiss() }
             .onFailure { err -> Log.w(TAG_DISPLAY, "dismiss all presentation failed", err) }
         activePresentation = null
+        activeActivityRef
+            ?.get()
+            ?.takeIf { !it.isFinishing && !it.isDestroyed }
+            ?.let { activity ->
+                runCatchingCancellable { activity.finishAndRemoveTask() }
+                    .onFailure { err -> Log.w(TAG_DISPLAY, "finishAndRemoveTask in stop() failed", err) }
+            }
         activeActivityDisplayId = null
         activeActivityRef = null
         sessionBus.updateState {

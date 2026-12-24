@@ -235,8 +235,15 @@ private fun SeekBarTrackColumn(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (isGrabbed) {
+            val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+            val confirmGlyph =
+                dev.odindeck.launcher.ui.components
+                    .resolveHintButtonLabel("CONFIRM", swapNintendo)
+            val backGlyph =
+                dev.odindeck.launcher.ui.components
+                    .resolveHintButtonLabel("BACK", swapNintendo)
             Text(
-                text = "Scrubbing — ◄/► Seek · A Jump · B Cancel",
+                text = "Scrubbing — ◄/► Seek · $confirmGlyph Jump · $backGlyph Cancel",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,

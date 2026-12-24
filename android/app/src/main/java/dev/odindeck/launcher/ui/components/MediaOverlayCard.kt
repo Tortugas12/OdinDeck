@@ -828,8 +828,11 @@ private fun MediaFooterRow(
             Text("Open $activeLabel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
+        val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+        val confirmGlyph = resolveHintButtonLabel("CONFIRM", swapNintendo)
+        val backGlyph = resolveHintButtonLabel("BACK", swapNintendo)
         Text(
-            text = "L1/R1 Track · A Play/Pause · R3/B Close",
+            text = "L1/R1 Track · $confirmGlyph Play/Pause · R3/$backGlyph Close",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +80,8 @@ fun StatsDashboardScreen(
     onOpenSystem: (String) -> Unit = {},
 ) {
     val primaryFocus = remember { FocusRequester() }
-    if (snapshot.nextAchievementTarget != null) {
+    val hasInitialFocusTarget = snapshot.nextAchievementTarget != null || snapshot.systemPlaytime.isNotEmpty()
+    if (hasInitialFocusTarget) {
         RequestInitialFocus(focusRequester = primaryFocus, key = "stats_dashboard")
     }
 
@@ -138,10 +140,17 @@ fun StatsDashboardScreen(
                         fontWeight = FontWeight.Bold,
                     )
                 }
+                val firstPlaytimeSlug = snapshot.systemPlaytime.firstOrNull()?.canonicalSlug
                 items(snapshot.systemPlaytime, key = { it.canonicalSlug }, contentType = { "stat_row" }) { entry ->
                     SystemPlaytimeBarRow(
                         entry = entry,
                         maxSeconds = maxPlaytime,
+                        focusRequester =
+                            if (snapshot.nextAchievementTarget == null && entry.canonicalSlug == firstPlaytimeSlug) {
+                                primaryFocus
+                            } else {
+                                null
+                            },
                         onClick = { onOpenSystem(entry.canonicalSlug) },
                     )
                 }
@@ -301,6 +310,7 @@ private fun SystemPlaytimeBarRow(
     entry: SystemPlaytimeEntry,
     maxSeconds: Long,
     onClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -311,6 +321,7 @@ private fun SystemPlaytimeBarRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
                 .consoleFocusRing(
                     isFocused = focused,
                     cornerRadius = 12.dp,

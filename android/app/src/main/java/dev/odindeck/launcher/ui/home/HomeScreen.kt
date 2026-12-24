@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -335,12 +336,16 @@ private fun HomeHeroOverviewRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                spotlightBanner(Modifier.fillMaxWidth().height(162.dp))
-                overviewPanel(Modifier.fillMaxWidth().height(156.dp))
+                spotlightBanner(Modifier.fillMaxWidth().heightIn(min = 162.dp))
+                overviewPanel(Modifier.fillMaxWidth().heightIn(min = 156.dp))
             }
         } else {
             Row(
-                modifier = Modifier.fillMaxWidth().height(162.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .heightIn(min = 162.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 spotlightBanner(Modifier.weight(0.56f).fillMaxHeight())
