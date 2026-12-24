@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -117,6 +119,8 @@ internal fun GlobalSearchOverlay(
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
+                    .displayCutoutPadding()
+                    .imePadding()
                     .padding(top = 42.dp, start = 24.dp, end = 24.dp, bottom = 48.dp)
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()

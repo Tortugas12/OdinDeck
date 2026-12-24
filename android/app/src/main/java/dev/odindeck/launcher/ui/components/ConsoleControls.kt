@@ -129,6 +129,7 @@ fun ConsoleTonalButton(
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -139,6 +140,7 @@ fun ConsoleTonalButton(
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
+        contentPadding = contentPadding,
         border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         interactionSource = interactionSource,
         modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },
@@ -153,6 +155,7 @@ fun ConsoleOutlinedButton(
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -163,6 +166,7 @@ fun ConsoleOutlinedButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
+        contentPadding = contentPadding,
         border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else ButtonDefaults.outlinedButtonBorder(enabled),
         interactionSource = interactionSource,
         modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },

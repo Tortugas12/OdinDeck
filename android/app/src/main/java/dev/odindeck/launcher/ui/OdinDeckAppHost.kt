@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -354,7 +355,13 @@ private fun OdinDeckShell(
         ) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
-            Column(modifier = Modifier.fillMaxSize().mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .displayCutoutPadding()
+                        .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged),
+            ) {
                 if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                     ShellHudBar(navState, state, deps, cb, spatial3dActive)
                 }
@@ -402,7 +409,13 @@ private fun OdinDeckShell(
                     onGamepadAction = cb.onGamepadAction,
                 )
             }
-            Box(modifier = Modifier.fillMaxSize().blockFocusEntry(activePlaybackPlan != null)) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .displayCutoutPadding()
+                        .blockFocusEntry(activePlaybackPlan != null),
+            ) {
                 ShellOverlays(
                     state = state,
                     prefs = prefs,

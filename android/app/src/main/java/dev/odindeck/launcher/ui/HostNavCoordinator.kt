@@ -269,8 +269,22 @@ internal object HostNavCoordinator {
         onMediaNextTrack: () -> Unit = {},
         onOpenGameDetails: (GameItem) -> Unit = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
         onOpenMediaDetails: (UnifiedMediaItem) -> Unit = {},
+        onSkipOnboarding: () -> Unit = {},
     ) {
-        if (navState.showOnboarding || modalState.hasActiveMediaPlayer) return
+        if (modalState.hasActiveMediaPlayer) return
+        if (navState.showOnboarding) {
+            val isBackAction =
+                action == GamepadAction.BACK ||
+                    (action == GamepadAction.RECENTER_XR_ANCHOR && modalState.hasAnyOpen)
+            if (isBackAction) {
+                if (modalState.hasAnyOpen) {
+                    onBack()
+                } else {
+                    onSkipOnboarding()
+                }
+            }
+            return
+        }
         when (action) {
             GamepadAction.GO_HOME -> {
                 onConfirmFeedback()

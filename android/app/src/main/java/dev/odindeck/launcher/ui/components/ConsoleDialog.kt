@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -186,6 +188,9 @@ private fun Frosted2dAlertDialog(
             contentPadding = PaddingValues(24.dp),
             modifier =
                 Modifier
+                    .displayCutoutPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
                     .widthIn(min = 280.dp, max = 560.dp)
                     .then(modifier)
                     .focusProperties {
@@ -253,6 +258,8 @@ private fun InTreeSbsAlertDialog(
         Surface(
             modifier =
                 Modifier
+                    .displayCutoutPadding()
+                    .imePadding()
                     .padding(horizontal = 24.dp, vertical = 20.dp)
                     .sbsDepthPlane(SbsDepthPlane.OVERLAY)
                     .widthIn(min = 280.dp, max = 560.dp)
@@ -301,9 +308,11 @@ private fun ConsoleDialogContent(
             }
         }
         if (text != null) {
-            CompositionLocalProvider(LocalContentColor provides textContentColor) {
-                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                    text()
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                CompositionLocalProvider(LocalContentColor provides textContentColor) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                        text()
+                    }
                 }
             }
         }

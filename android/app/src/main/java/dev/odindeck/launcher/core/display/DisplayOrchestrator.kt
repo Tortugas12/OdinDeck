@@ -214,7 +214,8 @@ class DisplayOrchestrator
 
         fun refreshDisplays(bypassDisconnectGrace: Boolean = false) {
             val dm = displayManager ?: return
-            val descriptors = dm.displays.map(::toDescriptor)
+            val wirelessCastDisplayId = resolveActiveWirelessPresentationDisplayId(context)
+            val descriptors = dm.displays.map { toDescriptor(it, wirelessCastDisplayId) }
             lastKnownDisplayShapes = descriptors.associate { it.displayId to (it.widthPx to it.heightPx) }
             val inventory =
                 DisplayClassifier.buildInventory(

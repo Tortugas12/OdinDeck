@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -531,13 +532,20 @@ internal fun CompanionPowerPills(
     isDimmed: Boolean,
     onCommand: (CompanionCommand) -> Unit,
 ) {
+    val pillPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ConsoleTonalButton(onClick = { onCommand(CompanionCommand.ToggleDim) }) {
+        ConsoleTonalButton(
+            onClick = { onCommand(CompanionCommand.ToggleDim) },
+            contentPadding = pillPadding,
+        ) {
             Icon(Icons.Rounded.Brightness6, contentDescription = "Dim", modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
             Text(if (isDimmed) "Bright" else "Dim", maxLines = 1, softWrap = false)
         }
-        ConsoleOutlinedButton(onClick = { onCommand(CompanionCommand.ToggleBlackout) }) {
+        ConsoleOutlinedButton(
+            onClick = { onCommand(CompanionCommand.ToggleBlackout) },
+            contentPadding = pillPadding,
+        ) {
             Icon(Icons.Rounded.Brightness3, contentDescription = "Blackout", modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
             Text("Off", maxLines = 1, softWrap = false)

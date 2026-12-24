@@ -8,6 +8,7 @@ enum class DisplayRole {
     BUILTIN_COMPANION,
     EXTERNAL_DISPLAY,
     VIRTUAL_OVERLAY,
+    WIRELESS_CAST,
 }
 
 data class DisplayDescriptor(
@@ -19,6 +20,7 @@ data class DisplayDescriptor(
     val flags: Int,
     val isInternalSink: Boolean?,
     val isDirectExternalSink: Boolean?,
+    val isWirelessCastPresentation: Boolean = false,
 )
 
 data class ClassifiedDisplay(
@@ -43,7 +45,8 @@ object DisplayClassifier {
 
     private const val MIN_SIMULATED_EXTERNAL_WIDTH_PX = 1280
     private val SIMULATED_OVERLAY_NAME_REGEX = Regex("^Overlay #\\d+$", RegexOption.IGNORE_CASE)
-    private val VIRTUAL_NAME_TOKENS = listOf("virtual", "overlay", "scrcpy", "mirror", "cast")
+    private val VIRTUAL_NAME_TOKENS =
+        listOf("virtual", "overlay", "scrcpy", "mirror", "cast", "miracast", "wfd", "wireless display")
     private val EXTERNAL_NAME_TOKENS = listOf("hdmi", "displayport", "viture", "beast", "external")
     private val EXTERNAL_WORD_TOKENS = setOf("dp", "tv", "monitor", "dock")
     private val BUILTIN_COMPANION_NAME_TOKENS =
@@ -62,15 +65,20 @@ object DisplayClassifier {
         lowerName: String,
         isThorDevice: Boolean,
     ): Boolean {
-        if (!isThorDevice) return false
         if (descriptor.isDirectExternalSink == true) return false
         if (hasExternalNameToken(lowerName)) return false
-        val isThorInternalSize =
-            descriptor.widthPx in 1000..1400 &&
-                descriptor.heightPx in 900..1400
-        if (isThorInternalSize) return true
         val hasBuiltInCompanionName = BUILTIN_COMPANION_NAME_TOKENS.any { token -> lowerName.contains(token) }
-        return hasBuiltInCompanionName && descriptor.widthPx < MIN_EXTERNAL_STANDARD_WIDTH_PX
+        if (hasBuiltInCompanionName && descriptor.widthPx < MIN_EXTERNAL_STANDARD_WIDTH_PX) {
+            return true
+        }
+        if (isThorDevice) {
+            val isThorInternalSize =
+                descriptor.widthPx in 1000..1400 &&
+                    descriptor.heightPx in 900..1400
+            if (isThorInternalSize) return true
+        }
+        return descriptor.isInternalSink == true &&
+            descriptor.widthPx in 1 until MIN_EXTERNAL_STANDARD_WIDTH_PX
     }
 
     private fun isDebugSimulatedExternalOverlay(
@@ -95,6 +103,7 @@ object DisplayClassifier {
             descriptor.displayId == 0 -> DisplayRole.MAIN
             isDebugSimulatedExternalOverlay(descriptor, isPrivateFlag, allowDebugSimulatedOverlays) ->
                 DisplayRole.EXTERNAL_DISPLAY
+            descriptor.isWirelessCastPresentation -> DisplayRole.WIRELESS_CAST
             isPrivateFlag || VIRTUAL_NAME_TOKENS.any { token -> lowerName.contains(token) } ->
                 DisplayRole.VIRTUAL_OVERLAY
             descriptor.isDirectExternalSink == true || hasExternalNameToken(lowerName) ->

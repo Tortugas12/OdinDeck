@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -538,6 +539,7 @@ internal fun CompanionRootScreen(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .displayCutoutPadding()
                 .focusProperties {
                     canFocus = false
                     onEnter = { cancelFocusChange() }

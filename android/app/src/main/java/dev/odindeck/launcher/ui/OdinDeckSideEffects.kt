@@ -234,6 +234,16 @@ private fun rememberGamepadActionDispatcher(
                         applyNav(ConsoleNavReducer.selectTab(cur.shellState.navState, ConsoleTab.MEDIA))
                     }
                 },
+                onSkipOnboarding = {
+                    deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
+                    applyNav(
+                        ConsoleNavReducer.finishOnboarding(
+                            cur.shellState.navState,
+                            cur.prefs.defaultStartupTab,
+                            tabs,
+                        ),
+                    )
+                },
             )
         }
     }

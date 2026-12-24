@@ -557,6 +557,14 @@ class MainActivity : ComponentActivity() {
             }
             return true
         }
+        if (snapshot.isExternalMainActivityShowing) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
+            }
+            if (companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)) {
+                return true
+            }
+        }
         if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
             return true
@@ -599,6 +607,14 @@ class MainActivity : ComponentActivity() {
         if (snapshot.isInGameOnExternalDisplay) {
             if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
                 maybeRefocusExternalDisplay()
+                return true
+            }
+        }
+        if (snapshot.isExternalMainActivityShowing) {
+            if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                maybeRefocusExternalDisplay()
+            }
+            if (companionRuntime.orchestrator.dispatchExternalMainMotionEvent(ev)) {
                 return true
             }
         }

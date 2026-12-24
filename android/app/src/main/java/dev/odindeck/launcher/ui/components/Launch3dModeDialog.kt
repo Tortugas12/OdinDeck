@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -41,15 +42,18 @@ fun Launch3dModeDialog(
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester(game.id)
+    val isCompactWidth = LocalConfiguration.current.screenWidthDp < COMPACT_PORTRAIT_BREAKPOINT_DP
     var rememberChoice by remember(game.id) { mutableStateOf(false) }
+    val widthModifier =
+        if (isCompactWidth) {
+            Modifier.fillMaxWidth(0.92f).widthIn(max = 520.dp)
+        } else {
+            Modifier.fillMaxWidth(0.62f).widthIn(min = 420.dp, max = 520.dp)
+        }
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier =
-            Modifier
-                .fillMaxWidth(0.62f)
-                .widthIn(min = 420.dp, max = 520.dp)
-                .consoleDialogKeys(swapNintendo, onDismiss),
+        modifier = widthModifier.consoleDialogKeys(swapNintendo, onDismiss),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
