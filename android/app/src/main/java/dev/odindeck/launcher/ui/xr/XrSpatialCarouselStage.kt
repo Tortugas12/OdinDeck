@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -37,19 +39,39 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import dev.odindeck.launcher.ui.input.LocalExternalPresentationHost
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val CarouselCardSize = 248.dp
 private val CarouselCardSpacing = 296.dp
+
+internal fun computeCarouselEdgeFadeAlpha(
+    cardCenterOffsetPx: Float,
+    cardHalfWidthPx: Float,
+    viewportHalfWidthPx: Float,
+    safeMarginPx: Float,
+): Float {
+    if (viewportHalfWidthPx <= 0f) return 1f
+    val safeLimit = (viewportHalfWidthPx - safeMarginPx.coerceAtLeast(0f)).coerceAtLeast(1f)
+    val absCenter = abs(cardCenterOffsetPx)
+    val outerEdge = absCenter + cardHalfWidthPx.coerceAtLeast(0f)
+    if (outerEdge <= safeLimit) return 1f
+    if (absCenter >= safeLimit) return 0f
+    val fadeSpan = cardHalfWidthPx.coerceAtLeast(1f)
+    return ((safeLimit - absCenter) / fadeSpan).coerceIn(0f, 1f)
+}
 
 @Composable
 fun XrSpatialCarouselStage(
@@ -60,12 +82,19 @@ fun XrSpatialCarouselStage(
 ) {
     val focusRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val inputModeManager = LocalInputModeManager.current
+    val windowInfo = LocalWindowInfo.current
+    val isExternalPresentation = LocalExternalPresentationHost.current
+    val effectiveWindowFocused = windowInfo.isWindowFocused || isExternalPresentation
     val focusRequester = remember { FocusRequester() }
     val safeIndex = state.focusedIndex.coerceIn(0, (state.items.size - 1).coerceAtLeast(0))
     val focusedItem = state.items.getOrNull(safeIndex)
-    LaunchedEffect(isActiveLayer, focusRestoreEpoch) {
-        if (isActiveLayer) {
-            acquireFocusWithRetry(focusRequester, inputModeManager)
+    LaunchedEffect(isActiveLayer, focusRestoreEpoch, effectiveWindowFocused) {
+        if (isActiveLayer && effectiveWindowFocused) {
+            acquireFocusWithRetry(
+                focusRequester = focusRequester,
+                inputModeManager = inputModeManager,
+                isWindowFocused = { windowInfo.isWindowFocused || isExternalPresentation },
+            )
         }
     }
 
@@ -73,9 +102,9 @@ fun XrSpatialCarouselStage(
         modifier =
             modifier
                 .fillMaxSize()
+                .onPreviewKeyEvent { handleCarouselKey(it, state, safeIndex, focusedItem, actions) }
                 .focusRequester(focusRequester)
-                .focusable()
-                .onPreviewKeyEvent { handleCarouselKey(it, state, safeIndex, focusedItem, actions) },
+                .focusable(),
     ) {
         SpatialBackdropAura(heroUrl = state.heroUrl)
         if (state.homeCategory != null) {
@@ -104,7 +133,6 @@ private fun CarouselCardDeck(
     actions: XrSpatialCarouselActions,
 ) {
     val density = LocalDensity.current
-    val spacingPx = with(density) { CarouselCardSpacing.toPx() }
     val cameraDist = 12f * density.density
     val visibleStart = (focusedIndex - 3).coerceAtLeast(0)
     val visibleEnd = (focusedIndex + 3).coerceAtMost(items.lastIndex)
@@ -114,11 +142,31 @@ private fun CarouselCardDeck(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
+            contentAlignment = Alignment.Center,
+        ) {
+            val cardSize = if (maxWidth < 760.dp) 204.dp else CarouselCardSize
+            val spacingDp = if (maxWidth < 760.dp) 224.dp else CarouselCardSpacing
+            val spacingPx = with(density) { spacingDp.toPx() }
+            val viewportHalfWidthPx = with(density) { (maxWidth / 2f).toPx() }
+            val cardHalfWidthPx = with(density) { (cardSize / 2f).toPx() }
+            val safeMarginPx = with(density) { 24.dp.toPx() }
             for (index in visibleStart..visibleEnd) {
                 val item = items[index]
-                CarouselCard(item, index - focusedIndex, index == focusedIndex, spacingPx, cameraDist) {
-                    if (index == focusedIndex) actions.onSelectItem(item) else actions.onFocusIndexChanged(index)
+                val offset = index - focusedIndex
+                val isFocused = index == focusedIndex
+                val pose = computeCarouselCardPose(offset = offset, isFocused = isFocused)
+                val edgeFadeAlpha =
+                    computeCarouselEdgeFadeAlpha(
+                        cardCenterOffsetPx = offset * spacingPx,
+                        cardHalfWidthPx = cardHalfWidthPx * pose.scale,
+                        viewportHalfWidthPx = viewportHalfWidthPx,
+                        safeMarginPx = safeMarginPx,
+                    )
+                if (edgeFadeAlpha <= 0.01f && offset != 0) continue
+                CarouselCard(item, offset, isFocused, cardSize, spacingPx, cameraDist, edgeFadeAlpha) {
+                    if (isFocused) actions.onSelectItem(item) else actions.onFocusIndexChanged(index)
                 }
             }
         }
@@ -152,8 +200,10 @@ private fun CarouselCard(
     item: XrCarouselItem,
     offset: Int,
     isFocused: Boolean,
+    cardSize: Dp,
     spacingPx: Float,
     cameraDist: Float,
+    edgeFadeAlpha: Float,
     onClick: () -> Unit,
 ) {
     val pose = computeCarouselCardPose(offset = offset, isFocused = isFocused)
@@ -161,7 +211,7 @@ private fun CarouselCard(
     val tx by animateFloatAsState(offset * spacingPx, motion, label = "xr_card_tx")
     val scale by animateFloatAsState(pose.scale, motion, label = "xr_card_scale")
     val rotY by animateFloatAsState(pose.rotationYDeg, motion, label = "xr_card_rotY")
-    val alpha by animateFloatAsState(pose.alpha, motion, label = "xr_card_alpha")
+    val alpha by animateFloatAsState(pose.alpha * edgeFadeAlpha, motion, label = "xr_card_alpha")
     val shape = RoundedCornerShape(22.dp)
     val border =
         if (isFocused) {
@@ -181,7 +231,7 @@ private fun CarouselCard(
                     rotationY = rotY
                     this.alpha = alpha
                     cameraDistance = cameraDist
-                }.size(CarouselCardSize)
+                }.size(cardSize)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(border, shape)

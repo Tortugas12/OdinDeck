@@ -121,6 +121,17 @@ internal data class SpatialXmbNavState(
     val itemIndex: Int = 0,
 )
 
+internal fun reconcileSpatialXmbNavForCatalogChange(
+    nav: SpatialXmbNavState,
+    wasEmpty: Boolean,
+    itemCount: Int,
+): SpatialXmbNavState =
+    when {
+        itemCount <= 0 -> SpatialXmbNavState(filterFocused = true, itemIndex = 0)
+        wasEmpty && nav.filterFocused -> SpatialXmbNavState(filterFocused = false, itemIndex = 0)
+        else -> nav.copy(itemIndex = nav.itemIndex.coerceIn(0, itemCount - 1))
+    }
+
 internal fun stepSpatialXmbNav(
     state: SpatialXmbNavState,
     direction: Int,

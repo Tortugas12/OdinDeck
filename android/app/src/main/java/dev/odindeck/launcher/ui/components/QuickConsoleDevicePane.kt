@@ -291,7 +291,7 @@ internal fun CollapsibleDisplayAudioCard(
                 onClick = { expanded = !expanded },
                 shape = RoundedCornerShape(10.dp),
                 color = if (headerFocused) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
-                border = if (headerFocused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                border = if (headerFocused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
                 modifier =
                     Modifier.fillMaxWidth().onFocusChanged {
                         headerFocused = it.isFocused
@@ -403,7 +403,7 @@ private fun SliderStepButton(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         color = if (focused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = if (focused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         modifier =
             Modifier.minimumInteractiveComponentSize().size(28.dp).onFocusChanged {
                 focused = it.isFocused
@@ -428,10 +428,12 @@ private fun QuickTileButton(
     onFocused: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val focusBrush = consoleFocusGradientBrush()
     val bg =
         when {
-            active -> activeColor.copy(alpha = 0.22f)
+            focused && active -> activeColor.copy(alpha = 0.34f)
             focused -> MaterialTheme.colorScheme.surfaceContainerHighest
+            active -> activeColor.copy(alpha = 0.22f)
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
     val focusMod = if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier
@@ -441,7 +443,7 @@ private fun QuickTileButton(
         color = bg,
         border =
             when {
-                focused -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                focused -> BorderStroke(2.5.dp, focusBrush)
                 active -> BorderStroke(1.dp, activeColor.copy(alpha = 0.65f))
                 else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             },

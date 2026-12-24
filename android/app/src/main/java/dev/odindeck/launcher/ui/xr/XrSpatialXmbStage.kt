@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -60,6 +62,7 @@ import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleGlassPill
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
+import dev.odindeck.launcher.ui.input.LocalExternalPresentationHost
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
@@ -77,6 +80,15 @@ fun XrSpatialXmbStage(
         remember(state.anchor?.title ?: "all_games", state.filter.hasActiveFilters) {
             mutableStateOf(SpatialXmbNavState(filterFocused = state.games.isEmpty()))
         }
+    var wasGamesEmpty by
+        remember(state.anchor?.title ?: "all_games", state.filter.hasActiveFilters) {
+            mutableStateOf(state.games.isEmpty())
+        }
+    LaunchedEffect(state.games.isEmpty(), state.games.size) {
+        val isNowEmpty = state.games.isEmpty()
+        xmbNav = reconcileSpatialXmbNavForCatalogChange(xmbNav, wasEmpty = wasGamesEmpty, itemCount = state.games.size)
+        wasGamesEmpty = isNowEmpty
+    }
     val safeIndex = xmbNav.itemIndex.coerceIn(0, (state.games.size - 1).coerceAtLeast(0))
     val focusedGame = if (xmbNav.filterFocused) null else state.games.getOrNull(safeIndex)
     val focusRequester = remember { FocusRequester() }
@@ -92,8 +104,6 @@ fun XrSpatialXmbStage(
                 Modifier
                     .fillMaxSize()
                     .blockFocusEntry(state.showFilterBar)
-                    .focusRequester(focusRequester)
-                    .focusable()
                     .onPreviewKeyEvent { event ->
                         if (state.showFilterBar) return@onPreviewKeyEvent false
                         handleXmbKey(
@@ -106,7 +116,8 @@ fun XrSpatialXmbStage(
                             actions = actions,
                             onUpdateNav = { xmbNav = it },
                         )
-                    },
+                    }.focusRequester(focusRequester)
+                    .focusable(),
         ) {
             Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
             state.anchor?.let { anchor ->
@@ -225,8 +236,17 @@ private fun SpatialXmbFocusEffect(
 ) {
     val inputModeManager = LocalInputModeManager.current
     val focusRestoreEpoch = LocalStageFocusRestoreEpoch.current
-    LaunchedEffect(Unit, focusRestoreEpoch, showFilterBar) {
-        if (!showFilterBar) acquireFocusWithRetry(focusRequester, inputModeManager)
+    val windowInfo = LocalWindowInfo.current
+    val isExternalPresentation = LocalExternalPresentationHost.current
+    val effectiveWindowFocused = windowInfo.isWindowFocused || isExternalPresentation
+    LaunchedEffect(Unit, focusRestoreEpoch, showFilterBar, effectiveWindowFocused) {
+        if (!showFilterBar && effectiveWindowFocused) {
+            acquireFocusWithRetry(
+                focusRequester = focusRequester,
+                inputModeManager = inputModeManager,
+                isWindowFocused = { windowInfo.isWindowFocused || isExternalPresentation },
+            )
+        }
     }
 }
 
@@ -269,7 +289,7 @@ private fun XmbContinuousRibbon(
             Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
         }
 
-    Box(Modifier.fillMaxSize().then(containerPadding)) {
+    Box(Modifier.fillMaxSize().clipToBounds().then(containerPadding)) {
         for (rowIdx in startRow..endRow) {
             Row(
                 modifier = Modifier.fillMaxWidth().offset { IntOffset(0, (scrollPx + rowIdx * rowPitchPx).roundToInt()) },

@@ -37,15 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
@@ -346,23 +349,31 @@ fun ConsoleTextField(
     val containerFocused by containerInteraction.collectIsFocusedAsState()
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputModeManager = LocalInputModeManager.current
+    val focusManager = LocalFocusManager.current
     var wasEditing by remember { mutableStateOf(false) }
     var overlayMounted by remember { mutableStateOf(!isEditing) }
     var textFieldCanFocus by remember { mutableStateOf(isEditing) }
+    var pendingExitFocusDirection by remember { mutableStateOf<FocusDirection?>(null) }
 
     LaunchedEffect(isEditing) {
         if (isEditing) {
+            pendingExitFocusDirection = null
             wasEditing = true
             textFieldCanFocus = true
             acquireFocusWithRetry(textFieldRequester, inputModeManager)
             overlayMounted = false
             keyboardController?.show()
         } else if (wasEditing) {
+            val exitDirection = pendingExitFocusDirection
+            pendingExitFocusDirection = null
             wasEditing = false
             overlayMounted = true
             keyboardController?.hide()
             acquireFocusWithRetry(containerRequester, inputModeManager)
             textFieldCanFocus = false
+            if (exitDirection != null) {
+                focusManager.moveFocus(exitDirection)
+            }
         }
     }
 
@@ -397,13 +408,30 @@ fun ConsoleTextField(
                 Modifier
                     .fillMaxWidth()
                     .focusRequester(textFieldRequester)
-                    .focusProperties { canFocus = textFieldCanFocus }
+                    .blockFocusEntry(!textFieldCanFocus)
                     .onPreviewKeyEvent { keyEvent ->
-                        if (isEditing && isExitEditKey(keyEvent.nativeKeyEvent)) {
-                            onRequestEdit(null)
-                            true
-                        } else {
-                            false
+                        val native = keyEvent.nativeKeyEvent
+                        val verticalDir =
+                            resolveConsoleTextFieldVerticalFocusDirection(
+                                action = native.action,
+                                keyCode = native.keyCode,
+                                singleLine = singleLine,
+                            )
+                        when {
+                            verticalDir != null -> {
+                                if (isEditing) {
+                                    pendingExitFocusDirection = verticalDir
+                                    onRequestEdit(null)
+                                } else {
+                                    focusManager.moveFocus(verticalDir)
+                                }
+                                true
+                            }
+                            isEditing && isExitEditKey(native) -> {
+                                onRequestEdit(null)
+                                true
+                            }
+                            else -> false
                         }
                     },
         )
@@ -465,6 +493,19 @@ private fun extractPrintableChar(native: KeyEvent): Char? {
         native.unicodeChar.toChar()
     } else {
         null
+    }
+}
+
+internal fun resolveConsoleTextFieldVerticalFocusDirection(
+    action: Int,
+    keyCode: Int,
+    singleLine: Boolean,
+): FocusDirection? {
+    if (!singleLine || action != KeyEvent.ACTION_DOWN) return null
+    return when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> FocusDirection.Up
+        KeyEvent.KEYCODE_DPAD_DOWN -> FocusDirection.Down
+        else -> null
     }
 }
 

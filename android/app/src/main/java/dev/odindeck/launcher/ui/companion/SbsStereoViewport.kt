@@ -14,6 +14,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -132,6 +133,7 @@ fun SbsStereoViewport(
                     Modifier
                         .fillMaxWidth(0.5f)
                         .fillMaxHeight()
+                        .clipToBounds()
                         .onGloballyPositioned { controller.viewportCoordinates = it }
                         .drawWithContent {
                             fallbackLayer.record { this@drawWithContent.drawContent() }
