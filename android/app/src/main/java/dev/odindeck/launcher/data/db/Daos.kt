@@ -108,6 +108,16 @@ interface GameDao {
         updatedAt: Long,
     )
 
+    @Transaction
+    suspend fun updateInstallStatesBatch(
+        updates: Map<String, String>,
+        updatedAt: Long,
+    ) {
+        for ((gameId, localPath) in updates) {
+            updateInstallState(gameId, isInstalled = true, localPath = localPath, updatedAt = updatedAt)
+        }
+    }
+
     @Query(
         "UPDATE games SET lastPlayedAt = :timestamp, playCount = playCount + 1, " +
             "playtimeSeconds = playtimeSeconds + :addedSeconds WHERE id = :gameId",

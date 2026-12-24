@@ -16,6 +16,7 @@ import dev.odindeck.launcher.data.romm.MultiDiscManager
 import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -214,6 +216,7 @@ class RomDownloadEngine {
     private val telemetryTracker = DownloadTelemetryTracker()
     val telemetry: StateFlow<DownloadTelemetrySnapshot> = telemetryTracker.snapshot
     private val consecutiveRetryCounts = ConcurrentHashMap<String, Int>()
+    private val activeSafDocumentUris = ConcurrentHashMap<String, String>()
 
     suspend fun executeTask(
         task: DownloadTaskEntity,
@@ -248,11 +251,34 @@ class RomDownloadEngine {
 
     suspend fun cancelAndCleanup(taskId: String) {
         consecutiveRetryCounts.remove(taskId)
+        val activeSafUri = activeSafDocumentUris.remove(taskId)
         val task = downloadTaskDao.getById(taskId) ?: return
         cleanupStaging(File(task.partFilePath))
+        if (task.status != DownloadStatus.COMPLETED.name) {
+            cleanupPartialSafDocument(task, activeSafUri)
+        }
         downloadTaskDao.updateStatus(taskId, DownloadStatus.CANCELLED.name, null, System.currentTimeMillis())
         _liveProgress.update { it - taskId }
         resetTelemetryIfIdle(_liveProgress.value, telemetryTracker)
+    }
+
+    private suspend fun cleanupPartialSafDocument(
+        task: DownloadTaskEntity,
+        knownSafUri: String? = null,
+    ) {
+        if (!knownSafUri.isNullOrBlank()) {
+            safHelper.deleteDocument(knownSafUri)
+            return
+        }
+        val baseRomTreeUriStr =
+            runCatchingCancellable { themeRepository.observePreferences().first().baseRomTreeUri }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: return
+        val existing = safHelper.findChildDocument(Uri.parse(baseRomTreeUriStr), task.platformSlug, task.fileName)
+        if (existing != null) {
+            safHelper.deleteDocument(existing.uri)
+        }
     }
 
     suspend fun clearFinishedTasks(): Int {
@@ -297,8 +323,10 @@ class RomDownloadEngine {
         candidateUrls: List<String>,
         authHeader: String?,
         onProgressNotification: (DownloadProgress) -> Unit,
-    ): Result<File> =
-        try {
+    ): Result<File> {
+        var createdSafUri: String? = null
+        var existingOffset = 0L
+        return try {
             val platformDocId =
                 safHelper.findOrCreateCanonicalSubfolder(treeUri, task.platformSlug)
                     ?: error("Could not resolve platform subfolder '${task.platformSlug}' in SAF ROM folder.")
@@ -309,12 +337,17 @@ class RomDownloadEngine {
                     fileName = task.fileName,
                     reuseExisting = true,
                 ) ?: error("Could not open or create '${task.fileName}' in SAF ROM folder.")
+            createdSafUri = safEntry.uri
+            activeSafDocumentUris[task.taskId] = safEntry.uri
 
-            val existingOffset = safEntry.sizeBytes.coerceAtLeast(0L)
+            existingOffset = safEntry.sizeBytes.coerceAtLeast(0L)
             if (task.totalBytes > 0L) {
                 val remainingBytes = (task.totalBytes - existingOffset).coerceAtLeast(0L)
                 val spaceCheck = diskSpaceGuard.checkSpaceForSafTree(treeUri, remainingBytes, willExtractArchive = false)
                 if (!spaceCheck.hasEnoughSpace) {
+                    if (existingOffset == 0L) {
+                        safHelper.deleteDocument(safEntry.uri)
+                    }
                     return failInsufficientSpace(task)
                 }
             }
@@ -328,11 +361,24 @@ class RomDownloadEngine {
             Result.success(File(task.targetPath))
         } catch (ce: CancellationException) {
             handleCancellation(task.taskId, ce)
+            withContext(NonCancellable) {
+                val currentStatus = downloadTaskDao.getById(task.taskId)?.status
+                if (currentStatus == DownloadStatus.CANCELLED.name && createdSafUri != null) {
+                    safHelper.deleteDocument(createdSafUri)
+                }
+            }
             throw ce
         } catch (err: Exception) {
-            handleFailure(task.taskId, err)
+            val nextStatus = handleFailure(task.taskId, err)
+            val bytesPersisted = downloadTaskDao.getById(task.taskId)?.bytesDownloaded ?: existingOffset
+            if (createdSafUri != null && (nextStatus == DownloadStatus.FAILED || (existingOffset == 0L && bytesPersisted == 0L))) {
+                safHelper.deleteDocument(createdSafUri)
+            }
             Result.failure(err)
+        } finally {
+            activeSafDocumentUris.remove(task.taskId)
         }
+    }
 
     private suspend fun executeStagedTask(
         task: DownloadTaskEntity,
@@ -539,7 +585,7 @@ class RomDownloadEngine {
         }
     }
 
-    private fun commitToSafIfConfigured(
+    private suspend fun commitToSafIfConfigured(
         task: DownloadTaskEntity,
         staged: StagedOutcome,
         baseRomTreeUriStr: String?,
@@ -548,23 +594,25 @@ class RomDownloadEngine {
             return staged.primaryFile.absolutePath
         }
         val treeUri = Uri.parse(baseRomTreeUriStr)
-        return if (staged.extractDir != null && staged.extractedFileCount > 1) {
-            safHelper
-                .copyDirectoryToSaf(
-                    treeUri = treeUri,
-                    platformSlug = task.platformSlug,
-                    gameFolderName = staged.extractDir.name,
-                    sourceDir = staged.extractDir,
-                    primaryFileName = staged.primaryFile.name,
-                ).getOrThrow()
-        } else {
-            safHelper
-                .copyFileToSaf(
-                    treeUri = treeUri,
-                    subfolderName = task.platformSlug,
-                    sourceFile = staged.primaryFile,
-                    targetFileName = staged.primaryFile.name,
-                ).getOrThrow()
+        return runInterruptible {
+            if (staged.extractDir != null && staged.extractedFileCount > 1) {
+                safHelper
+                    .copyDirectoryToSaf(
+                        treeUri = treeUri,
+                        platformSlug = task.platformSlug,
+                        gameFolderName = staged.extractDir.name,
+                        sourceDir = staged.extractDir,
+                        primaryFileName = staged.primaryFile.name,
+                    ).getOrThrow()
+            } else {
+                safHelper
+                    .copyFileToSaf(
+                        treeUri = treeUri,
+                        subfolderName = task.platformSlug,
+                        sourceFile = staged.primaryFile,
+                        targetFileName = staged.primaryFile.name,
+                    ).getOrThrow()
+            }
         }
     }
 
@@ -876,7 +924,8 @@ class RomDownloadEngine {
             updatedAt = System.currentTimeMillis(),
         )
         val extractDir = File(downloadedFile.parentFile, downloadedFile.nameWithoutExtension)
-        val extractedFiles = archiveExtractor.extract(downloadedFile, extractDir)
+        val job = currentCoroutineContext()[Job]
+        val extractedFiles = archiveExtractor.extract(downloadedFile, extractDir) { job?.ensureActive() }
         downloadedFile.delete()
 
         val m3u = multiDiscManager.generateM3uIfMultiDisc(extractDir, task.gameTitle)

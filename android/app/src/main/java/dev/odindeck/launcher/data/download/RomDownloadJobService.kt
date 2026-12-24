@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +44,13 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal const val ROMM_DOWNLOAD_JOB_ID_MIN = 30_000
+internal const val ROMM_DOWNLOAD_JOB_ID_SPAN = 20_000
+internal const val ROMM_DOWNLOAD_JOB_ID_MAX = ROMM_DOWNLOAD_JOB_ID_MIN + ROMM_DOWNLOAD_JOB_ID_SPAN - 1
+
+internal fun rommDownloadJobIdFor(taskId: String): Int =
+    ROMM_DOWNLOAD_JOB_ID_MIN + ((taskId.hashCode() and 0x7FFFFFFF) % ROMM_DOWNLOAD_JOB_ID_SPAN)
 
 internal fun shouldRescheduleDownloadJob(
     isFailure: Boolean,
@@ -78,7 +86,7 @@ class RomDownloadJobService : JobService() {
         val job =
             serviceScope.launch {
                 var shouldCallFinished = false
-                val transferLocks = acquireTransferLocks(this@RomDownloadJobService)
+                val transferLocks = acquireTransferLocks(this@RomDownloadJobService, serviceScope)
                 try {
                     downloadQueueManager.onTaskStarted(taskId)
                     val task = downloadTaskDao.getById(taskId)
@@ -423,7 +431,7 @@ class DownloadQueueManager
             if (activeFallbackJobs[taskId]?.isActive == true) return
             val job =
                 fallbackScope.launch {
-                    val transferLocks = acquireTransferLocks(context)
+                    val transferLocks = acquireTransferLocks(context, fallbackScope)
                     try {
                         val task = downloadTaskDao.getById(taskId) ?: return@launch
                         if (!isRommTaskRunnableStatus(task.status)) return@launch
@@ -439,16 +447,31 @@ class DownloadQueueManager
             activeFallbackJobs[taskId] = job
         }
 
-        private fun jobIdFor(taskId: String): Int = 10_000 + (taskId.hashCode() and 0x7FFF)
+        private fun jobIdFor(taskId: String): Int = rommDownloadJobIdFor(taskId)
     }
 
-private const val WAKE_LOCK_TIMEOUT_MS = 60L * 60L * 1000L
+internal const val WAKE_LOCK_TIMEOUT_MS = 60L * 60L * 1000L
+internal const val WAKE_LOCK_RENEWAL_INTERVAL_MS = 45L * 60L * 1000L
+
+internal fun launchWakeLockRenewalJob(
+    scope: CoroutineScope,
+    intervalMs: Long = WAKE_LOCK_RENEWAL_INTERVAL_MS,
+    onRenew: () -> Unit,
+): Job =
+    scope.launch {
+        while (true) {
+            delay(intervalMs)
+            runCatching { onRenew() }
+        }
+    }
 
 private class DownloadTransferLocks(
     private val wakeLock: PowerManager.WakeLock?,
     private val wifiLock: WifiManager.WifiLock?,
+    private val renewalJob: Job?,
 ) {
     fun release() {
+        renewalJob?.cancel()
         runCatching {
             if (wifiLock?.isHeld == true) wifiLock.release()
         }
@@ -459,7 +482,10 @@ private class DownloadTransferLocks(
 }
 
 @Suppress("DEPRECATION")
-private fun acquireTransferLocks(context: Context): DownloadTransferLocks {
+private fun acquireTransferLocks(
+    context: Context,
+    renewalScope: CoroutineScope,
+): DownloadTransferLocks {
     val appContext = context.applicationContext ?: context
     val wakeLock =
         runCatching {
@@ -483,5 +509,11 @@ private fun acquireTransferLocks(context: Context): DownloadTransferLocks {
                 acquire()
             }
         }.getOrNull()
-    return DownloadTransferLocks(wakeLock = wakeLock, wifiLock = wifiLock)
+    val renewalJob =
+        wakeLock?.let { lock ->
+            launchWakeLockRenewalJob(renewalScope) {
+                lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }
+    return DownloadTransferLocks(wakeLock = wakeLock, wifiLock = wifiLock, renewalJob = renewalJob)
 }

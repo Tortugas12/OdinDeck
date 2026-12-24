@@ -71,8 +71,8 @@ class LocalRomScanner
 
             val plan = buildReconciliationPlan(scanned, existingRommGames, existingLocalGames, now)
 
-            for ((rommGameId, docUri) in plan.rommInstallUpdates) {
-                gameDao.updateInstallState(rommGameId, isInstalled = true, localPath = docUri, updatedAt = now)
+            if (plan.rommInstallUpdates.isNotEmpty()) {
+                gameDao.updateInstallStatesBatch(plan.rommInstallUpdates, updatedAt = now)
             }
             if (plan.localPlatforms.isNotEmpty()) {
                 val platformsWithIcons =

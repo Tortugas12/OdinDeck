@@ -31,7 +31,7 @@ class OdinDeckApp :
             Configuration
                 .Builder()
                 .setWorkerFactory(workerFactory)
-                .setJobSchedulerJobIdRange(1000, 20000)
+                .setJobSchedulerJobIdRange(WORK_MANAGER_JOB_ID_MIN, WORK_MANAGER_JOB_ID_MAX)
                 .build()
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -91,6 +91,8 @@ class OdinDeckApp :
 
     companion object {
         const val CHANNEL_GPU_DRIVERS = "odindeck_gpu_drivers"
+        internal const val WORK_MANAGER_JOB_ID_MIN = 1_000
+        internal const val WORK_MANAGER_JOB_ID_MAX = 19_999
         private const val COIL_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
         private const val COIL_DISK_CACHE_BYTES = 150L * 1024L * 1024L
 

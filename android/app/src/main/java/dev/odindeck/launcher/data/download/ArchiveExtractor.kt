@@ -1,8 +1,10 @@
 package dev.odindeck.launcher.data.download
 
+import kotlinx.coroutines.CancellationException
 import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -28,14 +30,26 @@ class ArchiveExtractor
         fun extract(
             archiveFile: File,
             destinationDir: File,
+        ): List<File> =
+            extract(archiveFile, destinationDir) {
+                if (Thread.currentThread().isInterrupted) {
+                    throw CancellationException("Archive extraction cancelled")
+                }
+            }
+
+        fun extract(
+            archiveFile: File,
+            destinationDir: File,
+            checkCancelled: () -> Unit,
         ): List<File> {
+            checkCancelled()
             if (!destinationDir.exists()) {
                 destinationDir.mkdirs()
             }
             val lower = archiveFile.name.lowercase()
             return when {
-                lower.endsWith(".zip") -> extractZip(archiveFile, destinationDir)
-                lower.endsWith(".7z") -> extractSevenZ(archiveFile, destinationDir)
+                lower.endsWith(".zip") -> extractZip(archiveFile, destinationDir, checkCancelled)
+                lower.endsWith(".7z") -> extractSevenZ(archiveFile, destinationDir, checkCancelled)
                 else -> listOf(archiveFile)
             }
         }
@@ -43,6 +57,7 @@ class ArchiveExtractor
         private fun extractZip(
             archiveFile: File,
             destinationDir: File,
+            checkCancelled: () -> Unit,
         ): List<File> {
             val extracted = mutableListOf<File>()
             val destCanonical = destinationDir.canonicalPath + File.separator
@@ -53,9 +68,20 @@ class ArchiveExtractor
             ZipInputStream(BufferedInputStream(FileInputStream(archiveFile))).use { zis ->
                 var entry = zis.nextEntry
                 while (entry != null) {
+                    checkCancelled()
                     entryCount += 1
                     checkArchiveLimits(entryCount, totalBytesWritten, archiveBytes)
-                    val (file, written) = writeZipEntry(zis, entry, destinationDir, destCanonical, totalBytesWritten, archiveBytes, buffer)
+                    val (file, written) =
+                        writeZipEntry(
+                            zis = zis,
+                            entry = entry,
+                            destinationDir = destinationDir,
+                            destCanonical = destCanonical,
+                            currentTotal = totalBytesWritten,
+                            archiveBytes = archiveBytes,
+                            buffer = buffer,
+                            checkCancelled = checkCancelled,
+                        )
                     totalBytesWritten = written
                     file?.let(extracted::add)
                     zis.closeEntry()
@@ -73,6 +99,7 @@ class ArchiveExtractor
             currentTotal: Long,
             archiveBytes: Long,
             buffer: ByteArray,
+            checkCancelled: () -> Unit,
         ): Pair<File?, Long> {
             val outFile = validateEntryPath(destinationDir, destCanonical, entry.name)
             if (entry.isDirectory) {
@@ -82,18 +109,23 @@ class ArchiveExtractor
             outFile.parentFile?.mkdirs()
             var total = currentTotal
             try {
-                FileOutputStream(outFile).use { fos ->
+                BufferedOutputStream(FileOutputStream(outFile), WRITE_BUFFER_SIZE).use { fos ->
                     var read = zis.read(buffer)
                     while (read > 0) {
+                        checkCancelled()
                         total += read
                         checkArchiveLimits(entryCount = 0, totalBytesWritten = total, archiveCompressedBytes = archiveBytes)
                         fos.write(buffer, 0, read)
                         read = zis.read(buffer)
                     }
+                    fos.flush()
                 }
             } catch (e: SecurityException) {
                 outFile.delete()
                 throw e
+            } catch (ce: CancellationException) {
+                outFile.delete()
+                throw ce
             }
             return outFile to total
         }
@@ -101,6 +133,7 @@ class ArchiveExtractor
         private fun extractSevenZ(
             archiveFile: File,
             destinationDir: File,
+            checkCancelled: () -> Unit,
         ): List<File> {
             val extracted = mutableListOf<File>()
             val destCanonical = destinationDir.canonicalPath + File.separator
@@ -111,6 +144,7 @@ class ArchiveExtractor
             SevenZFile.builder().setFile(archiveFile).get().use { sevenZ ->
                 var entry = sevenZ.nextEntry
                 while (entry != null) {
+                    checkCancelled()
                     entryCount += 1
                     checkArchiveLimits(entryCount, totalBytesWritten, archiveBytes)
                     val (file, written) =
@@ -122,6 +156,7 @@ class ArchiveExtractor
                             currentTotal = totalBytesWritten,
                             archiveBytes = archiveBytes,
                             buffer = buffer,
+                            checkCancelled = checkCancelled,
                         )
                     totalBytesWritten = written
                     file?.let(extracted::add)
@@ -139,6 +174,7 @@ class ArchiveExtractor
             currentTotal: Long,
             archiveBytes: Long,
             buffer: ByteArray,
+            checkCancelled: () -> Unit,
         ): Pair<File?, Long> {
             val outFile = validateEntryPath(destinationDir, destCanonical, entry.name)
             if (entry.isDirectory) {
@@ -148,18 +184,23 @@ class ArchiveExtractor
             outFile.parentFile?.mkdirs()
             var total = currentTotal
             try {
-                FileOutputStream(outFile).use { fos ->
+                BufferedOutputStream(FileOutputStream(outFile), WRITE_BUFFER_SIZE).use { fos ->
                     var read = sevenZ.read(buffer)
                     while (read > 0) {
+                        checkCancelled()
                         total += read
                         checkArchiveLimits(entryCount = 0, totalBytesWritten = total, archiveCompressedBytes = archiveBytes)
                         fos.write(buffer, 0, read)
                         read = sevenZ.read(buffer)
                     }
+                    fos.flush()
                 }
             } catch (e: SecurityException) {
                 outFile.delete()
                 throw e
+            } catch (ce: CancellationException) {
+                outFile.delete()
+                throw ce
             }
             return outFile to total
         }
@@ -183,6 +224,7 @@ class ArchiveExtractor
 
         companion object {
             private const val BUFFER_SIZE = 64 * 1024
+            private const val WRITE_BUFFER_SIZE = 256 * 1024
             const val MAX_ARCHIVE_ENTRIES = 10_000
             const val MAX_TOTAL_UNCOMPRESSED_BYTES = 16L * 1024L * 1024L * 1024L
             const val MAX_COMPRESSION_RATIO = 200.0
