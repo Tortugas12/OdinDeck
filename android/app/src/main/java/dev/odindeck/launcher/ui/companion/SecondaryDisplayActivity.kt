@@ -204,7 +204,29 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = false
+    private var lastGamepadRefocusMs: Long = 0L
+
+    private fun maybeRefocusMainOnStrayGamepadInput() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastGamepadRefocusMs >= 500L) {
+            lastGamepadRefocusMs = now
+            companionAppLauncher.refocusActiveMainDisplay()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            maybeRefocusMainOnStrayGamepadInput()
+        }
+        return false
+    }
+
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if ((ev.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
+            maybeRefocusMainOnStrayGamepadInput()
+        }
+        return false
+    }
 
     @Suppress("DEPRECATION")
     private fun currentDisplayId(): Int =

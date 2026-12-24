@@ -81,6 +81,7 @@ internal data class HostCallbackInputs(
     val shellState: ShellUiState,
     val focusedPlatform: dev.odindeck.launcher.core.model.PlatformItem?,
     val focusedApp: InstalledAppItem?,
+    val inTreeDialogController: dev.odindeck.launcher.ui.components.InTreeDialogBackStack? = null,
 )
 
 @Composable

@@ -145,6 +145,10 @@ private fun performHostBack(
     feedback: ConsoleFeedbackManager,
     rootView: android.view.View,
 ) {
+    if (cur.inTreeDialogController?.dismissTop() == true) {
+        feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
+        return
+    }
     val hasLiveMediaDetail = deps.jellyfinViewModel?.selectedMediaItem?.value != null
     val effectiveModal =
         if (hasLiveMediaDetail && !cur.modalState.hasMediaDetailOpen) {
@@ -198,8 +202,15 @@ private fun rememberGamepadActionDispatcher(
                     focusedApp = cur.focusedApp,
                     focusedMedia = deps.jellyfinViewModel?.focusedMediaItem?.value,
                 )
-            val tabs = PluginRegistry.visibleTabs(cur.prefs.enabledPluginIds)
+            val tabs =
+                PluginRegistry.visibleTabs(
+                    enabledPluginIds = cur.prefs.enabledPluginIds,
+                    hasLocalMediaFolder = cur.prefs.hasAnyJellyfinLocalFolder(),
+                )
             val sections = PluginRegistry.visibleSettingsSections(cur.prefs.enabledPluginIds)
+            val xr = deps.launcherViewModel.companionRuntime.sessionBus.state.value.xrState
+            val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
+            val hasInTreeDialog = cur.inTreeDialogController?.hasOpenDialog == true
             val tabFx = { feedback.onTabSwitch(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
             val confirmFx = { feedback.onConfirm(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled) }
             HostNavCoordinator.handleGlobalGamepadAction(
@@ -244,6 +255,8 @@ private fun rememberGamepadActionDispatcher(
                         ),
                     )
                 },
+                isXrAnchorActive = isXrAnchorActive,
+                hasInTreeDialog = hasInTreeDialog,
             )
         }
     }

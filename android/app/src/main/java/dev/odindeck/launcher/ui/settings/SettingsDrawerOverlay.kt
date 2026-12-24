@@ -75,7 +75,7 @@ import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
 import java.util.Locale
 
-private const val SETTINGS_COMPACT_BREAKPOINT_DP = 600
+private const val SETTINGS_COMPACT_BREAKPOINT_DP = 720
 
 @Composable
 internal fun BoxScope.SettingsDrawerOverlay(
@@ -88,6 +88,8 @@ internal fun BoxScope.SettingsDrawerOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
+    isEditingText: Boolean = false,
+    onEditingTextChange: (Boolean) -> Unit = {},
 ) {
     val horizontalPadding = resolveDrawerStereoHorizontalPaddingDp(LocalSbsStereoActive.current, 16).dp
     AnimatedVisibility(
@@ -114,6 +116,17 @@ internal fun BoxScope.SettingsDrawerOverlay(
         var railHasFocus by remember { mutableStateOf(false) }
         var lastSelectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
         var activeEditingFieldKey by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(isEditingText) {
+            if (!isEditingText && activeEditingFieldKey != null) {
+                activeEditingFieldKey = null
+            }
+        }
+        LaunchedEffect(selectedCategory, visible) {
+            if ((!visible || selectedCategory == null) && activeEditingFieldKey != null) {
+                activeEditingFieldKey = null
+                onEditingTextChange(false)
+            }
+        }
 
         SettingsRailFocusEffects(
             visible = visible,
@@ -162,7 +175,10 @@ internal fun BoxScope.SettingsDrawerOverlay(
                         data = data,
                         forms = forms,
                         activeEditingFieldKey = activeEditingFieldKey,
-                        onRequestTextEdit = { activeEditingFieldKey = it },
+                        onRequestTextEdit = { key ->
+                            activeEditingFieldKey = key
+                            onEditingTextChange(key != null)
+                        },
                         actions = actions,
                         isCompact = isCompact,
                         onCollapseSubmenu = onCollapseSubmenu,

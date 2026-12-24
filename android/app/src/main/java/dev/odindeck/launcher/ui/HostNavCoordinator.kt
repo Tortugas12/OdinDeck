@@ -25,6 +25,7 @@ internal data class HostModalState(
     val appDrawerCategory: AppCategory? = null,
     val showEditMediaSources: Boolean = false,
     val settingsSubmenuCategory: SettingsCategory? = null,
+    val isSettingsDrawerEditing: Boolean = false,
     val editingPlatform: PlatformItem? = null,
     val menuApp: InstalledAppItem? = null,
     val showGlobalSearch: Boolean = false,
@@ -58,6 +59,7 @@ internal data class HostModalState(
             appDrawerCategory = null,
             showEditMediaSources = false,
             settingsSubmenuCategory = null,
+            isSettingsDrawerEditing = false,
             menuApp = null,
         )
 }
@@ -178,6 +180,8 @@ internal object HostNavCoordinator {
         when {
             modal.menuApp != null -> modal.copy(menuApp = null)
             modal.showEditMediaSources -> modal.copy(showEditMediaSources = false)
+            modal.settingsSubmenuCategory != null && modal.isSettingsDrawerEditing ->
+                modal.copy(isSettingsDrawerEditing = false)
             modal.settingsSubmenuCategory != null -> modal.copy(settingsSubmenuCategory = null)
             modal.showGlobalSearch && modal.isGlobalSearchEditing -> modal.copy(isGlobalSearchEditing = false)
             modal.hasBlockingDialog ->
@@ -270,8 +274,16 @@ internal object HostNavCoordinator {
         onOpenGameDetails: (GameItem) -> Unit = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
         onOpenMediaDetails: (UnifiedMediaItem) -> Unit = {},
         onSkipOnboarding: () -> Unit = {},
+        isXrAnchorActive: Boolean = true,
+        hasInTreeDialog: Boolean = false,
     ) {
         if (modalState.hasActiveMediaPlayer) return
+        if (hasInTreeDialog) {
+            if (action == GamepadAction.BACK || action == GamepadAction.RECENTER_XR_ANCHOR) {
+                onBack()
+            }
+            return
+        }
         if (navState.showOnboarding) {
             val isBackAction =
                 action == GamepadAction.BACK ||
@@ -310,12 +322,19 @@ internal object HostNavCoordinator {
                     onOpenMediaDetails = onOpenMediaDetails,
                 )
             GamepadAction.BACK -> onBack()
-            GamepadAction.RECENTER_XR_ANCHOR ->
-                if (modalState.hasAnyOpen || modalState.hasMediaDetailOpen) {
+            GamepadAction.RECENTER_XR_ANCHOR -> {
+                val hasNestedBackTarget =
+                    modalState.hasAnyOpen ||
+                        modalState.hasMediaDetailOpen ||
+                        navState.showFilterBar ||
+                        navState.isSettingsOpen ||
+                        navState.currentTabStack.size > 1
+                if (hasNestedBackTarget || !isXrAnchorActive) {
                     onBack()
                 } else {
                     onRecenterXrAnchor()
                 }
+            }
             GamepadAction.FILTER_BAR ->
                 if (!modalState.hasAnyOpen && !modalState.hasMediaDetailOpen && navState.supportsFilterBar) {
                     onConfirmFeedback()

@@ -4,7 +4,7 @@ import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.ui.input.GamepadAction
 
 private const val RIGHT_PINNED_WIDE_BREAKPOINT_DP = 1000
-private const val LARGE_FONT_SCALE = 1.2f
+private const val LARGE_FONT_SCALE = 1.15f
 private const val WIDE_CONTEXTUAL_BREAKPOINT_DP = 900
 private const val COMPACT_PINNED_THRESHOLD = 5
 private const val SECONDS_PER_HOUR = 3600L

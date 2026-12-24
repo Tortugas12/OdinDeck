@@ -701,7 +701,7 @@ fun GamepadHintBar(
 }
 
 private const val HINT_BAR_WIDE_BREAKPOINT_DP = 900
-private const val HINT_BAR_LARGE_FONT_SCALE = 1.2f
+private const val HINT_BAR_LARGE_FONT_SCALE = 1.15f
 private const val HINT_BAR_MAX_LARGE_FONT = 3
 private const val HINT_BAR_MAX_STANDARD = 4
 private const val HINT_BAR_MAX_WIDE = 6

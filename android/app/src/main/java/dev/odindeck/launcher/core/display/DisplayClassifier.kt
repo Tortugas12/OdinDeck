@@ -28,7 +28,7 @@ data class ClassifiedDisplay(
     val role: DisplayRole,
 )
 
-enum class ExternalDisplayKind { NONE, MONITOR, TV_COUCH, VITURE_BEAST }
+enum class ExternalDisplayKind { NONE, MONITOR, TV_COUCH, VITURE_BEAST, XR_GLASSES }
 
 enum class HandheldExternalMode { OLED_BLACKOUT, COMPANION_DECK }
 
@@ -136,13 +136,28 @@ object DisplayClassifier {
         overrideDisplayId: Int = -1,
         attachedUsbVidPids: Set<Pair<Int, Int>> = emptySet(),
         allowDebugSimulatedOverlays: Boolean = BuildConfig.DEBUG,
+        externalDisplayOverrideId: Int = -1,
     ): DisplayInventorySnapshot {
         val classified = descriptors.map { ClassifiedDisplay(it, classify(it, deviceModel, allowDebugSimulatedOverlays)) }
         val selected = selectCompanionDisplay(classified, overrideDisplayId)
-        val external =
-            classified.firstOrNull {
+        val externalCandidates =
+            classified.filter {
                 it.role == DisplayRole.EXTERNAL_DISPLAY && it.descriptor.displayId != selected?.descriptor?.displayId
             }
+        val external =
+            externalCandidates.firstOrNull {
+                externalDisplayOverrideId > 0 && it.descriptor.displayId == externalDisplayOverrideId
+            } ?: externalCandidates.maxWithOrNull(
+                compareBy<ClassifiedDisplay>(
+                    {
+                        val kind = UsbDisplayDetector.detectExternalDisplayKind(it.descriptor, attachedUsbVidPids)
+                        kind == ExternalDisplayKind.VITURE_BEAST || kind == ExternalDisplayKind.XR_GLASSES
+                    },
+                    { it.descriptor.isDirectExternalSink == true },
+                    { it.descriptor.widthPx.toLong() * it.descriptor.heightPx.toLong() },
+                    { it.descriptor.refreshHz },
+                ),
+            )
         val externalKind =
             external
                 ?.let { UsbDisplayDetector.detectExternalDisplayKind(it.descriptor, attachedUsbVidPids) }
@@ -245,9 +260,12 @@ internal fun shouldAllowBuiltInCompanion(
     dualScreenAutoLaunch: Boolean,
     selectedCompanion: ClassifiedDisplay?,
     selectedExternal: ClassifiedDisplay?,
+    hasExplicitCompanionOverride: Boolean = false,
 ): Boolean {
     if (!pluginEnabled || !dualScreenAutoLaunch || selectedCompanion == null) return false
-    return selectedExternal == null || selectedCompanion.role == DisplayRole.BUILTIN_COMPANION
+    if (selectedExternal == null) return true
+    return selectedCompanion.role == DisplayRole.BUILTIN_COMPANION ||
+        (hasExplicitCompanionOverride && selectedCompanion.descriptor.displayId != selectedExternal.descriptor.displayId)
 }
 
 internal fun shouldForceHandheldOledBlack(state: CompanionDisplayState): Boolean =

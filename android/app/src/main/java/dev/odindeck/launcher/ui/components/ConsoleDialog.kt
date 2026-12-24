@@ -164,6 +164,30 @@ fun ConsoleAlertDialog(
     )
 }
 
+class InTreeDialogBackStack {
+    private val entries = androidx.compose.runtime.mutableStateListOf<Pair<Any, () -> Unit>>()
+
+    val hasOpenDialog: Boolean get() = entries.isNotEmpty()
+
+    fun register(onDismiss: () -> Unit): Any {
+        val token = Any()
+        entries.add(token to onDismiss)
+        return token
+    }
+
+    fun unregister(token: Any) {
+        entries.removeAll { it.first === token }
+    }
+
+    fun dismissTop(): Boolean {
+        val top = entries.lastOrNull() ?: return false
+        top.second()
+        return true
+    }
+}
+
+val LocalInTreeDialogController = staticCompositionLocalOf<InTreeDialogBackStack?> { null }
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Frosted2dAlertDialog(
@@ -178,6 +202,7 @@ private fun Frosted2dAlertDialog(
     properties: DialogProperties,
     stackButtons: Boolean,
 ) {
+    val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
@@ -192,6 +217,7 @@ private fun Frosted2dAlertDialog(
                     .imePadding()
                     .padding(horizontal = 16.dp, vertical = 16.dp)
                     .widthIn(min = 280.dp, max = 560.dp)
+                    .consoleDialogKeys(swapNintendo, onDismissRequest)
                     .then(modifier)
                     .focusProperties {
                         canFocus = false
@@ -226,6 +252,14 @@ private fun InTreeSbsAlertDialog(
     dismissOnClickOutside: Boolean,
     stackButtons: Boolean,
 ) {
+    val inTreeController = LocalInTreeDialogController.current
+    val latestOnDismiss by androidx.compose.runtime.rememberUpdatedState(onDismissRequest)
+    androidx.compose.runtime.DisposableEffect(inTreeController) {
+        val token = inTreeController?.register { latestOnDismiss() }
+        onDispose {
+            if (token != null) inTreeController.unregister(token)
+        }
+    }
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val inputModeManager = LocalInputModeManager.current
     val focusManager = LocalFocusManager.current

@@ -400,6 +400,7 @@ private fun QuickDrawerSectionItem(
                 showCompanionBlackout = showCompanionBlackout,
                 handheldExternalMode = ui.handheldExternalMode,
                 isCompanionBlackedOut = ui.isCompanionBlackedOut,
+                isHandheldLockedBlack = ui.hasExternalDisplay && ui.hasCompanionDisplay,
                 callbacks = callbacks,
             )
         QuickConsoleSection.DISPLAY_AUDIO ->

@@ -227,8 +227,17 @@ class DisplayOrchestrator
             val extDesc = inventory.selectedExternal?.descriptor
             val extId = extDesc?.displayId
             externalMainHost.evictIfDisplayStale(extId, descriptors.map { it.displayId }.toSet())
-            val prevId = sessionBus.state.value.activeExternalDisplayId
-            if (disconnectGrace.shouldHoldDisconnect(prevId, extId, bypassDisconnectGrace) { refreshDisplays(true) }) {
+            val currentState = sessionBus.state.value
+            val prevId = currentState.activeExternalDisplayId
+            val isXrSessionActive =
+                currentState.xrState?.isConnected == true ||
+                    xrSession.isModeSwitchInProgress ||
+                    currentState.externalDisplayKind == ExternalDisplayKind.VITURE_BEAST ||
+                    currentState.externalDisplayKind == ExternalDisplayKind.XR_GLASSES
+            if (disconnectGrace.shouldHoldDisconnect(prevId, extId, bypassDisconnectGrace, isXrSessionActive) {
+                    refreshDisplays(true)
+                }
+            ) {
                 Log.d(TAG_DISPLAY, "refreshDisplays holding disconnect in grace prevDisplayId=$prevId")
                 return
             }
@@ -257,6 +266,7 @@ class DisplayOrchestrator
                     dualScreenAutoLaunch = latestPrefs.dualScreenAutoLaunch,
                     selectedCompanion = selected,
                     selectedExternal = inventory.selectedExternal,
+                    hasExplicitCompanionOverride = latestPrefs.dualScreenDisplayOverrideId > 0,
                 )
             if (!companionAllowed || selected == null) {
                 companionSurface.stop()

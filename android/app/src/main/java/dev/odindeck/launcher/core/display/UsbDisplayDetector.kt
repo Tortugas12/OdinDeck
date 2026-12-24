@@ -10,9 +10,14 @@ private const val TAG = "UsbDisplayDetector"
 /** Pure VID/PID + display-name detector for VITURE Beast XR glasses, TVs and generic USB-C monitors. */
 object UsbDisplayDetector {
     const val VITURE_USB_VENDOR_ID = 0x35CA
+    const val XREAL_USB_VENDOR_ID = 0x3318
+    const val ROKID_USB_VENDOR_ID = 0x04D2
+    const val RAYNEO_USB_VENDOR_ID = 0x1BBB
     val VITURE_BEAST_PRODUCT_IDS: Set<Int> = setOf(0x1201, 0x1211, 0x1221)
 
     private val VITURE_NAME_TOKENS = listOf("viture", "beast")
+    private val GENERIC_XR_USB_VENDOR_IDS = setOf(XREAL_USB_VENDOR_ID, ROKID_USB_VENDOR_ID, RAYNEO_USB_VENDOR_ID)
+    private val GENERIC_XR_NAME_TOKENS = listOf("xreal", "nreal", "rokid", "rayneo")
     private val TV_NAME_TOKENS = setOf("tv", "lg", "samsung", "sony", "hisense", "tcl")
     private const val TV_4K_MIN_WIDTH_PX = 3840
     private const val ASPECT_TOLERANCE = 0.02f
@@ -22,10 +27,16 @@ object UsbDisplayDetector {
         attachedUsbVidPids: Set<Pair<Int, Int>>,
     ): ExternalDisplayKind {
         val lowerName = descriptor.name.lowercase()
-        val vitureAttached =
+        val vitureBeastAttached =
             attachedUsbVidPids.any { (vid, pid) -> vid == VITURE_USB_VENDOR_ID && pid in VITURE_BEAST_PRODUCT_IDS }
+        val genericXrAttached =
+            attachedUsbVidPids.any { (vid, pid) ->
+                vid in GENERIC_XR_USB_VENDOR_IDS ||
+                    (vid == VITURE_USB_VENDOR_ID && pid !in VITURE_BEAST_PRODUCT_IDS)
+            }
         return when {
-            vitureAttached || VITURE_NAME_TOKENS.any { lowerName.contains(it) } -> ExternalDisplayKind.VITURE_BEAST
+            vitureBeastAttached || VITURE_NAME_TOKENS.any { lowerName.contains(it) } -> ExternalDisplayKind.VITURE_BEAST
+            genericXrAttached || GENERIC_XR_NAME_TOKENS.any { lowerName.contains(it) } -> ExternalDisplayKind.XR_GLASSES
             isTvLike(descriptor, lowerName) -> ExternalDisplayKind.TV_COUCH
             else -> ExternalDisplayKind.MONITOR
         }

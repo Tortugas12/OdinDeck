@@ -118,18 +118,20 @@ internal fun QuickConsoleDisplaysCard(
     handheldExternalMode: HandheldExternalMode,
     isCompanionBlackedOut: Boolean,
     callbacks: QuickConsoleDrawerCallbacks,
+    isHandheldLockedBlack: Boolean = false,
 ) {
     QuickDrawerSectionCard("Displays") {
         if (showHandheldToggle) {
             ConsoleTonalButton(
                 onClick = callbacks.onToggleHandheldScreen,
+                enabled = !isHandheldLockedBlack,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    if (handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT) {
-                        "Handheld Screen: OLED Black"
-                    } else {
-                        "Handheld Screen: Companion"
+                    when {
+                        isHandheldLockedBlack -> "Handheld Screen: Locked Black (3-Display)"
+                        handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT -> "Handheld Screen: OLED Black"
+                        else -> "Handheld Screen: Companion"
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

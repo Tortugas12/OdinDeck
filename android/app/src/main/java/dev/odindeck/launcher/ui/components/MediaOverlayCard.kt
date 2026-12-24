@@ -184,6 +184,11 @@ fun BoxScope.MediaOverlayCard(
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
 ) {
+    val horizontalPadding =
+        resolveDrawerStereoHorizontalPaddingDp(
+            dev.odindeck.launcher.ui.companion.LocalSbsStereoActive.current,
+            16,
+        ).dp
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(200)),
@@ -191,7 +196,7 @@ fun BoxScope.MediaOverlayCard(
         modifier =
             modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 66.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
+                .padding(top = 66.dp, bottom = 16.dp, start = horizontalPadding, end = horizontalPadding)
                 .widthIn(max = 580.dp)
                 .fillMaxWidth(0.92f),
     ) {

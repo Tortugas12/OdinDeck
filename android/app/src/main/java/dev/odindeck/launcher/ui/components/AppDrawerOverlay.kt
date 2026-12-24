@@ -61,6 +61,11 @@ fun BoxScope.AppDrawerOverlay(
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
 ) {
+    val horizontalPadding =
+        resolveDrawerStereoHorizontalPaddingDp(
+            dev.odindeck.launcher.ui.companion.LocalSbsStereoActive.current,
+            16,
+        ).dp
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(tween(260)) { it } + fadeIn(tween(200)),
@@ -68,7 +73,7 @@ fun BoxScope.AppDrawerOverlay(
         modifier =
             modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
+                .padding(bottom = 14.dp, start = horizontalPadding, end = horizontalPadding)
                 .widthIn(max = 860.dp)
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.82f),

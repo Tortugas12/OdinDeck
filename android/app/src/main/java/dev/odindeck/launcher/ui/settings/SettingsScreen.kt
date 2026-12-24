@@ -409,7 +409,7 @@ private fun SettingsScreenLayout(
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
-    val isCompactPortrait = rememberIsCompactPortrait()
+    val isCompactPortrait = dev.odindeck.launcher.ui.components.rememberIsCompactWidth()
     val showingDetail = activeFocusState.zone == SettingsFocusZone.DETAIL_PANE
     Column(
         modifier =

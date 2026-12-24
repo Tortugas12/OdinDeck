@@ -341,6 +341,7 @@ private fun SystemDefaultEmulatorDialog(
     onSelectEmulator: (dev.odindeck.launcher.data.emulator.ResolvedEmulator) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val initialFocus = dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester(platformName)
     dev.odindeck.launcher.ui.components.ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("$platformName Default Emulator") },
@@ -354,6 +355,7 @@ private fun SystemDefaultEmulatorDialog(
             ) {
                 dev.odindeck.launcher.ui.components.ConsoleOutlinedButton(
                     onClick = onUseAuto,
+                    focusRequester = initialFocus,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val autoSuffix = if (!hasExplicitSystemOverride) " (Current)" else ""
@@ -594,6 +596,10 @@ private fun BoxScope.HostSettingsDrawerOverlay(
         visible = state.modalState.showSettingsDrawer,
         isActiveDrawer = isActiveDrawer,
         selectedCategory = state.modalState.settingsSubmenuCategory,
+        isEditingText = state.modalState.isSettingsDrawerEditing,
+        onEditingTextChange = { editing ->
+            onUpdateModal(state.modalState.copy(isSettingsDrawerEditing = editing))
+        },
         rememberData = { rememberHostSettingsScreenData(prefs = prefs, deps = deps) },
         rememberActions = {
             val scope = rememberCoroutineScope()

@@ -242,10 +242,20 @@ private fun OdinDeckLoadedHost(
                 onRecoverOverlayFocus = { overlayRecoveryCount += 1 },
             )
         }
+    val inTreeDialogController = remember { dev.odindeck.launcher.ui.components.InTreeDialogBackStack() }
     val cb =
         rememberHostCallbacks(
             trackedDeps,
-            HostCallbackInputs(prefs, navState, modalState, settingsFocusState, shellState, focusedPlatform, focusedApp),
+            HostCallbackInputs(
+                prefs,
+                navState,
+                modalState,
+                settingsFocusState,
+                shellState,
+                focusedPlatform,
+                focusedApp,
+                inTreeDialogController,
+            ),
             setters,
         )
     val streams =
@@ -264,6 +274,7 @@ private fun OdinDeckLoadedHost(
             LocalStageFocusRestoreEpoch provides stageFocusRestoreEpoch,
             LocalOverlayFocusRecoveryEpoch provides overlayRecoveryCount,
             LocalXrAnchorRecenter provides cb.onRecenterXrAnchor,
+            dev.odindeck.launcher.ui.components.LocalInTreeDialogController provides inTreeDialogController,
         ) {
             OdinDeckShell(trackedDeps, shellState, prefs, cb, setters, activePlaybackPlan, activePlaybackItem, gamepadActions)
         }
@@ -354,12 +365,28 @@ private fun OdinDeckShell(
                     ),
         ) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
+            val displayState by
+                remember(deps.launcherViewModel) {
+                    deps.launcherViewModel.companionRuntime.sessionBus.state
+                        .map { it.couchModeActive to it.externalDisplayKind }
+                        .distinctUntilChanged()
+                }.collectAsStateWithLifecycle(initialValue = false to dev.odindeck.launcher.core.display.ExternalDisplayKind.NONE)
+            val isXr2dActive =
+                !LocalSbsStereoActive.current &&
+                    (displayState.second == dev.odindeck.launcher.core.display.ExternalDisplayKind.VITURE_BEAST ||
+                        displayState.second == dev.odindeck.launcher.core.display.ExternalDisplayKind.XR_GLASSES)
+            val (safeZoneHorizDp, safeZoneVertDp) =
+                dev.odindeck.launcher.ui.components.resolveDisplaySafeZonePaddingDp(
+                    couchModeActive = displayState.first,
+                    isXr2dActive = isXr2dActive,
+                )
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
             Column(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .displayCutoutPadding()
+                        .padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
                         .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged),
             ) {
                 if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
@@ -414,6 +441,7 @@ private fun OdinDeckShell(
                     Modifier
                         .fillMaxSize()
                         .displayCutoutPadding()
+                        .padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
                         .blockFocusEntry(activePlaybackPlan != null),
             ) {
                 ShellOverlays(

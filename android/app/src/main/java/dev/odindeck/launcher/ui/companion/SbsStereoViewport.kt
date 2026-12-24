@@ -140,9 +140,18 @@ fun SbsStereoViewport(
                             }
                         },
             ) {
+                val baseConfig = androidx.compose.ui.platform.LocalConfiguration.current
+                val halfWidthConfig =
+                    remember(baseConfig) {
+                        android.content.res.Configuration(baseConfig).apply {
+                            screenWidthDp = (baseConfig.screenWidthDp / 2).coerceAtLeast(320)
+                            smallestScreenWidthDp = minOf(screenWidthDp, screenHeightDp)
+                        }
+                    }
                 CompositionLocalProvider(
                     LocalSbsStereoActive provides true,
                     LocalSbsLayerController provides controller,
+                    androidx.compose.ui.platform.LocalConfiguration provides halfWidthConfig,
                 ) {
                     movableContent()
                 }

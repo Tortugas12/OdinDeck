@@ -58,6 +58,7 @@ fun ConsoleButton(
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -68,6 +69,7 @@ fun ConsoleButton(
     Button(
         onClick = onClick,
         enabled = enabled,
+        contentPadding = contentPadding,
         border = if (focused) BorderStroke(2.5.dp, consoleFocusGradientBrush()) else null,
         interactionSource = interactionSource,
         modifier = modifier.let { if (focusRequester != null) it.focusRequester(focusRequester) else it },

@@ -61,16 +61,31 @@ object ConsoleScreenChrome {
     val RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
 }
 
+internal fun isCompactWidth(screenWidthDp: Int): Boolean = screenWidthDp < COMPACT_PORTRAIT_BREAKPOINT_DP
+
 internal fun isCompactPortraitWidth(
     screenWidthDp: Int,
     screenHeightDp: Int,
 ): Boolean = screenWidthDp < COMPACT_PORTRAIT_BREAKPOINT_DP && screenHeightDp > screenWidthDp
 
 @Composable
+internal fun rememberIsCompactWidth(): Boolean = isCompactWidth(LocalConfiguration.current.screenWidthDp)
+
+@Composable
 internal fun rememberIsCompactPortrait(): Boolean {
     val config = LocalConfiguration.current
     return isCompactPortraitWidth(config.screenWidthDp, config.screenHeightDp)
 }
+
+internal fun resolveDisplaySafeZonePaddingDp(
+    couchModeActive: Boolean,
+    isXr2dActive: Boolean,
+): Pair<Int, Int> =
+    when {
+        couchModeActive -> 32 to 20
+        isXr2dActive -> 24 to 16
+        else -> 0 to 0
+    }
 
 internal fun resolveEffectiveGridColumns(
     gridColumns: Int,

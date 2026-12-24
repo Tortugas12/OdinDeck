@@ -480,6 +480,7 @@ private fun BrowsingActionRow(
     showStandaloneChrome: Boolean = true,
 ) {
     val canLaunchDirectly = game.isInstalled || game.sourceType == SourceType.PLAYNITE_PC
+    val actionPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -487,6 +488,7 @@ private fun BrowsingActionRow(
     ) {
         ConsoleButton(
             onClick = { onCommand(CompanionCommand.LaunchOrDownload(game.id)) },
+            contentPadding = actionPadding,
             modifier = Modifier.weight(1.2f),
         ) {
             Icon(
@@ -495,10 +497,16 @@ private fun BrowsingActionRow(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(if (canLaunchDirectly) "Launch" else "Download", maxLines = 1, softWrap = false)
+            Text(
+                text = if (canLaunchDirectly) "Launch" else "Download",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         ConsoleOutlinedButton(
             onClick = { onCommand(CompanionCommand.ToggleFavorite(game.id)) },
+            contentPadding = actionPadding,
             modifier = Modifier.weight(0.95f),
         ) {
             Icon(
@@ -508,10 +516,16 @@ private fun BrowsingActionRow(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(if (game.isFavorite) "Favorited" else "Favorite", maxLines = 1, softWrap = false)
+            Text(
+                text = if (game.isFavorite) "Favorited" else "Favorite",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         ConsoleTonalButton(
             onClick = { onCommand(CompanionCommand.CycleBacklogStatus(game.id)) },
+            contentPadding = actionPadding,
             modifier = Modifier.weight(1f),
         ) {
             Text(
