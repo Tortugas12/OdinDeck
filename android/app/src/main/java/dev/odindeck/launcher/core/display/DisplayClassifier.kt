@@ -81,6 +81,17 @@ object DisplayClassifier {
             descriptor.widthPx in 1 until MIN_EXTERNAL_STANDARD_WIDTH_PX
     }
 
+    private fun isDebugSimulatedCompanionOverlay(
+        descriptor: DisplayDescriptor,
+        isPrivateFlag: Boolean,
+        allowDebugSimulatedOverlays: Boolean,
+    ): Boolean {
+        if (!allowDebugSimulatedOverlays || isPrivateFlag) return false
+        return descriptor.widthPx in 1000..1400 &&
+            descriptor.heightPx in 900..1400 &&
+            SIMULATED_OVERLAY_NAME_REGEX.matches(descriptor.name.trim())
+    }
+
     private fun isDebugSimulatedExternalOverlay(
         descriptor: DisplayDescriptor,
         isPrivateFlag: Boolean,
@@ -101,6 +112,8 @@ object DisplayClassifier {
         val isThorDevice = deviceModel.contains("Thor", ignoreCase = true)
         return when {
             descriptor.displayId == 0 -> DisplayRole.MAIN
+            isDebugSimulatedCompanionOverlay(descriptor, isPrivateFlag, allowDebugSimulatedOverlays) ->
+                DisplayRole.BUILTIN_COMPANION
             isDebugSimulatedExternalOverlay(descriptor, isPrivateFlag, allowDebugSimulatedOverlays) ->
                 DisplayRole.EXTERNAL_DISPLAY
             descriptor.isWirelessCastPresentation -> DisplayRole.WIRELESS_CAST
@@ -248,8 +261,14 @@ internal fun resolvePhysicalDisplayDimensions(
     if (physicalWidthPx <= 0 || physicalHeightPx <= 0) {
         return fallbackWidthPx to fallbackHeightPx
     }
-    return if (rotation == ROTATION_90 || rotation == ROTATION_270) {
-        physicalHeightPx to physicalWidthPx
+    if (rotation == ROTATION_90 || rotation == ROTATION_270) {
+        return physicalHeightPx to physicalWidthPx
+    }
+    val fallbackIsExactRotatedLogical =
+        fallbackWidthPx == physicalHeightPx &&
+            fallbackHeightPx == physicalWidthPx
+    return if (fallbackIsExactRotatedLogical) {
+        fallbackWidthPx to fallbackHeightPx
     } else {
         physicalWidthPx to physicalHeightPx
     }

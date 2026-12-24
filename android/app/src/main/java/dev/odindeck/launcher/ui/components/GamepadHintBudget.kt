@@ -22,9 +22,10 @@ internal fun resolveRightPinnedHints(
     if (screenWidthDp >= RIGHT_PINNED_WIDE_BREAKPOINT_DP && fontScale < LARGE_FONT_SCALE) {
         return rightPinned
     }
+    val hideInactiveMedia = !hasActiveMedia && screenWidthDp < RIGHT_PINNED_WIDE_BREAKPOINT_DP
     return rightPinned.filterNot { hint ->
         hint.action == GamepadAction.GO_HOME ||
-            (hint.action == GamepadAction.MEDIA_OVERLAY && !hasActiveMedia)
+            (hint.action == GamepadAction.MEDIA_OVERLAY && hideInactiveMedia)
     }
 }
 

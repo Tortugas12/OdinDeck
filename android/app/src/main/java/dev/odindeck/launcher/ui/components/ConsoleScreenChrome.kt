@@ -51,6 +51,7 @@ internal const val COMPACT_PORTRAIT_BREAKPOINT_DP = 600
 object ConsoleScreenChrome {
     val ScreenHorizontalPadding = 24.dp
     val ScreenTopPadding = 10.dp
+    val ScreenBottomClearance = 72.dp
     val GridSpacing = 12.dp
     val CardCornerRadius = 16.dp
     val TileCornerRadius = 18.dp

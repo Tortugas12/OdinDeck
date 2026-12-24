@@ -62,9 +62,22 @@ function Resolve-EmulatorSerial {
     return $serials[0]
 }
 
+function Set-XrSimKindProp {
+    param(
+        [string]$AdbPath,
+        [string]$TargetSerial,
+        [string]$Kind
+    )
+    & $AdbPath -s $TargetSerial shell setprop debug.odindeck.xr_sim_kind $Kind 2>$null | Out-Null
+}
+
 function Show-ActiveDisplays {
     param([string]$AdbPath, [string]$TargetSerial)
 
+    $simKind = (& $AdbPath -s $TargetSerial shell getprop debug.odindeck.xr_sim_kind 2>$null | Out-String).Trim()
+    if (-not [string]::IsNullOrWhiteSpace($simKind)) {
+        Write-Host "debug.odindeck.xr_sim_kind=$simKind"
+    }
     $dump = & $AdbPath -s $TargetSerial shell dumpsys display
     $matches = $dump | Select-String -Pattern 'DisplayDeviceInfo\{[^}]+\}'
     if (-not $matches) {
@@ -124,24 +137,28 @@ $target = Resolve-EmulatorSerial -AdbPath $adb -RequestedSerial $Serial
 switch ($Mode) {
     '2d' {
         Write-Host "Attaching simulated VITURE Beast (2D 1920x1200 @ ${Dpi}dpi) on $target (display $DisplayId)..."
+        Set-XrSimKindProp -AdbPath $adb -TargetSerial $target -Kind 'viture_beast'
         Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'add', "$DisplayId", '1920', '1200', "$Dpi", '0')
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target
     }
     'sbs' {
         Write-Host "Attaching simulated VITURE Beast (3D SBS 3840x1080 @ ${Dpi}dpi) on $target (display $DisplayId)..."
+        Set-XrSimKindProp -AdbPath $adb -TargetSerial $target -Kind 'viture_beast'
         Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'add', "$DisplayId", '3840', '1080', "$Dpi", '0')
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target
     }
     'sbs1200' {
         Write-Host "Attaching simulated VITURE Beast (3D SBS 3840x1200 @ ${Dpi}dpi) on $target (display $DisplayId)..."
+        Set-XrSimKindProp -AdbPath $adb -TargetSerial $target -Kind 'viture_beast'
         Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'add', "$DisplayId", '3840', '1200', "$Dpi", '0')
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target
     }
     'off' {
         Write-Host "Detaching simulated XR display (display $DisplayId) on $target..."
+        Set-XrSimKindProp -AdbPath $adb -TargetSerial $target -Kind ''
         Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'del', "$DisplayId")
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target

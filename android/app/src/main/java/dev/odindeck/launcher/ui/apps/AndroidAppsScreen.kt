@@ -91,6 +91,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val APPS_DRAWER_KEY = "drawer:APPS"
+internal const val APP_DRAWER_ICON_SIZE_DP = 56
+internal const val APP_DRAWER_ROW_SPACING_DP = 6
+internal const val APP_DRAWER_HEADER_MIN_HEIGHT_DP = 42
+
+internal fun computeAppDrawerThreeRowHeightDp(twoLineLabels: Boolean = true): Int {
+    val labelHeightDp = if (twoLineLabels) 32 else 16
+    val tileHeightDp = 4 + APP_DRAWER_ICON_SIZE_DP + 4 + labelHeightDp // 96dp (2-line) or 80dp (1-line)
+    val gridPaddingDp = 4 + 8 // top + bottom
+    return gridPaddingDp + (2 * APP_DRAWER_ROW_SPACING_DP) + (3 * tileHeightDp)
+}
 
 @Composable
 fun AppDrawerContent(
@@ -130,7 +140,7 @@ fun AppDrawerContent(
                 Modifier
                     .fillMaxSize()
                     .focusGroup()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             AppDrawerHeader(
                 heading = heading,
@@ -144,7 +154,7 @@ fun AppDrawerContent(
                 onClose = actions.onBack,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (visibleApps.isEmpty()) {
@@ -181,7 +191,7 @@ fun AppDrawerContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp, bottom = 2.dp),
+                modifier = Modifier.padding(top = 4.dp, start = 6.dp, end = 6.dp, bottom = 0.dp),
             )
         }
 
@@ -210,7 +220,7 @@ private fun AppDrawerHeader(
     onClose: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = APP_DRAWER_HEADER_MIN_HEIGHT_DP.dp).padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -303,9 +313,9 @@ private fun AppsGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(gridColumns),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 10.dp, start = 4.dp, end = 4.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp, start = 4.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(APP_DRAWER_ROW_SPACING_DP.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         itemsIndexed(apps, key = { _, a -> a.packageName }) { index, app ->
@@ -409,18 +419,18 @@ private fun CleanAppTile(
                 ),
     ) {
         Box(
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(APP_DRAWER_ICON_SIZE_DP.dp),
             contentAlignment = Alignment.Center,
         ) {
             AppIconBadge(
                 icon = app.icon,
                 label = app.label,
-                size = 64.dp,
+                size = APP_DRAWER_ICON_SIZE_DP.dp,
                 clipShape = squircleShape,
                 modifier =
                     Modifier.consoleFocusRing(
                         isFocused = focused,
-                        cornerRadius = 17.dp,
+                        cornerRadius = 15.dp,
                         primaryColor = MaterialTheme.colorScheme.primary,
                         secondaryColor = MaterialTheme.colorScheme.secondary,
                     ),
@@ -444,7 +454,7 @@ private fun CleanAppTile(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = app.label,
             style = MaterialTheme.typography.labelMedium,

@@ -6,6 +6,8 @@ import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -53,6 +57,7 @@ import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
+import dev.odindeck.launcher.ui.components.LocalCouchModeActive
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
 import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
@@ -166,6 +171,7 @@ fun OdinDeckAppHost(
         deps = deps,
         prefs = if (couchModeActive) prefs.copy(gridColumns = couchGridColumns) else prefs,
         themePack = if (couchModeActive) themePack.copy(fontScale = couchFontScale) else themePack,
+        couchModeActive = couchModeActive,
         gamepadActions = gamepadActions,
         resumeEvents = resumeEvents,
         focusRecoveryEvents = focusRecoveryEvents,
@@ -173,11 +179,20 @@ fun OdinDeckAppHost(
     )
 }
 
+internal fun shouldIncrementStageFocusOnDisplayChange(
+    previousSignature: String?,
+    currentSignature: String,
+    hasModalOpen: Boolean,
+): Boolean = previousSignature != null && previousSignature != currentSignature && !hasModalOpen
+
+internal fun shouldFadeHintBarForOverlay(hasModalOpen: Boolean): Boolean = hasModalOpen
+
 @Composable
 private fun OdinDeckLoadedHost(
     deps: HostDeps,
     prefs: LauncherPreferences,
     themePack: ThemePack,
+    couchModeActive: Boolean = false,
     gamepadActions: SharedFlow<GamepadAction>,
     resumeEvents: SharedFlow<Long>,
     focusRecoveryEvents: SharedFlow<Unit>,
@@ -206,6 +221,24 @@ private fun OdinDeckLoadedHost(
             hasActiveMediaPlayer = activePlaybackPlan != null,
         )
     val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, ui.recoveryCount)
+    val displayTopology by
+        remember(deps.launcherViewModel) {
+            deps.launcherViewModel.companionRuntime.sessionBus.state
+                .map { Triple(it.activeExternalDisplayId, it.externalDisplayKind, it.couchModeActive) }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(
+            initialValue = Triple(null, dev.odindeck.launcher.core.display.ExternalDisplayKind.NONE, couchModeActive),
+        )
+    val config = LocalConfiguration.current
+    val displayTopologySignature =
+        "${displayTopology.first}:${displayTopology.second}:${displayTopology.third}:${config.screenWidthDp}x${config.screenHeightDp}"
+    var lastDisplaySignature by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(displayTopologySignature) {
+        if (shouldIncrementStageFocusOnDisplayChange(lastDisplaySignature, displayTopologySignature, effectiveModalState.hasAnyOpen)) {
+            ui.setters.onRecoverStageFocus()
+        }
+        lastDisplaySignature = displayTopologySignature
+    }
     val shellState =
         collectShellUiState(navState, prefs, effectiveModalState, ui.settingsFocusState, ui.filterEditingFieldKey, trackedDeps)
     LaunchedEffect(shellState.visibleTabs) {
@@ -235,6 +268,7 @@ private fun OdinDeckLoadedHost(
     OdinDeckTheme(themePack = themePack, activeConsoleSlug = activeConsoleSlug) {
         HostCompositionLocals(
             prefs = prefs,
+            couchModeActive = couchModeActive,
             memoryStore = memoryStore,
             stageFocusRestoreEpoch = stageFocusRestoreEpoch,
             overlayRecoveryCount = ui.overlayRecoveryCount,
@@ -293,6 +327,7 @@ private fun rememberLoadedHostUiHolders(
 @Composable
 private fun HostCompositionLocals(
     prefs: LauncherPreferences,
+    couchModeActive: Boolean = false,
     memoryStore: FocusMemoryStore,
     stageFocusRestoreEpoch: Int,
     overlayRecoveryCount: Int,
@@ -302,6 +337,7 @@ private fun HostCompositionLocals(
 ) {
     CompositionLocalProvider(
         LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
+        LocalCouchModeActive provides couchModeActive,
         LocalFocusMemoryStore provides memoryStore,
         LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
         LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
@@ -679,11 +715,17 @@ private fun ShellHintBar(
                 hasJellyfinDownloads = state.hasJellyfinDownloads,
                 focusedGameIsInstalled = focusedGameIsInstalled,
             )
+        val hintBarAlpha by animateFloatAsState(
+            targetValue = if (shouldFadeHintBarForOverlay(state.modalState.hasAnyOpen)) 0f else 1f,
+            animationSpec = tween(durationMillis = 150),
+            label = "hint_bar_overlay_alpha",
+        )
         GamepadHintBar(
             swapNintendoButtons = state.swapNintendoButtons,
             layout = hintLayout,
             onHintAction = onGamepadAction,
             hasActiveMedia = hasActiveMedia,
+            modifier = Modifier.graphicsLayer { alpha = hintBarAlpha },
         )
     }
 }
