@@ -1,9 +1,7 @@
 package dev.odindeck.launcher
 
-import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.display.DisplayClassifier
 import dev.odindeck.launcher.core.display.DisplayDescriptor
-import dev.odindeck.launcher.core.display.DisplayRole
 import dev.odindeck.launcher.core.display.ExternalDisplayKind
 import dev.odindeck.launcher.core.display.UsbDisplayDetector
 import dev.odindeck.launcher.core.display.shouldAllowBuiltInCompanion

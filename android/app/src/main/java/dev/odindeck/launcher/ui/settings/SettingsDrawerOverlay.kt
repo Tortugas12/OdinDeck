@@ -116,17 +116,14 @@ internal fun BoxScope.SettingsDrawerOverlay(
         var railHasFocus by remember { mutableStateOf(false) }
         var lastSelectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
         var activeEditingFieldKey by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(isEditingText) {
-            if (!isEditingText && activeEditingFieldKey != null) {
-                activeEditingFieldKey = null
-            }
-        }
-        LaunchedEffect(selectedCategory, visible) {
-            if ((!visible || selectedCategory == null) && activeEditingFieldKey != null) {
-                activeEditingFieldKey = null
-                onEditingTextChange(false)
-            }
-        }
+        SettingsDrawerEditSyncEffects(
+            visible = visible,
+            selectedCategory = selectedCategory,
+            isEditingText = isEditingText,
+            activeEditingFieldKey = activeEditingFieldKey,
+            onClearLocalEdit = { activeEditingFieldKey = null },
+            onEditingTextChange = onEditingTextChange,
+        )
 
         SettingsRailFocusEffects(
             visible = visible,
@@ -163,29 +160,78 @@ internal fun BoxScope.SettingsDrawerOverlay(
                     onDismiss = onDismiss,
                 )
             }
-            AnimatedVisibility(
-                visible = selectedCategory != null,
-                enter = slideInHorizontally(tween(220)) { -it / 2 } + fadeIn(tween(180)),
-                exit = slideOutHorizontally(tween(180)) { -it / 2 } + fadeOut(tween(140)),
-            ) {
-                selectedCategory?.let { category ->
-                    SettingsDrawerSubmenuCard(
-                        category = category,
-                        isActiveDrawer = isActiveDrawer,
-                        data = data,
-                        forms = forms,
-                        activeEditingFieldKey = activeEditingFieldKey,
-                        onRequestTextEdit = { key ->
-                            activeEditingFieldKey = key
-                            onEditingTextChange(key != null)
-                        },
-                        actions = actions,
-                        isCompact = isCompact,
-                        onCollapseSubmenu = onCollapseSubmenu,
-                        onDismiss = onDismiss,
-                    )
-                }
-            }
+            SettingsDrawerSubmenuPanel(
+                selectedCategory = selectedCategory,
+                isActiveDrawer = isActiveDrawer,
+                data = data,
+                forms = forms,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = { key ->
+                    activeEditingFieldKey = key
+                    onEditingTextChange(key != null)
+                },
+                actions = actions,
+                isCompact = isCompact,
+                onCollapseSubmenu = onCollapseSubmenu,
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDrawerSubmenuPanel(
+    selectedCategory: SettingsCategory?,
+    isActiveDrawer: Boolean,
+    data: SettingsScreenData,
+    forms: SettingsFormStates,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    actions: SettingsActions,
+    isCompact: Boolean,
+    onCollapseSubmenu: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = selectedCategory != null,
+        enter = slideInHorizontally(tween(220)) { -it / 2 } + fadeIn(tween(180)),
+        exit = slideOutHorizontally(tween(180)) { -it / 2 } + fadeOut(tween(140)),
+    ) {
+        selectedCategory?.let { category ->
+            SettingsDrawerSubmenuCard(
+                category = category,
+                isActiveDrawer = isActiveDrawer,
+                data = data,
+                forms = forms,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                actions = actions,
+                isCompact = isCompact,
+                onCollapseSubmenu = onCollapseSubmenu,
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDrawerEditSyncEffects(
+    visible: Boolean,
+    selectedCategory: SettingsCategory?,
+    isEditingText: Boolean,
+    activeEditingFieldKey: String?,
+    onClearLocalEdit: () -> Unit,
+    onEditingTextChange: (Boolean) -> Unit,
+) {
+    LaunchedEffect(isEditingText) {
+        if (!isEditingText && activeEditingFieldKey != null) {
+            onClearLocalEdit()
+        }
+    }
+    LaunchedEffect(selectedCategory, visible) {
+        if ((!visible || selectedCategory == null) && activeEditingFieldKey != null) {
+            onClearLocalEdit()
+            onEditingTextChange(false)
         }
     }
 }

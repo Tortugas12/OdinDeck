@@ -9,11 +9,11 @@ import dev.odindeck.launcher.core.display.DisplayRole
 import dev.odindeck.launcher.core.display.ExternalAppSessionCoordinator
 import dev.odindeck.launcher.core.display.XrSessionController
 import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.ui.ActiveDrawer
 import dev.odindeck.launcher.ui.ConsoleNavState
 import dev.odindeck.launcher.ui.HostFocusState
 import dev.odindeck.launcher.ui.HostModalState
 import dev.odindeck.launcher.ui.HostNavCoordinator
-import dev.odindeck.launcher.ui.ActiveDrawer
 import dev.odindeck.launcher.ui.input.GamepadAction
 import io.mockk.coEvery
 import io.mockk.every

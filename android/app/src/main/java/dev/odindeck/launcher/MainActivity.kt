@@ -549,8 +549,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val snapshot = companionRuntime.sessionBus.state.value
+    private fun tryForwardKeyToExternalDisplay(
+        snapshot: dev.odindeck.launcher.core.display.CompanionDisplayState,
+        event: KeyEvent,
+    ): Boolean {
         if (snapshot.isInGameOnExternalDisplay) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
@@ -561,10 +563,14 @@ class MainActivity : ComponentActivity() {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
             }
-            if (companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)) {
-                return true
-            }
+            return companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)
         }
+        return false
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (tryForwardKeyToExternalDisplay(snapshot, event)) return true
         if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
             return true

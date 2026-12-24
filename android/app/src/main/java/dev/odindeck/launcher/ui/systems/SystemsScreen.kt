@@ -344,7 +344,9 @@ internal fun SystemIconActionDialog(
     onPickDefaultEmulator: (() -> Unit)? = null,
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
-    val isCompactWidth = dev.odindeck.launcher.ui.components.rememberIsCompactWidth()
+    val isCompactWidth =
+        dev.odindeck.launcher.ui.components
+            .rememberIsCompactWidth()
     val primaryFocus = rememberDialogInitialFocusRequester(platform.id)
     val dialogSizeModifier =
         if (isCompactWidth) {

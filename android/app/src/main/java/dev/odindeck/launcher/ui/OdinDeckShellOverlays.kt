@@ -341,7 +341,9 @@ private fun SystemDefaultEmulatorDialog(
     onSelectEmulator: (dev.odindeck.launcher.data.emulator.ResolvedEmulator) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialFocus = dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester(platformName)
+    val initialFocus =
+        dev.odindeck.launcher.ui.components
+            .rememberDialogInitialFocusRequester(platformName)
     dev.odindeck.launcher.ui.components.ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("$platformName Default Emulator") },

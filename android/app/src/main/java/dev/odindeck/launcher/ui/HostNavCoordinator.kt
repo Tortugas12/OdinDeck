@@ -279,22 +279,11 @@ internal object HostNavCoordinator {
     ) {
         if (modalState.hasActiveMediaPlayer) return
         if (hasInTreeDialog) {
-            if (action == GamepadAction.BACK || action == GamepadAction.RECENTER_XR_ANCHOR) {
-                onBack()
-            }
+            if (action == GamepadAction.BACK || action == GamepadAction.RECENTER_XR_ANCHOR) onBack()
             return
         }
         if (navState.showOnboarding) {
-            val isBackAction =
-                action == GamepadAction.BACK ||
-                    (action == GamepadAction.RECENTER_XR_ANCHOR && modalState.hasAnyOpen)
-            if (isBackAction) {
-                if (modalState.hasAnyOpen) {
-                    onBack()
-                } else {
-                    onSkipOnboarding()
-                }
-            }
+            handleOnboardingGamepadAction(action, modalState, onBack, onSkipOnboarding)
             return
         }
         when (action) {
@@ -309,8 +298,7 @@ internal object HostNavCoordinator {
             GamepadAction.MEDIA_OVERLAY,
             GamepadAction.SETTINGS_DRAWER,
             GamepadAction.GLOBAL_SEARCH,
-            ->
-                handleOverlayToggle(action, modalState, onConfirmFeedback, onUpdateModal)
+            -> handleOverlayToggle(action, modalState, onConfirmFeedback, onUpdateModal)
             GamepadAction.QUICK_ACTIONS ->
                 triggerContextAction(
                     navState = navState,
@@ -322,24 +310,10 @@ internal object HostNavCoordinator {
                     onOpenMediaDetails = onOpenMediaDetails,
                 )
             GamepadAction.BACK -> onBack()
-            GamepadAction.RECENTER_XR_ANCHOR -> {
-                val hasNestedBackTarget =
-                    modalState.hasAnyOpen ||
-                        modalState.hasMediaDetailOpen ||
-                        navState.showFilterBar ||
-                        navState.isSettingsOpen ||
-                        navState.currentTabStack.size > 1
-                if (hasNestedBackTarget || !isXrAnchorActive) {
-                    onBack()
-                } else {
-                    onRecenterXrAnchor()
-                }
-            }
+            GamepadAction.RECENTER_XR_ANCHOR ->
+                handleRecenterXrAnchorAction(navState, modalState, isXrAnchorActive, onBack, onRecenterXrAnchor)
             GamepadAction.FILTER_BAR ->
-                if (!modalState.hasAnyOpen && !modalState.hasMediaDetailOpen && navState.supportsFilterBar) {
-                    onConfirmFeedback()
-                    onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
-                }
+                handleFilterBarToggle(navState, modalState, onConfirmFeedback, onUpdateNav)
             GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB ->
                 handleTabOrMediaTrackCycle(
                     forward = action == GamepadAction.NEXT_TAB,
@@ -476,5 +450,50 @@ internal object HostNavCoordinator {
                 onOpenGameDetails(focusState.focusedGame)
             }
         }
+    }
+}
+
+private fun handleOnboardingGamepadAction(
+    action: GamepadAction,
+    modalState: HostModalState,
+    onBack: () -> Unit,
+    onSkipOnboarding: () -> Unit,
+) {
+    val isBackAction =
+        action == GamepadAction.BACK ||
+            (action == GamepadAction.RECENTER_XR_ANCHOR && modalState.hasAnyOpen)
+    if (!isBackAction) return
+    if (modalState.hasAnyOpen) onBack() else onSkipOnboarding()
+}
+
+private fun handleRecenterXrAnchorAction(
+    navState: ConsoleNavState,
+    modalState: HostModalState,
+    isXrAnchorActive: Boolean,
+    onBack: () -> Unit,
+    onRecenterXrAnchor: () -> Unit,
+) {
+    val hasNestedBackTarget =
+        modalState.hasAnyOpen ||
+            modalState.hasMediaDetailOpen ||
+            navState.showFilterBar ||
+            navState.isSettingsOpen ||
+            navState.currentTabStack.size > 1
+    if (hasNestedBackTarget || !isXrAnchorActive) {
+        onBack()
+    } else {
+        onRecenterXrAnchor()
+    }
+}
+
+private fun handleFilterBarToggle(
+    navState: ConsoleNavState,
+    modalState: HostModalState,
+    onConfirmFeedback: () -> Unit,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    if (!modalState.hasAnyOpen && !modalState.hasMediaDetailOpen && navState.supportsFilterBar) {
+        onConfirmFeedback()
+        onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
     }
 }

@@ -90,7 +90,6 @@ import dev.odindeck.launcher.ui.ScraperUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
-import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -409,7 +408,9 @@ private fun SettingsScreenLayout(
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
-    val isCompactPortrait = dev.odindeck.launcher.ui.components.rememberIsCompactWidth()
+    val isCompactPortrait =
+        dev.odindeck.launcher.ui.components
+            .rememberIsCompactWidth()
     val showingDetail = activeFocusState.zone == SettingsFocusZone.DETAIL_PANE
     Column(
         modifier =
