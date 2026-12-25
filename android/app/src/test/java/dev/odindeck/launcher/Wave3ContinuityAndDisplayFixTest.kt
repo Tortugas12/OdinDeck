@@ -41,10 +41,36 @@ class Wave3ContinuityAndDisplayFixTest {
 
     @Test
     fun `display hot-switch focus restore and hint bar overlay fade policies`() {
-        assertFalse(shouldIncrementStageFocusOnDisplayChange(previousSignature = null, currentSignature = "1:MONITOR:false:1920x1080", hasModalOpen = false))
-        assertFalse(shouldIncrementStageFocusOnDisplayChange(previousSignature = "1:MONITOR:false:1920x1080", currentSignature = "1:MONITOR:false:1920x1080", hasModalOpen = false))
-        assertFalse(shouldIncrementStageFocusOnDisplayChange(previousSignature = "1:MONITOR:false:1920x1080", currentSignature = "1:TV_COUCH:true:3840x2160", hasModalOpen = true))
-        assertTrue(shouldIncrementStageFocusOnDisplayChange(previousSignature = "1:MONITOR:false:1920x1080", currentSignature = "1:TV_COUCH:true:3840x2160", hasModalOpen = false))
+        val monitorSig = "1:MONITOR:false:1920x1080"
+        val tvCouchSig = "1:TV_COUCH:true:3840x2160"
+        assertFalse(
+            shouldIncrementStageFocusOnDisplayChange(
+                previousSignature = null,
+                currentSignature = monitorSig,
+                hasModalOpen = false,
+            ),
+        )
+        assertFalse(
+            shouldIncrementStageFocusOnDisplayChange(
+                previousSignature = monitorSig,
+                currentSignature = monitorSig,
+                hasModalOpen = false,
+            ),
+        )
+        assertFalse(
+            shouldIncrementStageFocusOnDisplayChange(
+                previousSignature = monitorSig,
+                currentSignature = tvCouchSig,
+                hasModalOpen = true,
+            ),
+        )
+        assertTrue(
+            shouldIncrementStageFocusOnDisplayChange(
+                previousSignature = monitorSig,
+                currentSignature = tvCouchSig,
+                hasModalOpen = false,
+            ),
+        )
 
         assertTrue(shouldFadeHintBarForOverlay(hasModalOpen = true))
         assertFalse(shouldFadeHintBarForOverlay(hasModalOpen = false))

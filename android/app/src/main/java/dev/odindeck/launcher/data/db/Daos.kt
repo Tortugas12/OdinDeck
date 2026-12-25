@@ -68,6 +68,7 @@ interface PlatformDao {
     suspend fun deleteBySourceType(sourceType: String)
 }
 
+@Suppress("TooManyFunctions")
 @Dao
 interface GameDao {
     @Query("SELECT * FROM games WHERE platformId = :platformId ORDER BY sortTitle ASC")

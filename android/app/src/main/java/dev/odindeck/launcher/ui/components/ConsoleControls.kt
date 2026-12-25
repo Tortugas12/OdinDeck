@@ -347,35 +347,25 @@ fun ConsoleTextField(
     val textFieldRequester = remember { FocusRequester() }
     val containerInteraction = remember { MutableInteractionSource() }
     val containerFocused by containerInteraction.collectIsFocusedAsState()
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val inputModeManager = LocalInputModeManager.current
     val focusManager = LocalFocusManager.current
     var wasEditing by remember { mutableStateOf(false) }
     var overlayMounted by remember { mutableStateOf(!isEditing) }
     var textFieldCanFocus by remember { mutableStateOf(isEditing) }
     var pendingExitFocusDirection by remember { mutableStateOf<FocusDirection?>(null) }
 
-    LaunchedEffect(isEditing) {
-        if (isEditing) {
-            pendingExitFocusDirection = null
-            wasEditing = true
-            textFieldCanFocus = true
-            acquireFocusWithRetry(textFieldRequester, inputModeManager)
-            overlayMounted = false
-            keyboardController?.show()
-        } else if (wasEditing) {
-            val exitDirection = pendingExitFocusDirection
-            pendingExitFocusDirection = null
-            wasEditing = false
-            overlayMounted = true
-            keyboardController?.hide()
-            acquireFocusWithRetry(containerRequester, inputModeManager)
-            textFieldCanFocus = false
-            if (exitDirection != null) {
-                focusManager.moveFocus(exitDirection)
-            }
-        }
-    }
+    ConsoleTextFieldFocusEffect(
+        isEditing = isEditing,
+        wasEditing = wasEditing,
+        pendingExitFocusDirection = pendingExitFocusDirection,
+        textFieldRequester = textFieldRequester,
+        containerRequester = containerRequester,
+        onStateChange = { newWasEditing, newOverlayMounted, newTextFieldCanFocus, newPendingDir ->
+            wasEditing = newWasEditing
+            overlayMounted = newOverlayMounted
+            textFieldCanFocus = newTextFieldCanFocus
+            pendingExitFocusDirection = newPendingDir
+        },
+    )
 
     Box(
         modifier =
@@ -410,29 +400,14 @@ fun ConsoleTextField(
                     .focusRequester(textFieldRequester)
                     .blockFocusEntry(!textFieldCanFocus)
                     .onPreviewKeyEvent { keyEvent ->
-                        val native = keyEvent.nativeKeyEvent
-                        val verticalDir =
-                            resolveConsoleTextFieldVerticalFocusDirection(
-                                action = native.action,
-                                keyCode = native.keyCode,
-                                singleLine = singleLine,
-                            )
-                        when {
-                            verticalDir != null -> {
-                                if (isEditing) {
-                                    pendingExitFocusDirection = verticalDir
-                                    onRequestEdit(null)
-                                } else {
-                                    focusManager.moveFocus(verticalDir)
-                                }
-                                true
-                            }
-                            isEditing && isExitEditKey(native) -> {
-                                onRequestEdit(null)
-                                true
-                            }
-                            else -> false
-                        }
+                        handleConsoleTextFieldPreviewKey(
+                            native = keyEvent.nativeKeyEvent,
+                            singleLine = singleLine,
+                            isEditing = isEditing,
+                            focusManager = focusManager,
+                            onRequestEdit = onRequestEdit,
+                            onPendingExitDirection = { pendingExitFocusDirection = it },
+                        )
                     },
         )
         if (overlayMounted) {
@@ -448,6 +423,74 @@ fun ConsoleTextField(
                 modifier = Modifier.matchParentSize(),
             )
         }
+    }
+}
+
+@Composable
+private fun ConsoleTextFieldFocusEffect(
+    isEditing: Boolean,
+    wasEditing: Boolean,
+    pendingExitFocusDirection: FocusDirection?,
+    textFieldRequester: FocusRequester,
+    containerRequester: FocusRequester,
+    onStateChange: (
+        wasEditing: Boolean,
+        overlayMounted: Boolean,
+        textFieldCanFocus: Boolean,
+        pendingExitFocusDirection: FocusDirection?,
+    ) -> Unit,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val inputModeManager = LocalInputModeManager.current
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(isEditing) {
+        if (isEditing) {
+            onStateChange(true, true, true, null)
+            acquireFocusWithRetry(textFieldRequester, inputModeManager)
+            onStateChange(true, false, true, null)
+            keyboardController?.show()
+        } else if (wasEditing) {
+            val exitDirection = pendingExitFocusDirection
+            onStateChange(false, true, true, null)
+            keyboardController?.hide()
+            acquireFocusWithRetry(containerRequester, inputModeManager)
+            onStateChange(false, true, false, null)
+            if (exitDirection != null) {
+                focusManager.moveFocus(exitDirection)
+            }
+        }
+    }
+}
+
+private fun handleConsoleTextFieldPreviewKey(
+    native: android.view.KeyEvent,
+    singleLine: Boolean,
+    isEditing: Boolean,
+    focusManager: androidx.compose.ui.focus.FocusManager,
+    onRequestEdit: (String?) -> Unit,
+    onPendingExitDirection: (FocusDirection) -> Unit,
+): Boolean {
+    val verticalDir =
+        resolveConsoleTextFieldVerticalFocusDirection(
+            action = native.action,
+            keyCode = native.keyCode,
+            singleLine = singleLine,
+        )
+    return when {
+        verticalDir != null -> {
+            if (isEditing) {
+                onPendingExitDirection(verticalDir)
+                onRequestEdit(null)
+            } else {
+                focusManager.moveFocus(verticalDir)
+            }
+            true
+        }
+        isEditing && isExitEditKey(native) -> {
+            onRequestEdit(null)
+            true
+        }
+        else -> false
     }
 }
 

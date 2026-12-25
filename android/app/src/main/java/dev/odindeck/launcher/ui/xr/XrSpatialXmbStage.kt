@@ -123,30 +123,16 @@ fun XrSpatialXmbStage(
             state.anchor?.let { anchor ->
                 XmbLeftAnchorCard(anchor, entered, Modifier.align(Alignment.CenterStart))
             }
-            if (state.games.isEmpty()) {
-                val hasFilters = state.filter.hasActiveFilters
-                SpatialEmptyGlassCard(
-                    title = if (hasFilters) "No matching games" else state.emptyTitle,
-                    actionLabel = if (hasFilters) "Reset Filters" else state.emptyActionLabel,
-                    onAction = {
-                        if (hasFilters) actions.onFilterChange(FilterState()) else actions.onEmptyAction()
-                    },
-                    modifier = Modifier.align(Alignment.Center).padding(start = if (hasAnchor) 180.dp else 0.dp),
-                )
-            } else {
-                XmbContinuousRibbon(
-                    games = state.games,
-                    columns = columns,
-                    focusedIndex = if (xmbNav.filterFocused) -1 else safeIndex,
-                    hasAnchor = hasAnchor,
-                ) { idx, game ->
-                    if (!xmbNav.filterFocused && idx == safeIndex) {
-                        actions.onOpenGame(game)
-                    } else {
-                        xmbNav = xmbNav.copy(filterFocused = false, itemIndex = idx)
-                    }
-                }
-            }
+            SpatialXmbStageContent(
+                state = state,
+                columns = columns,
+                safeIndex = safeIndex,
+                hasAnchor = hasAnchor,
+                filterFocused = xmbNav.filterFocused,
+                actions = actions,
+                onSelectIndex = { idx -> xmbNav = xmbNav.copy(filterFocused = false, itemIndex = idx) },
+                modifier = Modifier.align(Alignment.Center),
+            )
             SpatialXmbFilterPill(
                 showFilterBar = state.showFilterBar,
                 hasActiveFilters = state.filter.hasActiveFilters,
@@ -163,6 +149,43 @@ fun XrSpatialXmbStage(
                 state = state,
                 actions = actions,
             )
+        }
+    }
+}
+
+@Composable
+private fun SpatialXmbStageContent(
+    state: XrSpatialXmbState,
+    columns: Int,
+    safeIndex: Int,
+    hasAnchor: Boolean,
+    filterFocused: Boolean,
+    actions: XrSpatialXmbActions,
+    onSelectIndex: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state.games.isEmpty()) {
+        val hasFilters = state.filter.hasActiveFilters
+        SpatialEmptyGlassCard(
+            title = if (hasFilters) "No matching games" else state.emptyTitle,
+            actionLabel = if (hasFilters) "Reset Filters" else state.emptyActionLabel,
+            onAction = {
+                if (hasFilters) actions.onFilterChange(FilterState()) else actions.onEmptyAction()
+            },
+            modifier = modifier.padding(start = if (hasAnchor) 180.dp else 0.dp),
+        )
+    } else {
+        XmbContinuousRibbon(
+            games = state.games,
+            columns = columns,
+            focusedIndex = if (filterFocused) -1 else safeIndex,
+            hasAnchor = hasAnchor,
+        ) { idx, game ->
+            if (!filterFocused && idx == safeIndex) {
+                actions.onOpenGame(game)
+            } else {
+                onSelectIndex(idx)
+            }
         }
     }
 }

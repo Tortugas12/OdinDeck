@@ -86,8 +86,7 @@ import kotlinx.coroutines.flow.StateFlow
 val LocalShowRetroAchievements = compositionLocalOf { true }
 val LocalCouchModeActive = compositionLocalOf { false }
 
-internal fun resolvePlaceholderCoverBottomPaddingDp(hasBottomOverlay: Boolean): Int =
-    if (hasBottomOverlay) 30 else 12
+internal fun resolvePlaceholderCoverBottomPaddingDp(hasBottomOverlay: Boolean): Int = if (hasBottomOverlay) 30 else 12
 
 data class TileVisualState(
     val saturation: Float,

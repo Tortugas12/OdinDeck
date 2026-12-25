@@ -564,7 +564,9 @@ class JellyfinDownloadQueueManager
 
         suspend fun pumpQueue() {
             queuePumpMutex.withLock {
-                val activeAndQueued = store.manifest.value.downloads.filter { it.isActiveOrQueued }
+                val activeAndQueued =
+                    store.manifest.value.downloads
+                        .filter { it.isActiveOrQueued }
                 val liveIds = activeAndQueued.map { it.id }.toSet()
                 scheduledOrRunningIds.retainAll(liveIds)
                 backoffPendingIds.retainAll(liveIds)

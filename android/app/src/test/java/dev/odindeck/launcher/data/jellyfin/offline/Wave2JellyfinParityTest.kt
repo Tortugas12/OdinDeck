@@ -62,7 +62,7 @@ class Wave2JellyfinParityTest {
             // First progress tick at t=10_500 persists to disk
             now = 10_500L
             store.updateDownloadProgress("dl-throttle", 1_000L, 10_000L, 2_000L)
-            assertEquals(1_000L, store.manifest.value.downloads.first().bytesDownloaded)
+            assertEquals(1_000L, store.getDownload("dl-throttle")?.bytesDownloaded)
             assertEquals(1_000L, JellyfinOfflineStore(storeDir).getDownload("dl-throttle")?.bytesDownloaded)
 
             // Subsequent 500ms ticks within the 5s window update StateFlow immediately without disk writes
@@ -70,7 +70,7 @@ class Wave2JellyfinParityTest {
             store.updateDownloadProgress("dl-throttle", 2_000L, 10_000L, 2_000L)
             now = 14_500L
             store.updateDownloadProgress("dl-throttle", 8_000L, 10_000L, 2_000L)
-            assertEquals(8_000L, store.manifest.value.downloads.first().bytesDownloaded)
+            assertEquals(8_000L, store.getDownload("dl-throttle")?.bytesDownloaded)
             // On-disk index.json still reflects the t=10_500 checkpoint
             assertEquals(1_000L, JellyfinOfflineStore(storeDir).getDownload("dl-throttle")?.bytesDownloaded)
 
@@ -96,7 +96,9 @@ class Wave2JellyfinParityTest {
                 val store = JellyfinOfflineStore(File(tempDir, "direct_saf_store"))
                 val safHelper = mockk<SafDirectoryHelper>(relaxed = true)
                 val treeUri = Uri.parse("content://com.android.externalstorage.documents/tree/SD%3AMovies")
-                val createdDocUri = "content://com.android.externalstorage.documents/tree/SD%3AMovies/document/SD%3AMovies%2FInterstellar.mp4"
+                val createdDocUri =
+                    "content://com.android.externalstorage.documents/tree/SD%3AMovies/" +
+                        "document/SD%3AMovies%2FInterstellar.mp4"
                 val capturedBytes = ByteArrayOutputStream()
 
                 every { safHelper.findOrCreateSubfolderPath(treeUri, null) } returns "SD:Movies"

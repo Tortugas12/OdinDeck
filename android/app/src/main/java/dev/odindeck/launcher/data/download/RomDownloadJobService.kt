@@ -198,6 +198,7 @@ class DownloadQueueManager
         private val activeFallbackJobs = ConcurrentHashMap<String, Job>()
         private val scheduledOrRunningTaskIds = ConcurrentHashMap.newKeySet<String>()
         private val backoffPendingTaskIds = ConcurrentHashMap.newKeySet<String>()
+
         @Volatile
         private var prioritizedTaskId: String? = null
         private val queuePumpMutex = Mutex()

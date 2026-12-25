@@ -231,8 +231,7 @@ class SafDirectoryHelper
         fun openFileDescriptor(
             documentUri: Uri,
             mode: String,
-        ): android.os.ParcelFileDescriptor? =
-            runCatching { context.contentResolver.openFileDescriptor(documentUri, mode) }.getOrNull()
+        ): android.os.ParcelFileDescriptor? = runCatching { context.contentResolver.openFileDescriptor(documentUri, mode) }.getOrNull()
 
         fun openInputStream(documentUri: Uri): InputStream? =
             runCatching { context.contentResolver.openInputStream(documentUri) }.getOrNull()
@@ -357,29 +356,44 @@ class SafDirectoryHelper
             val hasValidPfd = pfd != null && runCatching { pfd.fileDescriptor?.valid() == true }.getOrDefault(false)
             try {
                 if (hasValidPfd) {
-                    val syncStorage = { runCatching { pfd.fileDescriptor.sync() }.let {} }
-                    BufferedOutputStream(
-                        ParcelFileDescriptor.AutoCloseOutputStream(pfd),
-                        SAF_WRITE_BUFFER_SIZE,
-                    ).use { output ->
-                        FileInputStream(sourceFile).use { input ->
-                            copyStreamPaced(input, output, syncStorage)
-                        }
-                    }
+                    streamFileWithPfd(sourceFile, checkNotNull(pfd))
                 } else {
                     runCatching { pfd?.close() }
-                    val rawOutput =
-                        openOutputStream(documentUri, "w")
-                            ?: error("Failed opening SAF output stream for '$targetNameForError'.")
-                    BufferedOutputStream(rawOutput, SAF_WRITE_BUFFER_SIZE).use { output ->
-                        FileInputStream(sourceFile).use { input ->
-                            copyStreamPaced(input, output)
-                        }
-                    }
+                    streamFileWithOutputStream(sourceFile, documentUri, targetNameForError)
                 }
             } catch (t: Throwable) {
                 deleteDocument(documentUriString)
                 throw t
+            }
+        }
+
+        private fun streamFileWithPfd(
+            sourceFile: File,
+            pfd: ParcelFileDescriptor,
+        ) {
+            val syncStorage = { runCatching { pfd.fileDescriptor.sync() }.let {} }
+            BufferedOutputStream(
+                ParcelFileDescriptor.AutoCloseOutputStream(pfd),
+                SAF_WRITE_BUFFER_SIZE,
+            ).use { output ->
+                FileInputStream(sourceFile).use { input ->
+                    copyStreamPaced(input, output, syncStorage)
+                }
+            }
+        }
+
+        private fun streamFileWithOutputStream(
+            sourceFile: File,
+            documentUri: Uri,
+            targetNameForError: String,
+        ) {
+            val rawOutput =
+                openOutputStream(documentUri, "w")
+                    ?: error("Failed opening SAF output stream for '$targetNameForError'.")
+            BufferedOutputStream(rawOutput, SAF_WRITE_BUFFER_SIZE).use { output ->
+                FileInputStream(sourceFile).use { input ->
+                    copyStreamPaced(input, output)
+                }
             }
         }
 
