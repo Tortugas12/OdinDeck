@@ -9,8 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,15 +48,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +73,7 @@ import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
+import dev.odindeck.launcher.ui.input.LocalExternalPresentationHost
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
@@ -84,12 +84,14 @@ import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
 
-private const val SBS_DRAWER_MIN_HORIZONTAL_PADDING_DP = 24
+private const val SBS_DRAWER_MIN_HORIZONTAL_PADDING_DP = 28
 
 internal fun resolveDrawerStereoHorizontalPaddingDp(
     sbsStereoActive: Boolean,
     defaultDp: Int,
 ): Int = if (sbsStereoActive) maxOf(defaultDp, SBS_DRAWER_MIN_HORIZONTAL_PADDING_DP) else defaultDp
+
+internal fun resolveQuickDrawerMaxWidthDp(sbsStereoActive: Boolean): Int = if (sbsStereoActive) 304 else 340
 
 internal enum class QuickDrawerScrollExitAction {
     SCROLL_UP,
@@ -129,7 +131,10 @@ fun BoxScope.QuickConsoleDrawer(
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
 ) {
-    val endPadding = resolveDrawerStereoHorizontalPaddingDp(LocalSbsStereoActive.current, 12).dp
+    val sbsStereoActive = LocalSbsStereoActive.current
+    val endPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 12).dp
+    val startPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 16).dp
+    val maxDrawerWidth = resolveQuickDrawerMaxWidthDp(sbsStereoActive).dp
     AnimatedVisibility(
         visible = visible,
         enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
@@ -137,21 +142,37 @@ fun BoxScope.QuickConsoleDrawer(
         modifier =
             modifier
                 .align(Alignment.CenterEnd)
-                .padding(top = 12.dp, bottom = 12.dp, end = endPadding)
+                .padding(top = 12.dp, bottom = 12.dp, start = startPadding, end = endPadding)
                 .fillMaxHeight()
-                .width(340.dp),
+                .fillMaxWidth(if (sbsStereoActive) 0.78f else 0.88f)
+                .widthIn(max = maxDrawerWidth),
     ) {
         val firstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current
+        val windowInfo = LocalWindowInfo.current
+        val isExternalPresentation = LocalExternalPresentationHost.current
+        val effectiveWindowFocused = windowInfo.isWindowFocused || isExternalPresentation
         val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
         var drawerHasFocus by remember { mutableStateOf(false) }
         val canReceiveFocus = visible && isActiveDrawer
-        LaunchedEffect(canReceiveFocus) {
-            if (canReceiveFocus) acquireFocusWithRetry(firstFocus, inputModeManager)
+        LaunchedEffect(canReceiveFocus, effectiveWindowFocused) {
+            if (canReceiveFocus && effectiveWindowFocused) {
+                acquireFocusWithRetry(
+                    focusRequester = firstFocus,
+                    inputModeManager = inputModeManager,
+                    isWindowFocused = { windowInfo.isWindowFocused || isExternalPresentation },
+                )
+            }
         }
-        LaunchedEffect(overlayRecoveryEpoch) {
-            if (shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, drawerHasFocus)) {
-                acquireFocusWithRetry(firstFocus, inputModeManager)
+        LaunchedEffect(overlayRecoveryEpoch, effectiveWindowFocused) {
+            if (effectiveWindowFocused &&
+                shouldRecoverOverlayFocus(visible, isActiveDrawer, overlayRecoveryEpoch, drawerHasFocus)
+            ) {
+                acquireFocusWithRetry(
+                    focusRequester = firstFocus,
+                    inputModeManager = inputModeManager,
+                    isWindowFocused = { windowInfo.isWindowFocused || isExternalPresentation },
+                )
             }
         }
         ConsoleGlassOverlayCard(
@@ -288,7 +309,6 @@ private fun QuickDrawerSinglePane(
 
     val contentScrollState = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
-    val scrollStepPx = with(LocalDensity.current) { QUICK_DRAWER_SCROLL_STEP_DP.dp.toPx() }
     val onFirstFocused: () -> Unit = {
         scrollScope.launch { contentScrollState.animateScrollTo(0) }
     }
@@ -300,29 +320,6 @@ private fun QuickDrawerSinglePane(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             modifier
-                .focusProperties {
-                    canFocus = false
-                    onExit = {
-                        when (
-                            resolveQuickDrawerScrollExitAction(
-                                directionUp = requestedFocusDirection == FocusDirection.Up,
-                                directionDown = requestedFocusDirection == FocusDirection.Down,
-                                scrollValue = contentScrollState.value,
-                                maxScrollValue = contentScrollState.maxValue,
-                            )
-                        ) {
-                            QuickDrawerScrollExitAction.SCROLL_UP -> {
-                                cancelFocusChange()
-                                scrollScope.launch { contentScrollState.animateScrollBy(-scrollStepPx) }
-                            }
-                            QuickDrawerScrollExitAction.SCROLL_DOWN -> {
-                                cancelFocusChange()
-                                scrollScope.launch { contentScrollState.animateScrollBy(scrollStepPx) }
-                            }
-                            QuickDrawerScrollExitAction.ALLOW_EXIT -> Unit
-                        }
-                    }
-                }.focusGroup()
                 .verticalScroll(contentScrollState)
                 .padding(10.dp),
     ) {
@@ -400,6 +397,7 @@ private fun QuickDrawerSectionItem(
                 showCompanionBlackout = showCompanionBlackout,
                 handheldExternalMode = ui.handheldExternalMode,
                 isCompanionBlackedOut = ui.isCompanionBlackedOut,
+                isHandheldLockedBlack = ui.hasExternalDisplay && ui.hasCompanionDisplay,
                 callbacks = callbacks,
             )
         QuickConsoleSection.DISPLAY_AUDIO ->
@@ -569,6 +567,12 @@ private fun FooterIconButton(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         color = if (focused) ConsoleGlassTokens.selectedPillSurfaceColor() else ConsoleGlassTokens.pillSurfaceColor(),
+        border =
+            if (focused) {
+                BorderStroke(2.5.dp, consoleFocusGradientBrush())
+            } else {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            },
         modifier = Modifier.minimumInteractiveComponentSize().size(36.dp).onFocusChanged { focused = it.isFocused },
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -595,5 +599,3 @@ private fun FooterIconButton(
         }
     }
 }
-
-private const val QUICK_DRAWER_SCROLL_STEP_DP = 120

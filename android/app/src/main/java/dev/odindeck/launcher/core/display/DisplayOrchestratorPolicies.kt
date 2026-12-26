@@ -72,7 +72,21 @@ internal fun resolveUnblackedMode(
     }
 
 @Suppress("DEPRECATION")
-internal fun toDescriptor(display: Display): DisplayDescriptor {
+internal fun resolveActiveWirelessPresentationDisplayId(context: android.content.Context): Int? =
+    runCatchingCancellable {
+        val router = context.getSystemService(android.media.MediaRouter::class.java) ?: return@runCatchingCancellable null
+        val route = router.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_VIDEO)
+        val presentationDisplay = route?.presentationDisplay ?: return@runCatchingCancellable null
+        presentationDisplay.displayId.takeIf { it != Display.DEFAULT_DISPLAY }
+    }.onFailure { err ->
+        Log.d(TAG_DISPLAY, "MediaRouter live-video route query failed", err)
+    }.getOrNull()
+
+@Suppress("DEPRECATION")
+internal fun toDescriptor(
+    display: Display,
+    wirelessCastDisplayId: Int? = null,
+): DisplayDescriptor {
     val metrics = DisplayMetrics()
     display.getRealMetrics(metrics)
     val mode =
@@ -108,6 +122,11 @@ internal fun toDescriptor(display: Display): DisplayDescriptor {
         flags = display.flags,
         isInternalSink = isInternalSink,
         isDirectExternalSink = isDirectExternal,
+        isWirelessCastPresentation =
+            wirelessCastDisplayId != null &&
+                display.displayId == wirelessCastDisplayId &&
+                isDirectExternal != true &&
+                isInternalSink != true,
     )
 }
 
@@ -247,7 +266,7 @@ internal fun applyDisconnectedCompanionState(
         current
             .copy(
                 mode = CompanionMode.DISCONNECTED,
-                isDimmed = false,
+                isDimmed = if (inventory.selectedExternal != null) current.isDimmed else false,
                 detectedDisplays = inventory.displays,
                 activeCompanionDisplayId = null,
                 oledShiftEnabled = prefs.dualScreenOledShift,

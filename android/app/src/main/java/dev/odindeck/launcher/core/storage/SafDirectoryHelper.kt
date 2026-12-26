@@ -3,9 +3,13 @@ package dev.odindeck.launcher.core.storage
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.model.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -127,6 +131,29 @@ class SafDirectoryHelper
         }
 
         /**
+         * Resolves or creates a nested `/`-delimited relative subfolder path (e.g. `Series/Season 01`)
+         * beneath [treeUri], returning the leaf folder's document ID (or root document ID if blank).
+         */
+        fun findOrCreateSubfolderPath(
+            treeUri: Uri,
+            relativePath: String?,
+        ): String? {
+            var currentId =
+                runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+                    ?: return null
+            val segments =
+                relativePath
+                    ?.split('/')
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+            for (segment in segments) {
+                currentId = findOrCreateSubfolder(treeUri, segment, currentId) ?: return null
+            }
+            return currentId
+        }
+
+        /**
          * Resolves or creates a platform subfolder while reusing existing alias folders
          * (e.g., reusing `gc/` when `ngc` is requested). Creates `canonicalSlug` only if absent.
          */
@@ -146,6 +173,17 @@ class SafDirectoryHelper
 
             val canonicalName = PlatformCanonicalizer.canonicalSlug(safeRaw).ifBlank { safeRaw }
             return createSubfolderDocument(treeUri, parentId, canonicalName)
+        }
+
+        fun findChildDocument(
+            treeUri: Uri,
+            platformSlug: String,
+            fileName: String,
+        ): SafEntry? {
+            val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+            val platformFolder = resolveMatchingSubfolder(listChildren(treeUri, rootId), platformSlug) ?: return null
+            return listChildren(treeUri, platformFolder.documentId)
+                .firstOrNull { !it.isDirectory && it.name.equals(fileName, ignoreCase = true) }
         }
 
         fun openOrCreateChildDocument(
@@ -190,6 +228,11 @@ class SafDirectoryHelper
             mode: String,
         ): OutputStream? = runCatching { context.contentResolver.openOutputStream(documentUri, mode) }.getOrNull()
 
+        fun openFileDescriptor(
+            documentUri: Uri,
+            mode: String,
+        ): android.os.ParcelFileDescriptor? = runCatching { context.contentResolver.openFileDescriptor(documentUri, mode) }.getOrNull()
+
         fun openInputStream(documentUri: Uri): InputStream? =
             runCatching { context.contentResolver.openInputStream(documentUri) }.getOrNull()
 
@@ -212,6 +255,7 @@ class SafDirectoryHelper
 
         /**
          * Streams a finished staged file into `<treeUri>/<subfolderName>/<targetFileName>` (or flat when subfolderName is null)
+         * using a 512 KB buffered stream with 16 MiB `fd.sync()` pacing and thread-interruption cancellation checks,
          * and returns the persisted `content://` document URI string.
          */
         fun copyFileToSaf(
@@ -221,7 +265,8 @@ class SafDirectoryHelper
             targetFileName: String = sourceFile.name,
             mimeType: String = "application/octet-stream",
         ): Result<String> =
-            runCatching {
+            runCatchingCancellable {
+                checkCopyNotCancelled()
                 val parentDocId =
                     if (subfolderName.isNullOrBlank()) {
                         DocumentsContract.getTreeDocumentId(treeUri)
@@ -238,18 +283,14 @@ class SafDirectoryHelper
                         reuseExisting = false,
                     ) ?: error("Could not create document '$targetFileName' in SAF folder.")
 
-                openOutputStream(Uri.parse(created.uri), "w")?.use { output ->
-                    FileInputStream(sourceFile).use { input ->
-                        input.copyTo(output, bufferSize = COPY_BUFFER_SIZE)
-                    }
-                } ?: error("Failed opening SAF output stream for '$targetFileName'.")
-
+                streamFileToSafDocument(sourceFile, created.uri, targetFileName)
                 created.uri
             }
 
         /**
          * Copies every extracted file from `sourceDir` into `<treeUri>/<canonicalPlatformFolder>/<gameFolderName>/`,
-         * preserving multi-disc `.chd`/`.bin`/`.cue` + `.m3u` layouts, and returns the primary file's `content://` URI.
+         * preserving multi-disc `.chd`/`.bin`/`.cue` + `.m3u` layouts with 16 MiB `fd.sync()` pacing,
+         * and returns the primary file's `content://` URI.
          */
         fun copyDirectoryToSaf(
             treeUri: Uri,
@@ -258,7 +299,8 @@ class SafDirectoryHelper
             sourceDir: File,
             primaryFileName: String,
         ): Result<String> =
-            runCatching {
+            runCatchingCancellable {
+                checkCopyNotCancelled()
                 val platformDocId =
                     findOrCreateCanonicalSubfolder(treeUri, platformSlug)
                         ?: error("Could not resolve platform subfolder '$platformSlug' in SAF folder.")
@@ -272,33 +314,117 @@ class SafDirectoryHelper
                 var primaryUri: String? = null
                 var largestUri: String? = null
                 var largestSize = -1L
+                val createdUris = mutableListOf<String>()
 
-                for (file in files) {
-                    val parentDocId = resolveNestedParentDocId(treeUri, gameDocId, sourceDir, file)
-                    val entry =
-                        openOrCreateChildDocument(
-                            treeUri = treeUri,
-                            parentDocumentId = parentDocId,
-                            fileName = file.name,
-                            reuseExisting = false,
-                        ) ?: error("Could not create SAF document '${file.name}'.")
+                try {
+                    for (file in files) {
+                        checkCopyNotCancelled()
+                        val parentDocId = resolveNestedParentDocId(treeUri, gameDocId, sourceDir, file)
+                        val entry =
+                            openOrCreateChildDocument(
+                                treeUri = treeUri,
+                                parentDocumentId = parentDocId,
+                                fileName = file.name,
+                                reuseExisting = false,
+                            ) ?: error("Could not create SAF document '${file.name}'.")
+                        createdUris.add(entry.uri)
 
-                    openOutputStream(Uri.parse(entry.uri), "w")?.use { output ->
-                        FileInputStream(file).use { input ->
-                            input.copyTo(output, bufferSize = COPY_BUFFER_SIZE)
+                        streamFileToSafDocument(file, entry.uri, file.name)
+
+                        if (file.name.equals(primaryFileName, ignoreCase = true)) {
+                            primaryUri = entry.uri
                         }
-                    } ?: error("Failed opening SAF output stream for '${file.name}'.")
-
-                    if (file.name.equals(primaryFileName, ignoreCase = true)) {
-                        primaryUri = entry.uri
+                        if (file.length() > largestSize) {
+                            largestSize = file.length()
+                            largestUri = entry.uri
+                        }
                     }
-                    if (file.length() > largestSize) {
-                        largestSize = file.length()
-                        largestUri = entry.uri
-                    }
+                } catch (t: Throwable) {
+                    createdUris.forEach { deleteDocument(it) }
+                    throw t
                 }
                 primaryUri ?: largestUri ?: error("Failed to copy extracted files into SAF folder.")
             }
+
+        private fun streamFileToSafDocument(
+            sourceFile: File,
+            documentUriString: String,
+            targetNameForError: String,
+        ) {
+            val documentUri = Uri.parse(documentUriString)
+            val pfd = openFileDescriptor(documentUri, "w")
+            val hasValidPfd = pfd != null && runCatching { pfd.fileDescriptor?.valid() == true }.getOrDefault(false)
+            try {
+                if (hasValidPfd) {
+                    streamFileWithPfd(sourceFile, checkNotNull(pfd))
+                } else {
+                    runCatching { pfd?.close() }
+                    streamFileWithOutputStream(sourceFile, documentUri, targetNameForError)
+                }
+            } catch (t: Throwable) {
+                deleteDocument(documentUriString)
+                throw t
+            }
+        }
+
+        private fun streamFileWithPfd(
+            sourceFile: File,
+            pfd: ParcelFileDescriptor,
+        ) {
+            val syncStorage = { runCatching { pfd.fileDescriptor.sync() }.let {} }
+            BufferedOutputStream(
+                ParcelFileDescriptor.AutoCloseOutputStream(pfd),
+                SAF_WRITE_BUFFER_SIZE,
+            ).use { output ->
+                FileInputStream(sourceFile).use { input ->
+                    copyStreamPaced(input, output, syncStorage)
+                }
+            }
+        }
+
+        private fun streamFileWithOutputStream(
+            sourceFile: File,
+            documentUri: Uri,
+            targetNameForError: String,
+        ) {
+            val rawOutput =
+                openOutputStream(documentUri, "w")
+                    ?: error("Failed opening SAF output stream for '$targetNameForError'.")
+            BufferedOutputStream(rawOutput, SAF_WRITE_BUFFER_SIZE).use { output ->
+                FileInputStream(sourceFile).use { input ->
+                    copyStreamPaced(input, output)
+                }
+            }
+        }
+
+        private fun copyStreamPaced(
+            input: InputStream,
+            output: OutputStream,
+            syncStorage: () -> Unit = {},
+        ) {
+            val buffer = ByteArray(COPY_BUFFER_SIZE)
+            var bytesSinceLastSync = 0L
+            while (true) {
+                checkCopyNotCancelled()
+                val read = input.read(buffer)
+                if (read == -1) break
+                output.write(buffer, 0, read)
+                bytesSinceLastSync += read
+                if (bytesSinceLastSync >= SYNC_INTERVAL_BYTES) {
+                    output.flush()
+                    syncStorage()
+                    bytesSinceLastSync = 0L
+                }
+            }
+            output.flush()
+            syncStorage()
+        }
+
+        private fun checkCopyNotCancelled() {
+            if (Thread.currentThread().isInterrupted) {
+                throw CancellationException("SAF copy cancelled")
+            }
+        }
 
         fun deleteDocument(uriOrPath: String): Boolean {
             if (uriOrPath.startsWith("content://", ignoreCase = true)) {
@@ -351,7 +477,9 @@ class SafDirectoryHelper
         }
 
         companion object {
-            private const val COPY_BUFFER_SIZE = 64 * 1024
+            private const val COPY_BUFFER_SIZE = 256 * 1024
+            private const val SAF_WRITE_BUFFER_SIZE = 512 * 1024
+            private const val SYNC_INTERVAL_BYTES = 16L * 1024L * 1024L
 
             fun resolveMatchingSubfolder(
                 children: List<SafEntry>,

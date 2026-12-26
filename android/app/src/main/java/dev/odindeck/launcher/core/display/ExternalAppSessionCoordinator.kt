@@ -49,6 +49,16 @@ internal fun prepareApplicationLaunchIntent(intent: Intent): Intent =
 
 internal fun resolveLaunchTargetDisplayId(externalDisplayId: Int?): Int = externalDisplayId ?: Display.DEFAULT_DISPLAY
 
+internal fun isExternalDisplayStartAllowed(
+    context: Context,
+    displayId: Int,
+    intent: Intent,
+): Boolean {
+    if (displayId == Display.DEFAULT_DISPLAY) return true
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
+    return am.isActivityStartAllowedOnDisplay(context, displayId, intent)
+}
+
 internal fun startExternalIntentOnDisplay(
     context: Context,
     intent: Intent,
@@ -84,6 +94,7 @@ class ExternalAppSessionCoordinator internal constructor(
     private val scope: CoroutineScope,
     private val mainDispatcher: CoroutineDispatcher,
     private val intentStarter: (Context, Intent, Int?) -> Unit,
+    private val isDisplayLaunchAllowed: (Context, Int, Intent) -> Boolean = ::isExternalDisplayStartAllowed,
 ) {
     @Inject
     constructor(
@@ -97,6 +108,7 @@ class ExternalAppSessionCoordinator internal constructor(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         mainDispatcher = Dispatchers.Main.immediate,
         intentStarter = ::startExternalIntentOnDisplay,
+        isDisplayLaunchAllowed = ::isExternalDisplayStartAllowed,
     )
 
     fun launchGame(
@@ -109,10 +121,18 @@ class ExternalAppSessionCoordinator internal constructor(
             xrSession.isLaunchPreparationInProgress = true
             try {
                 xrSession.prepareSbsBeforeLaunch(target3dSbs = use3dSbs, markSessionActive = true)
-                val targetDisplayId = orchestrator.resolveGameLaunchDisplayId()
+                val rawTargetDisplayId = orchestrator.resolveGameLaunchDisplayId()
                 val launchIntent = prepareApplicationLaunchIntent(intent)
+                val externalDisallowed =
+                    rawTargetDisplayId != null && !isDisplayLaunchAllowed(context, rawTargetDisplayId, launchIntent)
+                val targetDisplayId = if (externalDisallowed) null else rawTargetDisplayId
+                if (externalDisallowed) {
+                    Log.w(TAG, "Activity launch disallowed on displayId=$rawTargetDisplayId; launching on default display")
+                }
                 withContext(mainDispatcher) {
-                    orchestrator.enterInGameMode(game, targetPackage, use3dSbs)
+                    if (!externalDisallowed) {
+                        orchestrator.enterInGameMode(game, targetPackage, use3dSbs)
+                    }
                     val launchContext =
                         if (targetDisplayId == null) orchestrator.activeHostActivity ?: context else context
                     intentStarter(launchContext, launchIntent, targetDisplayId)
@@ -130,10 +150,18 @@ class ExternalAppSessionCoordinator internal constructor(
             xrSession.isLaunchPreparationInProgress = true
             try {
                 xrSession.prepareSbsBeforeLaunch(target3dSbs = false, markSessionActive = true)
-                val targetDisplayId = orchestrator.resolveGameLaunchDisplayId()
+                val rawTargetDisplayId = orchestrator.resolveGameLaunchDisplayId()
                 val launchIntent = prepareApplicationLaunchIntent(intent)
+                val externalDisallowed =
+                    rawTargetDisplayId != null && !isDisplayLaunchAllowed(context, rawTargetDisplayId, launchIntent)
+                val targetDisplayId = if (externalDisallowed) null else rawTargetDisplayId
+                if (externalDisallowed) {
+                    Log.w(TAG, "External app launch disallowed on displayId=$rawTargetDisplayId; launching on default display")
+                }
                 withContext(mainDispatcher) {
-                    orchestrator.enterExternalAppMode(targetPackage)
+                    if (targetDisplayId != null) {
+                        orchestrator.enterExternalAppMode(targetPackage)
+                    }
                     val launchContext =
                         if (targetDisplayId == null) orchestrator.activeHostActivity ?: context else context
                     intentStarter(launchContext, launchIntent, targetDisplayId)

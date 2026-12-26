@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -105,7 +107,12 @@ fun OnboardingWizard(
         }
 
     Box(
-        modifier = modifier.fillMaxSize().padding(horizontal = if (isCompactPortrait) 12.dp else 24.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .displayCutoutPadding()
+                .imePadding()
+                .padding(horizontal = if (isCompactPortrait) 12.dp else 24.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -145,8 +152,15 @@ fun OnboardingWizard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+                        val confirmGlyph =
+                            dev.odindeck.launcher.ui.components
+                                .resolveHintButtonLabel("CONFIRM", swapNintendo)
+                        val backGlyph =
+                            dev.odindeck.launcher.ui.components
+                                .resolveHintButtonLabel("BACK", swapNintendo)
                         Text(
-                            text = stringResource(R.string.onboarding_controller_hint),
+                            text = "D-pad to move · $confirmGlyph to select · $backGlyph to skip",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

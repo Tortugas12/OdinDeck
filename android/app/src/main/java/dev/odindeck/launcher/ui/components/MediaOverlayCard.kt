@@ -184,6 +184,11 @@ fun BoxScope.MediaOverlayCard(
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
 ) {
+    val horizontalPadding =
+        resolveDrawerStereoHorizontalPaddingDp(
+            dev.odindeck.launcher.ui.companion.LocalSbsStereoActive.current,
+            16,
+        ).dp
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(200)),
@@ -191,7 +196,7 @@ fun BoxScope.MediaOverlayCard(
         modifier =
             modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 66.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
+                .padding(top = 66.dp, bottom = 16.dp, start = horizontalPadding, end = horizontalPadding)
                 .widthIn(max = 580.dp)
                 .fillMaxWidth(0.92f),
     ) {
@@ -823,8 +828,11 @@ private fun MediaFooterRow(
             Text("Open $activeLabel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
+        val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+        val confirmGlyph = resolveHintButtonLabel("CONFIRM", swapNintendo)
+        val backGlyph = resolveHintButtonLabel("BACK", swapNintendo)
         Text(
-            text = "L1/R1 Track · A Play/Pause · R3/B Close",
+            text = "L1/R1 Track · $confirmGlyph Play/Pause · R3/$backGlyph Close",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

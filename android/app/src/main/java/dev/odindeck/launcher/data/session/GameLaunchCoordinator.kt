@@ -116,6 +116,8 @@ class GameLaunchCoordinator
 
         suspend fun resumeDownload(taskId: String) = downloadQueueManager.resumeTask(taskId)
 
+        suspend fun prioritizeDownload(taskId: String) = downloadQueueManager.prioritizeTask(taskId)
+
         suspend fun cancelDownload(taskId: String) = downloadQueueManager.cancelTask(taskId)
 
         val emulatorRepository: EmulatorRegistryRepository

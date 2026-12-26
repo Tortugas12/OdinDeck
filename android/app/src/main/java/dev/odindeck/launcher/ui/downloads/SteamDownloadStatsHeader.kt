@@ -90,7 +90,9 @@ internal fun SteamDownloadStatsHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (onMaxConcurrentRommDownloadsChange != null) {
+                if (onMaxConcurrentRommDownloadsChange != null &&
+                    MAX_MAX_CONCURRENT_ROMM_DOWNLOADS > MIN_MAX_CONCURRENT_ROMM_DOWNLOADS
+                ) {
                     MaxActiveDownloadsStepper(
                         value = maxConcurrentRommDownloads,
                         onValueChange = onMaxConcurrentRommDownloadsChange,

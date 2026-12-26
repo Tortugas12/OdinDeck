@@ -9,8 +9,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PersistableBundle
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +44,13 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal const val ROMM_DOWNLOAD_JOB_ID_MIN = 30_000
+internal const val ROMM_DOWNLOAD_JOB_ID_SPAN = 20_000
+internal const val ROMM_DOWNLOAD_JOB_ID_MAX = ROMM_DOWNLOAD_JOB_ID_MIN + ROMM_DOWNLOAD_JOB_ID_SPAN - 1
+
+internal fun rommDownloadJobIdFor(taskId: String): Int =
+    ROMM_DOWNLOAD_JOB_ID_MIN + ((taskId.hashCode() and 0x7FFFFFFF) % ROMM_DOWNLOAD_JOB_ID_SPAN)
 
 internal fun shouldRescheduleDownloadJob(
     isFailure: Boolean,
@@ -76,6 +86,7 @@ class RomDownloadJobService : JobService() {
         val job =
             serviceScope.launch {
                 var shouldCallFinished = false
+                val transferLocks = acquireTransferLocks(this@RomDownloadJobService, serviceScope)
                 try {
                     downloadQueueManager.onTaskStarted(taskId)
                     val task = downloadTaskDao.getById(taskId)
@@ -114,6 +125,7 @@ class RomDownloadJobService : JobService() {
                     shouldCallFinished = !shouldReschedule
                     jobFinished(params, shouldReschedule)
                 } finally {
+                    transferLocks.release()
                     activeJobs.remove(taskId)
                     withContext(NonCancellable) {
                         if (shouldCallFinished) {
@@ -130,13 +142,18 @@ class RomDownloadJobService : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean {
         val taskId = params.extras.getString(EXTRA_TASK_ID)
+        val stopCause = SystemPreemptionCancellationException("RomDownloadJobService.onStopJob")
         if (taskId != null) {
-            activeJobs.remove(taskId)?.cancel()
+            activeJobs.remove(taskId)?.cancel(stopCause)
         } else {
-            activeJobs.values.forEach { it.cancel() }
+            activeJobs.values.forEach { it.cancel(stopCause) }
             activeJobs.clear()
         }
         return true
+    }
+
+    override fun onNetworkChanged(params: JobParameters) {
+        // Active HTTP transfers handle transient network changes via retry/resume.
     }
 
     override fun onDestroy() {
@@ -181,6 +198,9 @@ class DownloadQueueManager
         private val activeFallbackJobs = ConcurrentHashMap<String, Job>()
         private val scheduledOrRunningTaskIds = ConcurrentHashMap.newKeySet<String>()
         private val backoffPendingTaskIds = ConcurrentHashMap.newKeySet<String>()
+
+        @Volatile
+        private var prioritizedTaskId: String? = null
         private val queuePumpMutex = Mutex()
         private val prefs by lazy {
             context.getSharedPreferences(PREFS_NAME_ROMM_DOWNLOADS, Context.MODE_PRIVATE)
@@ -201,6 +221,9 @@ class DownloadQueueManager
         }
 
         fun onTaskStarted(taskId: String) {
+            if (prioritizedTaskId == taskId) {
+                prioritizedTaskId = null
+            }
             backoffPendingTaskIds.remove(taskId)
             scheduledOrRunningTaskIds.add(taskId)
         }
@@ -230,6 +253,7 @@ class DownloadQueueManager
                         maxConcurrent = mutableMaxConcurrentDownloads.value,
                         activeTaskIds = scheduledOrRunningTaskIds,
                         backoffTaskIds = backoffPendingTaskIds,
+                        prioritizedTaskId = prioritizedTaskId,
                     )
                 for (nextTask in toStart) {
                     scheduledOrRunningTaskIds.add(nextTask.taskId)
@@ -305,30 +329,71 @@ class DownloadQueueManager
         }
 
         suspend fun pauseTask(taskId: String) {
+            if (prioritizedTaskId == taskId) {
+                prioritizedTaskId = null
+            }
+            // Persist PAUSED before cancelling JobScheduler so any resulting onStopJob
+            // SystemPreemptionCancellationException preserves PAUSED instead of reverting to QUEUED.
+            downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+            downloadEngine.markPausedInLiveProgress(taskId)
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
             backoffPendingTaskIds.remove(taskId)
             scheduledOrRunningTaskIds.remove(taskId)
-            downloadTaskDao.updateStatus(taskId, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
-            downloadEngine.markPausedInLiveProgress(taskId)
+            pumpQueue()
+        }
+
+        /**
+         * Steam-style "Start Now": preempts any currently active download back to [DownloadStatus.QUEUED]
+         * (preserving its progress so it resumes automatically afterward) and immediately starts [taskId].
+         */
+        suspend fun prioritizeTask(taskId: String) {
+            downloadTaskDao.getById(taskId) ?: return
+            val now = System.currentTimeMillis()
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+            val activeTasks = downloadTaskDao.observeActive().first()
+            val otherActiveIds =
+                (
+                    activeTasks
+                        .filter { it.status == DownloadStatus.DOWNLOADING.name }
+                        .map { it.taskId } + scheduledOrRunningTaskIds
+                ).filter { it != taskId }.distinct()
+
+            prioritizedTaskId = taskId
+            downloadEngine.resetRetryCount(taskId)
+            backoffPendingTaskIds.remove(taskId)
+            downloadTaskDao.updateStatus(taskId, DownloadStatus.QUEUED.name, null, now)
+
+            for (otherId in otherActiveIds) {
+                downloadTaskDao.updateStatus(otherId, DownloadStatus.QUEUED.name, null, now)
+                downloadEngine.markPausedInLiveProgress(otherId)
+                scheduler?.cancel(jobIdFor(otherId))
+                activeFallbackJobs.remove(otherId)?.cancel()
+                backoffPendingTaskIds.remove(otherId)
+                scheduledOrRunningTaskIds.remove(otherId)
+            }
             pumpQueue()
         }
 
         suspend fun resumeTask(taskId: String) {
             downloadTaskDao.getById(taskId) ?: return
+            downloadEngine.resetRetryCount(taskId)
             backoffPendingTaskIds.remove(taskId)
             downloadTaskDao.updateStatus(taskId, DownloadStatus.QUEUED.name, null, System.currentTimeMillis())
             pumpQueue()
         }
 
         suspend fun cancelTask(taskId: String) {
+            if (prioritizedTaskId == taskId) {
+                prioritizedTaskId = null
+            }
+            downloadEngine.cancelAndCleanup(taskId)
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
             backoffPendingTaskIds.remove(taskId)
             scheduledOrRunningTaskIds.remove(taskId)
-            downloadEngine.cancelAndCleanup(taskId)
             pumpQueue()
         }
 
@@ -367,6 +432,7 @@ class DownloadQueueManager
             if (activeFallbackJobs[taskId]?.isActive == true) return
             val job =
                 fallbackScope.launch {
+                    val transferLocks = acquireTransferLocks(context, fallbackScope)
                     try {
                         val task = downloadTaskDao.getById(taskId) ?: return@launch
                         if (!isRommTaskRunnableStatus(task.status)) return@launch
@@ -374,6 +440,7 @@ class DownloadQueueManager
                         val authHeader = token?.let { authManager.buildBearerHeader(it) }
                         downloadEngine.executeTask(task, authHeader)
                     } finally {
+                        transferLocks.release()
                         activeFallbackJobs.remove(taskId)
                         onTaskFinished(taskId)
                     }
@@ -381,5 +448,73 @@ class DownloadQueueManager
             activeFallbackJobs[taskId] = job
         }
 
-        private fun jobIdFor(taskId: String): Int = 10_000 + (taskId.hashCode() and 0x7FFF)
+        private fun jobIdFor(taskId: String): Int = rommDownloadJobIdFor(taskId)
     }
+
+internal const val WAKE_LOCK_TIMEOUT_MS = 60L * 60L * 1000L
+internal const val WAKE_LOCK_RENEWAL_INTERVAL_MS = 45L * 60L * 1000L
+
+internal fun launchWakeLockRenewalJob(
+    scope: CoroutineScope,
+    intervalMs: Long = WAKE_LOCK_RENEWAL_INTERVAL_MS,
+    onRenew: () -> Unit,
+): Job =
+    scope.launch {
+        while (true) {
+            delay(intervalMs)
+            runCatching { onRenew() }
+        }
+    }
+
+private class DownloadTransferLocks(
+    private val wakeLock: PowerManager.WakeLock?,
+    private val wifiLock: WifiManager.WifiLock?,
+    private val renewalJob: Job?,
+) {
+    fun release() {
+        renewalJob?.cancel()
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock.release()
+        }
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock.release()
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun acquireTransferLocks(
+    context: Context,
+    renewalScope: CoroutineScope,
+): DownloadTransferLocks {
+    val appContext = context.applicationContext ?: context
+    val wakeLock =
+        runCatching {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OdinDeck:RomDownload")?.apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }.getOrNull()
+    val wifiLock =
+        runCatching {
+            val wm = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            val mode =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+            wm?.createWifiLock(mode, "OdinDeck:RomDownloadWifi")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+    val renewalJob =
+        wakeLock?.let { lock ->
+            launchWakeLockRenewalJob(renewalScope) {
+                lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }
+    return DownloadTransferLocks(wakeLock = wakeLock, wifiLock = wifiLock, renewalJob = renewalJob)
+}

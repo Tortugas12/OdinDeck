@@ -212,7 +212,7 @@ private fun TabStrip(
     modifier: Modifier = Modifier,
 ) {
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    val isCompactScale = isCompactPortrait || fontScale >= 1.2f
+    val isCompactScale = isCompactPortrait || fontScale >= 1.15f
     val maxVisible = if (isCompactPortrait) 3 else 5
     Row(
         verticalAlignment = Alignment.CenterVertically,

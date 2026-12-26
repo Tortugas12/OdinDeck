@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -415,13 +417,20 @@ private fun LibraryGamesGrid(
             focusMemory.resolveTargetIndex(screenKey, gameIds)
         }
     val headerOffset = 1
-    val targetIndex =
-        resolveVisibleFocusTargetIndex(
-            preferredIndex = preferredIndex,
-            visibleIndices = gridState.layoutInfo.visibleItemsInfo.mapNotNull { (it.index - headerOffset).takeIf { i -> i >= 0 } },
-            firstVisibleIndex = (gridState.firstVisibleItemIndex - headerOffset).coerceAtLeast(0),
-            itemCount = games.size,
-        )
+    val targetIndex by
+        remember(gridState, preferredIndex, games.size) {
+            derivedStateOf {
+                resolveVisibleFocusTargetIndex(
+                    preferredIndex = preferredIndex,
+                    visibleIndices =
+                        gridState.layoutInfo.visibleItemsInfo.mapNotNull {
+                            (it.index - headerOffset).takeIf { i -> i >= 0 }
+                        },
+                    firstVisibleIndex = (gridState.firstVisibleItemIndex - headerOffset).coerceAtLeast(0),
+                    itemCount = games.size,
+                )
+            }
+        }
     val initialFocus = remember(screenKey) { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
@@ -491,13 +500,17 @@ private fun LibrarySingleRowCarousel(
         remember(screenKey, gameIds, stageRestoreEpoch, extraRestoreEpoch) {
             focusMemory.resolveTargetIndex(screenKey, gameIds)
         }
-    val targetIndex =
-        resolveVisibleFocusTargetIndex(
-            preferredIndex = preferredIndex,
-            visibleIndices = rowState.layoutInfo.visibleItemsInfo.map { it.index },
-            firstVisibleIndex = rowState.firstVisibleItemIndex,
-            itemCount = games.size,
-        )
+    val targetIndex by
+        remember(rowState, preferredIndex, games.size) {
+            derivedStateOf {
+                resolveVisibleFocusTargetIndex(
+                    preferredIndex = preferredIndex,
+                    visibleIndices = rowState.layoutInfo.visibleItemsInfo.map { it.index },
+                    firstVisibleIndex = rowState.firstVisibleItemIndex,
+                    itemCount = games.size,
+                )
+            }
+        }
     val initialFocus = remember(screenKey) { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,

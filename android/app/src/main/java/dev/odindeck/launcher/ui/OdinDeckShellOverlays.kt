@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -128,7 +129,11 @@ internal fun ShellOverlays(
                         deps.launcherViewModel.postBanner(null)
                         deps.settingsViewModel.emitBanner(null)
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .imePadding()
+                            .padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
                 )
             }
         }
@@ -341,6 +346,9 @@ private fun SystemDefaultEmulatorDialog(
     onSelectEmulator: (dev.odindeck.launcher.data.emulator.ResolvedEmulator) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val initialFocus =
+        dev.odindeck.launcher.ui.components
+            .rememberDialogInitialFocusRequester(platformName)
     dev.odindeck.launcher.ui.components.ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("$platformName Default Emulator") },
@@ -354,6 +362,7 @@ private fun SystemDefaultEmulatorDialog(
             ) {
                 dev.odindeck.launcher.ui.components.ConsoleOutlinedButton(
                     onClick = onUseAuto,
+                    focusRequester = initialFocus,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val autoSuffix = if (!hasExplicitSystemOverride) " (Current)" else ""
@@ -594,6 +603,10 @@ private fun BoxScope.HostSettingsDrawerOverlay(
         visible = state.modalState.showSettingsDrawer,
         isActiveDrawer = isActiveDrawer,
         selectedCategory = state.modalState.settingsSubmenuCategory,
+        isEditingText = state.modalState.isSettingsDrawerEditing,
+        onEditingTextChange = { editing ->
+            onUpdateModal(state.modalState.copy(isSettingsDrawerEditing = editing))
+        },
         rememberData = { rememberHostSettingsScreenData(prefs = prefs, deps = deps) },
         rememberActions = {
             val scope = rememberCoroutineScope()

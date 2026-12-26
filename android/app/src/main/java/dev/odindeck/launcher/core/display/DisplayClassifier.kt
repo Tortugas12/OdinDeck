@@ -8,6 +8,7 @@ enum class DisplayRole {
     BUILTIN_COMPANION,
     EXTERNAL_DISPLAY,
     VIRTUAL_OVERLAY,
+    WIRELESS_CAST,
 }
 
 data class DisplayDescriptor(
@@ -19,6 +20,7 @@ data class DisplayDescriptor(
     val flags: Int,
     val isInternalSink: Boolean?,
     val isDirectExternalSink: Boolean?,
+    val isWirelessCastPresentation: Boolean = false,
 )
 
 data class ClassifiedDisplay(
@@ -26,7 +28,7 @@ data class ClassifiedDisplay(
     val role: DisplayRole,
 )
 
-enum class ExternalDisplayKind { NONE, MONITOR, TV_COUCH, VITURE_BEAST }
+enum class ExternalDisplayKind { NONE, MONITOR, TV_COUCH, VITURE_BEAST, XR_GLASSES }
 
 enum class HandheldExternalMode { OLED_BLACKOUT, COMPANION_DECK }
 
@@ -43,7 +45,8 @@ object DisplayClassifier {
 
     private const val MIN_SIMULATED_EXTERNAL_WIDTH_PX = 1280
     private val SIMULATED_OVERLAY_NAME_REGEX = Regex("^Overlay #\\d+$", RegexOption.IGNORE_CASE)
-    private val VIRTUAL_NAME_TOKENS = listOf("virtual", "overlay", "scrcpy", "mirror", "cast")
+    private val VIRTUAL_NAME_TOKENS =
+        listOf("virtual", "overlay", "scrcpy", "mirror", "cast", "miracast", "wfd", "wireless display")
     private val EXTERNAL_NAME_TOKENS = listOf("hdmi", "displayport", "viture", "beast", "external")
     private val EXTERNAL_WORD_TOKENS = setOf("dp", "tv", "monitor", "dock")
     private val BUILTIN_COMPANION_NAME_TOKENS =
@@ -62,15 +65,31 @@ object DisplayClassifier {
         lowerName: String,
         isThorDevice: Boolean,
     ): Boolean {
-        if (!isThorDevice) return false
         if (descriptor.isDirectExternalSink == true) return false
         if (hasExternalNameToken(lowerName)) return false
-        val isThorInternalSize =
-            descriptor.widthPx in 1000..1400 &&
-                descriptor.heightPx in 900..1400
-        if (isThorInternalSize) return true
         val hasBuiltInCompanionName = BUILTIN_COMPANION_NAME_TOKENS.any { token -> lowerName.contains(token) }
-        return hasBuiltInCompanionName && descriptor.widthPx < MIN_EXTERNAL_STANDARD_WIDTH_PX
+        if (hasBuiltInCompanionName && descriptor.widthPx < MIN_EXTERNAL_STANDARD_WIDTH_PX) {
+            return true
+        }
+        if (isThorDevice) {
+            val isThorInternalSize =
+                descriptor.widthPx in 1000..1400 &&
+                    descriptor.heightPx in 900..1400
+            if (isThorInternalSize) return true
+        }
+        return descriptor.isInternalSink == true &&
+            descriptor.widthPx in 1 until MIN_EXTERNAL_STANDARD_WIDTH_PX
+    }
+
+    private fun isDebugSimulatedCompanionOverlay(
+        descriptor: DisplayDescriptor,
+        isPrivateFlag: Boolean,
+        allowDebugSimulatedOverlays: Boolean,
+    ): Boolean {
+        if (!allowDebugSimulatedOverlays || isPrivateFlag) return false
+        return descriptor.widthPx in 1000..1400 &&
+            descriptor.heightPx in 900..1400 &&
+            SIMULATED_OVERLAY_NAME_REGEX.matches(descriptor.name.trim())
     }
 
     private fun isDebugSimulatedExternalOverlay(
@@ -93,8 +112,11 @@ object DisplayClassifier {
         val isThorDevice = deviceModel.contains("Thor", ignoreCase = true)
         return when {
             descriptor.displayId == 0 -> DisplayRole.MAIN
+            isDebugSimulatedCompanionOverlay(descriptor, isPrivateFlag, allowDebugSimulatedOverlays) ->
+                DisplayRole.BUILTIN_COMPANION
             isDebugSimulatedExternalOverlay(descriptor, isPrivateFlag, allowDebugSimulatedOverlays) ->
                 DisplayRole.EXTERNAL_DISPLAY
+            descriptor.isWirelessCastPresentation -> DisplayRole.WIRELESS_CAST
             isPrivateFlag || VIRTUAL_NAME_TOKENS.any { token -> lowerName.contains(token) } ->
                 DisplayRole.VIRTUAL_OVERLAY
             descriptor.isDirectExternalSink == true || hasExternalNameToken(lowerName) ->
@@ -127,13 +149,28 @@ object DisplayClassifier {
         overrideDisplayId: Int = -1,
         attachedUsbVidPids: Set<Pair<Int, Int>> = emptySet(),
         allowDebugSimulatedOverlays: Boolean = BuildConfig.DEBUG,
+        externalDisplayOverrideId: Int = -1,
     ): DisplayInventorySnapshot {
         val classified = descriptors.map { ClassifiedDisplay(it, classify(it, deviceModel, allowDebugSimulatedOverlays)) }
         val selected = selectCompanionDisplay(classified, overrideDisplayId)
-        val external =
-            classified.firstOrNull {
+        val externalCandidates =
+            classified.filter {
                 it.role == DisplayRole.EXTERNAL_DISPLAY && it.descriptor.displayId != selected?.descriptor?.displayId
             }
+        val external =
+            externalCandidates.firstOrNull {
+                externalDisplayOverrideId > 0 && it.descriptor.displayId == externalDisplayOverrideId
+            } ?: externalCandidates.maxWithOrNull(
+                compareBy<ClassifiedDisplay>(
+                    {
+                        val kind = UsbDisplayDetector.detectExternalDisplayKind(it.descriptor, attachedUsbVidPids)
+                        kind == ExternalDisplayKind.VITURE_BEAST || kind == ExternalDisplayKind.XR_GLASSES
+                    },
+                    { it.descriptor.isDirectExternalSink == true },
+                    { it.descriptor.widthPx.toLong() * it.descriptor.heightPx.toLong() },
+                    { it.descriptor.refreshHz },
+                ),
+            )
         val externalKind =
             external
                 ?.let { UsbDisplayDetector.detectExternalDisplayKind(it.descriptor, attachedUsbVidPids) }
@@ -224,8 +261,14 @@ internal fun resolvePhysicalDisplayDimensions(
     if (physicalWidthPx <= 0 || physicalHeightPx <= 0) {
         return fallbackWidthPx to fallbackHeightPx
     }
-    return if (rotation == ROTATION_90 || rotation == ROTATION_270) {
-        physicalHeightPx to physicalWidthPx
+    if (rotation == ROTATION_90 || rotation == ROTATION_270) {
+        return physicalHeightPx to physicalWidthPx
+    }
+    val fallbackIsExactRotatedLogical =
+        fallbackWidthPx == physicalHeightPx &&
+            fallbackHeightPx == physicalWidthPx
+    return if (fallbackIsExactRotatedLogical) {
+        fallbackWidthPx to fallbackHeightPx
     } else {
         physicalWidthPx to physicalHeightPx
     }
@@ -236,9 +279,12 @@ internal fun shouldAllowBuiltInCompanion(
     dualScreenAutoLaunch: Boolean,
     selectedCompanion: ClassifiedDisplay?,
     selectedExternal: ClassifiedDisplay?,
+    hasExplicitCompanionOverride: Boolean = false,
 ): Boolean {
     if (!pluginEnabled || !dualScreenAutoLaunch || selectedCompanion == null) return false
-    return selectedExternal == null || selectedCompanion.role == DisplayRole.BUILTIN_COMPANION
+    if (selectedExternal == null) return true
+    return selectedCompanion.role == DisplayRole.BUILTIN_COMPANION ||
+        (hasExplicitCompanionOverride && selectedCompanion.descriptor.displayId != selectedExternal.descriptor.displayId)
 }
 
 internal fun shouldForceHandheldOledBlack(state: CompanionDisplayState): Boolean =

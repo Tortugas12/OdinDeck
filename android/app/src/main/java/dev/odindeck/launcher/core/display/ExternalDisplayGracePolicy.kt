@@ -26,7 +26,8 @@ internal fun shouldHoldExternalDisplayDuringDisconnect(
     previousExternalDisplayId: Int?,
     inventoryExternalDisplayId: Int?,
     bypassGrace: Boolean = false,
-): Boolean = !bypassGrace && previousExternalDisplayId != null && inventoryExternalDisplayId == null
+    isXrSessionActive: Boolean = true,
+): Boolean = !bypassGrace && isXrSessionActive && previousExternalDisplayId != null && inventoryExternalDisplayId == null
 
 internal class ExternalDisconnectGraceController(
     private val scope: CoroutineScope,
@@ -38,13 +39,15 @@ internal class ExternalDisconnectGraceController(
         previousExternalDisplayId: Int?,
         inventoryExternalDisplayId: Int?,
         bypassGrace: Boolean,
+        isXrSessionActive: Boolean = true,
         onGraceExpired: () -> Unit,
     ): Boolean {
         if (inventoryExternalDisplayId != null) {
             cancel()
             return false
         }
-        if (!shouldHoldExternalDisplayDuringDisconnect(previousExternalDisplayId, null, bypassGrace)) {
+        if (!shouldHoldExternalDisplayDuringDisconnect(previousExternalDisplayId, null, bypassGrace, isXrSessionActive)) {
+            cancel()
             return false
         }
         if (graceJob?.isActive != true) {

@@ -7,12 +7,14 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.Display
 import android.view.Surface
 import android.view.WindowManager
 import kotlin.math.roundToInt
@@ -34,6 +36,19 @@ internal fun isNaturalLandscape(
     return (isDefaultAxis && configOrientation == Configuration.ORIENTATION_LANDSCAPE) ||
         (isRotatedAxis && configOrientation == Configuration.ORIENTATION_PORTRAIT)
 }
+
+internal fun resolveNaturalLandscapeForDefaultDisplay(
+    defaultRotation: Int,
+    defaultConfigOrientation: Int,
+    physicalWidth: Int = 0,
+    physicalHeight: Int = 0,
+): Boolean =
+    when (defaultConfigOrientation) {
+        Configuration.ORIENTATION_LANDSCAPE,
+        Configuration.ORIENTATION_PORTRAIT,
+        -> isNaturalLandscape(defaultRotation, defaultConfigOrientation)
+        else -> physicalWidth > physicalHeight
+    }
 
 internal fun resolveRotationModeFromSystem(
     accelerometerRotation: Int,
@@ -74,6 +89,7 @@ data class DeviceQuickControlState(
     val rotationMode: SystemRotationMode = SystemRotationMode.AUTO,
     val tailscaleInstalled: Boolean = false,
     val vpnActive: Boolean = false,
+    val castActive: Boolean = false,
 )
 
 object DeviceQuickControlHelper {
@@ -93,8 +109,18 @@ object DeviceQuickControlHelper {
             rotationMode = readRotationMode(context),
             tailscaleInstalled = isTailscaleAppInstalled(context),
             vpnActive = isAnyVpnActive(context),
+            castActive = isCastRouteActive(context),
         )
     }
+
+    @Suppress("DEPRECATION")
+    private fun isCastRouteActive(context: Context): Boolean =
+        runCatching {
+            val router = context.getSystemService(Context.MEDIA_ROUTER_SERVICE) as? android.media.MediaRouter
+            val route = router?.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_VIDEO)
+            val presentation = route?.presentationDisplay
+            presentation != null && presentation.displayId != android.view.Display.DEFAULT_DISPLAY
+        }.getOrDefault(false)
 
     fun setBrightness(
         context: Context,
@@ -226,6 +252,27 @@ object DeviceQuickControlHelper {
         }.getOrDefault(SystemRotationMode.AUTO)
 
     private fun isDeviceNaturalLandscape(context: Context): Boolean {
+        val defaultDisplay =
+            runCatching {
+                context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            }.getOrNull()
+        if (defaultDisplay != null) {
+            val defaultRotation = runCatching { defaultDisplay.rotation }.getOrDefault(Surface.ROTATION_0)
+            val defaultOrientation =
+                runCatching {
+                    (context.applicationContext ?: context)
+                        .createDisplayContext(defaultDisplay)
+                        .resources.configuration.orientation
+                }.getOrDefault(Configuration.ORIENTATION_UNDEFINED)
+            val mode = runCatching { defaultDisplay.mode }.getOrNull()
+            return resolveNaturalLandscapeForDefaultDisplay(
+                defaultRotation = defaultRotation,
+                defaultConfigOrientation = defaultOrientation,
+                physicalWidth = mode?.physicalWidth ?: 0,
+                physicalHeight = mode?.physicalHeight ?: 0,
+            )
+        }
+
         val activityDisplayRotation =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 runCatching { findActivity(context)?.display?.rotation ?: context.display.rotation }.getOrNull()

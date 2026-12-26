@@ -68,6 +68,7 @@ interface PlatformDao {
     suspend fun deleteBySourceType(sourceType: String)
 }
 
+@Suppress("TooManyFunctions")
 @Dao
 interface GameDao {
     @Query("SELECT * FROM games WHERE platformId = :platformId ORDER BY sortTitle ASC")
@@ -107,6 +108,16 @@ interface GameDao {
         localPath: String?,
         updatedAt: Long,
     )
+
+    @Transaction
+    suspend fun updateInstallStatesBatch(
+        updates: Map<String, String>,
+        updatedAt: Long,
+    ) {
+        for ((gameId, localPath) in updates) {
+            updateInstallState(gameId, isInstalled = true, localPath = localPath, updatedAt = updatedAt)
+        }
+    }
 
     @Query(
         "UPDATE games SET lastPlayedAt = :timestamp, playCount = playCount + 1, " +

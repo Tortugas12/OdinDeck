@@ -96,8 +96,13 @@ fun mergeDeviceDownloads(
     val rommItems = rommTasks.map { task -> DeviceDownloadItem.Romm(task = task, progress = liveProgress[task.taskId]) }
     val jfItems = jellyfinDownloads.map { record -> DeviceDownloadItem.Jellyfin(record = record) }
     return (rommItems + jfItems).sortedWith(
-        compareBy<DeviceDownloadItem> { if (it.bucket == DeviceDownloadBucket.COMPLETED) 1 else 0 }
-            .thenBy { it.createdAt }
+        compareBy<DeviceDownloadItem> {
+            when (it.bucket) {
+                DeviceDownloadBucket.ACTIVE -> 0
+                DeviceDownloadBucket.COMPLETED -> 2
+                else -> 1
+            }
+        }.thenBy { it.createdAt }
             .thenBy { it.key },
     )
 }

@@ -84,6 +84,9 @@ import dev.odindeck.launcher.ui.theme.LocalThemePack
 import kotlinx.coroutines.flow.StateFlow
 
 val LocalShowRetroAchievements = compositionLocalOf { true }
+val LocalCouchModeActive = compositionLocalOf { false }
+
+internal fun resolvePlaceholderCoverBottomPaddingDp(hasBottomOverlay: Boolean): Int = if (hasBottomOverlay) 30 else 12
 
 data class TileVisualState(
     val saturation: Float,
@@ -315,6 +318,8 @@ private fun PlaceholderCoverArt(
     game: GameItem,
     alpha: Float,
 ) {
+    val hasBottomOverlay = game.playtimeSeconds > 0L || (LocalShowRetroAchievements.current && game.raTotalCount > 0)
+    val bottomPadding = resolvePlaceholderCoverBottomPaddingDp(hasBottomOverlay).dp
     Box(
         modifier =
             Modifier
@@ -327,10 +332,17 @@ private fun PlaceholderCoverArt(
                         ),
                     ),
                 ).graphicsLayer { this.alpha = alpha }
-                .padding(12.dp),
+                .padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomPadding),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier =
+                Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 imageVector =
                     if (game.sourceType == SourceType.PLAYNITE_PC) {
@@ -339,16 +351,8 @@ private fun PlaceholderCoverArt(
                         Icons.Rounded.SportsEsports
                     },
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                modifier = Modifier.size(36.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = game.title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                modifier = Modifier.size(40.dp),
             )
         }
     }
@@ -701,7 +705,7 @@ fun GamepadHintBar(
 }
 
 private const val HINT_BAR_WIDE_BREAKPOINT_DP = 900
-private const val HINT_BAR_LARGE_FONT_SCALE = 1.2f
+private const val HINT_BAR_LARGE_FONT_SCALE = 1.15f
 private const val HINT_BAR_MAX_LARGE_FONT = 3
 private const val HINT_BAR_MAX_STANDARD = 4
 private const val HINT_BAR_MAX_WIDE = 6

@@ -89,7 +89,7 @@ class DisplayOrchestrator
         private var hostActivityRef: WeakReference<Activity>? = null
         internal val activeHostActivity: Activity?
             get() = hostActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
-        private var lastKnownDisplayShapes: Map<Int, Pair<Int, Int>> = emptyMap()
+        private var lastKnownDisplayShapes: Map<Int, DisplayShapeFingerprint> = emptyMap()
         private var lastElevatedPrefsFlags: Pair<Boolean, Boolean>? = null
 
         @Volatile
@@ -111,7 +111,7 @@ class DisplayOrchestrator
                     val currentShapes =
                         dm.displays.associate { display ->
                             val desc = toDescriptor(display)
-                            desc.displayId to (desc.widthPx to desc.heightPx)
+                            desc.displayId to DisplayShapeFingerprint(desc.widthPx, desc.heightPx, desc.flags, desc.name)
                         }
                     if (currentShapes != lastKnownDisplayShapes) {
                         refreshDisplays()
@@ -214,8 +214,10 @@ class DisplayOrchestrator
 
         fun refreshDisplays(bypassDisconnectGrace: Boolean = false) {
             val dm = displayManager ?: return
-            val descriptors = dm.displays.map(::toDescriptor)
-            lastKnownDisplayShapes = descriptors.associate { it.displayId to (it.widthPx to it.heightPx) }
+            val wirelessCastDisplayId = resolveActiveWirelessPresentationDisplayId(context)
+            val descriptors = dm.displays.map { toDescriptor(it, wirelessCastDisplayId) }
+            lastKnownDisplayShapes =
+                descriptors.associate { it.displayId to DisplayShapeFingerprint(it.widthPx, it.heightPx, it.flags, it.name) }
             val inventory =
                 DisplayClassifier.buildInventory(
                     descriptors = descriptors,
@@ -226,8 +228,13 @@ class DisplayOrchestrator
             val extDesc = inventory.selectedExternal?.descriptor
             val extId = extDesc?.displayId
             externalMainHost.evictIfDisplayStale(extId, descriptors.map { it.displayId }.toSet())
-            val prevId = sessionBus.state.value.activeExternalDisplayId
-            if (disconnectGrace.shouldHoldDisconnect(prevId, extId, bypassDisconnectGrace) { refreshDisplays(true) }) {
+            val currentState = sessionBus.state.value
+            val prevId = currentState.activeExternalDisplayId
+            val isXrSessionActive = isActiveXrSessionForGrace(currentState, xrSession.isModeSwitchInProgress)
+            if (disconnectGrace.shouldHoldDisconnect(prevId, extId, bypassDisconnectGrace, isXrSessionActive) {
+                    refreshDisplays(true)
+                }
+            ) {
                 Log.d(TAG_DISPLAY, "refreshDisplays holding disconnect in grace prevDisplayId=$prevId")
                 return
             }
@@ -256,6 +263,7 @@ class DisplayOrchestrator
                     dualScreenAutoLaunch = latestPrefs.dualScreenAutoLaunch,
                     selectedCompanion = selected,
                     selectedExternal = inventory.selectedExternal,
+                    hasExplicitCompanionOverride = latestPrefs.dualScreenDisplayOverrideId > 0,
                 )
             if (!companionAllowed || selected == null) {
                 companionSurface.stop()
@@ -263,38 +271,16 @@ class DisplayOrchestrator
                 externalMainHost.sync(dm, extId, latestPrefs.externalDisplayAutoRoute, hostActivityRef?.get())
                 return
             }
-
-            val targetDisplay = dm.getDisplay(selected.descriptor.displayId) ?: return
-            val targetId = selected.descriptor.displayId
-            sessionBus.updateState { current ->
-                val resolvedMode =
-                    when {
-                        current.mode == CompanionMode.DISCONNECTED && latestPrefs.dualScreenBlackoutOnIdle ->
-                            CompanionMode.BLACKOUT
-                        current.mode == CompanionMode.DISCONNECTED -> CompanionMode.BROWSING
-                        else -> current.mode
-                    }
-                current
-                    .copy(
-                        mode = resolvedMode,
-                        isBlackedOut =
-                            if (current.mode == CompanionMode.DISCONNECTED) {
-                                latestPrefs.dualScreenBlackoutOnIdle
-                            } else {
-                                current.isBlackedOut
-                            },
-                        detectedDisplays = inventory.displays,
-                        activeCompanionDisplayId = targetId,
-                        oledShiftEnabled = latestPrefs.dualScreenOledShift,
-                        retroArchPort = latestPrefs.dualScreenRetroArchPort,
-                        elevatedInputAvailable = cachedElevatedReady,
-                    ).withExternalDisplay(inventory, latestPrefs)
-            }
-            externalMainHost.sync(dm, extId, latestPrefs.externalDisplayAutoRoute, hostActivityRef?.get())
-            companionSurface.attachIfNeeded(
-                targetDisplay = targetDisplay,
-                desiredSurface =
-                    sessionBus.state.value.let { resolveDesiredCompanionSurface(it.mode, it.activeGame != null) },
+            attachCompanionDisplay(
+                dm = dm,
+                selected = selected,
+                inventory = inventory,
+                extId = extId,
+                sessionBus = sessionBus,
+                prefs = latestPrefs,
+                elevatedReady = cachedElevatedReady,
+                externalMainHost = externalMainHost,
+                companionSurface = companionSurface,
                 hostActivity = hostActivityRef?.get(),
             )
         }
@@ -554,3 +540,67 @@ class DisplayOrchestrator
             const val EXTERNAL_MAIN_ACTIVITY_CLASS = "dev.odindeck.launcher.ui.companion.ExternalMainActivity"
         }
     }
+
+private fun isActiveXrSessionForGrace(
+    currentState: CompanionDisplayState,
+    isModeSwitchInProgress: Boolean,
+): Boolean =
+    currentState.xrState?.isConnected == true ||
+        isModeSwitchInProgress ||
+        currentState.externalDisplayKind == ExternalDisplayKind.VITURE_BEAST ||
+        currentState.externalDisplayKind == ExternalDisplayKind.XR_GLASSES
+
+@Suppress("LongParameterList")
+private fun attachCompanionDisplay(
+    dm: DisplayManager,
+    selected: ClassifiedDisplay,
+    inventory: DisplayInventorySnapshot,
+    extId: Int?,
+    sessionBus: CompanionSessionBus,
+    prefs: LauncherPreferences,
+    elevatedReady: Boolean,
+    externalMainHost: ExternalMainHost,
+    companionSurface: CompanionSurfaceHost,
+    hostActivity: Activity?,
+) {
+    val targetDisplay = dm.getDisplay(selected.descriptor.displayId) ?: return
+    val targetId = selected.descriptor.displayId
+    sessionBus.updateState { current ->
+        val resolvedMode =
+            when {
+                current.mode == CompanionMode.DISCONNECTED && prefs.dualScreenBlackoutOnIdle ->
+                    CompanionMode.BLACKOUT
+                current.mode == CompanionMode.DISCONNECTED -> CompanionMode.BROWSING
+                else -> current.mode
+            }
+        current
+            .copy(
+                mode = resolvedMode,
+                isBlackedOut =
+                    if (current.mode == CompanionMode.DISCONNECTED) {
+                        prefs.dualScreenBlackoutOnIdle
+                    } else {
+                        current.isBlackedOut
+                    },
+                detectedDisplays = inventory.displays,
+                activeCompanionDisplayId = targetId,
+                oledShiftEnabled = prefs.dualScreenOledShift,
+                retroArchPort = prefs.dualScreenRetroArchPort,
+                elevatedInputAvailable = elevatedReady,
+            ).withExternalDisplay(inventory, prefs)
+    }
+    externalMainHost.sync(dm, extId, prefs.externalDisplayAutoRoute, hostActivity)
+    companionSurface.attachIfNeeded(
+        targetDisplay = targetDisplay,
+        desiredSurface =
+            sessionBus.state.value.let { resolveDesiredCompanionSurface(it.mode, it.activeGame != null) },
+        hostActivity = hostActivity,
+    )
+}
+
+private data class DisplayShapeFingerprint(
+    val widthPx: Int,
+    val heightPx: Int,
+    val flags: Int,
+    val name: String,
+)

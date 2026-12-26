@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,7 +90,6 @@ import dev.odindeck.launcher.ui.ScraperUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
-import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -408,12 +408,15 @@ private fun SettingsScreenLayout(
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
-    val isCompactPortrait = rememberIsCompactPortrait()
+    val isCompactPortrait =
+        dev.odindeck.launcher.ui.components
+            .rememberIsCompactWidth()
     val showingDetail = activeFocusState.zone == SettingsFocusZone.DETAIL_PANE
     Column(
         modifier =
             modifier
                 .fillMaxSize()
+                .imePadding()
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {

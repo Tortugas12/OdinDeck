@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,6 +77,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.FavoriteHeartColor
+import dev.odindeck.launcher.ui.components.LocalCouchModeActive
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
@@ -87,6 +89,16 @@ import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+internal const val COUCH_MODE_CAROUSEL_SCALE = 1.45f
+
+internal fun resolveHomeCarouselTileWidthDp(
+    baseWidthDp: Int,
+    couchModeActive: Boolean,
+): Int = if (couchModeActive) (baseWidthDp * COUCH_MODE_CAROUSEL_SCALE).roundToInt() else baseWidthDp
+
+private val HomeCarouselRowPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 12.dp)
 
 private const val HOME_SCREEN_KEY = "tab:HOME"
 private const val FOCUS_SPOTLIGHT_PRIMARY = "spotlight_primary"
@@ -208,8 +220,10 @@ private fun HomeScreenList(
         modifier = modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
-                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
-                vertical = ConsoleScreenChrome.ScreenTopPadding,
+                start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                top = ConsoleScreenChrome.ScreenTopPadding,
+                bottom = ConsoleScreenChrome.ScreenBottomClearance,
             ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -335,12 +349,16 @@ private fun HomeHeroOverviewRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                spotlightBanner(Modifier.fillMaxWidth().height(162.dp))
-                overviewPanel(Modifier.fillMaxWidth().height(156.dp))
+                spotlightBanner(Modifier.fillMaxWidth().heightIn(min = 162.dp))
+                overviewPanel(Modifier.fillMaxWidth().heightIn(min = 156.dp))
             }
         } else {
             Row(
-                modifier = Modifier.fillMaxWidth().height(162.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .heightIn(min = 162.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 spotlightBanner(Modifier.weight(0.56f).fillMaxHeight())
@@ -383,11 +401,12 @@ private fun ContinuePlayingSection(
     onOpenQuickActions: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
 ) {
+    val couchModeActive = LocalCouchModeActive.current
     Column {
         SectionTitle("Continue Playing")
         Spacer(Modifier.height(10.dp))
         LazyRow(
-            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            contentPadding = HomeCarouselRowPadding,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(recentGames, key = { it.id }, contentType = { "game_tile" }) { game ->
@@ -397,7 +416,7 @@ private fun ContinuePlayingSection(
                     onLongClick = { onOpenQuickActions(game) },
                     onFocused = { onFocusGame(game) },
                     focusRequester = if (restoredFocusId == "recent:${game.id}") initialFocus else null,
-                    modifier = Modifier.width(138.dp),
+                    modifier = Modifier.width(resolveHomeCarouselTileWidthDp(138, couchModeActive).dp),
                 )
             }
         }
@@ -411,11 +430,12 @@ private fun ContinueWatchingMediaSection(
     onOpenMediaDetails: (JellyfinMediaItem) -> Unit,
     onFocusMediaItem: (JellyfinMediaItem?) -> Unit,
 ) {
+    val couchModeActive = LocalCouchModeActive.current
     Column {
         SectionTitle("Continue Watching")
         Spacer(Modifier.height(10.dp))
         LazyRow(
-            contentPadding = ConsoleScreenChrome.RowContentPadding,
+            contentPadding = HomeCarouselRowPadding,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items, key = { "media:${it.id}" }, contentType = { "media_poster" }) { item ->
@@ -424,7 +444,7 @@ private fun ContinueWatchingMediaSection(
                     onClick = { onOpenMediaItem(item) },
                     onLongClick = { onOpenMediaDetails(item) },
                     onFocused = { onFocusMediaItem(item) },
-                    modifier = Modifier.width(132.dp),
+                    modifier = Modifier.width(resolveHomeCarouselTileWidthDp(132, couchModeActive).dp),
                 )
             }
         }
@@ -756,8 +776,9 @@ private fun FavoritesHubSection(
             }
         } else {
             if (favoriteGames.isNotEmpty()) {
+                val couchModeActive = LocalCouchModeActive.current
                 LazyRow(
-                    contentPadding = ConsoleScreenChrome.RowContentPadding,
+                    contentPadding = HomeCarouselRowPadding,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     items(favoriteGames, key = { it.id }, contentType = { "game_tile" }) { game ->
@@ -767,7 +788,7 @@ private fun FavoritesHubSection(
                             onLongClick = { actions.onOpenGame(game) },
                             onFocused = { onFocusGame(game) },
                             focusRequester = if (restoredFocusId == "fav:${game.id}") initialFocusRequester else null,
-                            modifier = Modifier.width(142.dp),
+                            modifier = Modifier.width(resolveHomeCarouselTileWidthDp(142, couchModeActive).dp),
                         )
                     }
                 }

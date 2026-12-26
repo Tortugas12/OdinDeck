@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ fun DownloadQueueScreen(
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onPrioritize: (String) -> Unit = {},
     telemetry: DownloadTelemetrySnapshot = DownloadTelemetrySnapshot(),
     onClearFinished: () -> Unit = {},
     onRemove: (String) -> Unit = {},
@@ -88,12 +90,12 @@ fun DownloadQueueScreen(
         remember(tasks, jellyfinDownloads) { tasks.any { it.isFinishedStatus() } || jellyfinDownloads.any { it.isFinishedStatus() } }
     val focusMemory = LocalFocusMemoryStore.current
     val saved = remember { focusMemory.get(DOWNLOADS_SCREEN_KEY) }
-    val listState = rememberLazyListState(saved?.firstVisibleItemIndex ?: 0, saved?.firstVisibleItemScrollOffset ?: 0)
-    DisposableEffect(listState) {
-        onDispose {
-            focusMemory.recordScroll(DOWNLOADS_SCREEN_KEY, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-        }
-    }
+    val listState =
+        rememberDownloadQueueListState(
+            focusMemory = focusMemory,
+            initialIndex = saved?.firstVisibleItemIndex ?: 0,
+            initialOffset = saved?.firstVisibleItemScrollOffset ?: 0,
+        )
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val targetIndex =
         remember(unifiedItems, stageRestoreEpoch) {
@@ -104,7 +106,7 @@ fun DownloadQueueScreen(
     val (clearUpMod, firstCardUpMod) =
         rememberDownloadUpModifiers(listState, coroutineScope, headerFirstFocus, clearCompletedFocus, hasFinishedTasks)
     val initialFocus = contentFirstFocus ?: remember { FocusRequester() }
-    RequestInitialFocus(focusRequester = initialFocus, key = "tab:DOWNLOADS", enabled = unifiedItems.isNotEmpty())
+    RequestVisibleDownloadItemFocus(listState, unifiedItems.getOrNull(targetIndex)?.key, initialFocus)
     val completionAnchor =
         rememberCompletionFocusAnchor(
             unifiedItems = unifiedItems,
@@ -150,30 +152,38 @@ fun DownloadQueueScreen(
                     item = item,
                     onPause = onPause,
                     onResume = onResume,
+                    onPrioritize = onPrioritize,
                     onCancel = onCancel,
                     onRemove = onRemove,
                     jellyfinCallbacks = jellyfinCallbacks,
-                    primaryFocus =
-                        when {
-                            completionAnchor.pendingTransferKey == item.key -> completionAnchor.requester
-                            index == targetIndex -> initialFocus
-                            else -> null
-                        },
+                    primaryFocus = resolveDownloadRowPrimaryFocus(item.key, index, targetIndex, completionAnchor, initialFocus),
                     upModifier = if (index == 0) firstCardUpMod else Modifier,
-                    onFocused = {
-                        completionAnchor.onFocused(item.key)
-                    },
+                    onFocused = { completionAnchor.onFocused(item.key) },
                 )
             }
         }
     }
 }
 
+private fun resolveDownloadRowPrimaryFocus(
+    itemKey: String,
+    index: Int,
+    targetIndex: Int,
+    completionAnchor: CompletionFocusAnchorState,
+    initialFocus: FocusRequester,
+): FocusRequester? =
+    when {
+        completionAnchor.pendingTransferKey == itemKey -> completionAnchor.requester
+        index == targetIndex -> initialFocus
+        else -> null
+    }
+
 @Composable
 private fun DeviceDownloadRow(
     item: DeviceDownloadItem,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
+    onPrioritize: (String) -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     jellyfinCallbacks: JellyfinDownloadsCallbacks,
@@ -194,6 +204,7 @@ private fun DeviceDownloadRow(
                 statusLabel = statusLabel,
                 onPause = onPause,
                 onResume = onResume,
+                onPrioritize = onPrioritize,
                 onCancel = onCancel,
                 onRemove = onRemove,
                 onFocused = onFocused,
@@ -236,6 +247,7 @@ private fun DownloadTaskCard(
     statusLabel: String,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
+    onPrioritize: (String) -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     onFocused: () -> Unit,
@@ -294,6 +306,7 @@ private fun DownloadTaskCard(
                 task = task,
                 onPause = onPause,
                 onResume = onResume,
+                onPrioritize = onPrioritize,
                 onCancel = onCancel,
                 onRemove = onRemove,
                 primaryFocus = primaryFocus,
@@ -304,42 +317,111 @@ private fun DownloadTaskCard(
 }
 
 @Composable
+private fun rememberDownloadQueueListState(
+    focusMemory: dev.odindeck.launcher.ui.input.FocusMemoryStore,
+    initialIndex: Int,
+    initialOffset: Int,
+): androidx.compose.foundation.lazy.LazyListState {
+    val listState = rememberLazyListState(initialIndex, initialOffset)
+    DisposableEffect(listState) {
+        onDispose {
+            focusMemory.recordScroll(DOWNLOADS_SCREEN_KEY, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+    }
+    return listState
+}
+
+@Composable
+private fun RequestVisibleDownloadItemFocus(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    targetItemKey: String?,
+    initialFocus: FocusRequester,
+) {
+    val isTargetItemVisible by
+        remember(listState, targetItemKey) {
+            derivedStateOf {
+                targetItemKey != null && listState.layoutInfo.visibleItemsInfo.any { it.key == targetItemKey }
+            }
+        }
+    RequestInitialFocus(focusRequester = initialFocus, key = DOWNLOADS_SCREEN_KEY, enabled = isTargetItemVisible)
+}
+
+@Composable
 private fun DownloadTaskActionsRow(
     task: DownloadTaskEntity,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
+    onPrioritize: (String) -> Unit,
     onCancel: (String) -> Unit,
     onRemove: (String) -> Unit,
     primaryFocus: FocusRequester?,
     upModifier: Modifier,
 ) {
-    val upMod = upModifier
+    val canStartNow = task.status == DownloadStatus.QUEUED.name
+    val canPause = task.status == DownloadStatus.DOWNLOADING.name || canStartNow
+    val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
+    val canCancel = task.status != DownloadStatus.COMPLETED.name && task.status != DownloadStatus.CANCELLED.name
+    val canRemove = task.isFinishedStatus()
+    val hasPrimaryAction = canStartNow || canPause || canResume
+
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val canPause = task.status == DownloadStatus.DOWNLOADING.name || task.status == DownloadStatus.QUEUED.name
-        val canResume = task.status == DownloadStatus.PAUSED.name || task.status == DownloadStatus.FAILED.name
-        val canCancel = task.status != DownloadStatus.COMPLETED.name && task.status != DownloadStatus.CANCELLED.name
-        val canRemove = task.isFinishedStatus()
-        if (canPause || canResume) {
+        if (canStartNow) {
             ConsoleTonalButton(
-                onClick = { if (canPause) onPause(task.taskId) else onResume(task.taskId) },
+                onClick = { onPrioritize(task.taskId) },
                 focusRequester = primaryFocus,
-                modifier = upMod,
-            ) { Text(if (canPause) "Pause" else "Resume") }
+                modifier = upModifier,
+            ) { Text("Start Now") }
         }
+        DownloadPauseOrResumeButton(
+            canStartNow = canStartNow,
+            canPause = canPause,
+            canResume = canResume,
+            primaryFocus = primaryFocus,
+            upModifier = upModifier,
+            onPause = { onPause(task.taskId) },
+            onResume = { onResume(task.taskId) },
+        )
         if (canCancel) {
             ConsoleOutlinedButton(
                 onClick = { onCancel(task.taskId) },
-                focusRequester = if (!canPause && !canResume) primaryFocus else null,
-                modifier = upMod,
+                focusRequester = if (!hasPrimaryAction) primaryFocus else null,
+                modifier = upModifier,
             ) { Text("Cancel") }
         }
         if (canRemove) {
             ConsoleOutlinedButton(
                 onClick = { onRemove(task.taskId) },
-                focusRequester = if (!canPause && !canResume && !canCancel) primaryFocus else null,
-                modifier = upMod,
+                focusRequester = if (!hasPrimaryAction && !canCancel) primaryFocus else null,
+                modifier = upModifier,
             ) { Text("Remove") }
         }
+    }
+}
+
+@Composable
+private fun DownloadPauseOrResumeButton(
+    canStartNow: Boolean,
+    canPause: Boolean,
+    canResume: Boolean,
+    primaryFocus: FocusRequester?,
+    upModifier: Modifier,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+) {
+    if (!canPause && !canResume) return
+    val buttonFocus = if (!canStartNow) primaryFocus else null
+    if (canStartNow) {
+        ConsoleOutlinedButton(
+            onClick = onPause,
+            focusRequester = buttonFocus,
+            modifier = upModifier,
+        ) { Text("Pause") }
+    } else {
+        ConsoleTonalButton(
+            onClick = if (canPause) onPause else onResume,
+            focusRequester = buttonFocus,
+            modifier = upModifier,
+        ) { Text(if (canPause) "Pause" else "Resume") }
     }
 }
 

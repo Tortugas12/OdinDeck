@@ -127,8 +127,8 @@ fun StreamingScreen(
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
-        key = STREAMING_SCREEN_KEY,
-        enabled = initialFocusKey != null,
+        key = STREAMING_SCREEN_KEY to streamingServices.isNotEmpty(),
+        enabled = streamingServices.isNotEmpty() && initialFocusKey != null,
     )
 
     val headerContent: @Composable () -> Unit = {

@@ -282,5 +282,5 @@ internal fun Modifier.mainStageFocusBarrier(
     }
 }
 
-private const val MAX_FOCUS_ATTACH_RETRIES = 24
+private const val MAX_FOCUS_ATTACH_RETRIES = 6
 private const val ANALOG_RECOVERY_THRESHOLD = 0.5f

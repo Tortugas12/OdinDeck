@@ -274,8 +274,15 @@ private fun PlayerBottomBar(
                 }
             }
         }
+        val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+        val confirmGlyph =
+            dev.odindeck.launcher.ui.components
+                .resolveHintButtonLabel("CONFIRM", swapNintendo)
+        val backGlyph =
+            dev.odindeck.launcher.ui.components
+                .resolveHintButtonLabel("BACK", swapNintendo)
         Text(
-            text = "A Play/Pause • L1/R1 ±30s • L2/R2 RW/FF • D-Pad Controls • Y Tracks • B Back",
+            text = "$confirmGlyph Play/Pause • L1/R1 ±30s • L2/R2 RW/FF • D-Pad Controls • Y Tracks • $backGlyph Back",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.68f),
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -357,6 +364,8 @@ fun JellyfinTrackPickerModal(
         }
     }
 
+    val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+    val backFaceKey = if (swapNintendo) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
     Box(
         modifier =
             Modifier
@@ -368,7 +377,7 @@ fun JellyfinTrackPickerModal(
                     val isBackKey =
                         native.keyCode == KeyEvent.KEYCODE_BACK ||
                             native.keyCode == KeyEvent.KEYCODE_ESCAPE ||
-                            native.keyCode == KeyEvent.KEYCODE_BUTTON_B
+                            native.keyCode == backFaceKey
                     if (isBackKey && native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) {
                         onDismiss()
                         true

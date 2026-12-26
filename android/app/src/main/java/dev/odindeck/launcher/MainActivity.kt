@@ -549,14 +549,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val snapshot = companionRuntime.sessionBus.state.value
+    private fun tryForwardKeyToExternalDisplay(
+        snapshot: dev.odindeck.launcher.core.display.CompanionDisplayState,
+        event: KeyEvent,
+    ): Boolean {
         if (snapshot.isInGameOnExternalDisplay) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
             }
             return true
         }
+        if (snapshot.isExternalMainActivityShowing) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
+            }
+            return companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)
+        }
+        return false
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (tryForwardKeyToExternalDisplay(snapshot, event)) return true
         if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
             return true
@@ -575,6 +589,9 @@ class MainActivity : ComponentActivity() {
         emitMediaPlayerFallbackKeyIfNeeded(event, decision)
         return when (decision) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    focusRecoveryEvents.tryEmit(Unit)
+                }
                 val remapped = KeyDispatchHelper.buildRemappedDpadCenterEvent(event)
                 if (!companionRuntime.orchestrator.dispatchExternalMainKeyEvent(remapped)) {
                     super.dispatchKeyEvent(remapped)
@@ -599,6 +616,14 @@ class MainActivity : ComponentActivity() {
         if (snapshot.isInGameOnExternalDisplay) {
             if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
                 maybeRefocusExternalDisplay()
+                return true
+            }
+        }
+        if (snapshot.isExternalMainActivityShowing) {
+            if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                maybeRefocusExternalDisplay()
+            }
+            if (companionRuntime.orchestrator.dispatchExternalMainMotionEvent(ev)) {
                 return true
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -204,7 +205,7 @@ fun GameDetailScreen(
                     .fillMaxSize()
                     .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding)
                     .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-            contentPadding = ConsoleScreenChrome.ListContentPadding,
+            contentPadding = PaddingValues(top = 6.dp, bottom = ConsoleScreenChrome.ScreenBottomClearance, start = 4.dp, end = 4.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "detail_header", contentType = "detail_header") {

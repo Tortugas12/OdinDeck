@@ -31,6 +31,7 @@ class JellyfinOfflineStore(
     ) : this(File(context.filesDir, DEFAULT_DIR_NAME))
 
     private val mutex = Mutex()
+    private val lastProgressDiskWriteMs = mutableMapOf<String, Long>()
     private val json =
         Json {
             ignoreUnknownKeys = true
@@ -47,6 +48,7 @@ class JellyfinOfflineStore(
 
     suspend fun upsertDownload(record: JellyfinOfflineDownloadRecord) {
         updateManifest { current ->
+            lastProgressDiskWriteMs.remove(record.id)
             val updated = current.downloads.filterNot { it.id == record.id } + record
             current.copy(downloads = updated.sortedByDescending { it.createdAt })
         }
@@ -60,14 +62,20 @@ class JellyfinOfflineStore(
             }
         }
 
+    /**
+     * Updates live in-memory [manifest] StateFlow immediately for smooth UI progress (~500 ms),
+     * while throttling `index.json` disk persistence to once every [PROGRESS_DISK_PERSIST_INTERVAL_MS]
+     * (5 s) to avoid flash wear during multi-GB downloads.
+     */
     suspend fun updateDownloadProgress(
         id: String,
         bytesDownloaded: Long,
         totalBytes: Long,
         speedBytesPerSec: Long,
     ) {
-        updateManifest { current ->
+        mutex.withLock {
             val now = clock()
+            val current = _manifest.value
             val updated =
                 current.downloads.map { item ->
                     if (item.id == id) {
@@ -82,7 +90,13 @@ class JellyfinOfflineStore(
                         item
                     }
                 }
-            current.copy(downloads = updated)
+            val next = current.copy(downloads = updated)
+            _manifest.value = next
+            val lastPersisted = lastProgressDiskWriteMs[id] ?: Long.MIN_VALUE
+            if (lastPersisted == Long.MIN_VALUE || now - lastPersisted >= PROGRESS_DISK_PERSIST_INTERVAL_MS) {
+                writeToDisk(next)
+                lastProgressDiskWriteMs[id] = now
+            }
         }
     }
 
@@ -93,8 +107,10 @@ class JellyfinOfflineStore(
         documentUri: String? = null,
         bytesDownloaded: Long? = null,
         totalBytes: Long? = null,
+        clearDocumentUri: Boolean = false,
     ) {
         updateManifest { current ->
+            lastProgressDiskWriteMs.remove(id)
             val now = clock()
             val updated =
                 current.downloads.map { item ->
@@ -102,7 +118,7 @@ class JellyfinOfflineStore(
                         item.copy(
                             status = status,
                             errorMessage = errorMessage,
-                            documentUri = documentUri ?: item.documentUri,
+                            documentUri = if (clearDocumentUri) null else (documentUri ?: item.documentUri),
                             bytesDownloaded = bytesDownloaded ?: item.bytesDownloaded,
                             totalBytes = totalBytes?.takeIf { it > 0L } ?: item.totalBytes,
                             speedBytesPerSec = 0L,
@@ -119,6 +135,7 @@ class JellyfinOfflineStore(
     suspend fun removeDownload(id: String): JellyfinOfflineDownloadRecord? {
         var removed: JellyfinOfflineDownloadRecord? = null
         updateManifest { current ->
+            lastProgressDiskWriteMs.remove(id)
             removed = current.downloads.firstOrNull { it.id == id }
             current.copy(downloads = current.downloads.filterNot { it.id == id })
         }
@@ -228,5 +245,6 @@ class JellyfinOfflineStore(
         const val DEFAULT_DIR_NAME = "jellyfin_offline"
         const val INDEX_FILE_NAME = "index.json"
         const val WATCHED_THRESHOLD_RATIO = 0.90
+        const val PROGRESS_DISK_PERSIST_INTERVAL_MS = 5_000L
     }
 }
