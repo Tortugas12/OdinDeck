@@ -9,7 +9,7 @@ composeBom = "2026.11.01"
 coreKtx = "1.18.0"
 lifecycle = "2.10.0"
 activityCompose = "1.12.2"
-navigationCompose = "2.9.7"
+navigationCompose = "2.10.2"
 securityCrypto = "1.1.0-alpha06"
 datastore = "1.2.0"
 
