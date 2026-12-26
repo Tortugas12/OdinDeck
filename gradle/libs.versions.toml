@@ -2,7 +2,7 @@
 agp = "9.5.1"
 kotlin = "2.4.21"
 ksp = "2.3.14"
-ktlintPlugin = "14.2.0"
+ktlintPlugin = "15.0.1"
 detekt = "1.23.8"
 
 composeBom = "2026.11.01"
