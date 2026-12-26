@@ -22,7 +22,7 @@ coil = "3.6.3"
 okhttp = "5.5.1"
 retrofit = "3.0.0"
 kotlinxSerialization = "1.13.0"
-kotlinxCoroutines = "1.10.2"
+kotlinxCoroutines = "1.11.0"
 media3 = "1.11.1"
 
 commonsCompress = "1.28.0"
