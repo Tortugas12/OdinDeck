@@ -26,7 +26,7 @@ kotlinxCoroutines = "1.10.2"
 media3 = "1.11.1"
 
 commonsCompress = "1.28.0"
-xz = "1.12"
+xz = "1.13"
 libsu = "6.0.0"
 shizuku = "13.1.5"
 
