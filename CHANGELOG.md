@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **License:** Relicensed `OdinDeck` going forward under the **GNU General Public License v3.0 (`GPL-3.0-only`)**; replaced `LICENSE` with the official GPLv3 text and updated `README.md` / `ARCHITECTURE.md`.
+- **Docs & CI hygiene:** Aligned remaining `OdinDeckPlayniteBridge` references to `v1.0.0` across `README.md`, `ARCHITECTURE.md`, and `CHANGELOG.md`; added weekly Dependabot updates (Gradle + GitHub Actions); added `concurrency` cancellation to `build-release-apk.yml`.
+
 ### Added
 - **Jellyfin offline downloads & Device Downloads hub** (`rev_75`–`rev_89`, merged in PR #26): background UIDT `JobService`, HTTP Range pause/resume, per-item speed/ETA telemetry, anchored stats banner, local media detail delete action, and dual-screen `ExternalMainActivity` fallback D-pad/trigger support.
 
@@ -16,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Storage cleanup & SAF warnings (`rev_90`):** Verified internal fallback copy size before deleting `.part` files (`copyPartFileAndCleanup`), logged non-silent warnings when SAF export falls back to internal storage, and replaced hardcoded `"2.0.0"` auth header versions with `BuildConfig.VERSION_NAME`.
 - **`SecretStore` safety (`rev_90`):** Removed destructive `deletePrefs` wipe on first Keystore init failure so initialization retries once without deleting credentials.
 - **Archive extraction bounds (`rev_90`):** Enforced entry-count, cumulative uncompressed byte, and compression ratio ceilings for `.zip` and `.7z` extraction, deleting partial output on breach.
-- **Player client reuse & docs alignment (`rev_90`):** Reused a shared lazy `OkHttpClient` in `JellyfinPlayerOverlay`, aligned `OdinDeckPlayniteBridge-v0.8.0.pext` and `dev.odindeck.launcher.permission.BIND_PLUGIN_HOST` references, and updated `ARCHITECTURE.md`.
+- **Player client reuse & docs alignment (`rev_90`):** Reused a shared lazy `OkHttpClient` in `JellyfinPlayerOverlay`, aligned `OdinDeckPlayniteBridge-v1.0.0.pext` and `dev.odindeck.launcher.permission.BIND_PLUGIN_HOST` references, and updated `ARCHITECTURE.md`.
 
 ## [2.0.0] - 2026-12-17
 
@@ -26,7 +30,7 @@ First public release (`:app` **`v2.0.0`** / `versionCode 30`, `:viture-beast-plu
 - Unified gamepad-first Android home launcher for AYN Odin 3 Pro, AYN Thor Pro, VITURE Beast XR glasses, external USB-C/HDMI displays, and Android phones (portrait and landscape).
 - Local ROM (SAF), **RomM**, and **Playnite Bridge** (`v1.0.0`) library browsing, plus **RomM BIOS Manager** and **Global Quick Search (`R2` / `Ctrl+K`)**.
 - 7-plane floating **XR Spatial 3D SBS** interface for `3840×1080` / `3840×1200` displays, with automatic 2D switching during Jellyfin playback and pre-launch mode restore.
-- Standalone MIT-clean `:viture-beast-plugin` (`v1.5.0`, `versionCode 5`) behind signature-protected `:plugin-api` (`dev.odindeck.PLUGIN`), with optional local `vitureSdkDir` JNI hardware control.
+- Standalone SDK-free `:viture-beast-plugin` (`v1.5.0`, `versionCode 5`) behind signature-protected `:plugin-api` (`dev.odindeck.PLUGIN`), with optional local `vitureSdkDir` JNI hardware control.
 - Companion **Media** tab, persistent mini-player strip, Quick Console **Now Playing** controls, and live playback progress ticker.
 - **GPU Driver Manager** with GitHub Release ETag polling, compatibility manifest matching, Shizuku `UserService` (`uid=2000`) / Root install, and automatic SAF `Drivers/` fallback.
 - 4-edge frosted-glass overlay system (**Media Card**, **Apps Drawer**, **Quick Console**, **Settings Drawer**), 4-way edge swipe gestures, and 11 built-in theme packs with visual swatch picker.
@@ -49,4 +53,4 @@ First public release (`:app` **`v2.0.0`** / `versionCode 30`, `:viture-beast-plu
 
 ### Removed
 - Removed unreachable `CompanionYieldedSurface`, `CompanionCommand.WakeFromYield`, and `wakeFromYield()`.
-- Removed previously committed APKs from `releases/` and renamed Playnite Bridge release package to `releases/OdinDeckPlayniteBridge-v0.8.0.pext` (keeping `releases/playnite-bridge/`).
+- Removed previously committed APKs from `releases/` and standardized Playnite Bridge release packaging for `v1.0.0` (`playnite-bridge/extension.yaml` and `releases/playnite-bridge/`).
