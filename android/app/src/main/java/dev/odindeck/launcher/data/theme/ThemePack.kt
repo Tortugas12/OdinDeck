@@ -498,6 +498,7 @@ class ThemePackRepository {
     private val keyJellyfinMoviesFolderUri = stringPreferencesKey("jellyfin_movies_folder_uri")
     private val keyJellyfinTvFolderUri = stringPreferencesKey("jellyfin_tv_folder_uri")
     private val keyJellyfinDownloadWifiOnly = booleanPreferencesKey("jellyfin_download_wifi_only")
+    private val keyRedumpPluginMigrated = booleanPreferencesKey("plugins_v3_redump_migrated")
 
     val builtinDark: ThemePack = BUILTIN_DARK
     val builtinOled: ThemePack = BUILTIN_OLED
@@ -982,6 +983,18 @@ class ThemePackRepository {
     suspend fun setEdgeSwipeGesturesEnabled(enabled: Boolean) {
         updatePreferences { prefs ->
             prefs.copy(edgeSwipeGesturesEnabled = enabled)
+        }
+    }
+
+    suspend fun ensureRedumpPluginMigrated(hasExistingRedumpConfig: Boolean) {
+        context.themeDataStore.edit { p ->
+            if (p[keyRedumpPluginMigrated] == true) return@edit
+            p[keyRedumpPluginMigrated] = true
+            if (hasExistingRedumpConfig) {
+                val currentPlugins = readEnabledPluginIds(p)
+                p[keyEnabledPlugins] = currentPlugins + PluginId.REDUMP_IMPORTER
+                p[keyPluginsMigrated] = true
+            }
         }
     }
 

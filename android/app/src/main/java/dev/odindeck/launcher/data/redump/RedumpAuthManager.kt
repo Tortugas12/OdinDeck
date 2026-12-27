@@ -106,6 +106,12 @@ class RedumpAuthManager {
 
     suspend fun getConfig(): ServerConfigEntity? = serverConfigDao.getByKey(CONFIG_KEY_REDUMP_IMPORTER)
 
+    suspend fun migrateRedumpPluginIfNeeded() {
+        val existing = getConfig()
+        val hasEndpoint = existing != null && (existing.baseUrl.isNotBlank() || getTailscaleUrl(existing).isNotBlank())
+        themeRepository?.ensureRedumpPluginMigrated(hasEndpoint)
+    }
+
     fun getStoredToken(): String? = secretStore.get(SecretStore.KEY_REDUMP_IMPORTER_TOKEN)
 
     fun buildBearerHeader(token: String): String = if (token.startsWith("Bearer ", ignoreCase = true)) token else "Bearer $token"

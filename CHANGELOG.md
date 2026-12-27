@@ -11,9 +11,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Docs & CI hygiene:** Aligned remaining `OdinDeckPlayniteBridge` references to `v1.0.0` across `README.md`, `ARCHITECTURE.md`, and `CHANGELOG.md`; added weekly Dependabot updates (Gradle + GitHub Actions); added `concurrency` cancellation to `build-release-apk.yml`.
 
 ### Added
+- **Seerr (Jellyseerr / Overseerr) & Media Discovery (`Discover` Tab):**
+  - Added full Seerr API v1 integration (`data/seerr/`, `ui/discover/`, `PluginId.SEERR`) with LAN + Tailscale URLs, `Auto / LAN / Tailscale` routing mode, `X-Api-Key` authentication in encrypted `SecretStore`, LAN-scoped self-signed TLS option, and 403 non-wipe credential guard.
+  - Added **Settings → Media Discovery** (under **Streaming & Cloud**) housing both **Seerr** and **Redump Importer** (`PluginId.REDUMP_IMPORTER`) with non-destructive enable toggles that preserve saved credentials and URLs when switched off.
+  - Added conditional top-level **Discover** tab (`Home → All Games → Systems → Streaming → Media → Discover → Downloads`, hidden when neither service is enabled and configured) with a single-tier sub-tab bar: **Movies/TV** (curated browse shelves + `Y` search/filter grid + item detail sheet + season picker including `PARTIALLY_AVAILABLE` seasons missing episodes), **ROMs** (migrated from `Downloads → Browse`), and unified **Requests** combining live-polling Redump Importer ROM downloads/queue with Seerr movie & TV requests (defaulting to `Active` filter + admin `Approve / Decline / Cancel`).
+  - Added **Jellyfin Library Cross-Linking** (`ProviderIds` / `tmdbId` matching) so titles already in Jellyfin offer direct **Open in Media** from `SeerrDetailSheet`.
+  - Added **Unified `Downloads → qBittorrent`** merging active Seerr downloads (including missing-episode partial TV downloads) alongside Redump Importer qBittorrent transfers and seeding.
+  - Added dedicated **XR Spatial 3D SBS XMB Stage (`SpatialDiscoverStage`)** for the **Discover** tab (`3840×1080`), matching **All Games**, **Systems**, and **Media (Jellyfin)** with floating 3D poster & list ribbons, `HUD_ANCHOR` pills, and `SbsDepthPlane.OVERLAY` filter bars and detail sheets.
+  - Added [docs/integrations/seerr.md](docs/integrations/seerr.md) and updated `README.md`, `ARCHITECTURE.md`, and integration guides (`redump-importer.md`, `jellyfin.md`, `viture-beast-xr.md`).
 - **Jellyfin offline downloads & Device Downloads hub** (`rev_75`–`rev_89`, merged in PR #26): background UIDT `JobService`, HTTP Range pause/resume, per-item speed/ETA telemetry, anchored stats banner, local media detail delete action, and dual-screen `ExternalMainActivity` fallback D-pad/trigger support.
 
 ### Fixed
+- **Auto-clearing toast/snackbar banners:** All host toast notifications (Launcher, Settings, Redump Importer, Seerr) now auto-clear cleanly after 4 seconds and dismiss across all banner sources when **Dismiss** is pressed.
+- **Settings drawer bottom padding:** Added generous bottom padding to both the Settings category rail and submenu scroll containers so the last setting item never sits flush against the bottom edge.
 - **TLS host scoping (`rev_90`):** Replaced blind trust-all `LanPermissiveTrustManager` with `LanScopedTrustManager` scoped to verified LAN/local/Tailscale hosts, delegating public hosts to the platform default `X509TrustManager` and blocking cross-host HTTPS redirects from LAN to non-LAN hosts.
 - **Jellyfin HTTP `416` handling (`rev_90`):** Reused `RomDownloadEngine` `Content-Range` helpers to finalize only when `existingBytes == serverTotalBytes > 0`, otherwise deleting stale `.part` data and retrying once from byte `0`.
 - **Transient download retries (`rev_90`):** Marked transient network/HTTP errors (`408`, `429`, `5xx`, `IOException`) as `QUEUED` with bounded `JobService` retries (`MAX_JELLYFIN_TRANSIENT_RETRIES = 3`).

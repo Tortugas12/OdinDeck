@@ -32,7 +32,7 @@ class Rev13PluginEngineTest {
                 storedPluginIds = null,
                 legacyUsbAnywhereEnabled = true,
             )
-        assertEquals(PluginId.ALL_BUILTIN - PluginId.JELLYFIN, legacyUsbOn)
+        assertEquals(PluginId.ALL_BUILTIN - setOf(PluginId.JELLYFIN, PluginId.SEERR, PluginId.REDUMP_IMPORTER), legacyUsbOn)
         assertTrue(PluginId.USB_ANYWHERE in legacyUsbOn)
 
         val alreadyMigrated =
@@ -102,11 +102,11 @@ class Rev13PluginEngineTest {
     }
 
     @Test
-    fun `visibleSettingsSections keeps all 15 sections permanent and cycles cleanly`() {
+    fun `visibleSettingsSections keeps all 16 sections permanent and cycles cleanly`() {
         val allDisabled = emptySet<String>()
         val visible = PluginRegistry.visibleSettingsSections(allDisabled)
         assertEquals(ConsoleNavState.SETTINGS_SECTIONS, visible)
-        assertEquals(15, visible.size)
+        assertEquals(16, visible.size)
 
         assertEquals(
             ConsoleNavState.SECTION_ROMM,

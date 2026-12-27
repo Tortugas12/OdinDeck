@@ -58,6 +58,7 @@ internal data class HostDeps(
     val jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel? = null,
     val jellyfinDownloadsViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel? = null,
     val redumpImporterViewModel: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel? = null,
+    val seerrViewModel: dev.odindeck.launcher.ui.discover.SeerrViewModel? = null,
 ) {
     fun launchOrDownload(
         game: GameItem,
@@ -152,21 +153,8 @@ internal fun resolveHintBarLayout(
                 contextual = listOf(GamepadHint("CONFIRM", "Launch")),
                 rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
             )
-        navState.currentDestination == TabDestination.Root(ConsoleTab.MEDIA) ->
-            GamepadHintBarLayout(
-                leftPinned = listOf(HintBarAnchors.tabNav),
-                contextual =
-                    buildList {
-                        add(GamepadHint("CONFIRM", "Play"))
-                        add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
-                        if (navState.showFilterBar) {
-                            add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
-                        }
-                        add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
-                        add(GamepadHint("R2", "Search", GamepadAction.GLOBAL_SEARCH))
-                    },
-                rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
-            )
+        navState.currentDestination == TabDestination.Root(ConsoleTab.MEDIA) -> resolveMediaHintBarLayout(navState)
+        navState.currentDestination == TabDestination.Root(ConsoleTab.DISCOVER) -> resolveDiscoverHintBarLayout(navState)
         navState.currentDestination == TabDestination.Root(ConsoleTab.BIOS) ->
             GamepadHintBarLayout(
                 leftPinned = listOf(HintBarAnchors.tabNav),
@@ -188,6 +176,36 @@ internal fun resolveHintBarLayout(
             )
     }
 
+private fun resolveMediaHintBarLayout(navState: ConsoleNavState): GamepadHintBarLayout =
+    GamepadHintBarLayout(
+        leftPinned = listOf(HintBarAnchors.tabNav),
+        contextual =
+            buildList {
+                add(GamepadHint("CONFIRM", "Play"))
+                add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
+                if (navState.showFilterBar) {
+                    add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
+                }
+                add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+                add(GamepadHint("R2", "Search", GamepadAction.GLOBAL_SEARCH))
+            },
+        rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
+    )
+
+private fun resolveDiscoverHintBarLayout(navState: ConsoleNavState): GamepadHintBarLayout =
+    GamepadHintBarLayout(
+        leftPinned = listOf(HintBarAnchors.tabNav),
+        contextual =
+            buildList {
+                add(GamepadHint("CONFIRM", "Select"))
+                if (navState.showFilterBar) {
+                    add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
+                }
+                add(GamepadHint("Y", "Search / Filter", GamepadAction.FILTER_BAR))
+            },
+        rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
+    )
+
 private fun resolveDownloadsHintBarLayout(
     navState: ConsoleNavState,
     hasDownloads: Boolean,
@@ -200,12 +218,6 @@ private fun resolveDownloadsHintBarLayout(
             buildList {
                 if (hasDownloads || hasRedumpImporter || hasJellyfinDownloads) {
                     add(GamepadHint("CONFIRM", "Select"))
-                }
-                if (navState.isDownloadsBrowseActive) {
-                    if (navState.showFilterBar) {
-                        add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
-                    }
-                    add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
                 }
             },
         rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination),
@@ -391,6 +403,9 @@ internal fun buildHostSettingsActions(
         onSaveRedumpImporter = { u, t, trust, ts -> deps.redumpImporterViewModel?.saveAndTestConnection(u, t, trust, ts) },
         onTestRedumpImporter = { deps.redumpImporterViewModel?.refreshSession() },
         onDisconnectRedumpImporter = { deps.redumpImporterViewModel?.disconnect() },
+        onSaveSeerr = { u, key, trust, ts, mode -> deps.seerrViewModel?.saveAndTestConnection(u, key, trust, ts, mode) },
+        onTestSeerr = { deps.seerrViewModel?.testConnection() },
+        onDisconnectSeerr = { deps.seerrViewModel?.disconnect() },
         onSavePcStreaming = settingsVm::savePcStreamingConfig,
         onDiscoverPc = settingsVm::discoverPcOnLan,
         onPairPcCode = settingsVm::pairPcWithCode,

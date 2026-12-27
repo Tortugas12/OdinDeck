@@ -141,10 +141,10 @@ class Rev78UnifiedDownloadsAndFocusTest {
 
     @Test
     fun `DownloadsSubTab matrix exposes DEVICE only when unconfigured and hides old ROMM or JELLYFIN tabs`() {
-        assertEquals(listOf(DownloadsSubTab.DEVICE), resolveVisibleDownloadsSubTabs(isRedumpConfigured = false))
+        assertEquals(listOf(DownloadsSubTab.DEVICE), resolveVisibleDownloadsSubTabs(isRedumpActive = false))
         assertEquals(
-            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true),
+            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT),
+            resolveVisibleDownloadsSubTabs(isRedumpActive = true),
         )
         assertEquals("Device Downloads", DownloadsSubTab.DEVICE.label)
         assertEquals("RomM & Jellyfin • Handheld", DownloadsSubTab.DEVICE.subtitle)
@@ -200,29 +200,28 @@ class Rev78UnifiedDownloadsAndFocusTest {
     }
 
     @Test
-    fun `ConsoleNavState enables filter bar toggle and back-close on Downloads Browse only`() {
+    fun `ConsoleNavState enables filter bar toggle and back-close on Discover tab and disables on Downloads`() {
         val downloadsRoot =
             ConsoleNavState(
                 activeTab = ConsoleTab.DOWNLOADS,
                 tabStacks = mapOf(ConsoleTab.DOWNLOADS to listOf(TabDestination.Root(ConsoleTab.DOWNLOADS))),
-                isDownloadsBrowseActive = false,
             )
         assertFalse(downloadsRoot.supportsFilterBar)
         assertFalse(ConsoleNavReducer.toggleFilterBar(downloadsRoot).showFilterBar)
 
-        val browseActive = ConsoleNavReducer.setDownloadsBrowseActive(downloadsRoot, true)
-        assertTrue(browseActive.supportsFilterBar)
+        val discoverRoot =
+            ConsoleNavState(
+                activeTab = ConsoleTab.DISCOVER,
+                tabStacks = mapOf(ConsoleTab.DISCOVER to listOf(TabDestination.Root(ConsoleTab.DISCOVER))),
+            )
+        assertTrue(discoverRoot.supportsFilterBar)
 
-        val filterOpen = ConsoleNavReducer.toggleFilterBar(browseActive)
+        val filterOpen = ConsoleNavReducer.toggleFilterBar(discoverRoot)
         assertTrue(filterOpen.showFilterBar)
 
         val backResult = ConsoleNavReducer.onBack(filterOpen, hasModalOpen = false)
         assertEquals(BackEffect.CLOSED_FILTER, backResult.effect)
         assertFalse(backResult.state.showFilterBar)
-
-        val leftBrowse = ConsoleNavReducer.setDownloadsBrowseActive(filterOpen, false)
-        assertFalse(leftBrowse.isDownloadsBrowseActive)
-        assertFalse(leftBrowse.showFilterBar)
     }
 
     private fun rommTask(

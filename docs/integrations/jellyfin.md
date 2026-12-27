@@ -16,6 +16,7 @@ OdinDeck includes a built-in **Jellyfin** client (`PluginId.JELLYFIN`) for brows
 - **Media Tab (`L1` / `R1`):** Browse **Discover** (Continue Watching, Next Up, Recently Added), **Movies**, and **TV Shows** (with Season & Episode drill-down).
 - **Home Continue Watching:** Optionally display your active Jellyfin Continue Watching row directly on the OdinDeck Home screen.
 - **Global Search (`R2` / `Ctrl+K`):** Search across your Jellyfin Movies and TV Shows alongside games, Android apps, and settings.
+- **Seerr / Media Discovery Cross-Link:** Jellyfin items fetch `ProviderIds` (`Tmdb`), allowing **Discover → Movies/TV** (see [seerr.md](seerr.md)) to recognize titles already in your Jellyfin library and jump straight into playback via **Open in Media**, while still letting you request missing episodes for partially available TV seasons.
 
 ## Built-In Media3 Player Controls
 

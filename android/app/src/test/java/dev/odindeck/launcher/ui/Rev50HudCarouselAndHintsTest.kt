@@ -29,7 +29,7 @@ class Rev50HudCarouselAndHintsTest {
     @Test
     fun `resolveCarouselTabSlots wraps symmetrically across 3 and 5 visible slots`() {
         val allTabs = ConsoleTab.entries
-        assertEquals(7, allTabs.size)
+        assertEquals(8, allTabs.size)
 
         // 3 slots (compact portrait): active at center, wrapping at start and end
         assertEquals(
@@ -54,7 +54,7 @@ class Rev50HudCarouselAndHintsTest {
         )
         assertEquals(
             listOf(
-                ConsoleTab.MEDIA,
+                ConsoleTab.DISCOVER,
                 ConsoleTab.BIOS,
                 ConsoleTab.DOWNLOADS,
                 ConsoleTab.HOME,

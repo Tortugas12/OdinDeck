@@ -68,6 +68,7 @@ data class JellyfinItemDto(
     @SerialName("BackdropImageTags") val backdropImageTags: List<String> = emptyList(),
     @SerialName("UserData") val userData: JellyfinUserDataDto? = null,
     @SerialName("MediaSources") val mediaSources: List<JellyfinMediaSourceDto> = emptyList(),
+    @SerialName("ProviderIds") val providerIds: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -236,6 +237,7 @@ data class JellyfinMediaItem(
     val primaryImageUrl: String? = null,
     val backdropImageUrl: String? = null,
     val sizeBytes: Long? = null,
+    val tmdbId: Int? = null,
 )
 
 data class JellyfinTrackOption(

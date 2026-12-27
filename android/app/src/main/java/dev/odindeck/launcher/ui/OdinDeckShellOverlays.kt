@@ -125,10 +125,7 @@ internal fun ShellOverlays(
             state.activeBanner?.let { banner ->
                 ConsoleSnackbarOverlay(
                     banner = banner,
-                    onDismiss = {
-                        deps.launcherViewModel.postBanner(null)
-                        deps.settingsViewModel.emitBanner(null)
-                    },
+                    onDismiss = { clearAllHostBanners(deps) },
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)

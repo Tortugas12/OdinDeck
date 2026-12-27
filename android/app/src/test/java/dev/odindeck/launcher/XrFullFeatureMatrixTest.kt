@@ -280,11 +280,11 @@ class XrFullFeatureMatrixTest {
     }
 
     @Test
-    fun `XR spatial HUD carousel keeps 5 centered slots when 7 tabs including Media are visible`() {
+    fun `XR spatial HUD carousel keeps 5 centered slots when 8 tabs including Media and Discover are visible`() {
         val slots = resolveCarouselTabSlots(ConsoleTab.entries, ConsoleTab.MEDIA, maxVisible = 5)
         assertEquals(5, slots.size)
         assertEquals(
-            listOf(ConsoleTab.SYSTEMS, ConsoleTab.STREAMING, ConsoleTab.MEDIA, ConsoleTab.BIOS, ConsoleTab.DOWNLOADS),
+            listOf(ConsoleTab.SYSTEMS, ConsoleTab.STREAMING, ConsoleTab.MEDIA, ConsoleTab.DISCOVER, ConsoleTab.BIOS),
             slots,
         )
     }

@@ -101,7 +101,7 @@ internal fun BoxScope.SettingsDrawerOverlay(
                 .align(Alignment.CenterStart)
                 .displayCutoutPadding()
                 .imePadding()
-                .padding(start = horizontalPadding, top = 64.dp, bottom = 18.dp, end = horizontalPadding)
+                .padding(start = horizontalPadding, top = 64.dp, bottom = 24.dp, end = horizontalPadding)
                 .fillMaxHeight(),
     ) {
         val data = rememberData()
@@ -318,7 +318,7 @@ private fun SettingsDrawerRailCard(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         LazyColumn(
             state = railListState,
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -487,7 +487,7 @@ private fun SettingsDrawerSubmenuCard(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         Spacer(Modifier.height(4.dp))
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {

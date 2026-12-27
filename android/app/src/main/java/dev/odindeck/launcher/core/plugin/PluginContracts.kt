@@ -11,9 +11,22 @@ object PluginId {
     const val RETROACHIEVEMENTS = "retroachievements"
     const val DUAL_SCREEN_COMPANION = "dual_screen_companion"
     const val JELLYFIN = "jellyfin"
+    const val SEERR = "seerr"
+    const val REDUMP_IMPORTER = "redump_importer"
 
     val ALL_BUILTIN: Set<String> =
-        setOf(ROMM, PC_STREAMING, STREAMING_HUB, TAILSCALE, USB_ANYWHERE, RETROACHIEVEMENTS, DUAL_SCREEN_COMPANION, JELLYFIN)
+        setOf(
+            ROMM,
+            PC_STREAMING,
+            STREAMING_HUB,
+            TAILSCALE,
+            USB_ANYWHERE,
+            RETROACHIEVEMENTS,
+            DUAL_SCREEN_COMPANION,
+            JELLYFIN,
+            SEERR,
+            REDUMP_IMPORTER,
+        )
 
     /** Existing v1.0.0 installs keep all previously always-on integrations active on upgrade. */
     val DEFAULT_UPGRADE_ENABLED: Set<String> =

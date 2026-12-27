@@ -12,16 +12,17 @@ enum class DownloadsSubTab(
     val subtitle: String,
 ) {
     DEVICE("Device Downloads", "RomM & Jellyfin • Handheld"),
-    QBITTORRENT("qBittorrent", "redump-importer • Unraid"),
-    BROWSE("Browse", "Redump Catalog • Unraid"),
+    QBITTORRENT("qBittorrent", "Server Queue • Unraid"),
 }
 
-fun resolveVisibleDownloadsSubTabs(isRedumpConfigured: Boolean): List<DownloadsSubTab> =
+fun resolveVisibleDownloadsSubTabs(
+    isRedumpActive: Boolean,
+    isSeerrActive: Boolean = false,
+): List<DownloadsSubTab> =
     buildList {
         add(DownloadsSubTab.DEVICE)
-        if (isRedumpConfigured) {
+        if (isRedumpActive || isSeerrActive) {
             add(DownloadsSubTab.QBITTORRENT)
-            add(DownloadsSubTab.BROWSE)
         }
     }
 

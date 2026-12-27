@@ -32,15 +32,15 @@ class RedumpImporterViewModelTest {
     fun `resolveVisibleDownloadsSubTabs hides sub-tabs when unconfigured and omits Trash`() {
         assertEquals(
             listOf(DownloadsSubTab.DEVICE),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = false),
+            resolveVisibleDownloadsSubTabs(isRedumpActive = false),
         )
         assertEquals(
-            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true),
+            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT),
+            resolveVisibleDownloadsSubTabs(isRedumpActive = true),
         )
         assertEquals(
             DownloadsSubTab.DEVICE,
-            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.BROWSE)),
+            sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, listOf(DownloadsSubTab.DEVICE)),
         )
     }
 
@@ -166,7 +166,7 @@ class RedumpImporterViewModelTest {
             assertTrue(state.permissions.canViewTrash)
             assertTrue(state.permissions.canEmptyTrash)
             assertEquals(listOf("gc", "ps2"), state.availableSystems)
-            assertEquals(3, state.visibleSubTabs.size)
+            assertEquals(2, state.visibleSubTabs.size)
         }
 
     @Test

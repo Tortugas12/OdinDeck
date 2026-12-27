@@ -38,6 +38,9 @@ class RedumpImporterViewModel(
     val uiState: StateFlow<RedumpImporterUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch(ioDispatcher) {
+            runCatchingCancellable { authManager.migrateRedumpPluginIfNeeded() }
+        }
         observeServerConfig()
     }
 
@@ -273,7 +276,7 @@ class RedumpImporterViewModel(
                             permissions = RedumpPermissionsUi(),
                             isLiveLoading = false,
                             isLiveRefreshing = false,
-                            liveError = "Session expired (401). Reconnect in Settings → RomM.",
+                            liveError = "Session expired (401). Reconnect in Settings → Media Discovery.",
                         )
                     }
                 }
@@ -354,7 +357,7 @@ class RedumpImporterViewModel(
                             isConnected = false,
                             isUnauthorized = true,
                             isBrowseLoading = false,
-                            browseError = "Session expired (401). Reconnect in Settings → RomM.",
+                            browseError = "Session expired (401). Reconnect in Settings → Media Discovery.",
                         )
                     }
                 }
@@ -429,7 +432,7 @@ class RedumpImporterViewModel(
                             isConnected = false,
                             isUnauthorized = true,
                             isTrashLoading = false,
-                            trashError = "Session expired (401). Reconnect in Settings → RomM.",
+                            trashError = "Session expired (401). Reconnect in Settings → Media Discovery.",
                         )
                     }
                 }
@@ -507,7 +510,7 @@ class RedumpImporterViewModel(
                             busyActionKey = null,
                             isConnected = false,
                             isUnauthorized = true,
-                            actionError = "Session expired (401). Reconnect in Settings → RomM.",
+                            actionError = "Session expired (401). Reconnect in Settings → Media Discovery.",
                         )
                     }
                 }

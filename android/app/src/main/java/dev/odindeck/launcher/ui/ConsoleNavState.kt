@@ -85,7 +85,6 @@ data class ConsoleNavState(
     val settingsSection: String? = null,
     val returnToSettingsSection: String? = null,
     val lastTransitionForward: Boolean = true,
-    val isDownloadsBrowseActive: Boolean = false,
 ) {
     val currentTabStack: List<TabDestination>
         get() = tabStacks[activeTab] ?: listOf(TabDestination.Root(activeTab))
@@ -113,7 +112,7 @@ data class ConsoleNavState(
                     is TabDestination.Root ->
                         dest.tab == ConsoleTab.ALL_GAMES ||
                             dest.tab == ConsoleTab.MEDIA ||
-                            (dest.tab == ConsoleTab.DOWNLOADS && isDownloadsBrowseActive)
+                            dest.tab == ConsoleTab.DISCOVER
                     is TabDestination.SystemCatalog -> true
                     is TabDestination.GameDetail -> false
                     TabDestination.StatsDashboard -> false
@@ -145,6 +144,7 @@ data class ConsoleNavState(
         const val SECTION_PC_STREAMING = "PC_STREAMING"
         const val SECTION_STREAMING_SERVICES = "STREAMING_SERVICES"
         const val SECTION_JELLYFIN = "JELLYFIN"
+        const val SECTION_MEDIA_DISCOVERY = "MEDIA_DISCOVERY"
         const val SECTION_TAILSCALE = "TAILSCALE"
         const val SECTION_RETROACHIEVEMENTS = "RETROACHIEVEMENTS"
         const val SECTION_DUAL_SCREEN = "DUAL_SCREEN"
@@ -164,6 +164,7 @@ data class ConsoleNavState(
                 SECTION_PC_STREAMING,
                 SECTION_STREAMING_SERVICES,
                 SECTION_JELLYFIN,
+                SECTION_MEDIA_DISCOVERY,
                 SECTION_TAILSCALE,
                 SECTION_RETROACHIEVEMENTS,
                 SECTION_DUAL_SCREEN,
@@ -400,22 +401,6 @@ object ConsoleNavReducer {
         val delta = if (forward) 1 else -1
         val next = sections[(idx + delta + sections.size) % sections.size]
         return state.copy(settingsSection = next)
-    }
-
-    fun setDownloadsBrowseActive(
-        state: ConsoleNavState,
-        active: Boolean,
-    ): ConsoleNavState {
-        if (state.isDownloadsBrowseActive == active) return state
-        return state.copy(
-            isDownloadsBrowseActive = active,
-            showFilterBar =
-                if (!active && state.currentDestination == TabDestination.Root(ConsoleTab.DOWNLOADS)) {
-                    false
-                } else {
-                    state.showFilterBar
-                },
-        )
     }
 
     fun toggleFilterBar(state: ConsoleNavState): ConsoleNavState =
