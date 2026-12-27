@@ -59,7 +59,7 @@ class Rev23VitureImuAndBackButtonTest {
             ),
         )
         assertEquals(
-            "Active only in Anchor (3DoF) mode. Recenter with the bottom-right button or Quick Console.",
+            "Active only in Anchor (3DoF) mode. Recenter with L3 + R3 or Quick Console.",
             formatGlanceStatusText(
                 xrState = null,
                 liveImu = null,
@@ -68,9 +68,9 @@ class Rev23VitureImuAndBackButtonTest {
     }
 
     @Test
-    fun `hardware KEYCODE_BACK routes to RECENTER_XR_ANCHOR while B and Escape route to BACK`() {
+    fun `hardware KEYCODE_BACK, B, and Escape all route to BACK`() {
         assertEquals(
-            KeyDispatchDecision.EmitAndConsume(GamepadAction.RECENTER_XR_ANCHOR, shouldEmit = true),
+            KeyDispatchDecision.EmitAndConsume(GamepadAction.BACK, shouldEmit = true),
             KeyDispatchHelper.decide(
                 keyCode = KeyEvent.KEYCODE_BACK,
                 action = KeyEvent.ACTION_DOWN,

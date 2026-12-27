@@ -40,7 +40,7 @@ class Rev53FocusAndButtonSwapTest {
     }
 
     @Test
-    fun `resolveSystemBackAction returns NAVIGATE_BACK when modal or detail sheet is open even with physical gamepad`() {
+    fun `resolveSystemBackAction always returns NAVIGATE_BACK even when XR anchor is active`() {
         assertEquals(
             SystemBackAction.NAVIGATE_BACK,
             resolveSystemBackAction(
@@ -50,7 +50,7 @@ class Rev53FocusAndButtonSwapTest {
             ),
         )
         assertEquals(
-            SystemBackAction.RECENTER_XR_ANCHOR,
+            SystemBackAction.NAVIGATE_BACK,
             resolveSystemBackAction(
                 isXrAnchorActive = true,
                 hasPhysicalGamepad = true,

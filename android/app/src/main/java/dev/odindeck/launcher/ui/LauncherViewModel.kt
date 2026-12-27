@@ -400,7 +400,11 @@ class LauncherViewModel(
         if (raGameId != null) raRepository.observeAchievements(raGameId) else flowOf(emptyList())
 
     fun selectPlatform(platformId: String?) {
-        _selectedPlatformId.value = platformId
+        if (_selectedPlatformId.value != platformId) {
+            _selectedPlatformId.value = platformId
+            val cleared = clearLibrarySearchQuery(_filterState.value)
+            if (cleared != _filterState.value) _filterState.value = cleared
+        }
     }
 
     fun updateFilter(filter: FilterState) {
@@ -775,6 +779,28 @@ class LauncherViewModel(
         _statusBanner.value = message?.let { StatusBanner(id = System.nanoTime(), message = it, isError = isError) }
     }
 }
+
+internal fun clearLibrarySearchQuery(filter: FilterState): FilterState = if (filter.query.isBlank()) filter else filter.copy(query = "")
+
+internal fun shouldClearLibrarySearchOnNav(
+    previous: ConsoleNavState,
+    updated: ConsoleNavState,
+): Boolean {
+    val prevDest = previous.currentDestination
+    val nextDest = updated.currentDestination
+    if (prevDest == nextDest || nextDest is TabDestination.GameDetail) return false
+    val prevIsLibrary =
+        prevDest is TabDestination.SystemCatalog ||
+            (prevDest is TabDestination.Root && prevDest.tab == ConsoleTab.ALL_GAMES)
+    return prevIsLibrary
+}
+
+internal fun shouldResetMediaFilterOnNav(
+    previous: ConsoleNavState,
+    updated: ConsoleNavState,
+): Boolean =
+    (previous.activeTab == ConsoleTab.MEDIA && updated.activeTab != ConsoleTab.MEDIA) ||
+        (previous.activeTab == ConsoleTab.MEDIA && updated.activeTab == ConsoleTab.MEDIA && previous.mediaSubTab != updated.mediaSubTab)
 
 internal fun LauncherViewModel.bindCommandHost(hostId: String) {
     commandHostId = hostId

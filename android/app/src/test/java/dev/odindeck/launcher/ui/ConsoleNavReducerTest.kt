@@ -110,9 +110,9 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `L1 and R1 cycle all 16 settings categories cleanly with wrap-around and legacy alias support`() {
-        assertEquals(16, ConsoleNavState.SETTINGS_SECTIONS.size)
-        assertTrue(ConsoleNavState.SECTION_MEDIA_DISCOVERY in ConsoleNavState.SETTINGS_SECTIONS)
+    fun `L1 and R1 cycle all 15 settings categories cleanly with wrap-around and legacy alias support`() {
+        assertEquals(15, ConsoleNavState.SETTINGS_SECTIONS.size)
+        assertTrue(ConsoleNavState.SECTION_JELLYFIN in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_DUAL_SCREEN in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_XR_DISPLAY in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_ROOT_SHIZUKU in ConsoleNavState.SETTINGS_SECTIONS)
@@ -152,7 +152,7 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `tab stacks remain independent when switching away from a subscreen and back`() {
+    fun `switching tabs resets outgoing and incoming stacks back to root`() {
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         state = ConsoleNavReducer.openSystemCatalog(state, "romm_ngc")
         assertEquals(TabDestination.SystemCatalog("romm_ngc"), state.currentDestination)
@@ -161,9 +161,9 @@ class ConsoleNavReducerTest {
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.STREAMING)
         assertEquals(TabDestination.Root(ConsoleTab.STREAMING), state.currentDestination)
 
-        // Switch back to SYSTEMS -> preserves SystemCatalog("romm_ngc") on SYSTEMS stack
+        // Switch back to SYSTEMS -> reset to SYSTEMS root
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.SYSTEMS)
-        assertEquals(TabDestination.SystemCatalog("romm_ngc"), state.currentDestination)
+        assertEquals(TabDestination.Root(ConsoleTab.SYSTEMS), state.currentDestination)
     }
 
     @Test

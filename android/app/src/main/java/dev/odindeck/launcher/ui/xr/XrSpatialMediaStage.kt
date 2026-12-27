@@ -7,11 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,8 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,13 +31,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,7 +45,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -68,8 +61,7 @@ import dev.odindeck.launcher.ui.ConsoleNavState
 import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
-import dev.odindeck.launcher.ui.components.ConsoleGlassPill
-import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
+import dev.odindeck.launcher.ui.components.FilterPopupOverlay
 import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -91,7 +83,7 @@ import android.view.KeyEvent as AndroidKeyEvent
 private val PosterWidthDp = 156.dp
 private val PosterHeightDp = 228.dp
 private val RibbonRowPitchDp = 278.dp
-private val RibbonTopRestDp = 96.dp
+private val RibbonTopRestDp = 40.dp
 
 internal data class SpatialMediaNavState(
     val headerFocused: Boolean = false,
@@ -222,18 +214,29 @@ private fun SpatialMediaConnectedContent(
 ) {
     val jellyfinVm = deps.jellyfinViewModel
     val localVideos = collectSpatialLocalVideos(deps)
-    var selectedTab by rememberSaveable { mutableStateOf(MediaSubTab.DISCOVER) }
+    val selectedTab = navState.mediaSubTab
     val (activeItems, availableGenres) = rememberSpatialMediaCatalog(selectedTab, libraryState, filterState, localVideos)
     val columns = gridColumns.coerceIn(4, 6)
     var spatialNav by remember(selectedTab, filterState.isActive) {
-        mutableStateOf(SpatialMediaNavState(headerFocused = activeItems.isEmpty()))
+        mutableStateOf(SpatialMediaNavState(headerFocused = false))
     }
     val safeItemIndex = spatialNav.itemIndex.coerceIn(0, (activeItems.size - 1).coerceAtLeast(0))
     val focusRequester = remember { FocusRequester() }
     SpatialMediaFocusEffect(focusRequester, navState.showFilterBar, selectedItem != null)
 
     val activateHeader: (Int) -> Unit = { idx ->
-        activateSpatialMediaHeader(idx, navState, deps, { selectedTab = it }, onUpdateNav)
+        activateSpatialMediaHeader(
+            idx = idx,
+            navState = navState,
+            deps = deps,
+            onSelectTab = { target ->
+                onUpdateNav(
+                    dev.odindeck.launcher.ui.ConsoleSubTabReducer
+                        .selectMediaSubTab(navState, target),
+                )
+            },
+            onUpdateNav = onUpdateNav,
+        )
     }
     val hasOverlay = navState.showFilterBar || selectedItem != null
     val overlayModel =
@@ -264,7 +267,7 @@ private fun SpatialMediaConnectedContent(
                             spatialNav,
                             activeItems.size,
                             columns,
-                            { spatialNav = it },
+                            { spatialNav = it.copy(headerFocused = false) },
                             activateHeader,
                             {
                                 activeItems.getOrNull(safeItemIndex)?.let { item ->
@@ -286,24 +289,12 @@ private fun SpatialMediaConnectedContent(
                     if (filterState.isActive) jellyfinVm?.mediaFilterState?.value = MediaFilterState() else jellyfinVm?.refreshLibrary()
                 },
                 onSelectItem = { idx, item ->
-                    if (!spatialNav.headerFocused && idx == safeItemIndex) {
+                    if (idx == safeItemIndex) {
                         openSpatialMediaItem(deps, localVideos, item)
                     } else {
                         spatialNav = spatialNav.copy(headerFocused = false, itemIndex = idx)
                     }
                 },
-            )
-            SpatialMediaHeaderBar(
-                selectedTab = selectedTab,
-                showFilterBar = navState.showFilterBar,
-                isFilterActive = filterState.isActive,
-                isLoading = libraryState.isLoading,
-                nav = spatialNav,
-                onActivateHeader = { idx ->
-                    spatialNav = spatialNav.copy(headerFocused = true, headerIndex = idx)
-                    activateHeader(idx)
-                },
-                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
         SpatialMediaOverlays(overlayModel, deps, onUpdateFilterEditing) { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) }
@@ -416,36 +407,30 @@ private fun SpatialMediaOverlays(
     onDismissFilterBar: () -> Unit,
 ) {
     val jellyfinVm = deps.jellyfinViewModel
-    if (model.showFilterBar) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
-                        .background(ConsoleGlassTokens.ScrimColor)
-                        .pointerInput(Unit) { detectTapGestures { onDismissFilterBar() } }
-                        .focusProperties { canFocus = false },
-            )
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(start = 48.dp, top = 64.dp, end = 48.dp)
-                        .sbsDepthPlane(SbsDepthPlane.OVERLAY)
-                        .pointerInput(Unit) { detectTapGestures { } },
-            ) {
-                MediaFilterBar(
-                    filter = model.filterState,
-                    availableGenres = model.availableGenres,
-                    showTypeFilter = model.selectedTab == MediaSubTab.DISCOVER,
-                    activeEditingFieldKey = model.filterEditingFieldKey,
-                    onRequestEditField = onUpdateFilterEditing,
-                    onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
-                    isActiveLayer = model.isFilterBarActiveLayer,
-                )
-            }
+    val matchCount =
+        when (model.selectedTab) {
+            MediaSubTab.DISCOVER -> model.libraryState.movies.size + model.libraryState.tvShows.size
+            MediaSubTab.MOVIES -> model.libraryState.movies.size
+            MediaSubTab.TV_SHOWS -> model.libraryState.tvShows.size
         }
+    FilterPopupOverlay(
+        visible = model.showFilterBar,
+        title = "Filter Media",
+        matchCountLabel = if (matchCount == 1) "1 item" else "$matchCount items",
+        hasActiveFilters = model.filterState.isActive,
+        onResetFilters = { jellyfinVm?.mediaFilterState?.value = MediaFilterState() },
+        onDismiss = onDismissFilterBar,
+    ) {
+        MediaFilterBar(
+            filter = model.filterState,
+            availableGenres = model.availableGenres,
+            showTypeFilter = model.selectedTab == MediaSubTab.DISCOVER,
+            activeEditingFieldKey = model.filterEditingFieldKey,
+            onRequestEditField = onUpdateFilterEditing,
+            onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
+            isActiveLayer = model.isFilterBarActiveLayer && model.showFilterBar,
+            isPopupMode = true,
+        )
     }
     model.selectedItem?.let { item ->
         Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {
@@ -508,83 +493,6 @@ private fun rememberSpatialMediaItems(
             MediaSubTab.TV_SHOWS -> applyMediaFilters(libraryState.tvShows, filterState.copy(typeFilter = MediaTypeFilter.ALL))
         }
     }
-
-@Composable
-private fun SpatialMediaHeaderBar(
-    selectedTab: MediaSubTab,
-    showFilterBar: Boolean,
-    isFilterActive: Boolean,
-    isLoading: Boolean,
-    nav: SpatialMediaNavState,
-    onActivateHeader: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 48.dp, vertical = 14.dp)
-                .sbsDepthPlane(SbsDepthPlane.HUD_ANCHOR),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            MediaSubTab.entries.forEachIndexed { idx, tab ->
-                val pillFocused = nav.headerFocused && nav.headerIndex == idx
-                SpatialHeaderPill(
-                    label = tab.label,
-                    selected = tab == selectedTab,
-                    focused = pillFocused,
-                    onClick = { onActivateHeader(idx) },
-                )
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            SpatialHeaderPill(
-                label = if (isFilterActive) "Filter •" else "Filter",
-                selected = showFilterBar || isFilterActive,
-                focused = nav.headerFocused && nav.headerIndex == 4,
-                icon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                onClick = { onActivateHeader(4) },
-            )
-            SpatialHeaderPill(
-                label = "Refresh",
-                selected = false,
-                focused = nav.headerFocused && nav.headerIndex == 5,
-                enabled = !isLoading,
-                icon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                onClick = { onActivateHeader(5) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SpatialHeaderPill(
-    label: String,
-    selected: Boolean,
-    focused: Boolean,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    icon: (@Composable () -> Unit)? = null,
-) {
-    ConsoleGlassPill(
-        selected = selected,
-        focusedOverride = focused,
-        onClick = onClick,
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
-    ) {
-        icon?.invoke()
-        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-    }
-}
 
 @Composable
 private fun SpatialMediaPosterRibbon(

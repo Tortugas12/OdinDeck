@@ -43,7 +43,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.plugin.PluginId
-import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SecretStoreFallbackNotice
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinStorageFallbackNotice
@@ -58,8 +57,10 @@ import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
 import dev.odindeck.launcher.ui.components.LocalCouchModeActive
+import dev.odindeck.launcher.ui.components.LocalIsXrAnchorActive
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
 import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
+import dev.odindeck.launcher.ui.components.XrRecenterToastOverlay
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
@@ -107,6 +108,9 @@ internal data class HostStateSetters(
     val onMainStageFocusChanged: (Boolean) -> Unit,
     val onRecoverStageFocus: () -> Unit,
     val onRecoverOverlayFocus: () -> Unit = {},
+    val onInlineFilterVisibleChanged: (Boolean) -> Unit = {},
+    val onInlineFilterFocusedChanged: (Boolean) -> Unit = {},
+    val onXrRecentered: () -> Unit = {},
 )
 
 @Composable
@@ -207,10 +211,11 @@ private fun OdinDeckLoadedHost(
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
     val navStateStore = deps.launcherViewModel.companionRuntime.navStateStore
     var navState by rememberSaveable(stateSaver = ConsoleNavStateSaver) {
-        val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds, prefs.hasAnyJellyfinLocalFolder())
+        val tabs = resolveInitialHostTabs(prefs, deps)
         mutableStateOf(navStateStore.resolveOrInit { ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs) })
     }
     val applyNav: (ConsoleNavState) -> Unit = { updated ->
+        applyHostNavigationSideEffects(navState, updated, deps)
         navState = updated
         navStateStore.update(updated)
     }
@@ -223,26 +228,20 @@ private fun OdinDeckLoadedHost(
             hasActiveMediaPlayer = activePlaybackPlan != null,
         )
     val stageFocusRestoreEpoch = rememberStageFocusRestoreEpoch(effectiveModalState.hasAnyOpen, ui.recoveryCount)
-    val displayTopology by
-        remember(deps.launcherViewModel) {
-            deps.launcherViewModel.companionRuntime.sessionBus.state
-                .map { Triple(it.activeExternalDisplayId, it.externalDisplayKind, it.couchModeActive) }
-                .distinctUntilChanged()
-        }.collectAsStateWithLifecycle(
-            initialValue = Triple(null, dev.odindeck.launcher.core.display.ExternalDisplayKind.NONE, couchModeActive),
-        )
-    val config = LocalConfiguration.current
-    val displayTopologySignature =
-        "${displayTopology.first}:${displayTopology.second}:${displayTopology.third}:${config.screenWidthDp}x${config.screenHeightDp}"
-    var lastDisplaySignature by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(displayTopologySignature) {
-        if (shouldIncrementStageFocusOnDisplayChange(lastDisplaySignature, displayTopologySignature, effectiveModalState.hasAnyOpen)) {
-            ui.setters.onRecoverStageFocus()
-        }
-        lastDisplaySignature = displayTopologySignature
-    }
+    DisplayTopologyFocusEffect(deps, couchModeActive, effectiveModalState.hasAnyOpen, ui.setters.onRecoverStageFocus)
+    val spatial3dActive = resolveSpatial3dLayoutActive(LocalSbsStereoActive.current, prefs.xrSpatial3dLayoutEnabled)
     val shellState =
-        collectShellUiState(navState, prefs, effectiveModalState, ui.settingsFocusState, ui.filterEditingFieldKey, trackedDeps)
+        collectShellUiState(
+            navState = navState,
+            prefs = prefs,
+            modalState = effectiveModalState,
+            settingsFocusState = ui.settingsFocusState,
+            filterEditingFieldKey = ui.filterEditingFieldKey,
+            deps = trackedDeps,
+            spatial3dActive = spatial3dActive,
+            isInlineFilterVisible = ui.isInlineFilterVisible,
+            isInlineFilterFocused = ui.isInlineFilterFocused,
+        )
     LaunchedEffect(shellState.visibleTabs) {
         ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) applyNav(it) }
     }
@@ -275,9 +274,20 @@ private fun OdinDeckLoadedHost(
             stageFocusRestoreEpoch = stageFocusRestoreEpoch,
             overlayRecoveryCount = ui.overlayRecoveryCount,
             onRecenterXrAnchor = cb.onRecenterXrAnchor,
+            isXrAnchorActive = shellState.isXrAnchorActive,
             inTreeDialogController = ui.inTreeDialogController,
         ) {
-            OdinDeckShell(trackedDeps, shellState, prefs, cb, ui.setters, activePlaybackPlan, activePlaybackItem, gamepadActions)
+            OdinDeckShell(
+                deps = trackedDeps,
+                state = shellState,
+                prefs = prefs,
+                cb = cb,
+                setters = ui.setters,
+                activePlaybackPlan = activePlaybackPlan,
+                activePlaybackItem = activePlaybackItem,
+                gamepadActions = gamepadActions,
+                recenterToastEpoch = ui.recenterToastEpoch,
+            )
         }
     }
 }
@@ -295,6 +305,9 @@ private class LoadedHostUiHolders(
     var mainStageHasFocus by mutableStateOf(false)
     var recoveryCount by mutableIntStateOf(0)
     var overlayRecoveryCount by mutableIntStateOf(0)
+    var isInlineFilterVisible by mutableStateOf(false)
+    var isInlineFilterFocused by mutableStateOf(false)
+    var recenterToastEpoch by mutableIntStateOf(0)
     val inTreeDialogController =
         dev.odindeck.launcher.ui.components
             .InTreeDialogBackStack()
@@ -317,6 +330,9 @@ private class LoadedHostUiHolders(
             onMainStageFocusChanged = { mainStageHasFocus = it },
             onRecoverStageFocus = { recoveryCount += 1 },
             onRecoverOverlayFocus = { overlayRecoveryCount += 1 },
+            onInlineFilterVisibleChanged = { isInlineFilterVisible = it },
+            onInlineFilterFocusedChanged = { isInlineFilterFocused = it },
+            onXrRecentered = { recenterToastEpoch += 1 },
         )
 }
 
@@ -334,6 +350,7 @@ private fun HostCompositionLocals(
     stageFocusRestoreEpoch: Int,
     overlayRecoveryCount: Int,
     onRecenterXrAnchor: () -> Unit,
+    isXrAnchorActive: Boolean,
     inTreeDialogController: dev.odindeck.launcher.ui.components.InTreeDialogBackStack,
     content: @Composable () -> Unit,
 ) {
@@ -347,6 +364,7 @@ private fun HostCompositionLocals(
         LocalStageFocusRestoreEpoch provides stageFocusRestoreEpoch,
         LocalOverlayFocusRecoveryEpoch provides overlayRecoveryCount,
         LocalXrAnchorRecenter provides onRecenterXrAnchor,
+        LocalIsXrAnchorActive provides isXrAnchorActive,
         dev.odindeck.launcher.ui.components.LocalInTreeDialogController provides inTreeDialogController,
         content = content,
     )
@@ -414,6 +432,7 @@ private fun OdinDeckShell(
     activePlaybackPlan: dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan?,
     activePlaybackItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
     gamepadActions: SharedFlow<GamepadAction>,
+    recenterToastEpoch: Int = 0,
 ) {
     val navState = state.navState
     val spatial3dActive = resolveSpatial3dLayoutActive(LocalSbsStereoActive.current, prefs.xrSpatial3dLayoutEnabled)
@@ -423,70 +442,45 @@ private fun OdinDeckShell(
         color = if (spatial3dActive) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .edgeSwipeDrawerGestures(
-                        enabled = prefs.edgeSwipeGesturesEnabled,
-                        activeDrawer = state.modalState.activeDrawer,
-                        hasBlockingOverlay = state.modalState.hasBlockingDialog,
-                        onOpenDrawer = { setters.onModalChanged(HostNavCoordinator.openDrawer(state.modalState, it)) },
-                        onDismissDrawer = { setters.onModalChanged(state.modalState.clearDrawers()) },
-                    ),
-        ) {
+        val edgeSwipeMod =
+            Modifier.fillMaxSize().edgeSwipeDrawerGestures(
+                enabled = prefs.edgeSwipeGesturesEnabled,
+                activeDrawer = state.modalState.activeDrawer,
+                hasBlockingOverlay = state.modalState.hasBlockingDialog,
+                onOpenDrawer = { setters.onModalChanged(HostNavCoordinator.openDrawer(state.modalState, it)) },
+                onDismissDrawer = { setters.onModalChanged(state.modalState.clearDrawers()) },
+            )
+        Box(modifier = edgeSwipeMod) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             val (safeZoneHorizDp, safeZoneVertDp) = rememberShellSafeZonePaddingDp(deps)
             val ultraWideMaxDp = rememberUltraWideMaxWidthDp()
-            val widthBoundModifier =
-                if (ultraWideMaxDp != null) {
-                    Modifier.align(androidx.compose.ui.Alignment.Center).widthIn(max = ultraWideMaxDp.dp)
-                } else {
-                    Modifier
-                }
+            val frameMod =
+                (
+                    if (ultraWideMaxDp != null) {
+                        Modifier.align(Alignment.Center).widthIn(max = ultraWideMaxDp.dp)
+                    } else {
+                        Modifier
+                    }
+                ).displayCutoutPadding().padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .then(widthBoundModifier)
-                        .displayCutoutPadding()
-                        .padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
-                        .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged),
-            ) {
+            Column(modifier = Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
                 if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                     ShellHudBar(navState, state, deps, cb, spatial3dActive)
+                    ShellDockedSubBar(navState, state, deps, cb, spatial3dActive)
                 }
                 NonFocusableFallbackNotices()
-                ShellAnimatedStage(
-                    navState = navState,
-                    state = state,
-                    deps = deps,
-                    cb = cb,
-                    setters = setters,
-                    spatial3dActive = spatial3dActive,
-                    modifier = Modifier.weight(1f),
-                )
-                val mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state
+                ShellAnimatedStage(navState, state, deps, cb, setters, spatial3dActive, Modifier.weight(1f))
                 ShellHintBar(
                     navState = navState,
                     state = state,
                     prefs = prefs,
                     spatial3dActive = spatial3dActive,
-                    mediaStateFlow = mediaStateFlow,
+                    mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
                     focusedGameFlow = deps.launcherViewModel.focusedGame,
                     onGamepadAction = cb.onGamepadAction,
                 )
             }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .then(widthBoundModifier)
-                        .displayCutoutPadding()
-                        .padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
-                        .blockFocusEntry(activePlaybackPlan != null),
-            ) {
+            Box(modifier = Modifier.fillMaxSize().then(frameMod).blockFocusEntry(activePlaybackPlan != null)) {
                 ShellOverlays(
                     state = state,
                     prefs = prefs,
@@ -499,7 +493,41 @@ private fun OdinDeckShell(
                 )
             }
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
+            val hasDockedSubBar =
+                HostNavCoordinator.shouldShowShellHud(navState, state.modalState) &&
+                    hasShellDockedSubBar(navState, state, spatial3dActive)
+            XrRecenterToastOverlay(
+                recenterEpoch = recenterToastEpoch,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = if (hasDockedSubBar) 114.dp else 72.dp),
+            )
         }
+    }
+}
+
+@Composable
+private fun DisplayTopologyFocusEffect(
+    deps: HostDeps,
+    couchModeActive: Boolean,
+    hasModalOpen: Boolean,
+    onRecoverStageFocus: () -> Unit,
+) {
+    val displayTopology by
+        remember(deps.launcherViewModel) {
+            deps.launcherViewModel.companionRuntime.sessionBus.state
+                .map { Triple(it.activeExternalDisplayId, it.externalDisplayKind, it.couchModeActive) }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(
+            initialValue = Triple(null, dev.odindeck.launcher.core.display.ExternalDisplayKind.NONE, couchModeActive),
+        )
+    val config = LocalConfiguration.current
+    val displayTopologySignature =
+        "${displayTopology.first}:${displayTopology.second}:${displayTopology.third}:${config.screenWidthDp}x${config.screenHeightDp}"
+    var lastDisplaySignature by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(displayTopologySignature) {
+        if (shouldIncrementStageFocusOnDisplayChange(lastDisplaySignature, displayTopologySignature, hasModalOpen)) {
+            onRecoverStageFocus()
+        }
+        lastDisplaySignature = displayTopologySignature
     }
 }
 
@@ -562,6 +590,14 @@ private fun ShellAnimatedStage(
         label = "console_screen_stage",
         modifier = modifier,
     ) { stageNavState ->
+        val inlineFilter =
+            InlineFilterCallbacks(
+                isExpanded = stageNavState.inlineFilterExpanded,
+                focusRequestEpoch = stageNavState.inlineFilterFocusEpoch,
+                onExpandedChange = { exp -> cb.onUpdateNav(stageNavState.copy(inlineFilterExpanded = exp)) },
+                onVisibleChanged = setters.onInlineFilterVisibleChanged,
+                onFocusedChanged = setters.onInlineFilterFocusedChanged,
+            )
         ConsoleScreenStage(
             state.copy(navState = stageNavState),
             deps,
@@ -573,6 +609,7 @@ private fun ShellAnimatedStage(
             cb.onBack,
             cb.onExitSettings,
             spatial3dActive,
+            inlineFilter,
         )
     }
 }
@@ -708,6 +745,7 @@ private fun ShellHintBar(
                 .collectAsStateWithLifecycle()
                 .value
                 ?.isInstalled != false
+        val hasVisibleSubTabs = ConsoleSubTabReducer.hasVisibleSubTabs(navState, state.subTabContext)
         val hintLayout =
             resolveHintBarLayout(
                 navState = navState,
@@ -717,6 +755,8 @@ private fun ShellHintBar(
                 hasRedumpImporter = state.isRedumpImporterConfigured,
                 hasJellyfinDownloads = state.hasJellyfinDownloads,
                 focusedGameIsInstalled = focusedGameIsInstalled,
+                hasVisibleSubTabs = hasVisibleSubTabs,
+                isXrAnchorActive = state.isXrAnchorActive,
             )
         val hintBarAlpha by animateFloatAsState(
             targetValue = if (shouldFadeHintBarForOverlay(state.modalState.hasAnyOpen)) 0f else 1f,
@@ -746,6 +786,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
             tabs = state.visibleTabs,
             activeTab = navState.activeTab,
             receded = isSpatialXmbDestination(navState.currentDestination),
+            transitionForward = navState.lastTransitionForward,
             onSelectTab = { tab ->
                 cb.onTabFeedback()
                 cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
@@ -768,6 +809,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
         mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
         tailscaleConnected = state.tailscaleConnected,
         showTailscaleBadge = state.showTailscaleBadge,
+        transitionForward = navState.lastTransitionForward,
         onSelectTab = { tab ->
             cb.onTabFeedback()
             cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))

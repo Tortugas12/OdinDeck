@@ -12,9 +12,9 @@ import org.junit.Test
 
 class Rev36SettingsGroupingTest {
     @Test
-    fun `all 16 settings categories map to groups with zero duplicates and zero omissions`() {
+    fun `all 15 settings categories map to groups with zero duplicates and zero omissions`() {
         val groupedCategories = SettingsSectionGroup.entries.flatMap { it.categories }
-        assertEquals(16, SettingsCategory.entries.size)
+        assertEquals(15, SettingsCategory.entries.size)
         assertEquals(SettingsCategory.entries.size, groupedCategories.size)
         assertEquals(SettingsCategory.entries.toSet(), groupedCategories.toSet())
     }
@@ -27,8 +27,8 @@ class Rev36SettingsGroupingTest {
 
         assertEquals(5, headers.size)
         assertEquals(SettingsSectionGroup.entries, headers.map { it.group })
-        assertEquals(16, categories.size)
-        assertEquals(21, entries.size)
+        assertEquals(15, categories.size)
+        assertEquals(20, entries.size)
 
         assertTrue(categories.first().isFirst)
         assertFalse(categories.first().isLast)
@@ -85,17 +85,17 @@ class Rev36SettingsGroupingTest {
     fun `scrollIndexForCategory returns true LazyColumn index including headers`() {
         val entries = buildGroupedRailItems(SettingsCategory.entries)
         // Index 0: Header(LIBRARY), 1: STORAGE, 2: EMULATORS, 3: SCRAPERS, 4: RETROACHIEVEMENTS
-        // Index 5: Header(STREAMING_CLOUD), 6: ROMM, 7: PC_STREAMING, 8: STREAMING_SERVICES, 9: JELLYFIN, 10: MEDIA_DISCOVERY, 11: TAILSCALE
-        // Index 12: Header(DISPLAYS_XR), 13: DUAL_SCREEN, 14: XR_DISPLAY
-        // Index 15: Header(APPEARANCE_SYSTEM), 16: APPEARANCE, 17: SYSTEM
-        // Index 18: Header(ADVANCED), 19: ROOT_SHIZUKU, 20: EXTERNAL_PLUGINS
+        // Index 5: Header(STREAMING_CLOUD), 6: ROMM, 7: PC_STREAMING, 8: STREAMING_SERVICES, 9: JELLYFIN, 10: TAILSCALE
+        // Index 11: Header(DISPLAYS_XR), 12: DUAL_SCREEN, 13: XR_DISPLAY
+        // Index 14: Header(APPEARANCE_SYSTEM), 15: APPEARANCE, 16: SYSTEM
+        // Index 17: Header(ADVANCED), 18: ROOT_SHIZUKU, 19: EXTERNAL_PLUGINS
         assertEquals(1, scrollIndexForCategory(entries, SettingsCategory.STORAGE))
         assertEquals(4, scrollIndexForCategory(entries, SettingsCategory.RETROACHIEVEMENTS))
         assertEquals(6, scrollIndexForCategory(entries, SettingsCategory.ROMM))
-        assertEquals(10, scrollIndexForCategory(entries, SettingsCategory.MEDIA_DISCOVERY))
-        assertEquals(14, scrollIndexForCategory(entries, SettingsCategory.XR_DISPLAY))
-        assertEquals(17, scrollIndexForCategory(entries, SettingsCategory.SYSTEM))
-        assertEquals(20, scrollIndexForCategory(entries, SettingsCategory.EXTERNAL_PLUGINS))
+        assertEquals(10, scrollIndexForCategory(entries, SettingsCategory.TAILSCALE))
+        assertEquals(13, scrollIndexForCategory(entries, SettingsCategory.XR_DISPLAY))
+        assertEquals(16, scrollIndexForCategory(entries, SettingsCategory.SYSTEM))
+        assertEquals(19, scrollIndexForCategory(entries, SettingsCategory.EXTERNAL_PLUGINS))
     }
 
     @Test

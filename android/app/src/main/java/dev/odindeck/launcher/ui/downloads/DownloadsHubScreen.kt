@@ -1,12 +1,13 @@
 package dev.odindeck.launcher.ui.downloads
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,14 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -32,10 +28,7 @@ import dev.odindeck.launcher.data.download.DownloadProgress
 import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadRecord
 import dev.odindeck.launcher.data.redump.RedumpCatalogGameDto
-import dev.odindeck.launcher.ui.components.ConsoleFilterChip
-import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.discover.SeerrUiState
-import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
 import kotlinx.coroutines.delay
@@ -97,33 +90,49 @@ fun DownloadsHubScreen(
     isSeerrActive: Boolean = false,
     seerrState: SeerrUiState = SeerrUiState(),
     seerrCallbacks: SeerrDownloadsCallbacks = SeerrDownloadsCallbacks(),
+    isRommEnabled: Boolean = true,
+    isJellyfinEnabled: Boolean = true,
     jellyfinDownloadsState: JellyfinDownloadsUiState = JellyfinDownloadsUiState(),
     jellyfinCallbacks: JellyfinDownloadsCallbacks = JellyfinDownloadsCallbacks(),
     maxConcurrentRommDownloads: Int = DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS,
     onMaxConcurrentRommDownloadsChange: ((Int) -> Unit)? = null,
+    selectedSubTabOverride: DownloadsSubTab? = null,
+    subTabTransitionForward: Boolean = true,
 ) {
     val visibleTabs =
-        remember(isRedumpActive, isSeerrActive) {
-            resolveVisibleDownloadsSubTabs(isRedumpActive = isRedumpActive, isSeerrActive = isSeerrActive)
+        remember(isRedumpActive, isSeerrActive, isRommEnabled, isJellyfinEnabled) {
+            resolveVisibleDownloadsSubTabs(
+                isRedumpActive = isRedumpActive,
+                isSeerrActive = isSeerrActive,
+                isRommEnabled = isRommEnabled,
+                isJellyfinEnabled = isJellyfinEnabled,
+            )
+        }
+    val visibleTasks = remember(tasks, isRommEnabled) { if (isRommEnabled) tasks else emptyList() }
+    val visibleLiveProgress = remember(liveProgress, isRommEnabled) { if (isRommEnabled) liveProgress else emptyMap() }
+    val visibleTelemetry = remember(telemetry, isRommEnabled) { if (isRommEnabled) telemetry else DownloadTelemetrySnapshot() }
+    val visibleJellyfinDownloads =
+        remember(jellyfinDownloadsState.downloads, isJellyfinEnabled) {
+            if (isJellyfinEnabled) jellyfinDownloadsState.downloads else emptyList()
         }
     val deviceBundle =
         DeviceDownloadsBundle(
-            tasks = tasks,
-            liveProgress = liveProgress,
+            tasks = visibleTasks,
+            liveProgress = visibleLiveProgress,
             freeStorageBytes = freeStorageBytes,
-            telemetry = telemetry,
+            telemetry = visibleTelemetry,
             onPause = onPause,
             onResume = onResume,
             onPrioritize = onPrioritize,
             onCancel = onCancel,
             onClearFinished = onClearFinished,
             onRemove = onRemove,
-            jellyfinDownloads = jellyfinDownloadsState.downloads,
+            jellyfinDownloads = visibleJellyfinDownloads,
             jellyfinCallbacks = jellyfinCallbacks,
             maxConcurrentRommDownloads = maxConcurrentRommDownloads,
-            onMaxConcurrentRommDownloadsChange = onMaxConcurrentRommDownloadsChange,
+            onMaxConcurrentRommDownloadsChange = if (isRommEnabled) onMaxConcurrentRommDownloadsChange else null,
         )
-    if (visibleTabs.size <= 1) {
+    if (visibleTabs == listOf(DownloadsSubTab.DEVICE)) {
         DownloadQueueScreen(
             tasks = deviceBundle.tasks,
             liveProgress = deviceBundle.liveProgress,
@@ -156,6 +165,8 @@ fun DownloadsHubScreen(
                 seerrCallbacks = seerrCallbacks,
             ),
         jellyfinDownloadsState = jellyfinDownloadsState,
+        selectedSubTabOverride = selectedSubTabOverride,
+        subTabTransitionForward = subTabTransitionForward,
         modifier = modifier,
     )
 }
@@ -166,17 +177,22 @@ private fun DownloadsHubTabbedContent(
     device: DeviceDownloadsBundle,
     server: ServerDownloadsBundle,
     jellyfinDownloadsState: JellyfinDownloadsUiState,
+    selectedSubTabOverride: DownloadsSubTab? = null,
+    subTabTransitionForward: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    var selectedSubTabName by rememberSaveable { mutableStateOf(DownloadsSubTab.DEVICE.name) }
+    var localSubTabName by rememberSaveable { mutableStateOf(DownloadsSubTab.DEVICE.name) }
     val selectedSubTab =
-        remember(selectedSubTabName, visibleTabs) {
-            val parsed = DownloadsSubTab.entries.firstOrNull { it.name == selectedSubTabName } ?: DownloadsSubTab.DEVICE
+        remember(selectedSubTabOverride, localSubTabName, visibleTabs) {
+            val parsed =
+                selectedSubTabOverride
+                    ?: DownloadsSubTab.entries.firstOrNull { it.name == localSubTabName }
+                    ?: DownloadsSubTab.DEVICE
             sanitizeSelectedDownloadsSubTab(parsed, visibleTabs)
         }
-    LaunchedEffect(selectedSubTab) {
-        if (selectedSubTabName != selectedSubTab.name) {
-            selectedSubTabName = selectedSubTab.name
+    LaunchedEffect(selectedSubTab, selectedSubTabOverride) {
+        if (selectedSubTabOverride == null && localSubTabName != selectedSubTab.name) {
+            localSubTabName = selectedSubTab.name
         }
     }
 
@@ -190,51 +206,41 @@ private fun DownloadsHubTabbedContent(
         seerrCallbacks = server.seerrCallbacks,
     )
 
-    var focusHeaderOnTabSwitch by remember { mutableStateOf(false) }
     val headerFirstFocus = remember(selectedSubTab) { FocusRequester() }
     val contentFirstFocus = remember(selectedSubTab) { FocusRequester() }
     val inputMode = LocalInputModeManager.current
     val hasFocusableContent = hasSubTabFocusableContent(selectedSubTab, device.tasks, jellyfinDownloadsState)
-    RequestInitialFocus(focusRequester = headerFirstFocus, key = "downloads_hub:$selectedSubTab", enabled = !hasFocusableContent)
-    TabSwitchHeaderFocusEffect(selectedSubTab, focusHeaderOnTabSwitch, headerFirstFocus, inputMode) { focusHeaderOnTabSwitch = false }
-
-    val deviceActiveCount = device.tasks.count { it.status == "DOWNLOADING" } + jellyfinDownloadsState.activeDownloadCount
-    val serverActiveCount =
-        (if (server.isRedumpActive) server.redumpState.activeDownloadCount else 0) +
-            (if (server.isSeerrActive) server.seerrState.activeDownloadCount else 0)
-    val serverSubtitle =
-        when {
-            server.isRedumpActive && server.isSeerrActive -> "redump-importer & Seerr • Server"
-            server.isSeerrActive -> "Seerr • Radarr & Sonarr"
-            else -> "redump-importer • Unraid"
+    LaunchedEffect(selectedSubTab, contentFirstFocus, hasFocusableContent) {
+        if (hasFocusableContent) {
+            withFrameNanos { }
+            acquireFocusWithRetry(contentFirstFocus, inputMode)
         }
-    val subTabHeader: @Composable () -> Unit = {
-        DownloadsSubTabBar(
-            visibleTabs = visibleTabs,
-            selectedSubTab = selectedSubTab,
-            deviceActiveCount = deviceActiveCount,
-            serverActiveCount = serverActiveCount,
-            serverSubtitle = serverSubtitle,
-            headerFirstFocus = headerFirstFocus,
-            hasFocusableContent = hasFocusableContent,
-            onSelectTab = {
-                if (it.name != selectedSubTabName) {
-                    focusHeaderOnTabSwitch = true
-                    selectedSubTabName = it.name
-                }
-            },
-        )
     }
 
-    DownloadsHubActiveBody(
-        selectedSubTab = selectedSubTab,
-        device = device,
-        server = server,
-        headerContent = subTabHeader,
-        headerFirstFocus = headerFirstFocus,
-        contentFirstFocus = contentFirstFocus,
+    AnimatedContent(
+        targetState = selectedSubTab,
+        transitionSpec = {
+            val sign = if (subTabTransitionForward) 1 else -1
+            (
+                slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { sign * (it / 8) } +
+                    fadeIn(tween(170))
+            ) togetherWith (
+                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -sign * (it / 8) } +
+                    fadeOut(tween(120))
+            )
+        },
         modifier = modifier,
-    )
+        label = "downloads_subtab_body",
+    ) { activeTab ->
+        DownloadsHubActiveBody(
+            selectedSubTab = activeTab,
+            device = device,
+            server = server,
+            headerContent = {},
+            headerFirstFocus = headerFirstFocus,
+            contentFirstFocus = contentFirstFocus,
+        )
+    }
 }
 
 private data class DeviceDownloadsBundle(
@@ -322,23 +328,6 @@ internal fun shouldRestoreSubTabHeaderFocus(
 ): Boolean = shouldFocusHeader && isHeaderRequesterMounted
 
 @Composable
-private fun TabSwitchHeaderFocusEffect(
-    selectedSubTab: DownloadsSubTab,
-    shouldFocusHeader: Boolean,
-    headerFirstFocus: FocusRequester,
-    inputModeManager: InputModeManager,
-    onConsumed: () -> Unit,
-) {
-    LaunchedEffect(selectedSubTab, shouldFocusHeader, headerFirstFocus) {
-        if (shouldRestoreSubTabHeaderFocus(shouldFocusHeader, isHeaderRequesterMounted = true)) {
-            withFrameNanos { }
-            acquireFocusWithRetry(headerFirstFocus, inputModeManager)
-            onConsumed()
-        }
-    }
-}
-
-@Composable
 private fun ServerQueueLifecycleEffects(
     selectedSubTab: DownloadsSubTab,
     isRedumpActive: Boolean,
@@ -373,56 +362,6 @@ private fun ServerQueueLifecycleEffects(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DownloadsSubTabBar(
-    visibleTabs: List<DownloadsSubTab>,
-    selectedSubTab: DownloadsSubTab,
-    deviceActiveCount: Int,
-    serverActiveCount: Int,
-    serverSubtitle: String,
-    headerFirstFocus: FocusRequester,
-    hasFocusableContent: Boolean,
-    onSelectTab: (DownloadsSubTab) -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding),
-    ) {
-        visibleTabs.forEachIndexed { index, tab ->
-            val isSelected = tab == selectedSubTab
-            val chipRequester = if (isSelected || (index == 0 && selectedSubTab !in visibleTabs)) headerFirstFocus else null
-            val badge =
-                when (tab) {
-                    DownloadsSubTab.DEVICE -> if (deviceActiveCount > 0) " ($deviceActiveCount)" else ""
-                    DownloadsSubTab.QBITTORRENT -> if (serverActiveCount > 0) " ($serverActiveCount)" else ""
-                }
-            ConsoleFilterChip(
-                selected = isSelected,
-                onClick = { onSelectTab(tab) },
-                focusRequester = chipRequester,
-                modifier =
-                    if (!hasFocusableContent) {
-                        Modifier.focusProperties { down = headerFirstFocus }
-                    } else {
-                        Modifier
-                    },
-                label = { Text("${tab.label}$badge") },
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = if (selectedSubTab == DownloadsSubTab.QBITTORRENT) serverSubtitle else selectedSubTab.subtitle,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

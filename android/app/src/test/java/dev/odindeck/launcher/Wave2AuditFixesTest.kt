@@ -77,7 +77,7 @@ class Wave2AuditFixesTest {
     }
 
     @Test
-    fun `GF-06 RECENTER_XR_ANCHOR calls onBack when XR anchor inactive or on nested screen`() {
+    fun `GF-06 RECENTER_XR_ANCHOR recenters when active and never triggers onBack when inactive`() {
         val nestedDetail = ConsoleNavReducer.openGameDetail(ConsoleNavState(), "game-1")
         var backCount = 0
         var recenterCount = 0
@@ -96,8 +96,8 @@ class Wave2AuditFixesTest {
             onRecenterXrAnchor = { recenterCount++ },
             isXrAnchorActive = true,
         )
-        assertEquals(1, backCount)
-        assertEquals(0, recenterCount)
+        assertEquals(0, backCount)
+        assertEquals(1, recenterCount)
 
         HostNavCoordinator.handleGlobalGamepadAction(
             action = GamepadAction.RECENTER_XR_ANCHOR,
@@ -113,8 +113,8 @@ class Wave2AuditFixesTest {
             onRecenterXrAnchor = { recenterCount++ },
             isXrAnchorActive = false,
         )
-        assertEquals(2, backCount)
-        assertEquals(0, recenterCount)
+        assertEquals(0, backCount)
+        assertEquals(1, recenterCount)
     }
 
     @Test

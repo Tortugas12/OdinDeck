@@ -15,22 +15,15 @@ import androidx.compose.ui.platform.LocalContext
 internal object GamepadPresenceHelper
 
 internal enum class SystemBackAction {
-    RECENTER_XR_ANCHOR,
     NAVIGATE_BACK,
-    IGNORE,
 }
 
+@Suppress("UNUSED_PARAMETER")
 internal fun resolveSystemBackAction(
-    isXrAnchorActive: Boolean,
-    hasPhysicalGamepad: Boolean,
+    isXrAnchorActive: Boolean = false,
+    hasPhysicalGamepad: Boolean = false,
     hasOpenModal: Boolean = false,
-): SystemBackAction =
-    when {
-        hasOpenModal -> SystemBackAction.NAVIGATE_BACK
-        isXrAnchorActive -> SystemBackAction.RECENTER_XR_ANCHOR
-        !hasPhysicalGamepad -> SystemBackAction.NAVIGATE_BACK
-        else -> SystemBackAction.IGNORE
-    }
+): SystemBackAction = SystemBackAction.NAVIGATE_BACK
 
 internal fun shouldShowGamepadHintBar(
     hideWithGamepad: Boolean,

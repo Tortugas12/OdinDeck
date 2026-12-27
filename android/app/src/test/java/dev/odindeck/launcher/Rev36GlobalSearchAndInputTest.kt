@@ -49,8 +49,8 @@ class Rev36GlobalSearchAndInputTest {
     )
 
     @Test
-    fun `gamepad key mapper maps R2 and SEARCH to GLOBAL_SEARCH`() {
-        assertEquals(GamepadAction.GLOBAL_SEARCH, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_R2, false))
+    fun `gamepad key mapper maps R2 to NEXT_SUB_TAB and SEARCH to GLOBAL_SEARCH`() {
+        assertEquals(GamepadAction.NEXT_SUB_TAB, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BUTTON_R2, false))
         assertEquals(GamepadAction.GLOBAL_SEARCH, GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_SEARCH, false))
     }
 

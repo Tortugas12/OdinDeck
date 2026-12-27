@@ -158,7 +158,7 @@ switch ($Mode) {
     }
     'off' {
         Write-Host "Detaching simulated XR display (display $DisplayId) on $target..."
-        Set-XrSimKindProp -AdbPath $adb -TargetSerial $target -Kind ''
+        Set-XrSimKindProp -AdbPath $adb -TargetSerial $target -Kind 'none'
         Invoke-AdbEmu -AdbPath $adb -TargetSerial $target -EmuArgs @('multidisplay', 'del', "$DisplayId")
         Start-Sleep -Milliseconds 500
         Show-ActiveDisplays -AdbPath $adb -TargetSerial $target

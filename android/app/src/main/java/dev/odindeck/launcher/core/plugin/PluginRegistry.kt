@@ -148,8 +148,8 @@ object PluginRegistry {
                         PluginCapability.HUD_TAB,
                         PluginCapability.SETTINGS_PAGE,
                     ),
-                settingsSectionKey = ConsoleNavState.SECTION_MEDIA_DISCOVERY,
-                badgeNote = "Controls Discover → Movies/TV",
+                settingsSectionKey = ConsoleNavState.SECTION_JELLYFIN,
+                badgeNote = "Requires Jellyfin • Controls Discover → Movies/TV",
             ),
             PluginManifest(
                 id = PluginId.REDUMP_IMPORTER,
@@ -163,8 +163,8 @@ object PluginRegistry {
                         PluginCapability.HUD_TAB,
                         PluginCapability.SETTINGS_PAGE,
                     ),
-                settingsSectionKey = ConsoleNavState.SECTION_MEDIA_DISCOVERY,
-                badgeNote = "Controls Discover → ROMs & qBittorrent",
+                settingsSectionKey = ConsoleNavState.SECTION_ROMM,
+                badgeNote = "Requires RomM • Controls Discover → ROMs & qBittorrent",
             ),
         )
 
@@ -190,16 +190,22 @@ object PluginRegistry {
     fun isSeerrActive(
         enabledPluginIds: Set<String>,
         hasSeerrConfigured: Boolean,
-    ): Boolean = PluginId.SEERR in enabledPluginIds && hasSeerrConfigured
+    ): Boolean =
+        PluginId.JELLYFIN in enabledPluginIds &&
+            PluginId.SEERR in enabledPluginIds &&
+            hasSeerrConfigured
 
     fun isRedumpActive(
         enabledPluginIds: Set<String>,
         hasRedumpConfigured: Boolean,
-    ): Boolean = PluginId.REDUMP_IMPORTER in enabledPluginIds && hasRedumpConfigured
+    ): Boolean =
+        PluginId.ROMM in enabledPluginIds &&
+            PluginId.REDUMP_IMPORTER in enabledPluginIds &&
+            hasRedumpConfigured
 
     fun visibleTabs(
         enabledPluginIds: Set<String>,
-        hasLocalMediaFolder: Boolean = false,
+        hasLocalMedia: Boolean = false,
         hasSeerrConfigured: Boolean = false,
         hasRedumpConfigured: Boolean = false,
     ): List<ConsoleTab> {
@@ -208,13 +214,17 @@ object PluginRegistry {
         return ConsoleTab.entries.filter { tab ->
             when (tab) {
                 ConsoleTab.STREAMING -> PluginId.STREAMING_HUB in enabledPluginIds
-                ConsoleTab.MEDIA -> PluginId.JELLYFIN in enabledPluginIds || hasLocalMediaFolder
+                ConsoleTab.MEDIA -> PluginId.JELLYFIN in enabledPluginIds || hasLocalMedia
                 ConsoleTab.DISCOVER -> seerrActive || redumpActive
+                ConsoleTab.DOWNLOADS ->
+                    PluginId.ROMM in enabledPluginIds ||
+                        PluginId.JELLYFIN in enabledPluginIds ||
+                        redumpActive ||
+                        seerrActive
                 ConsoleTab.BIOS -> false
                 ConsoleTab.HOME,
                 ConsoleTab.ALL_GAMES,
                 ConsoleTab.SYSTEMS,
-                ConsoleTab.DOWNLOADS,
                 -> true
             }
         }

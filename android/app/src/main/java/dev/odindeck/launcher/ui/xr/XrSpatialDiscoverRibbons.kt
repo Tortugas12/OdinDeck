@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,10 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +60,7 @@ import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.FilterPopupOverlay
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
@@ -78,7 +76,6 @@ import dev.odindeck.launcher.ui.downloads.formatRedumpBytes
 import dev.odindeck.launcher.ui.downloads.formatRedumpSpeed
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
-import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -88,7 +85,7 @@ private val DiscoverPosterRowPitchDp = 278.dp
 private val DiscoverPosterTopRestDp = 28.dp
 private val DiscoverListRowPitchDp = 116.dp
 private val DiscoverListTopRestDp = 20.dp
-private val DiscoverHeaderClearanceDp = 68.dp
+private val DiscoverHeaderClearanceDp = 28.dp
 
 @Composable
 internal fun SpatialDiscoverBodyRibbon(
@@ -546,59 +543,69 @@ internal fun SpatialDiscoverFilterOverlay(
     onRequestEdit: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
-                    .background(ConsoleGlassTokens.ScrimColor)
-                    .pointerInput(Unit) { detectTapGestures { onDismiss() } }
-                    .focusProperties { canFocus = false },
-        )
-        Box(
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(start = 48.dp, top = 64.dp, end = 48.dp)
-                    .sbsDepthPlane(SbsDepthPlane.OVERLAY)
-                    .pointerInput(Unit) { detectTapGestures { } },
-        ) {
-            if (selectedTab == DiscoverSubTab.MOVIES_TV) {
-                var draft by remember(seerrState.searchQuery) { mutableStateOf(seerrState.searchQuery) }
-                SeerrSearchFilterBar(
-                    queryDraft = draft,
-                    onQueryDraftChange = { draft = it },
-                    selectedType = seerrState.searchTypeFilter,
-                    activeEditingFieldKey = activeEditingFieldKey,
-                    onRequestEdit = onRequestEdit,
-                    isActiveLayer = isActiveLayer,
-                    onSubmitSearch = { deps.seerrViewModel?.updateSearch(draft, seerrState.searchTypeFilter) },
-                    onSelectType = { type ->
-                        deps.seerrViewModel?.setSearchTypeFilter(type)
-                        if (draft.isNotBlank()) deps.seerrViewModel?.updateSearch(draft, type)
-                    },
-                    onClearSearch = {
-                        draft = ""
-                        deps.seerrViewModel?.clearSearch()
-                    },
-                )
+    val isSeerr = selectedTab == DiscoverSubTab.MOVIES_TV
+    val hasActive =
+        if (isSeerr) {
+            seerrState.searchQuery.isNotBlank() ||
+                seerrState.searchTypeFilter != dev.odindeck.launcher.ui.discover.SeerrSearchTypeFilter.ALL
+        } else {
+            redumpState.browseQuery.isNotBlank() || redumpState.browseStatus.isNotBlank()
+        }
+    val matchCount =
+        if (isSeerr) {
+            buildSpatialDiscoverMoviesTvItems(seerrState).size
+        } else {
+            redumpState.browseTotalItems
+        }
+    FilterPopupOverlay(
+        visible = true,
+        title = if (isSeerr) "Search Movies & TV" else "Filter ROM Catalog",
+        matchCountLabel = if (matchCount == 1) "1 title" else "$matchCount titles",
+        hasActiveFilters = hasActive,
+        onResetFilters = {
+            if (isSeerr) {
+                deps.seerrViewModel?.clearSearch()
             } else {
-                SpatialRedumpFilterBar(
-                    redumpState = redumpState,
-                    activeEditingFieldKey = activeEditingFieldKey,
-                    onRequestEdit = onRequestEdit,
-                    isActiveLayer = isActiveLayer,
-                    onApply = { q, status ->
-                        deps.redumpImporterViewModel?.updateBrowseFilters(
-                            q,
-                            redumpState.browseSystem,
-                            status,
-                            redumpState.browseLetter,
-                        )
-                    },
-                )
+                deps.redumpImporterViewModel?.updateBrowseFilters("", "", "", "")
             }
+        },
+        onDismiss = onDismiss,
+    ) {
+        if (isSeerr) {
+            var draft by remember(seerrState.searchQuery) { mutableStateOf(seerrState.searchQuery) }
+            SeerrSearchFilterBar(
+                queryDraft = draft,
+                onQueryDraftChange = { draft = it },
+                selectedType = seerrState.searchTypeFilter,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestEdit,
+                isActiveLayer = isActiveLayer,
+                isPopupMode = true,
+                onSubmitSearch = { deps.seerrViewModel?.updateSearch(draft, seerrState.searchTypeFilter) },
+                onSelectType = { type ->
+                    deps.seerrViewModel?.setSearchTypeFilter(type)
+                    if (draft.isNotBlank()) deps.seerrViewModel?.updateSearch(draft, type)
+                },
+                onClearSearch = {
+                    draft = ""
+                    deps.seerrViewModel?.clearSearch()
+                },
+            )
+        } else {
+            SpatialRedumpFilterBar(
+                redumpState = redumpState,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestEdit = onRequestEdit,
+                isActiveLayer = isActiveLayer,
+                onApply = { q, status ->
+                    deps.redumpImporterViewModel?.updateBrowseFilters(
+                        q,
+                        redumpState.browseSystem,
+                        status,
+                        redumpState.browseLetter,
+                    )
+                },
+            )
         }
     }
 }
@@ -621,9 +628,9 @@ private fun SpatialRedumpFilterBar(
     )
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ConsoleGlassTokens.surfaceColor(),
-        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
-        modifier = Modifier.fillMaxWidth().topmostFocusClamp(isActiveLayer),
+        color = ConsoleGlassTokens.popupSurfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.elevatedBorderBrush()),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

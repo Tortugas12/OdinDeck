@@ -68,10 +68,10 @@ class Rev38OrientationAndBiosTest {
     }
 
     @Test
-    fun `resolveSystemBackAction handles all 4 XR anchor and gamepad combinations`() {
-        assertEquals(SystemBackAction.RECENTER_XR_ANCHOR, resolveSystemBackAction(isXrAnchorActive = true, hasPhysicalGamepad = true))
-        assertEquals(SystemBackAction.RECENTER_XR_ANCHOR, resolveSystemBackAction(isXrAnchorActive = true, hasPhysicalGamepad = false))
-        assertEquals(SystemBackAction.IGNORE, resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true))
+    fun `resolveSystemBackAction always returns NAVIGATE_BACK after L3+R3 recenter migration`() {
+        assertEquals(SystemBackAction.NAVIGATE_BACK, resolveSystemBackAction(isXrAnchorActive = true, hasPhysicalGamepad = true))
+        assertEquals(SystemBackAction.NAVIGATE_BACK, resolveSystemBackAction(isXrAnchorActive = true, hasPhysicalGamepad = false))
+        assertEquals(SystemBackAction.NAVIGATE_BACK, resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true))
         assertEquals(SystemBackAction.NAVIGATE_BACK, resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = false))
     }
 

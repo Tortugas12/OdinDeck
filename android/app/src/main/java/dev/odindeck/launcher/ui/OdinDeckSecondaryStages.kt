@@ -224,6 +224,8 @@ internal fun DiscoverStage(
     onUpdateFilterEditing: (String?) -> Unit,
     onDetailOpenChanged: (Boolean) -> Unit,
     onDetailDialogOpenChanged: (Boolean) -> Unit,
+    isInlineFilterVisible: Boolean = false,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val seerrState by
@@ -264,11 +266,17 @@ internal fun DiscoverStage(
                 filterUi =
                     DiscoverFilterUiState(
                         showFilterBar = navState.showFilterBar,
-                        onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                        onToggleFilterBar = {
+                            onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState, isInlineFilterVisible))
+                        },
                         activeEditingFieldKey = filterEditingFieldKey,
                         onEditingFieldChange = onUpdateFilterEditing,
                         isActiveLayer = !hasModalOpen,
                     ),
+                selectedSubTabOverride = navState.discoverSubTab,
+                subTabTransitionForward = navState.lastSubTabTransitionForward,
+                onSelectSubTabOverride = { onUpdateNav(ConsoleSubTabReducer.selectDiscoverSubTab(navState, it)) },
+                inlineFilter = inlineFilter,
             )
         } else {
             DiscoverSeerrDetailOverlay(
@@ -305,7 +313,7 @@ private fun rememberDiscoverSeerrCallbacks(
             onCancelRequest = { id, title -> seerrVm?.cancelRequest(id, title) },
             onApproveRequest = { id, title -> seerrVm?.approveRequest(id, title) },
             onDeclineRequest = { id, title -> seerrVm?.declineRequest(id, title) },
-            onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_MEDIA_DISCOVERY)) },
+            onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
         )
     }
 
@@ -384,7 +392,10 @@ internal fun DiscoverSeerrDetailOverlay(
 }
 
 @Composable
-internal fun DownloadsStage(deps: HostDeps) {
+internal fun DownloadsStage(
+    deps: HostDeps,
+    navState: ConsoleNavState = ConsoleNavState(),
+) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
     val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
@@ -400,6 +411,8 @@ internal fun DownloadsStage(deps: HostDeps) {
             ?: remember { mutableStateOf(SeerrUiState()) }
     val isRedumpActive = PluginRegistry.isRedumpActive(prefs.enabledPluginIds, redumpState.isConfigured)
     val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, seerrState.isConfigured)
+    val isRommEnabled = dev.odindeck.launcher.core.plugin.PluginId.ROMM in prefs.enabledPluginIds
+    val isJellyfinEnabled = dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds
     val redumpCallbacks =
         remember(redumpVm) {
             RedumpHubCallbacks(
@@ -453,10 +466,14 @@ internal fun DownloadsStage(deps: HostDeps) {
         isSeerrActive = isSeerrActive,
         seerrState = seerrState,
         seerrCallbacks = seerrCallbacks,
+        isRommEnabled = isRommEnabled,
+        isJellyfinEnabled = isJellyfinEnabled,
         jellyfinDownloadsState = jfDownloadsState,
         jellyfinCallbacks = jfCallbacks,
         maxConcurrentRommDownloads = maxConcurrentRommDownloads,
         onMaxConcurrentRommDownloadsChange = { deps.launcherViewModel.manageDownload(it.toString(), "set_max_concurrent") },
+        selectedSubTabOverride = navState.downloadsSubTab,
+        subTabTransitionForward = navState.lastSubTabTransitionForward,
     )
 }
 
@@ -547,6 +564,8 @@ internal fun MediaStage(
     hasMediaDetailDialogOpen: Boolean = false,
     onMediaDetailOpenChanged: (Boolean) -> Unit = {},
     onMediaDetailDialogOpenChanged: (Boolean) -> Unit = {},
+    isInlineFilterVisible: Boolean = false,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val jellyfinVm = deps.jellyfinViewModel
@@ -599,10 +618,12 @@ internal fun MediaStage(
                     hasModalOpen = hasModalOpen,
                     scrollStates = discoverListState to mediaGridState,
                     deps = deps,
-                    useExternalPlayer = prefs.jellyfinUseExternalPlayer,
+                    prefs = prefs,
                     onUpdateNav = onUpdateNav,
                     onUpdateFilterEditing = onUpdateFilterEditing,
                     onOpenDetails = openDetails,
+                    isInlineFilterVisible = isInlineFilterVisible,
+                    inlineFilter = inlineFilter,
                 ),
             )
         }
@@ -880,6 +901,9 @@ private data class MediaStageGridParams(
     val onSelectUnified: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
     val onOpenUnifiedDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
     val onFocusUnifiedItem: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem?) -> Unit,
+    val isInlineFilterVisible: Boolean = false,
+    val inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
+    val isJellyfinEnabled: Boolean = true,
 )
 
 @Composable
@@ -896,7 +920,9 @@ private fun MediaStageGridContent(p: MediaStageGridParams) {
                 filterState = p.filterState,
                 showFilterBar = p.navState.showFilterBar,
                 activeEditingFieldKey = p.filterEditingFieldKey,
-                onToggleFilterBar = { p.onUpdateNav(ConsoleNavReducer.toggleFilterBar(p.navState)) },
+                onToggleFilterBar = {
+                    p.onUpdateNav(ConsoleNavReducer.toggleFilterBar(p.navState, p.isInlineFilterVisible))
+                },
                 onFilterChange = { updated -> p.jellyfinVm?.mediaFilterState?.value = updated },
                 onEditingFieldChange = p.onUpdateFilterEditing,
                 isActiveLayer = !p.hasModalOpen,
@@ -909,6 +935,10 @@ private fun MediaStageGridContent(p: MediaStageGridParams) {
         onFocusUnifiedItem = p.onFocusUnifiedItem,
         discoverListState = p.discoverListState,
         gridState = p.mediaGridState,
+        selectedTabOverride = p.navState.mediaSubTab,
+        subTabTransitionForward = p.navState.lastSubTabTransitionForward,
+        inlineFilter = p.inlineFilter,
+        isJellyfinEnabled = p.isJellyfinEnabled,
     )
 }
 
@@ -991,10 +1021,12 @@ private fun buildMediaStageGridParams(
     hasModalOpen: Boolean,
     scrollStates: Pair<LazyListState, LazyGridState>,
     deps: HostDeps,
-    useExternalPlayer: Boolean,
+    prefs: dev.odindeck.launcher.data.theme.LauncherPreferences,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onOpenDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
+    isInlineFilterVisible: Boolean = false,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ): MediaStageGridParams =
     MediaStageGridParams(
         navState = navState,
@@ -1014,7 +1046,7 @@ private fun buildMediaStageGridParams(
         onSelectUnified = { u ->
             dispatchMediaPrimarySelect(
                 u,
-                useExternalPlayer,
+                prefs.jellyfinUseExternalPlayer,
                 deps.jellyfinViewModel,
                 deps.jellyfinDownloadsViewModel,
                 deps.onLaunchIntent,
@@ -1023,6 +1055,9 @@ private fun buildMediaStageGridParams(
         },
         onOpenUnifiedDetails = onOpenDetails,
         onFocusUnifiedItem = { u -> deps.jellyfinViewModel?.focusedMediaItem?.value = u },
+        isInlineFilterVisible = isInlineFilterVisible,
+        inlineFilter = inlineFilter,
+        isJellyfinEnabled = dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds,
     )
 
 private fun dispatchMediaPrimarySelect(

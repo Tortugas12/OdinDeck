@@ -674,8 +674,12 @@ internal fun LazyListScope.systemSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             dev.odindeck.launcher.core.plugin.PluginRegistry
-                .visibleTabs(prefs.enabledPluginIds)
-                .forEach { tab ->
+                .visibleTabs(
+                    enabledPluginIds = prefs.enabledPluginIds,
+                    hasLocalMedia = false,
+                    hasSeerrConfigured = dev.odindeck.launcher.core.plugin.PluginId.SEERR in prefs.enabledPluginIds,
+                    hasRedumpConfigured = dev.odindeck.launcher.core.plugin.PluginId.REDUMP_IMPORTER in prefs.enabledPluginIds,
+                ).forEach { tab ->
                     ConsoleSelectableButton(
                         selected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true),
                         onClick = { actions.onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } },

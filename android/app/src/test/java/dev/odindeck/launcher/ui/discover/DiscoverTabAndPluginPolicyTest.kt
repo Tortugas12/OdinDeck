@@ -40,7 +40,27 @@ class DiscoverTabAndPluginPolicyTest {
                 PluginRegistry.visibleTabs(base + PluginId.SEERR + PluginId.REDUMP_IMPORTER),
         )
 
-        // Only Seerr active -> Discover visible right after MEDIA (when Jellyfin enabled)
+        // Seerr enabled & configured WITHOUT Jellyfin -> Discover hidden
+        assertFalse(
+            ConsoleTab.DISCOVER in
+                PluginRegistry.visibleTabs(
+                    enabledPluginIds = base - PluginId.JELLYFIN + PluginId.SEERR,
+                    hasSeerrConfigured = true,
+                    hasRedumpConfigured = false,
+                ),
+        )
+
+        // Redump enabled & configured WITHOUT RomM -> Discover hidden
+        assertFalse(
+            ConsoleTab.DISCOVER in
+                PluginRegistry.visibleTabs(
+                    enabledPluginIds = base - PluginId.ROMM + PluginId.REDUMP_IMPORTER,
+                    hasSeerrConfigured = false,
+                    hasRedumpConfigured = true,
+                ),
+        )
+
+        // Only Seerr active (requires Jellyfin + Seerr) -> Discover visible right after MEDIA
         val seerrOnlyTabs =
             PluginRegistry.visibleTabs(
                 enabledPluginIds = base + PluginId.JELLYFIN + PluginId.SEERR,
@@ -51,10 +71,10 @@ class DiscoverTabAndPluginPolicyTest {
         assertEquals(seerrOnlyTabs.indexOf(ConsoleTab.MEDIA) + 1, seerrOnlyTabs.indexOf(ConsoleTab.DISCOVER))
         assertEquals(seerrOnlyTabs.indexOf(ConsoleTab.DISCOVER) + 1, seerrOnlyTabs.indexOf(ConsoleTab.DOWNLOADS))
 
-        // Only Redump active -> Discover visible
+        // Only Redump active (requires RomM + Redump) -> Discover visible
         val redumpOnlyTabs =
             PluginRegistry.visibleTabs(
-                enabledPluginIds = base + PluginId.REDUMP_IMPORTER,
+                enabledPluginIds = base + PluginId.ROMM + PluginId.REDUMP_IMPORTER,
                 hasSeerrConfigured = false,
                 hasRedumpConfigured = true,
             )

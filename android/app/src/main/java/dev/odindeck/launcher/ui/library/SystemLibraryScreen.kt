@@ -1,11 +1,12 @@
 package dev.odindeck.launcher.ui.library
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -25,8 +26,11 @@ import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameCollection
@@ -41,12 +46,13 @@ import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.theme.LauncherPreferences
-import dev.odindeck.launcher.ui.components.ActiveFilterSummaryStrip
+import dev.odindeck.launcher.ui.InlineFilterCallbacks
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleHeaderIconButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.FavoriteHeartColor
+import dev.odindeck.launcher.ui.components.FilterPopupOverlay
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
@@ -56,7 +62,7 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
-import dev.odindeck.launcher.ui.systems.SystemIconBadge
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 
 @Composable
@@ -84,23 +90,35 @@ fun SystemLibraryScreen(
     activeFilterEditingFieldKey: String? = null,
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
     isActiveLayer: Boolean = true,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
     val filterCloseEpoch = rememberStageFocusRestoreEpoch(showFilterBar)
     val installedCount = remember(games) { games.count { it.isInstalled } }
     val subtitleSuffix = if (platform == null) " • RomM, Local & Streaming" else ""
     val subtitle = "$installedCount installed • ${games.size} shown$subtitleSuffix"
+    val hasInlineScrollableGrid = games.isNotEmpty() && libraryLayoutMode != LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW
+    DisposableEffect(Unit) {
+        onDispose {
+            inlineFilter.onVisibleChanged(false)
+            inlineFilter.onFocusedChanged(false)
+        }
+    }
+    LaunchedEffect(hasInlineScrollableGrid) {
+        if (!hasInlineScrollableGrid) inlineFilter.onVisibleChanged(true)
+    }
 
     val headerContent: @Composable () -> Unit = {
         LibraryHeaderBlock(
             platform = platform,
             subtitle = subtitle,
-            showBackButton = showBackButton,
+            showBackButton = showBackButton && platform == null,
             showFilterBar = showFilterBar,
             filter = filter,
             collections = collections,
             activeFilterEditingFieldKey = activeFilterEditingFieldKey,
-            isActiveLayer = isActiveLayer,
+            isActiveLayer = isActiveLayer && !showFilterBar,
+            inlineFilter = inlineFilter,
             callbacks =
                 LibraryHeaderCallbacks(
                     onBack = onBack,
@@ -116,35 +134,93 @@ fun SystemLibraryScreen(
         )
     }
 
-    if (games.isEmpty()) {
-        Column(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+    Box(modifier = modifier.fillMaxSize()) {
+        LibraryBodyContent(
+            platform = platform,
+            games = games,
+            filter = filter,
+            screenKey = screenKey,
+            gridColumns = gridColumns,
+            libraryLayoutMode = libraryLayoutMode,
+            showFilterBar = showFilterBar,
+            isActiveLayer = isActiveLayer,
+            filterCloseEpoch = filterCloseEpoch,
+            onOpenGame = onOpenGame,
+            onFocusGame = onFocusGame,
+            onOpenQuickActions = onOpenQuickActions,
+            onFilterChange = onFilterChange,
+            onSyncNow = onSyncNow,
+            onHeaderVisibleChanged = inlineFilter.onVisibleChanged,
+            headerContent = headerContent,
+        )
+        FilterPopupOverlay(
+            visible = showFilterBar,
+            title = "Filter & Sort",
+            matchCountLabel = if (games.size == 1) "1 game" else "${games.size} games",
+            hasActiveFilters = filter.hasActiveFilters,
+            onResetFilters = { onFilterChange(FilterState()) },
+            onDismiss = onToggleFilterBar,
         ) {
-            headerContent()
-            Box(modifier = Modifier.blockFocusEntry(showFilterBar)) {
-                LibraryEmptyState(
-                    platform = platform,
-                    filter = filter,
-                    showFilterBar = showFilterBar,
-                    onFilterChange = onFilterChange,
-                    onSyncNow = onSyncNow,
-                )
-            }
+            UnifiedFilterBar(
+                filter = filter,
+                onFilterChange = onFilterChange,
+                collections = collections,
+                onManageCollections = onManageCollections,
+                activeEditingFieldKey = activeFilterEditingFieldKey,
+                onRequestEditField = onFilterEditingFieldChange,
+                isActiveLayer = isActiveLayer && showFilterBar,
+                isPopupMode = true,
+            )
         }
-    } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
-        Column(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
-        ) {
-            headerContent()
-            Box(modifier = Modifier.blockFocusEntry(showFilterBar)) {
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun LibraryBodyContent(
+    platform: PlatformItem?,
+    games: List<GameItem>,
+    filter: FilterState,
+    screenKey: String,
+    gridColumns: Int,
+    libraryLayoutMode: String,
+    showFilterBar: Boolean,
+    isActiveLayer: Boolean,
+    filterCloseEpoch: Int,
+    onOpenGame: (GameItem) -> Unit,
+    onFocusGame: (GameItem) -> Unit,
+    onOpenQuickActions: ((GameItem) -> Unit)?,
+    onFilterChange: (FilterState) -> Unit,
+    onSyncNow: () -> Unit,
+    onHeaderVisibleChanged: (Boolean) -> Unit,
+    headerContent: @Composable () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize().blockFocusEntry(showFilterBar)) {
+        if (games.isEmpty()) {
+            val emptyScrollState = rememberScrollState()
+            LaunchedEffect(screenKey, games.isEmpty()) {
+                delay(180L)
+                if (emptyScrollState.value > 0) emptyScrollState.scrollTo(0)
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(emptyScrollState)
+                        .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+            ) {
+                headerContent()
+                LibraryEmptyState(platform, filter, showFilterBar, onFilterChange, onSyncNow)
+            }
+        } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+            ) {
+                headerContent()
                 LibrarySingleRowCarousel(
                     screenKey = screenKey,
                     games = games,
@@ -156,21 +232,22 @@ fun SystemLibraryScreen(
                     onOpenQuickActions = onOpenQuickActions,
                 )
             }
+        } else {
+            LibraryGamesGrid(
+                screenKey = screenKey,
+                games = games,
+                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
+                showFilterBar = showFilterBar,
+                isActiveLayer = isActiveLayer,
+                extraRestoreEpoch = filterCloseEpoch,
+                onOpenGame = onOpenGame,
+                onFocusGame = onFocusGame,
+                onOpenQuickActions = onOpenQuickActions,
+                onHeaderVisibleChanged = onHeaderVisibleChanged,
+                headerContent = headerContent,
+                modifier = Modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+            )
         }
-    } else {
-        LibraryGamesGrid(
-            screenKey = screenKey,
-            games = games,
-            gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
-            showFilterBar = showFilterBar,
-            isActiveLayer = isActiveLayer,
-            extraRestoreEpoch = filterCloseEpoch,
-            onOpenGame = onOpenGame,
-            onFocusGame = onFocusGame,
-            onOpenQuickActions = onOpenQuickActions,
-            headerContent = headerContent,
-            modifier = modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
-        )
     }
 }
 
@@ -196,6 +273,7 @@ private fun LibraryHeaderBlock(
     collections: List<GameCollection>,
     activeFilterEditingFieldKey: String?,
     isActiveLayer: Boolean,
+    inlineFilter: InlineFilterCallbacks,
     callbacks: LibraryHeaderCallbacks,
 ) {
     val onBack = callbacks.onBack
@@ -207,37 +285,67 @@ private fun LibraryHeaderBlock(
     val onFilterChange = callbacks.onFilterChange
     val onManageCollections = callbacks.onManageCollections
     val onFilterEditingFieldChange = callbacks.onFilterEditingFieldChange
-    Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
-        ConsoleTabHeader(
-            title = platform?.name ?: "All Games",
-            subtitle = subtitle,
-            onBack = if (showBackButton) onBack else null,
-            modifier = Modifier.blockFocusEntry(showFilterBar),
-            leadingBadge =
-                platform?.let { p ->
-                    { SystemIconBadge(slug = p.fsSlug.ifBlank { p.slug }, customIconPath = p.customIconPath, size = 40.dp) }
-                },
-            trailingContent = {
-                LibraryHeaderActions(
-                    platform = platform,
-                    onToggleFavoritePlatform = onToggleFavoritePlatform,
-                    onWakePc = onWakePc,
-                    onScrapeSystemArtwork = onScrapeSystemArtwork,
-                    onToggleFilterBar = onToggleFilterBar,
-                    onSyncNow = onSyncNow,
+    Column(modifier = Modifier.padding(top = if (platform != null) 4.dp else ConsoleScreenChrome.ScreenTopPadding)) {
+        if (platform != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().blockFocusEntry(showFilterBar),
+            ) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-            },
-        )
-        LibraryFilterSection(
-            showFilterBar = showFilterBar,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LibraryHeaderActions(
+                        platform = platform,
+                        onToggleFavoritePlatform = onToggleFavoritePlatform,
+                        onWakePc = onWakePc,
+                        onScrapeSystemArtwork = onScrapeSystemArtwork,
+                        onToggleFilterBar = onToggleFilterBar,
+                        onSyncNow = onSyncNow,
+                    )
+                }
+            }
+        } else {
+            ConsoleTabHeader(
+                title = "All Games",
+                subtitle = subtitle,
+                onBack = if (showBackButton) onBack else null,
+                modifier = Modifier.blockFocusEntry(showFilterBar),
+                trailingContent = {
+                    LibraryHeaderActions(
+                        platform = null,
+                        onToggleFavoritePlatform = onToggleFavoritePlatform,
+                        onWakePc = onWakePc,
+                        onScrapeSystemArtwork = onScrapeSystemArtwork,
+                        onToggleFilterBar = onToggleFilterBar,
+                        onSyncNow = onSyncNow,
+                    )
+                },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        UnifiedFilterBar(
             filter = filter,
-            collections = collections,
-            activeFilterEditingFieldKey = activeFilterEditingFieldKey,
-            isActiveLayer = isActiveLayer,
             onFilterChange = onFilterChange,
-            onToggleFilterBar = onToggleFilterBar,
+            collections = collections,
             onManageCollections = onManageCollections,
-            onFilterEditingFieldChange = onFilterEditingFieldChange,
+            activeEditingFieldKey = activeFilterEditingFieldKey,
+            onRequestEditField = onFilterEditingFieldChange,
+            isActiveLayer = isActiveLayer,
+            isPopupMode = false,
+            expanded = inlineFilter.isExpanded,
+            onExpandedChange = inlineFilter.onExpandedChange,
+            focusRequestEpoch = inlineFilter.focusRequestEpoch,
+            onBarFocusChanged = inlineFilter.onFocusedChanged,
         )
         Spacer(Modifier.height(8.dp))
     }
@@ -276,45 +384,6 @@ private fun LibraryEmptyState(
         autoFocusPrimary = !showFilterBar,
         modifier = modifier,
     )
-}
-
-@Composable
-private fun LibraryFilterSection(
-    showFilterBar: Boolean,
-    filter: FilterState,
-    collections: List<GameCollection>,
-    activeFilterEditingFieldKey: String?,
-    isActiveLayer: Boolean,
-    onFilterChange: (FilterState) -> Unit,
-    onToggleFilterBar: () -> Unit,
-    onManageCollections: (() -> Unit)?,
-    onFilterEditingFieldChange: ((String?) -> Unit)?,
-) {
-    AnimatedVisibility(visible = showFilterBar) {
-        Column {
-            Spacer(Modifier.height(8.dp))
-            UnifiedFilterBar(
-                filter = filter,
-                onFilterChange = onFilterChange,
-                collections = collections,
-                onManageCollections = onManageCollections,
-                activeEditingFieldKey = activeFilterEditingFieldKey,
-                onRequestEditField = onFilterEditingFieldChange,
-                isActiveLayer = isActiveLayer,
-            )
-        }
-    }
-    AnimatedVisibility(visible = !showFilterBar && filter.hasActiveFilters) {
-        Column {
-            Spacer(Modifier.height(6.dp))
-            ActiveFilterSummaryStrip(
-                filter = filter,
-                collections = collections,
-                onEditFilters = onToggleFilterBar,
-                onResetFilters = { onFilterChange(FilterState()) },
-            )
-        }
-    }
 }
 
 @Composable
@@ -390,6 +459,7 @@ private fun LibraryGamesGrid(
     onOpenGame: (GameItem) -> Unit,
     onFocusGame: (GameItem) -> Unit,
     onOpenQuickActions: ((GameItem) -> Unit)?,
+    onHeaderVisibleChanged: (Boolean) -> Unit,
     headerContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -402,6 +472,11 @@ private fun LibraryGamesGrid(
             initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
             initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
         )
+    val isHeaderVisible by
+        remember(gridState) {
+            derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset <= 24 }
+        }
+    LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     DisposableEffect(scrollKey, gridState) {
         onDispose {
             focusMemory.recordScroll(

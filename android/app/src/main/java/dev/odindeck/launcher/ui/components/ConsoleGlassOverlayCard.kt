@@ -37,6 +37,7 @@ object ConsoleGlassTokens {
     val CyanAccent = Color(0xFF38BDF8)
     val VioletAccent = Color(0xFFA78BFA)
     val ScrimColor = Color(0x99000000)
+    val PopupScrimColor = Color(0xCC000000)
     val PillSurfaceColor = Color(0xCC162033)
     val SelectedPillSurfaceColor = Color(0x3D38BDF8)
     val CardShape: Shape = RoundedCornerShape(22.dp)
@@ -80,7 +81,7 @@ object ConsoleGlassTokens {
 
     @Composable
     fun popupSurfaceColor(): Color {
-        val opacity = (LocalThemePack.current.surfaceOpacity + 0.05f).coerceIn(0.84f, 0.98f)
+        val opacity = (LocalThemePack.current.surfaceOpacity + 0.12f).coerceIn(0.95f, 0.99f)
         return MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = opacity)
     }
 

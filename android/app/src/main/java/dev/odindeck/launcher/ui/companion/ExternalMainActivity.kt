@@ -42,7 +42,9 @@ import dev.odindeck.launcher.ui.SettingsViewModel
 import dev.odindeck.launcher.ui.bindCommandHost
 import dev.odindeck.launcher.ui.input.AnalogDeflectionEdgeTracker
 import dev.odindeck.launcher.ui.input.DirectionalRepeatGate
+import dev.odindeck.launcher.ui.input.DualButtonChordTracker
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.GamepadTriggerRouter
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
@@ -60,6 +62,7 @@ import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerFallbackKeyCode
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
+import dev.odindeck.plugin.Xr3DofMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -112,6 +115,23 @@ class ExternalMainActivity : ComponentActivity() {
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private val directionalRepeatGate = DirectionalRepeatGate()
     private val analogDeflectionEdgeTracker = AnalogDeflectionEdgeTracker()
+    private val bumperChordTracker =
+        DualButtonChordTracker(
+            leftKeyCode = KeyEvent.KEYCODE_BUTTON_L1,
+            rightKeyCode = KeyEvent.KEYCODE_BUTTON_R1,
+            leftAction = GamepadAction.PREV_TAB,
+            rightAction = GamepadAction.NEXT_TAB,
+            chordAction = GamepadAction.GLOBAL_SEARCH,
+        )
+    private val thumbstickChordTracker =
+        DualButtonChordTracker(
+            leftKeyCode = KeyEvent.KEYCODE_BUTTON_THUMBL,
+            rightKeyCode = KeyEvent.KEYCODE_BUTTON_THUMBR,
+            leftAction = GamepadAction.APP_DRAWER,
+            rightAction = GamepadAction.MEDIA_OVERLAY,
+            chordAction = GamepadAction.RECENTER_XR_ANCHOR,
+        )
+    private val shellTriggerRouter = GamepadTriggerRouter()
     private var swapNintendoButtons: Boolean = false
     private var autoRouteEnabled: Boolean = true
     private var hostedDisplayId: Int = Display.DEFAULT_DISPLAY
@@ -249,11 +269,18 @@ class ExternalMainActivity : ComponentActivity() {
         focusRecoveryEvents.tryEmit(Unit)
     }
 
+    override fun onPause() {
+        resetInputTrackers()
+        super.onPause()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveFullscreen(window)
             focusRecoveryEvents.tryEmit(Unit)
+        } else {
+            resetInputTrackers()
         }
     }
 
@@ -296,8 +323,33 @@ class ExternalMainActivity : ComponentActivity() {
         return true
     }
 
+    private fun isXrAnchorActive(): Boolean {
+        val xr = companionRuntime.sessionBus.state.value.xrState
+        return xr?.isConnected == true && xr.threeDofMode == Xr3DofMode.ANCHOR
+    }
+
+    private fun resetInputTrackers() {
+        bumperChordTracker.reset()
+        thumbstickChordTracker.reset()
+        shellTriggerRouter.reset()
+    }
+
+    private fun tryHandleChordOrShellTriggerKey(event: KeyEvent): Boolean =
+        dev.odindeck.launcher.ui.input.routeChordOrShellTriggerKey(
+            keyCode = event.keyCode,
+            action = event.action,
+            repeatCount = event.repeatCount,
+            thumbstickChordTracker = thumbstickChordTracker,
+            bumperChordTracker = bumperChordTracker,
+            shellTriggerRouter = shellTriggerRouter,
+            isXrAnchorActive = isXrAnchorActive(),
+            isMediaPlayerOpen = isMediaPlayerOpen,
+            emitAction = gamepadActions::tryEmit,
+        )
+
     private fun setMediaPlayerActive(active: Boolean) {
         isMediaPlayerOpen = active
+        resetInputTrackers()
         if (!active) {
             l2TriggerHysteresis.reset()
             r2TriggerHysteresis.reset()
@@ -309,6 +361,7 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tryHandleChordOrShellTriggerKey(event)) return true
         if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
             return true
@@ -342,20 +395,22 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (isMediaPlayerOpen &&
+        val isJoystickMove =
             ev.action == MotionEvent.ACTION_MOVE &&
-            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-        ) {
+                (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (isMediaPlayerOpen && isJoystickMove) {
             l2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER))?.let { pressed ->
                 playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = pressed, isAnalog = true))
             }
             r2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER))?.let { pressed ->
                 playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = pressed, isAnalog = true))
             }
+        } else if (isJoystickMove) {
+            val leftValue = maxOf(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER), ev.getAxisValue(MotionEvent.AXIS_BRAKE))
+            val rightValue = maxOf(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER), ev.getAxisValue(MotionEvent.AXIS_GAS))
+            shellTriggerRouter.onAnalogTriggers(leftValue, rightValue).forEach { gamepadActions.tryEmit(it) }
         }
-        if (ev.action == MotionEvent.ACTION_MOVE &&
-            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-        ) {
+        if (isJoystickMove) {
             val deflected =
                 isAnalogStickDeflected(
                     axisX = ev.getAxisValue(MotionEvent.AXIS_X),

@@ -1,18 +1,13 @@
 package dev.odindeck.launcher.ui.discover
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,25 +16,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.odindeck.launcher.data.redump.RedumpCatalogGameDto
 import dev.odindeck.launcher.data.seerr.SeerrMediaType
-import dev.odindeck.launcher.ui.components.ConsoleFilterChip
-import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
-import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.InlineFilterCallbacks
 import dev.odindeck.launcher.ui.downloads.RedumpBrowseTabContent
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.downloads.RedumpLiveQueueItemUi
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
-import dev.odindeck.launcher.ui.input.blockFocusEntry
 import kotlinx.coroutines.delay
 
 data class SeerrHubCallbacks(
@@ -81,8 +70,9 @@ data class DiscoverFilterUiState(
 private const val DISCOVER_REQUESTS_POLL_MS = 3_000L
 
 /**
- * Config-driven Discover Hub hosting a single-tier sub-tab bar:
- * Movies/TV (Seerr), ROMs (Redump Importer), and unified Requests (Seerr + downloading/queued ROMs).
+ * Config-driven Discover Hub hosting Movies/TV (Seerr), ROMs (Redump Importer),
+ * and unified Requests (Seerr + downloading/queued ROMs).
+ * Sub-tab chrome lives in the unified top DockedSubBar.
  */
 @Composable
 fun DiscoverHubScreen(
@@ -95,84 +85,85 @@ fun DiscoverHubScreen(
     gridColumns: Int,
     filterUi: DiscoverFilterUiState,
     modifier: Modifier = Modifier,
+    selectedSubTabOverride: DiscoverSubTab? = null,
+    subTabTransitionForward: Boolean = true,
+    onSelectSubTabOverride: ((DiscoverSubTab) -> Unit)? = null,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     val visibleTabs = remember(isSeerrActive, isRedumpActive) { resolveVisibleDiscoverSubTabs(isSeerrActive, isRedumpActive) }
     if (visibleTabs.isEmpty()) return
 
-    var selectedSubTabName by rememberSaveable { mutableStateOf(visibleTabs.first().name) }
+    var localSubTabName by rememberSaveable { mutableStateOf(visibleTabs.first().name) }
     val selectedSubTab =
-        remember(selectedSubTabName, visibleTabs) {
-            val parsed = DiscoverSubTab.entries.firstOrNull { it.name == selectedSubTabName } ?: visibleTabs.first()
+        remember(selectedSubTabOverride, localSubTabName, visibleTabs) {
+            val parsed =
+                selectedSubTabOverride
+                    ?: DiscoverSubTab.entries.firstOrNull { it.name == localSubTabName }
+                    ?: visibleTabs.first()
             sanitizeSelectedDiscoverSubTab(parsed, visibleTabs)
         }
-    LaunchedEffect(selectedSubTab) {
-        if (selectedSubTabName != selectedSubTab.name) selectedSubTabName = selectedSubTab.name
+    LaunchedEffect(selectedSubTab, selectedSubTabOverride) {
+        if (selectedSubTabOverride == null && localSubTabName != selectedSubTab.name) {
+            localSubTabName = selectedSubTab.name
+        }
     }
 
     val redumpRequestedRoms =
         remember(isRedumpActive, redumpState.liveItems, redumpState.browseItems) {
             if (isRedumpActive) buildRedumpRequestedRoms(redumpState.liveItems, redumpState.browseItems) else emptyList()
         }
-    val activeRequestsCount = computeActiveRequestsCount(isSeerrActive, seerrState.requests, redumpRequestedRoms)
 
     DiscoverLifecycleEffects(selectedSubTab, isSeerrActive, seerrState, seerrCallbacks, isRedumpActive, redumpState, romsCallbacks)
 
-    var focusHeaderOnSwitch by remember { mutableStateOf(false) }
     val headerFirstFocus = remember(selectedSubTab) { FocusRequester() }
     val contentFirstFocus = remember(selectedSubTab) { FocusRequester() }
     val inputMode = LocalInputModeManager.current
-    LaunchedEffect(selectedSubTab, focusHeaderOnSwitch, headerFirstFocus) {
-        if (focusHeaderOnSwitch) {
+    LaunchedEffect(selectedSubTab, contentFirstFocus) {
+        if (!filterUi.showFilterBar) {
             withFrameNanos { }
-            acquireFocusWithRetry(headerFirstFocus, inputMode)
-            focusHeaderOnSwitch = false
+            acquireFocusWithRetry(contentFirstFocus, inputMode)
         }
     }
 
     val onSwitchSubTab: (DiscoverSubTab) -> Unit = { target ->
-        if (target.name != selectedSubTabName) {
-            focusHeaderOnSwitch = true
-            selectedSubTabName = target.name
+        if (onSelectSubTabOverride != null) {
+            onSelectSubTabOverride(target)
+        } else if (target.name != localSubTabName) {
+            localSubTabName = target.name
         }
     }
-    val subTabHeader: @Composable () -> Unit = {
-        DiscoverSubTabBar(
-            state =
-                DiscoverSubTabBarState(
-                    visibleTabs = visibleTabs,
-                    selectedSubTab = selectedSubTab,
-                    isSeerrActive = isSeerrActive,
-                    isRedumpActive = isRedumpActive,
-                    activeRequestsCount = activeRequestsCount,
-                    isSearchActive = seerrState.searchQuery.isNotBlank(),
-                    showFilterBar = filterUi.showFilterBar,
-                    isLoading = resolveDiscoverHeaderLoading(selectedSubTab, seerrState, redumpState),
-                ),
-            headerFirstFocus = headerFirstFocus,
-            onSelectTab = onSwitchSubTab,
-            onToggleSearch = filterUi.onToggleFilterBar,
-            onRefresh = {
-                triggerDiscoverHeaderRefresh(selectedSubTab, isSeerrActive, isRedumpActive, seerrState, seerrCallbacks, romsCallbacks)
-            },
+    AnimatedContent(
+        targetState = selectedSubTab,
+        transitionSpec = {
+            val sign = if (subTabTransitionForward) 1 else -1
+            (
+                slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { sign * (it / 8) } +
+                    fadeIn(tween(170))
+            ) togetherWith (
+                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -sign * (it / 8) } +
+                    fadeOut(tween(120))
+            )
+        },
+        modifier = modifier,
+        label = "discover_subtab_body",
+    ) { activeTab ->
+        DiscoverHubTabBody(
+            selectedSubTab = activeTab,
+            isSeerrActive = isSeerrActive,
+            isRedumpActive = isRedumpActive,
+            seerrState = seerrState,
+            seerrCallbacks = seerrCallbacks,
+            redumpState = redumpState,
+            redumpRequestedRoms = redumpRequestedRoms,
+            romsCallbacks = romsCallbacks,
+            gridColumns = gridColumns,
+            filterUi = filterUi,
+            inlineFilter = inlineFilter,
+            focusRequesters = headerFirstFocus to contentFirstFocus,
+            subTabHeader = null,
+            onSwitchSubTab = onSwitchSubTab,
         )
     }
-
-    DiscoverHubTabBody(
-        selectedSubTab = selectedSubTab,
-        isSeerrActive = isSeerrActive,
-        isRedumpActive = isRedumpActive,
-        seerrState = seerrState,
-        seerrCallbacks = seerrCallbacks,
-        redumpState = redumpState,
-        redumpRequestedRoms = redumpRequestedRoms,
-        romsCallbacks = romsCallbacks,
-        gridColumns = gridColumns,
-        filterUi = filterUi,
-        focusRequesters = headerFirstFocus to contentFirstFocus,
-        subTabHeader = subTabHeader,
-        onSwitchSubTab = onSwitchSubTab,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -188,8 +179,9 @@ private fun DiscoverHubTabBody(
     romsCallbacks: DiscoverRomsCallbacks,
     gridColumns: Int,
     filterUi: DiscoverFilterUiState,
+    inlineFilter: InlineFilterCallbacks,
     focusRequesters: Pair<FocusRequester, FocusRequester>,
-    subTabHeader: @Composable () -> Unit,
+    subTabHeader: (@Composable () -> Unit)?,
     onSwitchSubTab: (DiscoverSubTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -204,6 +196,7 @@ private fun DiscoverHubTabBody(
                 headerFirstFocus = headerFirstFocus,
                 contentFirstFocus = contentFirstFocus,
                 subTabHeader = subTabHeader,
+                inlineFilter = inlineFilter,
                 modifier = modifier,
             )
         DiscoverSubTab.ROMS ->
@@ -220,6 +213,7 @@ private fun DiscoverHubTabBody(
                 onEditingFieldChange = filterUi.onEditingFieldChange,
                 isActiveLayer = filterUi.isActiveLayer,
                 headerContent = subTabHeader,
+                inlineFilter = inlineFilter,
                 modifier = modifier,
             )
         DiscoverSubTab.REQUESTS ->
@@ -243,68 +237,6 @@ private fun DiscoverHubTabBody(
                 focusRequesters = focusRequesters,
                 modifier = modifier,
             )
-    }
-}
-
-private fun computeActiveRequestsCount(
-    isSeerrActive: Boolean,
-    seerrRequests: List<SeerrRequestItemUi>,
-    redumpRequestedRoms: List<RedumpRequestedRomUi>,
-): Int {
-    val seerrActive =
-        if (isSeerrActive) {
-            filterDisplayedSeerrRequests(seerrRequests, SeerrRequestFilter.ACTIVE).size
-        } else {
-            0
-        }
-    return seerrActive + redumpRequestedRoms.size
-}
-
-private data class DiscoverSubTabBarState(
-    val visibleTabs: List<DiscoverSubTab>,
-    val selectedSubTab: DiscoverSubTab,
-    val isSeerrActive: Boolean,
-    val isRedumpActive: Boolean,
-    val activeRequestsCount: Int,
-    val isSearchActive: Boolean,
-    val showFilterBar: Boolean,
-    val isLoading: Boolean,
-)
-
-private fun resolveDiscoverHeaderLoading(
-    selectedSubTab: DiscoverSubTab,
-    seerrState: SeerrUiState,
-    redumpState: RedumpImporterUiState,
-): Boolean =
-    when (selectedSubTab) {
-        DiscoverSubTab.MOVIES_TV -> seerrState.isBrowseLoading || seerrState.isSearchLoading
-        DiscoverSubTab.ROMS -> redumpState.isBrowseLoading
-        DiscoverSubTab.REQUESTS -> seerrState.isRequestsLoading || redumpState.isLiveLoading
-    }
-
-private fun triggerDiscoverHeaderRefresh(
-    selectedSubTab: DiscoverSubTab,
-    isSeerrActive: Boolean,
-    isRedumpActive: Boolean,
-    seerrState: SeerrUiState,
-    seerrCallbacks: SeerrHubCallbacks,
-    romsCallbacks: DiscoverRomsCallbacks,
-) {
-    when (selectedSubTab) {
-        DiscoverSubTab.MOVIES_TV ->
-            if (seerrState.searchQuery.isNotBlank()) {
-                seerrCallbacks.onUpdateSearch(seerrState.searchQuery, seerrState.searchTypeFilter)
-            } else {
-                seerrCallbacks.onRefreshBrowse(true)
-            }
-        DiscoverSubTab.ROMS -> romsCallbacks.onRefreshBrowse()
-        DiscoverSubTab.REQUESTS -> {
-            if (isSeerrActive) seerrCallbacks.onRefreshRequests()
-            if (isRedumpActive) {
-                romsCallbacks.onRefreshLive()
-                romsCallbacks.onRefreshBrowse()
-            }
-        }
     }
 }
 
@@ -389,73 +321,5 @@ private suspend fun pollDiscoverRequestsTab(
             delay(DISCOVER_REQUESTS_POLL_MS)
             romsCallbacks.onPollLive()
         }
-    }
-}
-
-@Composable
-private fun DiscoverSubTabBar(
-    state: DiscoverSubTabBarState,
-    headerFirstFocus: FocusRequester,
-    onSelectTab: (DiscoverSubTab) -> Unit,
-    onToggleSearch: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = ConsoleScreenChrome.ScreenTopPadding)
-                .blockFocusEntry(state.showFilterBar),
-    ) {
-        state.visibleTabs.forEachIndexed { index, tab ->
-            val isSelected = tab == state.selectedSubTab
-            val isDefaultChip = isSelected || (index == 0 && state.selectedSubTab !in state.visibleTabs)
-            val badge =
-                if (tab == DiscoverSubTab.REQUESTS && state.activeRequestsCount > 0) " (${state.activeRequestsCount})" else ""
-            ConsoleFilterChip(
-                selected = isSelected,
-                onClick = { onSelectTab(tab) },
-                focusRequester = if (isDefaultChip) headerFirstFocus else null,
-                label = { Text("${tab.label}$badge", maxLines = 1, softWrap = false) },
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        DiscoverSubTabTrailingActions(
-            state = state,
-            onToggleSearch = onToggleSearch,
-            onRefresh = onRefresh,
-        )
-    }
-}
-
-@Composable
-private fun DiscoverSubTabTrailingActions(
-    state: DiscoverSubTabBarState,
-    onToggleSearch: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    if (state.selectedSubTab == DiscoverSubTab.ROMS) {
-        Text(
-            text = state.selectedSubTab.subtitle,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    if (state.selectedSubTab == DiscoverSubTab.MOVIES_TV) {
-        ConsoleFilterChip(
-            selected = state.showFilterBar || state.isSearchActive,
-            onClick = onToggleSearch,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            label = { Text(if (state.isSearchActive) "Search •" else "Search", maxLines = 1, softWrap = false) },
-        )
-    }
-    ConsoleOutlinedButton(onClick = { if (!state.isLoading) onRefresh() }) {
-        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text("Refresh", maxLines = 1, softWrap = false)
     }
 }

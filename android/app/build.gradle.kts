@@ -195,6 +195,7 @@ dependencies {
     implementation(libs.shizuku.provider)
 
     testImplementation(libs.junit5.jupiter)
+    testRuntimeOnly(libs.junit5.vintage.engine)
     testRuntimeOnly(libs.junit5.platform.launcher)
     testImplementation(libs.mockk)
     testImplementation(libs.turbine)

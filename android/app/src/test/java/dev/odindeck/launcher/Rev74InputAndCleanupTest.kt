@@ -55,11 +55,12 @@ class Rev74InputAndCleanupTest {
     }
 
     @Test
-    fun `ConsoleDialog maps RECENTER_XR_ANCHOR to onDismiss and does not invoke onRecenterXrAnchor`() {
+    fun `ConsoleDialog intercepts L3+R3 chord to recenter without dismissing while BACK calls onDismiss`() {
         val content =
             resolveSourceFile("src/main/java/dev/odindeck/launcher/ui/components/ConsoleDialog.kt").readText()
-        assertTrue(content.contains("GamepadAction.BACK, GamepadAction.RECENTER_XR_ANCHOR -> onDismiss()"))
-        assertFalse(content.contains("onRecenterXrAnchor()"))
+        assertTrue(content.contains("thumbstickChord.onKeyEvent("))
+        assertTrue(content.contains("recenterXr()"))
+        assertTrue(content.contains("GamepadAction.BACK -> onDismiss()"))
     }
 
     @Test

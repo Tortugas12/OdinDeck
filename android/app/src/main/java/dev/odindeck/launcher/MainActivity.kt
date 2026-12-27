@@ -57,7 +57,9 @@ import dev.odindeck.launcher.ui.companion.HandheldExternalScreenOverlay
 import dev.odindeck.launcher.ui.companion.SecondaryDisplayPresentation
 import dev.odindeck.launcher.ui.input.AnalogDeflectionEdgeTracker
 import dev.odindeck.launcher.ui.input.DirectionalRepeatGate
+import dev.odindeck.launcher.ui.input.DualButtonChordTracker
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.GamepadTriggerRouter
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
@@ -75,6 +77,7 @@ import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerFallbackKeyCode
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
+import dev.odindeck.plugin.Xr3DofMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -127,6 +130,23 @@ class MainActivity : ComponentActivity() {
     private val focusRecoveryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private val directionalRepeatGate = DirectionalRepeatGate()
     private val analogDeflectionEdgeTracker = AnalogDeflectionEdgeTracker()
+    private val bumperChordTracker =
+        DualButtonChordTracker(
+            leftKeyCode = KeyEvent.KEYCODE_BUTTON_L1,
+            rightKeyCode = KeyEvent.KEYCODE_BUTTON_R1,
+            leftAction = GamepadAction.PREV_TAB,
+            rightAction = GamepadAction.NEXT_TAB,
+            chordAction = GamepadAction.GLOBAL_SEARCH,
+        )
+    private val thumbstickChordTracker =
+        DualButtonChordTracker(
+            leftKeyCode = KeyEvent.KEYCODE_BUTTON_THUMBL,
+            rightKeyCode = KeyEvent.KEYCODE_BUTTON_THUMBR,
+            leftAction = GamepadAction.APP_DRAWER,
+            rightAction = GamepadAction.MEDIA_OVERLAY,
+            chordAction = GamepadAction.RECENTER_XR_ANCHOR,
+        )
+    private val shellTriggerRouter = GamepadTriggerRouter()
     private val openGpuDriverEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var swapNintendoButtons: Boolean = false
     private var lastExternalRefocusMs: Long = 0L
@@ -139,7 +159,13 @@ class MainActivity : ComponentActivity() {
                 intent: Intent?,
             ) {
                 if (intent?.getStringExtra("reason") == "homekey") {
-                    handleHomeKeyPress(source = "close_system_dialogs")
+                    handleMainHomeKeyPress(
+                        companionRuntime,
+                        externalHomeDoublePressTracker,
+                        resumeEvents,
+                        gamepadActions,
+                        "close_system_dialogs",
+                    )
                 }
             }
         }
@@ -360,8 +386,20 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun isXrAnchorActive(): Boolean {
+        val xr = companionRuntime.sessionBus.state.value.xrState
+        return xr?.isConnected == true && xr.threeDofMode == Xr3DofMode.ANCHOR
+    }
+
+    private fun resetInputTrackers() {
+        bumperChordTracker.reset()
+        thumbstickChordTracker.reset()
+        shellTriggerRouter.reset()
+    }
+
     private fun setMediaPlayerActive(active: Boolean) {
         isMediaPlayerOpen = active
+        resetInputTrackers()
         if (!active) {
             l2TriggerHysteresis.reset()
             r2TriggerHysteresis.reset()
@@ -384,10 +422,10 @@ class MainActivity : ComponentActivity() {
                 resumeEvents = resumeEvents,
                 focusRecoveryEvents = focusRecoveryEvents,
                 openGpuDriverEvents = openGpuDriverEvents,
-                onLaunchIntent = ::launchExternalIntentSafely,
-                onRequestHomeRole = ::requestDefaultHomeRole,
-                onOpenDeviceSettings = ::openAndroidDeviceSettings,
-                onOpenOverlayPermissionSettings = ::openOverlayPermissionSettings,
+                onLaunchIntent = { launchIntentSafely(this, it) },
+                onRequestHomeRole = { requestHomeRole(this, roleLauncher) },
+                onOpenDeviceSettings = { openDeviceSettings(this) },
+                onOpenOverlayPermissionSettings = { openOverlayPermission(this) },
                 onPickRomFolder = { pickRomFolderLauncher.launch(null) },
                 onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
                 onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
@@ -404,22 +442,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        resetInputTrackers()
+        super.onPause()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            applyImmersiveFullscreen(window)
-            val snapshot = companionRuntime.sessionBus.state.value
-            if (snapshot.isInGameOnExternalDisplay &&
-                isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId)
-            ) {
-                companionRuntime.orchestrator.endExternalDisplaySession()
-                applyExternalGameTouchOnlyWindowMode()
-                focusRecoveryEvents.tryEmit(Unit)
-            } else if (snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing) {
-                applyExternalGameTouchOnlyWindowMode()
-            } else {
-                focusRecoveryEvents.tryEmit(Unit)
-            }
+        if (!hasFocus) {
+            resetInputTrackers()
+            return
+        }
+        applyImmersiveFullscreen(window)
+        val snapshot = companionRuntime.sessionBus.state.value
+        if (snapshot.isInGameOnExternalDisplay &&
+            isHostActivityOnExternalDisplay(currentDisplayId(), snapshot.activeExternalDisplayId)
+        ) {
+            companionRuntime.orchestrator.endExternalDisplaySession()
+            applyExternalGameTouchOnlyWindowMode()
+            focusRecoveryEvents.tryEmit(Unit)
+        } else if (snapshot.isInGameOnExternalDisplay || snapshot.isExternalMainActivityShowing) {
+            applyExternalGameTouchOnlyWindowMode()
+        } else {
+            focusRecoveryEvents.tryEmit(Unit)
         }
     }
 
@@ -522,55 +567,33 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            handleHomeKeyPress(source = "new_intent")
+            handleMainHomeKeyPress(companionRuntime, externalHomeDoublePressTracker, resumeEvents, gamepadActions, "new_intent")
         }
-    }
-
-    private fun handleHomeKeyPress(source: String) {
-        val snapshot = companionRuntime.sessionBus.state.value
-        if (shouldPreserveExternalSessionOnHomeIntent(snapshot)) {
-            companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
-            externalHomeDoublePressTracker.reset()
-            return
-        }
-        if (snapshot.isInGameOnExternalDisplay) {
-            val triggered = externalHomeDoublePressTracker.onHomePress(SystemClock.elapsedRealtime())
-            Log.d("OdinDeckDisplay", "Home key ($source) during external session triggered=$triggered")
-            if (triggered) {
-                companionRuntime.orchestrator.endExternalDisplaySession(closeExternalApp = true)
-                resumeEvents.tryEmit(System.currentTimeMillis())
-                gamepadActions.tryEmit(GamepadAction.GO_HOME)
-            }
-            return
-        }
-        externalHomeDoublePressTracker.reset()
-        if (source == "new_intent") {
-            gamepadActions.tryEmit(GamepadAction.GO_HOME)
-        }
-    }
-
-    private fun tryForwardKeyToExternalDisplay(
-        snapshot: dev.odindeck.launcher.core.display.CompanionDisplayState,
-        event: KeyEvent,
-    ): Boolean {
-        if (snapshot.isInGameOnExternalDisplay) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
-            }
-            return true
-        }
-        if (snapshot.isExternalMainActivityShowing) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                maybeRefocusExternalDisplay(repeatCount = event.repeatCount)
-            }
-            return companionRuntime.orchestrator.dispatchExternalMainKeyEvent(event)
-        }
-        return false
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val snapshot = companionRuntime.sessionBus.state.value
-        if (tryForwardKeyToExternalDisplay(snapshot, event)) return true
+        val forwarded =
+            forwardKeyToExternalDisplay(
+                snapshot = snapshot,
+                event = event,
+                orchestrator = companionRuntime.orchestrator,
+                maybeRefocus = { maybeRefocusExternalDisplay(repeatCount = event.repeatCount) },
+            )
+        if (forwarded) return true
+        val handledChord =
+            dev.odindeck.launcher.ui.input.routeChordOrShellTriggerKey(
+                keyCode = event.keyCode,
+                action = event.action,
+                repeatCount = event.repeatCount,
+                thumbstickChordTracker = thumbstickChordTracker,
+                bumperChordTracker = bumperChordTracker,
+                shellTriggerRouter = shellTriggerRouter,
+                isXrAnchorActive = isXrAnchorActive(),
+                isMediaPlayerOpen = isMediaPlayerOpen,
+                emitAction = gamepadActions::tryEmit,
+            )
+        if (handledChord) return true
         if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
             return true
@@ -613,6 +636,9 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         val snapshot = companionRuntime.sessionBus.state.value
+        val isJoystickMove =
+            ev.action == MotionEvent.ACTION_MOVE &&
+                (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         if (snapshot.isInGameOnExternalDisplay) {
             if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
                 maybeRefocusExternalDisplay()
@@ -627,20 +653,19 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
-        if (isMediaPlayerOpen &&
-            ev.action == MotionEvent.ACTION_MOVE &&
-            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-        ) {
+        if (isMediaPlayerOpen && isJoystickMove) {
             l2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER))?.let { pressed ->
                 playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.L2, isPressed = pressed, isAnalog = true))
             }
             r2TriggerHysteresis.update(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER))?.let { pressed ->
                 playerTriggerEvents.tryEmit(PlayerTriggerEvent(PlayerTrigger.R2, isPressed = pressed, isAnalog = true))
             }
+        } else if (isJoystickMove) {
+            val leftValue = maxOf(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER), ev.getAxisValue(MotionEvent.AXIS_BRAKE))
+            val rightValue = maxOf(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER), ev.getAxisValue(MotionEvent.AXIS_GAS))
+            shellTriggerRouter.onAnalogTriggers(leftValue, rightValue).forEach { gamepadActions.tryEmit(it) }
         }
-        if (ev.action == MotionEvent.ACTION_MOVE &&
-            (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-        ) {
+        if (isJoystickMove) {
             val deflected =
                 isAnalogStickDeflected(
                     axisX = ev.getAxisValue(MotionEvent.AXIS_X),
@@ -658,51 +683,6 @@ class MainActivity : ComponentActivity() {
             return true
         }
         return super.dispatchGenericMotionEvent(ev)
-    }
-
-    private fun launchExternalIntentSafely(intent: Intent) {
-        // Game launches carry an internal target-display extra; strip it so emulators never see it.
-        val targetDisplayId =
-            intent
-                .getIntExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, NO_DISPLAY)
-                .takeIf { it != NO_DISPLAY }
-        intent.removeExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID)
-        // Never mutate lockscreen/system wallpaper before launching an emulator or Artemis.
-        val resolvedDisplayId = targetDisplayId ?: Display.DEFAULT_DISPLAY
-        val am = getSystemService(ActivityManager::class.java)
-        val allowed =
-            resolvedDisplayId == Display.DEFAULT_DISPLAY ||
-                am?.isActivityStartAllowedOnDisplay(this, resolvedDisplayId, intent) == true
-        if (allowed) {
-            val options = ActivityOptions.makeBasic().setLaunchDisplayId(resolvedDisplayId)
-            if (runCatching { startActivity(intent, options.toBundle()) }.isSuccess) return
-        }
-        runCatching { startActivity(intent) }
-    }
-
-    private fun openAndroidDeviceSettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-    }
-
-    private fun openOverlayPermissionSettings() {
-        val intent =
-            Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName"),
-            )
-        runCatching { startActivity(intent) }.onFailure { openAndroidDeviceSettings() }
-    }
-
-    private fun requestDefaultHomeRole() {
-        val roleManager = getSystemService(RoleManager::class.java)
-        if (roleManager != null &&
-            roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
-            !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
-        ) {
-            roleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
-        } else {
-            runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
-        }
     }
 
     companion object {
@@ -731,5 +711,102 @@ internal fun shouldThrottleExternalRefocus(
     repeatCount: Int = 0,
     cooldownMs: Long = EXTERNAL_REFOCUS_COOLDOWN_MS,
 ): Boolean = repeatCount > 0 || (lastRefocusMs > 0L && (nowMs - lastRefocusMs) in 0 until cooldownMs)
+
+private fun handleMainHomeKeyPress(
+    companionRuntime: dev.odindeck.launcher.core.display.CompanionRuntime,
+    tracker: dev.odindeck.launcher.core.display.ExternalHomeDoublePressTracker,
+    resumeEvents: MutableSharedFlow<Long>,
+    gamepadActions: MutableSharedFlow<GamepadAction>,
+    source: String,
+) {
+    val snapshot = companionRuntime.sessionBus.state.value
+    if (shouldPreserveExternalSessionOnHomeIntent(snapshot)) {
+        companionRuntime.companionAppLauncher.clearActiveCompanionApp(onlyIfOnDisplayId = Display.DEFAULT_DISPLAY)
+        tracker.reset()
+        return
+    }
+    if (snapshot.isInGameOnExternalDisplay) {
+        val triggered = tracker.onHomePress(SystemClock.elapsedRealtime())
+        Log.d("OdinDeckDisplay", "Home key ($source) during external session triggered=$triggered")
+        if (triggered) {
+            companionRuntime.orchestrator.endExternalDisplaySession(closeExternalApp = true)
+            resumeEvents.tryEmit(System.currentTimeMillis())
+            gamepadActions.tryEmit(GamepadAction.GO_HOME)
+        }
+        return
+    }
+    tracker.reset()
+    if (source == "new_intent") {
+        gamepadActions.tryEmit(GamepadAction.GO_HOME)
+    }
+}
+
+private fun forwardKeyToExternalDisplay(
+    snapshot: dev.odindeck.launcher.core.display.CompanionDisplayState,
+    event: KeyEvent,
+    orchestrator: DisplayOrchestrator,
+    maybeRefocus: () -> Unit,
+): Boolean {
+    if (snapshot.isInGameOnExternalDisplay) {
+        if (event.action == KeyEvent.ACTION_DOWN) maybeRefocus()
+        return true
+    }
+    if (snapshot.isExternalMainActivityShowing) {
+        if (event.action == KeyEvent.ACTION_DOWN) maybeRefocus()
+        return orchestrator.dispatchExternalMainKeyEvent(event)
+    }
+    return false
+}
+
+private fun launchIntentSafely(
+    activity: ComponentActivity,
+    intent: Intent,
+) {
+    // Game launches carry an internal target-display extra; strip it so emulators never see it.
+    val targetDisplayId =
+        intent
+            .getIntExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID, NO_DISPLAY)
+            .takeIf { it != NO_DISPLAY }
+    intent.removeExtra(DisplayOrchestrator.EXTRA_TARGET_DISPLAY_ID)
+    // Never mutate lockscreen/system wallpaper before launching an emulator or Artemis.
+    val resolvedDisplayId = targetDisplayId ?: Display.DEFAULT_DISPLAY
+    val am = activity.getSystemService(ActivityManager::class.java)
+    val allowed =
+        resolvedDisplayId == Display.DEFAULT_DISPLAY ||
+            am?.isActivityStartAllowedOnDisplay(activity, resolvedDisplayId, intent) == true
+    if (allowed) {
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(resolvedDisplayId)
+        if (runCatching { activity.startActivity(intent, options.toBundle()) }.isSuccess) return
+    }
+    runCatching { activity.startActivity(intent) }
+}
+
+private fun openDeviceSettings(activity: ComponentActivity) {
+    runCatching { activity.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+}
+
+private fun openOverlayPermission(activity: ComponentActivity) {
+    val intent =
+        Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${activity.packageName}"),
+        )
+    runCatching { activity.startActivity(intent) }.onFailure { openDeviceSettings(activity) }
+}
+
+private fun requestHomeRole(
+    activity: ComponentActivity,
+    roleLauncher: androidx.activity.result.ActivityResultLauncher<Intent>,
+) {
+    val roleManager = activity.getSystemService(RoleManager::class.java)
+    if (roleManager != null &&
+        roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+        !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+    ) {
+        roleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+    } else {
+        runCatching { activity.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+    }
+}
 
 private const val NO_DISPLAY = -1

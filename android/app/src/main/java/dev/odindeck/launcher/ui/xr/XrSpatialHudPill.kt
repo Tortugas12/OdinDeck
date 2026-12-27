@@ -1,11 +1,14 @@
 package dev.odindeck.launcher.ui.xr
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -63,6 +66,7 @@ fun XrSpatialHudPill(
     receded: Boolean,
     onSelectTab: (ConsoleTab) -> Unit,
     modifier: Modifier = Modifier,
+    transitionForward: Boolean = true,
     mediaStateFlow: StateFlow<MediaSessionSnapshot>? = null,
     onOpenQuickDrawer: () -> Unit = {},
     onOpenMediaDrawer: () -> Unit = onOpenQuickDrawer,
@@ -99,7 +103,16 @@ fun XrSpatialHudPill(
             ShoulderHintChip("L1", onClick = onPrevTab)
             AnimatedContent(
                 targetState = activeTab,
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                transitionSpec = {
+                    val sign = if (transitionForward) 1 else -1
+                    (
+                        slideInHorizontally(tween(180, easing = FastOutSlowInEasing)) { sign * (it / 6) } +
+                            fadeIn(tween(160))
+                    ) togetherWith (
+                        slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { -sign * (it / 6) } +
+                            fadeOut(tween(120))
+                    )
+                },
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.widthIn(min = 340.dp, max = 440.dp),
                 label = "xr_hud_tab_carousel",

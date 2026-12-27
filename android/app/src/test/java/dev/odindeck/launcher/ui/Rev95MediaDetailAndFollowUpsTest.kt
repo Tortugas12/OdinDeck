@@ -101,8 +101,8 @@ class Rev95MediaDetailAndFollowUpsTest {
             onConfirmFeedback = {},
             onRecenterXrAnchor = { recenterCalls += 1 },
         )
-        assertEquals(1, backCalls)
-        assertEquals(0, recenterCalls)
+        assertEquals(0, backCalls)
+        assertEquals(1, recenterCalls)
 
         var dismissedModal = false
         var feedbackFired = false

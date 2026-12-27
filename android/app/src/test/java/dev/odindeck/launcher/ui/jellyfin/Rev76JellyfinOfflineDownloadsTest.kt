@@ -97,11 +97,11 @@ class Rev76JellyfinOfflineDownloadsTest {
     }
 
     @Test
-    fun `PluginRegistry visibleTabs keeps MEDIA visible when hasLocalMediaFolder is true`() {
+    fun `PluginRegistry visibleTabs keeps MEDIA visible when detected local media is present`() {
         val disabledPlugins = setOf(PluginId.ROMM)
         assertFalse(ConsoleTab.MEDIA in PluginRegistry.visibleTabs(disabledPlugins))
-        assertTrue(ConsoleTab.MEDIA in PluginRegistry.visibleTabs(disabledPlugins, hasLocalMediaFolder = true))
-        assertTrue(ConsoleTab.MEDIA in PluginRegistry.visibleTabs(setOf(PluginId.JELLYFIN), hasLocalMediaFolder = false))
+        assertTrue(ConsoleTab.MEDIA in PluginRegistry.visibleTabs(disabledPlugins, hasLocalMedia = true))
+        assertTrue(ConsoleTab.MEDIA in PluginRegistry.visibleTabs(setOf(PluginId.JELLYFIN), hasLocalMedia = false))
     }
 
     @Test

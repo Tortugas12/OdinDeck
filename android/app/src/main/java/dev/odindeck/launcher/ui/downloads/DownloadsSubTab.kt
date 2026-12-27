@@ -18,9 +18,13 @@ enum class DownloadsSubTab(
 fun resolveVisibleDownloadsSubTabs(
     isRedumpActive: Boolean,
     isSeerrActive: Boolean = false,
+    isRommEnabled: Boolean = true,
+    isJellyfinEnabled: Boolean = true,
 ): List<DownloadsSubTab> =
     buildList {
-        add(DownloadsSubTab.DEVICE)
+        if (isRommEnabled || isJellyfinEnabled) {
+            add(DownloadsSubTab.DEVICE)
+        }
         if (isRedumpActive || isSeerrActive) {
             add(DownloadsSubTab.QBITTORRENT)
         }

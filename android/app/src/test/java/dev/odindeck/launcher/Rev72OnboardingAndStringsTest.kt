@@ -19,9 +19,9 @@ class Rev72OnboardingAndStringsTest {
             ?: File("android/app/$relativePath")
 
     @Test
-    fun `all 16 SettingsCategory entries expose unique non-zero titleRes IDs`() {
+    fun `all 15 SettingsCategory entries expose unique non-zero titleRes IDs`() {
         val entries = SettingsCategory.entries
-        assertEquals(16, entries.size)
+        assertEquals(15, entries.size)
         val titleResIds = entries.map { it.titleRes }
         assertTrue(titleResIds.all { it != 0 })
         assertEquals(entries.size, titleResIds.toSet().size)
@@ -105,7 +105,6 @@ class Rev72OnboardingAndStringsTest {
                 "settings_category_pc_streaming",
                 "settings_category_streaming_services",
                 "settings_category_jellyfin",
-                "settings_category_media_discovery",
                 "settings_category_tailscale",
                 "settings_category_retroachievements",
                 "settings_category_dual_screen",

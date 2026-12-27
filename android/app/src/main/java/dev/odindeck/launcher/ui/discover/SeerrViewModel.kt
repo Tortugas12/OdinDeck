@@ -656,7 +656,7 @@ private fun extractSeerrCards(
 private fun formatSeerrFailure(result: SeerrRepository.SeerrResult<*>): String =
     when (result) {
         SeerrRepository.SeerrResult.Unauthorized ->
-            "Seerr authentication failed (401). Check your API key in Settings → Media Discovery."
+            "Seerr authentication failed (401). Check your API key in Settings → Jellyfin Media."
         is SeerrRepository.SeerrResult.Forbidden -> result.message
         is SeerrRepository.SeerrResult.Error -> result.error.message
         is SeerrRepository.SeerrResult.Success -> ""

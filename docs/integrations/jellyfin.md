@@ -4,7 +4,7 @@ OdinDeck includes a built-in **Jellyfin** client (`PluginId.JELLYFIN`) for brows
 
 ## Setup
 
-1. Open **Settings -> Plugins** and enable **Jellyfin Media** (or go directly to **Settings -> Jellyfin Media** — signing in automatically enables the plugin).
+1. Open **Settings → Jellyfin Media** (under **Streaming & Cloud**) and toggle **Enable Jellyfin Media** on. (Optional **Seerr — Movies & TV Discovery** settings also live at the bottom of this page once Jellyfin is enabled.)
 2. Enter your Jellyfin server address (for example, `192.168.1.50:8096`, `100.x.x.x:8096` over Tailscale, or `https://jellyfin.example.com`). OdinDeck automatically probes `http://` first for private LAN/Tailscale hosts and `https://` for public domains.
 3. Choose a sign-in method:
    - **Quick Connect (Recommended for Gamepad):** Select **Quick Connect** to generate a 6-digit code, then approve it from your Jellyfin web dashboard (**User Menu -> Quick Connect**).
@@ -13,7 +13,7 @@ OdinDeck includes a built-in **Jellyfin** client (`PluginId.JELLYFIN`) for brows
 
 ## Browsing & Search
 
-- **Media Tab (`L1` / `R1`):** Browse **Discover** (Continue Watching, Next Up, Recently Added), **Movies**, and **TV Shows** (with Season & Episode drill-down).
+- **Media Tab (`L1` / `R1`):** Browse **Discover** (Continue Watching, Next Up, Recently Added), **Movies**, and **TV Shows** (with Season & Episode drill-down) via `L2` / `R2` sub-tabs. Turning off Jellyfin hides the **Media** tab unless local videos are detected, in which case only the populated local sub-tabs (**Movies** and/or **TV Shows**) remain visible.
 - **Home Continue Watching:** Optionally display your active Jellyfin Continue Watching row directly on the OdinDeck Home screen.
 - **Global Search (`R2` / `Ctrl+K`):** Search across your Jellyfin Movies and TV Shows alongside games, Android apps, and settings.
 - **Seerr / Media Discovery Cross-Link:** Jellyfin items fetch `ProviderIds` (`Tmdb`), allowing **Discover → Movies/TV** (see [seerr.md](seerr.md)) to recognize titles already in your Jellyfin library and jump straight into playback via **Open in Media**, while still letting you request missing episodes for partially available TV seasons.

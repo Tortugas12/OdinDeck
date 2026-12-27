@@ -50,7 +50,6 @@ import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
-import dev.odindeck.launcher.ui.input.topmostFocusClamp
 
 @Composable
 fun UnifiedFilterBar(
@@ -62,15 +61,25 @@ fun UnifiedFilterBar(
     activeEditingFieldKey: String? = null,
     onRequestEditField: ((String?) -> Unit)? = null,
     isActiveLayer: Boolean = true,
+    isPopupMode: Boolean = true,
+    expanded: Boolean = isPopupMode || filter.advancedFilterCount > 0,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+    focusRequestEpoch: Int = 0,
+    onBarFocusChanged: ((Boolean) -> Unit)? = null,
 ) {
     var localEditingKey by remember { mutableStateOf<String?>(null) }
-    var showAdvanced by remember { mutableStateOf(filter.advancedFilterCount > 0) }
+    var localExpanded by remember(isPopupMode) { mutableStateOf(isPopupMode || filter.advancedFilterCount > 0) }
     var barHasFocus by remember { mutableStateOf(false) }
     var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
     val searchFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
+    val showAdvanced = if (onExpandedChange != null) expanded else localExpanded
+    val handleToggleAdvanced: () -> Unit = {
+        val next = !showAdvanced
+        if (onExpandedChange != null) onExpandedChange(next) else localExpanded = next
+    }
     val handleEdit: (String?) -> Unit = { key ->
         if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
     }
@@ -78,30 +87,39 @@ fun UnifiedFilterBar(
     RequestInitialFocus(
         focusRequester = searchFocusRequester,
         key = "unified_filter_bar",
-        enabled = isActiveLayer,
+        enabled = isPopupMode && isActiveLayer,
         restoreWithStageEpoch = false,
     )
-    LaunchedEffect(isActiveLayer) {
-        if (isActiveLayer && !wasActiveLayer) {
+    LaunchedEffect(focusRequestEpoch) {
+        if (!isPopupMode && focusRequestEpoch > 0) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+    }
+    LaunchedEffect(isActiveLayer, isPopupMode) {
+        if (isPopupMode && isActiveLayer && !wasActiveLayer) {
             acquireFocusWithRetry(searchFocusRequester, inputModeManager)
         }
         wasActiveLayer = isActiveLayer
     }
-    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer) {
-        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)) {
+    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer, isPopupMode) {
+        if (isPopupMode &&
+            shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)
+        ) {
             acquireFocusWithRetry(searchFocusRequester, inputModeManager)
         }
     }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ConsoleGlassTokens.surfaceColor(),
-        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
+        color = if (isPopupMode) ConsoleGlassTokens.popupSurfaceColor() else ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, if (isPopupMode) ConsoleGlassTokens.elevatedBorderBrush() else ConsoleGlassTokens.borderBrush()),
         modifier =
             modifier
                 .fillMaxWidth()
-                .onFocusChanged { barHasFocus = it.hasFocus }
-                .topmostFocusClamp(isActiveLayer),
+                .onFocusChanged {
+                    barHasFocus = it.hasFocus
+                    onBarFocusChanged?.invoke(it.hasFocus)
+                },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -110,10 +128,11 @@ fun UnifiedFilterBar(
             FilterQuickRow(
                 filter = filter,
                 showAdvanced = showAdvanced,
+                showInlineReset = !isPopupMode,
                 searchFocusRequester = searchFocusRequester,
                 resolvedEditingKey = resolvedEditingKey,
                 onRequestEdit = handleEdit,
-                onToggleAdvanced = { showAdvanced = !showAdvanced },
+                onToggleAdvanced = handleToggleAdvanced,
                 onFilterChange = onFilterChange,
             )
             AnimatedVisibility(visible = showAdvanced) {
@@ -182,6 +201,7 @@ fun ActiveFilterSummaryStrip(
 private fun FilterQuickRow(
     filter: FilterState,
     showAdvanced: Boolean,
+    showInlineReset: Boolean,
     searchFocusRequester: FocusRequester,
     resolvedEditingKey: String?,
     onRequestEdit: (String?) -> Unit,
@@ -212,6 +232,7 @@ private fun FilterQuickRow(
                 FilterQuickChips(
                     filter = filter,
                     showAdvanced = showAdvanced,
+                    showInlineReset = showInlineReset,
                     onToggleAdvanced = onToggleAdvanced,
                     onFilterChange = onFilterChange,
                 )
@@ -237,6 +258,7 @@ private fun FilterQuickRow(
             FilterQuickChips(
                 filter = filter,
                 showAdvanced = showAdvanced,
+                showInlineReset = showInlineReset,
                 onToggleAdvanced = onToggleAdvanced,
                 onFilterChange = onFilterChange,
             )
@@ -248,6 +270,7 @@ private fun FilterQuickRow(
 private fun FilterQuickChips(
     filter: FilterState,
     showAdvanced: Boolean,
+    showInlineReset: Boolean,
     onToggleAdvanced: () -> Unit,
     onFilterChange: (FilterState) -> Unit,
 ) {
@@ -294,7 +317,7 @@ private fun FilterQuickChips(
             )
         },
     )
-    if (filter.hasActiveFilters) {
+    if (showInlineReset && filter.hasActiveFilters) {
         ConsoleFilterChip(
             selected = false,
             onClick = { onFilterChange(FilterState()) },

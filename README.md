@@ -8,7 +8,7 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Seerr** 
 
 ## Key Features
 
-- **Unified Game Library, Media Discovery & Downloads Hub:** Browse local ROMs (via Android SAF), **RomM**, and **Playnite** PC games side by side across **Home**, **All Games**, **Systems**, **Streaming**, **Media**, conditional **Discover**, and **Downloads**, with a **RomM BIOS Manager** under **Settings → Storage & Library**. Configure optional **Seerr** (Jellyseerr / Overseerr) and **Redump Importer** servers under **Settings → Media Discovery** (with non-destructive enable toggles and LAN/Tailscale routing) to unlock the unified **Discover** tab (**Movies/TV**, **ROMs**, and **Requests** combining active ROM downloads and Movie/TV requests) and merge live Seerr and Redump Importer transfers in **Downloads → qBittorrent** alongside **Device Downloads** and permission-gated **Trash**.
+- **Unified Game Library, Media Discovery & Downloads Hub:** Browse local ROMs (via Android SAF), **RomM**, and **Playnite** PC games side by side across **Home**, **All Games**, **Systems**, **Streaming**, conditional **Media**, conditional **Discover**, and conditional **Downloads**, with a **RomM BIOS Manager** under **Settings → Storage & Library**. Configure optional **Seerr** (Jellyseerr / Overseerr) inside **Settings → Jellyfin Media** and **Redump Importer** inside **Settings → RomM Server** (with non-destructive enable toggles and LAN/Tailscale routing) to unlock the unified **Discover** tab (**Movies/TV** when Jellyfin + Seerr are active, **ROMs** when RomM + Redump Importer are active, and **Requests** combining active ROM downloads and Movie/TV requests) and merge live transfers in **Downloads → qBittorrent** alongside service-filtered **Device Downloads**. Turning off Jellyfin hides **Media** unless local videos are detected (showing only populated **Movies** / **TV Shows** subtabs); turning off both RomM and Jellyfin hides **Downloads**.
 - **Multi-Display & Dual-Screen Support:** Routes games, emulators, and apps across single-screen handhelds, AYN Thor Pro's built-in bottom OLED Companion Deck (including 3-display mode with an external monitor or XR glasses), and USB-C/HDMI monitors or TVs with 10-foot Couch Mode scaling.
 - **XR Spatial 3D SBS Interface:** Automatically switches to a 7-plane floating 3D Side-by-Side (SBS) layout on `3840×1080` / `3840×1200` displays—including dedicated 3D XMB stages for **All Games**, **Systems**, **Media (Jellyfin)**, and **Discover (Seerr & Redump Importer)**—with live XR controls in Quick Console, auto-2D playback during Jellyfin video, and pre-launch mode restore on game exit.
 - **Companion & Single-Screen Media Controls:** Control Spotify, podcasts, and other Android media apps from the Companion **Media** tab, persistent mini-player strip, or Quick Console / `♪` HUD pill without stealing gamepad focus.
@@ -35,9 +35,10 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Seerr** 
 | **D-Pad / Left Stick** | Move between tiles, switch Home rows, scroll XMB grids, and navigate drawers |
 | **`A` / `B`** *(swappable)* | Confirm / Go Back (or close the active submenu/drawer) |
 | **`L1` / `R1`** | Switch top tabs (**Home → All Games → Systems → Streaming → Media → Discover → Downloads**) or Settings pages |
+| **`L2` / `R2`** | Switch sub-tabs in the docked sub-bar (e.g., **Media**, **Discover**, **Downloads**) |
 | **`X`** *(or long-press)* | Open game **Quick Actions** (Launch, Details, Favorite, Backlog, Collections, Sync Saves, 3D SBS Capable, Offload/Delete) |
-| **`Y` / `L2`** | Open library filter bar (search, favorites, backlog, collections) |
-| **`R2`** *(or `Search` / `Ctrl+K`)* | Open **Global Quick Search** across games, apps, streaming services, and Settings |
+| **`Y`** | Focus inline filter bar when at top, or open the adaptive **Filter Popup Overlay** when scrolled |
+| **`Search`** *(or `Ctrl+K`)* | Open **Global Quick Search** across games, apps, streaming services, and Settings |
 | **`L3`** *(or HUD `Apps` / Swipe Up)* | Open **Apps Drawer** |
 | **`Select`** *(or Swipe Right)* | Open **Settings Drawer** |
 | **`Start`** *(or HUD Tune / Swipe Left)* | Open **Quick Console** |

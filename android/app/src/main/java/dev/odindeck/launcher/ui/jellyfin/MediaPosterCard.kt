@@ -35,11 +35,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+
+internal const val MEDIA_POSTER_GRID_SPACING_DP = 12
+
+internal fun resolveMediaPosterCardWidth(
+    availableWidth: Dp,
+    gridColumns: Int,
+    isCompactPortrait: Boolean,
+): Dp {
+    val cols = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = isCompactPortrait).coerceIn(2, 7)
+    val totalSpacing = (MEDIA_POSTER_GRID_SPACING_DP * (cols - 1)).dp
+    return ((availableWidth - totalSpacing) / cols).coerceIn(112.dp, 220.dp)
+}
 
 @Composable
 internal fun MediaPosterCard(
