@@ -215,6 +215,21 @@ private fun LibraryBodyContent(
                 headerContent()
                 LibraryEmptyState(platform, filter, showFilterBar, onFilterChange, onSyncNow)
             }
+        } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_LIST_DETAIL ||
+            libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_COVERFLOW
+        ) {
+            LibraryAltLayoutBody(
+                libraryLayoutMode = libraryLayoutMode,
+                screenKey = screenKey,
+                games = games,
+                showFilterBar = showFilterBar,
+                isActiveLayer = isActiveLayer,
+                filterCloseEpoch = filterCloseEpoch,
+                onOpenGame = onOpenGame,
+                onFocusGame = onFocusGame,
+                onOpenQuickActions = onOpenQuickActions,
+                headerContent = headerContent,
+            )
         } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
             Column(
                 modifier =

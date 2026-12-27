@@ -1,9 +1,11 @@
 package dev.odindeck.launcher.ui.components
 
+import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,8 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VpnKey
@@ -46,13 +50,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.device.AynHardwareState
+import dev.odindeck.launcher.core.device.DeviceCapabilities
 import dev.odindeck.launcher.core.device.DeviceQuickControlState
 import dev.odindeck.launcher.core.device.SystemRotationMode
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
+import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
 import kotlin.math.roundToInt
 
 internal enum class QuickConsoleSection {
@@ -133,6 +140,9 @@ internal data class DevicePaneActions(
     val onStepBrightness: (Float) -> Unit,
     val onRequestWriteSettings: () -> Unit,
     val onStepVolume: (Float) -> Unit,
+    val onOpenAudioOutput: () -> Unit = {},
+    val onCycleRefreshRate: () -> Unit = {},
+    val onTogglePerfHud: () -> Unit = {},
     val onOpenWifi: () -> Unit,
     val onOpenBluetooth: () -> Unit,
     val onToggleDnd: () -> Unit,
@@ -198,7 +208,7 @@ private fun QuickToggleGridItem(
     callbacks: QuickConsoleDrawerCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    val tailscaleAccent = Color(0xFF34D399)
+    val tailscaleAccent = LocalOdinSemanticColors.current.statusCompleted
     when (toggleId) {
         QuickToggleId.WIFI ->
             QuickTileButton(
@@ -276,8 +286,10 @@ internal fun CollapsibleDisplayAudioCard(
     deviceState: DeviceQuickControlState,
     actions: DevicePaneActions,
     onLastFocused: () -> Unit,
+    capabilities: DeviceCapabilities = DeviceCapabilities(),
+    perfHudEnabled: Boolean = false,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(true) }
     var headerFocused by remember { mutableStateOf(false) }
     val summary = "${(deviceState.brightness * 100f).roundToInt()}% · ${(deviceState.volume * 100f).roundToInt()}%"
     Surface(
@@ -343,8 +355,52 @@ internal fun CollapsibleDisplayAudioCard(
                         onRowFocused = onLastFocused,
                         onStep = actions.onStepVolume,
                     )
+                    QuickDisplayUtilityPills(
+                        capabilities = capabilities,
+                        perfHudEnabled = perfHudEnabled,
+                        actions = actions,
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickDisplayUtilityPills(
+    capabilities: DeviceCapabilities,
+    perfHudEnabled: Boolean,
+    actions: DevicePaneActions,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        ConsoleGlassPill(
+            selected = false,
+            onClick = actions.onOpenAudioOutput,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text("Audio Out", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (capabilities.supportsRefreshRateSwitch) {
+            ConsoleGlassPill(
+                selected = false,
+                onClick = actions.onCycleRefreshRate,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                Text("${capabilities.activeRefreshRateHz} Hz", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
+        ConsoleGlassPill(
+            selected = perfHudEnabled,
+            onClick = actions.onTogglePerfHud,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text("Perf HUD", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -359,35 +415,64 @@ private fun SteppedSliderRow(
     onRowFocused: (() -> Unit)?,
     onStep: (Float) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (badgeText != null && onBadgeClick != null) {
-                Surface(
-                    onClick = onBadgeClick,
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.onFocusChanged { if (it.isFocused) onRowFocused?.invoke() },
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+    var rowFocused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = { onStep((value + 0.1f).coerceIn(0f, 1f)) },
+        shape = RoundedCornerShape(10.dp),
+        color = if (rowFocused) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+        border = if (rowFocused) BorderStroke(2.dp, consoleFocusGradientBrush()) else null,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    rowFocused = it.isFocused
+                    if (it.isFocused) onRowFocused?.invoke()
+                }.onPreviewKeyEvent { ev ->
+                    val native = ev.nativeKeyEvent
+                    if (native.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                    when (native.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                            onStep((value - 0.1f).coerceIn(0f, 1f))
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            onStep((value + 0.1f).coerceIn(0f, 1f))
+                            true
+                        }
+                        else -> false
+                    }
+                },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (badgeText != null && onBadgeClick != null) {
+                    Surface(
+                        onClick = onBadgeClick,
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.onFocusChanged { if (it.isFocused) onRowFocused?.invoke() },
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
                 }
+                Text(
+                    text = "${(value * 100f).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                text = "${(value * 100f).roundToInt()}%",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SliderStepButton("−", onRowFocused) { onStep((value - 0.1f).coerceIn(0f, 1f)) }
-            LinearProgressIndicator(progress = { value.coerceIn(0f, 1f) }, modifier = Modifier.weight(1f).height(8.dp))
-            SliderStepButton("+", onRowFocused) { onStep((value + 0.1f).coerceIn(0f, 1f)) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SliderStepButton("−", onRowFocused) { onStep((value - 0.1f).coerceIn(0f, 1f)) }
+                LinearProgressIndicator(progress = { value.coerceIn(0f, 1f) }, modifier = Modifier.weight(1f).height(8.dp))
+                SliderStepButton("+", onRowFocused) { onStep((value + 0.1f).coerceIn(0f, 1f)) }
+            }
         }
     }
 }

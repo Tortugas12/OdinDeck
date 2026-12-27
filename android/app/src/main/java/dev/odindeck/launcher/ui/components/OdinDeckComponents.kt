@@ -673,7 +673,8 @@ private fun SystemIconTileArt(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
                 if (platform.sourceType == SourceType.PLAYNITE_PC) {
-                    val statusColor = if (platform.isPcHostOnline) Color(0xFF34D399) else Color(0xFFF59E0B)
+                    val semantics = dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current
+                    val statusColor = if (platform.isPcHostOnline) semantics.statusOnline else semantics.statusBacklog
                     Box(
                         modifier =
                             Modifier

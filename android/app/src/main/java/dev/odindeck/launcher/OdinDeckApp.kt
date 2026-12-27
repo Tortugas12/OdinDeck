@@ -53,6 +53,8 @@ class OdinDeckApp :
 
     override fun onCreate() {
         super.onCreate()
+        dev.odindeck.launcher.core.diagnostics.CrashLogManager
+            .installUncaughtExceptionHandler(this)
         createNotificationChannels()
     }
 

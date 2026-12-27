@@ -66,7 +66,14 @@ internal fun ShellOverlays(
     onDismissDrawers: () -> Unit,
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
+    val perfHudTelemetry = rememberLiveQuickTelemetry(prefs.showPerformanceHud)
     Box(modifier = Modifier.fillMaxSize()) {
+        if (prefs.showPerformanceHud && perfHudTelemetry != null) {
+            dev.odindeck.launcher.ui.components.PerformanceHudPill(
+                snapshot = perfHudTelemetry,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 16.dp),
+            )
+        }
         state.activeConflict?.let { conflict ->
             SaveConflictDialog(
                 conflict = conflict,
@@ -480,6 +487,8 @@ private fun BoxScope.HostQuickDrawerOverlay(
         activeDownloadCount = state.activeDownloadCount,
         freeStorageBytes = state.freeStorageBytes,
         allowRootHardware = prefs.allowRootSaves,
+        allowShizuku = prefs.allowShizukuSaves,
+        perfHudEnabled = prefs.showPerformanceHud,
         telemetry = liveTelemetry,
         showMediaStrip = prefs.showQuickConsoleMediaStrip,
         mediaSnapshot =
@@ -518,6 +527,9 @@ private fun BoxScope.HostQuickDrawerOverlay(
                 },
                 onOpenSettings = { onUpdateModal(HostNavCoordinator.openDrawer(state.modalState, ActiveDrawer.SETTINGS)) },
                 onOpenDeviceSettings = deps.onOpenDeviceSettings,
+                onTogglePerformanceHud = {
+                    deps.settingsViewModel.updatePreferences { it.copy(showPerformanceHud = !it.showPerformanceHud) }
+                },
                 onStatusBanner = { msg -> deps.launcherViewModel.postBanner(msg, isError = true) },
                 onDismiss = { onUpdateModal(state.modalState.clearDrawers()) },
             ),

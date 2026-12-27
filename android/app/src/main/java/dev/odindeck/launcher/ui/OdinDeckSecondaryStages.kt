@@ -829,13 +829,24 @@ internal fun OnboardingStage(
             rommState.baseUrl.isNotBlank() || pcState.hostIp.isNotBlank() -> "Server configured"
             else -> ""
         }
+    val themes by deps.settingsViewModel.availableThemes.collectAsStateWithLifecycle()
+    val jellyfinConnected =
+        deps.jellyfinViewModel
+            ?.connectionState
+            ?.collectAsStateWithLifecycle()
+            ?.value
+            ?.isConnected == true
     val checklist =
         OnboardingChecklistStatus(
             isDefaultHome = isDefaultHome,
             hasRomFolder = !prefs.baseRomTreeUri.isNullOrBlank(),
             selectedRomFolder = prefs.baseRomDisplayName,
+            hasBiosFolder = !prefs.baseBiosTreeUri.isNullOrBlank(),
+            selectedBiosFolder = prefs.baseBiosDisplayName,
             isServerPaired = isServerPaired,
             serverSummary = serverSummary,
+            isJellyfinPaired = jellyfinConnected,
+            isPcPaired = pcState.playniteConnected || pcState.hostIp.isNotBlank(),
             isScanningLocalRoms = isSyncing,
             localGamesCount = homeStats.installedCount,
         )
@@ -843,12 +854,22 @@ internal fun OnboardingStage(
     OnboardingWizard(
         detectedEmulatorCount = emulators.count { it.isInstalled },
         checklist = checklist,
+        prefs = prefs,
+        availableThemes = themes,
+        onSelectTheme = deps.settingsViewModel::selectTheme,
+        onUpdatePrefs = deps.settingsViewModel::updatePreferences,
         onRequestHomeRole = deps.onRequestHomeRole,
         onPickRomFolder = deps.onPickRomFolder,
+        onPickBiosFolder = deps.onPickBiosFolder,
         onOpenSettings = {
             deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
             val finished = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs)
             onUpdateNav(ConsoleNavReducer.openSettings(finished, ConsoleNavState.SECTION_ROMM))
+        },
+        onOpenSettingsSection = { section ->
+            deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
+            val finished = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs)
+            onUpdateNav(ConsoleNavReducer.openSettings(finished, section))
         },
         onScanLocalRoms = { deps.launcherViewModel.syncAllLibraries(localOnly = true) },
         onFinish = {

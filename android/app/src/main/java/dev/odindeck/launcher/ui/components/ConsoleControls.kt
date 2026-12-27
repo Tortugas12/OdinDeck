@@ -348,13 +348,26 @@ fun ConsoleTextField(
     val containerInteraction = remember { MutableInteractionSource() }
     val containerFocused by containerInteraction.collectIsFocusedAsState()
     val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
+    val sbsStereoActive = dev.odindeck.launcher.ui.companion.LocalSbsStereoActive.current
+    var preferGamepadOsk by remember(fieldKey) { mutableStateOf(false) }
     var wasEditing by remember { mutableStateOf(false) }
     var overlayMounted by remember { mutableStateOf(!isEditing) }
     var textFieldCanFocus by remember { mutableStateOf(isEditing) }
     var pendingExitFocusDirection by remember { mutableStateOf<FocusDirection?>(null) }
 
+    LaunchedEffect(isEditing) {
+        if (isEditing) {
+            val isTouch = inputModeManager.inputMode == androidx.compose.ui.input.InputMode.Touch
+            preferGamepadOsk = shouldAutoOpenGamepadOsk(sbsStereoActive = sbsStereoActive, isTouchMode = isTouch)
+        } else {
+            preferGamepadOsk = false
+        }
+    }
+
+    val useSystemIme = isEditing && !preferGamepadOsk
     ConsoleTextFieldFocusEffect(
-        isEditing = isEditing,
+        isEditing = useSystemIme,
         wasEditing = wasEditing,
         pendingExitFocusDirection = pendingExitFocusDirection,
         textFieldRequester = textFieldRequester,
@@ -367,9 +380,80 @@ fun ConsoleTextField(
         },
     )
 
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConsoleTextFieldInputBox(
+            fieldKey = fieldKey,
+            value = value,
+            onValueChange = onValueChange,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            singleLine = singleLine,
+            imeAction = imeAction,
+            onImeAction = onImeAction,
+            isEditing = isEditing,
+            useSystemIme = useSystemIme,
+            preferGamepadOsk = preferGamepadOsk,
+            overlayMounted = overlayMounted,
+            textFieldCanFocus = textFieldCanFocus,
+            containerFocused = containerFocused,
+            containerInteraction = containerInteraction,
+            containerRequester = containerRequester,
+            textFieldRequester = textFieldRequester,
+            onRequestEdit = onRequestEdit,
+            onPendingExitDirection = { pendingExitFocusDirection = it },
+        )
+        if (isEditing && preferGamepadOsk) {
+            ConsoleVirtualKeyboardDialog(
+                initialValue = value,
+                label = label,
+                allowSystemImeSwitch = !sbsStereoActive,
+                onValueChange = onValueChange,
+                onSubmit = {
+                    preferGamepadOsk = false
+                    onImeAction?.invoke() ?: onRequestEdit(null)
+                },
+                onSwitchToSystemIme = { preferGamepadOsk = false },
+                onDismiss = {
+                    preferGamepadOsk = false
+                    onRequestEdit(null)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun ConsoleTextFieldInputBox(
+    fieldKey: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String?,
+    placeholder: String?,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    singleLine: Boolean,
+    imeAction: ImeAction,
+    onImeAction: (() -> Unit)?,
+    isEditing: Boolean,
+    useSystemIme: Boolean,
+    preferGamepadOsk: Boolean,
+    overlayMounted: Boolean,
+    textFieldCanFocus: Boolean,
+    containerFocused: Boolean,
+    containerInteraction: MutableInteractionSource,
+    containerRequester: FocusRequester,
+    textFieldRequester: FocusRequester,
+    onRequestEdit: (String?) -> Unit,
+    onPendingExitDirection: (FocusDirection) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
     Box(
         modifier =
-            modifier
+            Modifier
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(RowCornerRadius))
                 .consoleFocusRing(
                     isFocused = containerFocused || isEditing,
@@ -382,11 +466,13 @@ fun ConsoleTextField(
             value = value,
             onValueChange = onValueChange,
             label = label?.let { { Text(it) } },
-            placeholder = placeholder?.let { { Text(it) } },
+            placeholder =
+                placeholder?.let { { Text(it) } }
+                    ?: if (containerFocused && !isEditing) ({ Text("Press A to type") }) else null,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             singleLine = singleLine,
-            readOnly = !isEditing,
+            readOnly = !useSystemIme,
             shape = RoundedCornerShape(RowCornerRadius),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             keyboardActions =
@@ -403,14 +489,14 @@ fun ConsoleTextField(
                         handleConsoleTextFieldPreviewKey(
                             native = keyEvent.nativeKeyEvent,
                             singleLine = singleLine,
-                            isEditing = isEditing,
+                            isEditing = useSystemIme,
                             focusManager = focusManager,
                             onRequestEdit = onRequestEdit,
-                            onPendingExitDirection = { pendingExitFocusDirection = it },
+                            onPendingExitDirection = onPendingExitDirection,
                         )
                     },
         )
-        if (overlayMounted) {
+        if (overlayMounted && !preferGamepadOsk) {
             ConsoleTextFieldOverlay(
                 fieldKey = fieldKey,
                 value = value,
