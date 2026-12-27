@@ -290,6 +290,21 @@ private fun LazyListScope.seerrRequestedMediaItems(
             onCancel = { callbacks.onCancelRequest(item.requestId, item.title) },
         )
     }
+    if (state.requestsHasMore) {
+        item(key = "seerr_requests_load_more") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                ConsoleTonalButton(
+                    onClick = { callbacks.onLoadMoreRequests(state.requestsPage + 1) },
+                    enabled = !state.isRequestsLoading,
+                ) {
+                    Text("Load More Requests (Page ${state.requestsPage + 1})")
+                }
+            }
+        }
+    }
 }
 
 @Composable

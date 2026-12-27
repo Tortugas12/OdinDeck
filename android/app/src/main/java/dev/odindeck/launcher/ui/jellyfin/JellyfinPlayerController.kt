@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.ui.jellyfin
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Immutable
 import androidx.media3.common.AudioAttributes
@@ -8,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -16,6 +18,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
 import dev.odindeck.launcher.data.jellyfin.JellyfinAuthHeaderBuilder
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
@@ -45,9 +48,12 @@ data class PlayerTrackItem(
 data class JellyfinPlayerUiState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = true,
+    val isEnded: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isHlsFallbackActive: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val aspectMode: PlayerAspectMode = PlayerAspectMode.FIT,
     val audioTracks: List<PlayerTrackItem> = emptyList(),
     val subtitleTracks: List<PlayerTrackItem> = emptyList(),
     val subtitlesDisabled: Boolean = false,
@@ -61,6 +67,8 @@ data class JellyfinPlayerHudCallbacks(
     val onStartOver: () -> Unit = {},
     val onPrevEpisode: () -> Unit,
     val onNextEpisode: () -> Unit,
+    val onCycleSpeed: () -> Unit = {},
+    val onCycleAspectMode: () -> Unit = {},
     val onOpenTrackPicker: () -> Unit,
     val onOpenExternalPlayer: () -> Unit,
     val onRetry: () -> Unit,
@@ -210,6 +218,14 @@ class JellyfinPlayerController(
                 true,
             ).build()
 
+    private val mediaSession: MediaSession? =
+        runCatching {
+            MediaSession
+                .Builder(context, exoPlayer)
+                .setId("odindeck_jf_${initialPlan.itemId}_${SystemClock.elapsedRealtime()}")
+                .build()
+        }.getOrNull()
+
     private val listener =
         object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -225,6 +241,7 @@ class JellyfinPlayerController(
                 _uiState.update {
                     it.copy(
                         isBuffering = playbackState == Player.STATE_BUFFERING,
+                        isEnded = playbackState == Player.STATE_ENDED,
                         durationMs = duration,
                     )
                 }
@@ -274,8 +291,20 @@ class JellyfinPlayerController(
         if (isReleased) return
         exoPlayer.seekTo(0L)
         exoPlayer.play()
-        _uiState.update { it.copy(positionMs = 0L, isPlaying = true) }
+        _uiState.update { it.copy(positionMs = 0L, isPlaying = true, isEnded = false) }
         if (!stoppedReported) onReportProgress(activePlan, 0L, false)
+    }
+
+    fun cyclePlaybackSpeed() {
+        if (isReleased) return
+        val nextSpeed = JellyfinCinemaLogic.nextPlaybackSpeed(_uiState.value.playbackSpeed)
+        exoPlayer.playbackParameters = PlaybackParameters(nextSpeed)
+        _uiState.update { it.copy(playbackSpeed = nextSpeed) }
+    }
+
+    fun cycleAspectMode() {
+        if (isReleased) return
+        _uiState.update { it.copy(aspectMode = it.aspectMode.next()) }
     }
 
     fun selectAudioTrack(track: PlayerTrackItem) {
@@ -321,6 +350,7 @@ class JellyfinPlayerController(
             onReportStopped(activePlan, finalPos)
         }
         exoPlayer.removeListener(listener)
+        runCatching { mediaSession?.release() }
         exoPlayer.stop()
         exoPlayer.release()
     }

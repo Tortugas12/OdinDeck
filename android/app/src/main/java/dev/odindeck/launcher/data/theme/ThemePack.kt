@@ -129,6 +129,9 @@ data class LauncherPreferences(
     val jellyfinMoviesFolderUri: String? = null,
     val jellyfinTvFolderUri: String? = null,
     val jellyfinDownloadWifiOnly: Boolean = true,
+    val jellyfinOfflineStorageCapGb: Int = 0,
+    val jellyfinAutoDeleteWatchedEpisodes: Boolean = false,
+    val romDownloadWifiOnly: Boolean = false,
     val mediaSkipIntervalsByPackage: Map<String, Int> = emptyMap(),
     val edgeSwipeGesturesEnabled: Boolean = true,
     val showPerformanceHud: Boolean = false,
@@ -516,6 +519,9 @@ class ThemePackRepository {
     private val keyJellyfinMoviesFolderUri = stringPreferencesKey("jellyfin_movies_folder_uri")
     private val keyJellyfinTvFolderUri = stringPreferencesKey("jellyfin_tv_folder_uri")
     private val keyJellyfinDownloadWifiOnly = booleanPreferencesKey("jellyfin_download_wifi_only")
+    private val keyJellyfinOfflineStorageCapGb = intPreferencesKey("jellyfin_offline_storage_cap_gb")
+    private val keyJellyfinAutoDeleteWatchedEpisodes = booleanPreferencesKey("jellyfin_auto_delete_watched_episodes")
+    private val keyRomDownloadWifiOnly = booleanPreferencesKey("rom_download_wifi_only")
     private val keyRedumpPluginMigrated = booleanPreferencesKey("plugins_v3_redump_migrated")
 
     val builtinDark: ThemePack = BUILTIN_DARK
@@ -753,6 +759,9 @@ class ThemePackRepository {
             p.remove(keyJellyfinTvFolderUri)
         }
         p[keyJellyfinDownloadWifiOnly] = updated.jellyfinDownloadWifiOnly
+        p[keyJellyfinOfflineStorageCapGb] = updated.jellyfinOfflineStorageCapGb.coerceAtLeast(0)
+        p[keyJellyfinAutoDeleteWatchedEpisodes] = updated.jellyfinAutoDeleteWatchedEpisodes
+        p[keyRomDownloadWifiOnly] = updated.romDownloadWifiOnly
         val encodedSkipIntervals = encodeSkipIntervals(updated.mediaSkipIntervalsByPackage)
         if (encodedSkipIntervals.isNotEmpty()) {
             p[KEY_MEDIA_SKIP_INTERVALS] = encodedSkipIntervals
@@ -876,6 +885,9 @@ class ThemePackRepository {
             jellyfinMoviesFolderUri = p[keyJellyfinMoviesFolderUri],
             jellyfinTvFolderUri = p[keyJellyfinTvFolderUri],
             jellyfinDownloadWifiOnly = p.orDefault(keyJellyfinDownloadWifiOnly, true),
+            jellyfinOfflineStorageCapGb = (p[keyJellyfinOfflineStorageCapGb] ?: 0).coerceAtLeast(0),
+            jellyfinAutoDeleteWatchedEpisodes = p.orDefault(keyJellyfinAutoDeleteWatchedEpisodes, false),
+            romDownloadWifiOnly = p.orDefault(keyRomDownloadWifiOnly, false),
             mediaSkipIntervalsByPackage = decodeSkipIntervals(p[KEY_MEDIA_SKIP_INTERVALS]),
             edgeSwipeGesturesEnabled = p.orDefault(KEY_EDGE_SWIPE_GESTURES, true),
         ).withOemPhase2Preferences(p)

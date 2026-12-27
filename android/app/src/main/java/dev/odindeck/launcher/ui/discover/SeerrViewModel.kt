@@ -165,19 +165,26 @@ class SeerrViewModel(
         refreshRequests(filter = filter)
     }
 
-    fun refreshBrowseShelves(force: Boolean = false) {
+    fun refreshBrowseShelves(
+        force: Boolean = false,
+        page: Int = 1,
+    ) {
         viewModelScope.launch(ioDispatcher) {
             val cur = _uiState.value
+            val targetPage = page.coerceAtLeast(1)
+            val isAppend = targetPage > 1
             if (!cur.isConfigured) return@launch
-            if (!force && (cur.hasBrowseShelves || cur.isBrowseLoading)) return@launch
+            val skipInitial = !force && !isAppend && (cur.hasBrowseShelves || cur.isBrowseLoading)
+            val skipAppend = isAppend && (cur.isBrowseLoading || !cur.browseHasMore)
+            if (skipInitial || skipAppend) return@launch
             _uiState.update { it.copy(isBrowseLoading = true, browseError = null) }
             val results =
                 coroutineScope {
-                    val trendingDef = async { repository.getTrending() }
-                    val moviesDef = async { repository.getPopularMovies() }
-                    val tvDef = async { repository.getPopularTv() }
-                    val upMoviesDef = async { repository.getUpcomingMovies() }
-                    val upTvDef = async { repository.getUpcomingTv() }
+                    val trendingDef = async { repository.getTrending(page = targetPage) }
+                    val moviesDef = async { repository.getPopularMovies(page = targetPage) }
+                    val tvDef = async { repository.getPopularTv(page = targetPage) }
+                    val upMoviesDef = async { repository.getUpcomingMovies(page = targetPage) }
+                    val upTvDef = async { repository.getUpcomingTv(page = targetPage) }
                     SeerrShelfFetchBundle(
                         trending = trendingDef.await(),
                         popularMovies = moviesDef.await(),
@@ -186,7 +193,7 @@ class SeerrViewModel(
                         upcomingTv = upTvDef.await(),
                     )
                 }
-            _uiState.update { current -> reduceSeerrShelfBundle(current, results) }
+            _uiState.update { current -> reduceSeerrShelfBundle(current, results, page = targetPage, append = isAppend) }
         }
     }
 
@@ -283,18 +290,34 @@ class SeerrViewModel(
             }
     }
 
-    fun refreshRequests(filter: SeerrRequestFilter = _uiState.value.requestFilter) {
+    fun refreshRequests(
+        filter: SeerrRequestFilter = _uiState.value.requestFilter,
+        page: Int = 1,
+    ) {
         viewModelScope.launch(ioDispatcher) {
-            if (!_uiState.value.isConfigured) return@launch
+            val cur = _uiState.value
+            if (!cur.isConfigured) return@launch
+            val targetPage = page.coerceAtLeast(1)
+            val isAppend = targetPage > 1
+            if (isAppend && (cur.isRequestsLoading || !cur.requestsHasMore)) return@launch
+            val skip = (targetPage - 1) * REQUESTS_PAGE_SIZE
             _uiState.update { it.copy(isRequestsLoading = true, requestsError = null) }
-            when (val res = repository.getRequestsEnriched(filter = filter.apiValue, take = REQUESTS_PAGE_SIZE)) {
+            when (val res = repository.getRequestsEnriched(filter = filter.apiValue, take = REQUESTS_PAGE_SIZE, skip = skip)) {
                 is SeerrRepository.SeerrResult.Success -> {
                     val items = res.data.mapNotNull { it.toRequestItemUi() }
                     _uiState.update {
+                        val merged =
+                            if (isAppend) {
+                                (it.requests + items).distinctBy { req -> req.requestId }
+                            } else {
+                                items
+                            }
                         it.copy(
                             isConnected = true,
                             isUnauthorized = false,
-                            requests = items,
+                            requests = merged,
+                            requestsPage = targetPage,
+                            requestsHasMore = res.data.size >= REQUESTS_PAGE_SIZE,
                             isRequestsLoading = false,
                             requestsError = null,
                         )
@@ -390,11 +413,13 @@ class SeerrViewModel(
     fun requestMovie(
         tmdbId: Int,
         title: String,
+        is4k: Boolean = false,
     ) {
+        val qualitySuffix = if (is4k) " (4K)" else ""
         runMutation(
-            actionKey = "request_movie:$tmdbId",
-            successMessage = "Requested \"$title\" in Seerr.",
-            action = { repository.createMovieRequest(tmdbId) },
+            actionKey = "request_movie:$tmdbId:$is4k",
+            successMessage = "Requested \"$title\"$qualitySuffix in Seerr.",
+            action = { repository.createMovieRequest(tmdbId, is4k = is4k) },
             onSuccessRefresh = { refreshAfterMutation(SeerrMediaType.MOVIE, tmdbId) },
         )
     }
@@ -403,12 +428,14 @@ class SeerrViewModel(
         tmdbId: Int,
         title: String,
         seasons: List<Int>,
+        is4k: Boolean = false,
     ) {
         if (seasons.isEmpty()) return
+        val qualitySuffix = if (is4k) " (4K)" else ""
         runMutation(
-            actionKey = "request_tv:$tmdbId",
-            successMessage = "Requested ${seasons.size} season(s) of \"$title\" in Seerr.",
-            action = { repository.createTvRequest(tmdbId, seasons.sorted()) },
+            actionKey = "request_tv:$tmdbId:$is4k",
+            successMessage = "Requested ${seasons.size} season(s) of \"$title\"$qualitySuffix in Seerr.",
+            action = { repository.createTvRequest(tmdbId, seasons.sorted(), is4k = is4k) },
             onSuccessRefresh = { refreshAfterMutation(SeerrMediaType.TV, tmdbId) },
         )
     }
@@ -613,6 +640,8 @@ private fun reduceSeerrAuthCheckResult(
 private fun reduceSeerrShelfBundle(
     current: SeerrUiState,
     bundle: SeerrShelfFetchBundle,
+    page: Int = 1,
+    append: Boolean = false,
 ): SeerrUiState {
     val all = listOf(bundle.trending, bundle.popularMovies, bundle.popularTv, bundle.upcomingMovies, bundle.upcomingTv)
     val firstFailure = all.firstOrNull { it !is SeerrRepository.SeerrResult.Success }
@@ -624,14 +653,20 @@ private fun reduceSeerrShelfBundle(
             browseError = formatSeerrFailure(firstFailure),
         )
     }
+    val hasMore =
+        all
+            .filterIsInstance<SeerrRepository.SeerrResult.Success<SeerrPagedResponseDto<SeerrMediaResultDto>>>()
+            .any { page < it.data.totalPages }
     return current.copy(
         isConnected = true,
         isUnauthorized = false,
-        trending = extractSeerrCards(bundle.trending, null, current.trending),
-        popularMovies = extractSeerrCards(bundle.popularMovies, SeerrMediaType.MOVIE, current.popularMovies),
-        popularTv = extractSeerrCards(bundle.popularTv, SeerrMediaType.TV, current.popularTv),
-        upcomingMovies = extractSeerrCards(bundle.upcomingMovies, SeerrMediaType.MOVIE, current.upcomingMovies),
-        upcomingTv = extractSeerrCards(bundle.upcomingTv, SeerrMediaType.TV, current.upcomingTv),
+        trending = extractSeerrCards(bundle.trending, null, current.trending, append),
+        popularMovies = extractSeerrCards(bundle.popularMovies, SeerrMediaType.MOVIE, current.popularMovies, append),
+        popularTv = extractSeerrCards(bundle.popularTv, SeerrMediaType.TV, current.popularTv, append),
+        upcomingMovies = extractSeerrCards(bundle.upcomingMovies, SeerrMediaType.MOVIE, current.upcomingMovies, append),
+        upcomingTv = extractSeerrCards(bundle.upcomingTv, SeerrMediaType.TV, current.upcomingTv, append),
+        browsePage = page,
+        browseHasMore = hasMore,
         isBrowseLoading = false,
         browseError = null,
     )
@@ -653,11 +688,12 @@ private fun extractSeerrCards(
     result: SeerrMediaPageResult,
     fallbackType: SeerrMediaType?,
     existing: List<SeerrMediaCardUi>,
+    append: Boolean = false,
 ): List<SeerrMediaCardUi> =
     if (result is SeerrRepository.SeerrResult.Success) {
-        result.data.results
-            .mapNotNull { it.toCardUi(fallbackType) }
-            .distinctBy { it.stableKey }
+        val fetched = result.data.results.mapNotNull { it.toCardUi(fallbackType) }
+        val combined = if (append) existing + fetched else fetched
+        combined.distinctBy { it.stableKey }
     } else {
         existing
     }

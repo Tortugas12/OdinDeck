@@ -302,9 +302,11 @@ private fun rememberDiscoverSeerrCallbacks(
         SeerrHubCallbacks(
             onRefreshSession = { seerrVm?.refreshSession() },
             onRefreshBrowse = { force -> seerrVm?.refreshBrowseShelves(force) },
+            onLoadMoreBrowse = { nextPage -> seerrVm?.refreshBrowseShelves(force = true, page = nextPage) },
             onSetViewMode = { seerrVm?.setViewMode(it) },
             onSetRequestFilter = { seerrVm?.setRequestFilter(it) },
             onRefreshRequests = { seerrVm?.refreshRequests() },
+            onLoadMoreRequests = { nextPage -> seerrVm?.refreshRequests(page = nextPage) },
             onUpdateSearch = { q, type -> seerrVm?.updateSearch(q, type) },
             onSetSearchTypeFilter = { seerrVm?.setSearchTypeFilter(it) },
             onSetSearchPage = { seerrVm?.setSearchPage(it) },
@@ -363,8 +365,8 @@ internal fun DiscoverSeerrDetailOverlay(
         dismissDialogEpoch = dismissDialogEpoch,
         actions =
             SeerrDetailActions(
-                onRequestMovie = { id, title -> seerrVm?.requestMovie(id, title) },
-                onRequestTvSeasons = { id, title, seasons -> seerrVm?.requestTvSeasons(id, title, seasons) },
+                onRequestMovie = { id, title, is4k -> seerrVm?.requestMovie(id, title, is4k) },
+                onRequestTvSeasons = { id, title, seasons, is4k -> seerrVm?.requestTvSeasons(id, title, seasons, is4k) },
                 onCancelRequest = { id, title -> seerrVm?.cancelRequest(id, title) },
                 onApproveRequest = { id, title -> seerrVm?.approveRequest(id, title) },
                 onDeclineRequest = { id, title -> seerrVm?.declineRequest(id, title) },

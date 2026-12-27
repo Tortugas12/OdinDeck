@@ -127,6 +127,23 @@ class JellyfinRepository
                 mapper = { session, response -> buildPlaybackPlan(session, itemId, response, resumePositionMs) },
             )
 
+        suspend fun getMediaSegments(itemId: String): JellyfinResult<List<JellyfinMediaSegment>> =
+            executeCall(
+                call = { _, api -> api.getMediaSegments(itemId) },
+                mapper = { _, response ->
+                    response.items
+                        .map { dto ->
+                            JellyfinMediaSegment(
+                                id = dto.id.ifBlank { "${dto.type}:${dto.startTicks}" },
+                                type = JellyfinMediaSegmentType.fromApiType(dto.type),
+                                startMs = JellyfinAuthHeaderBuilder.ticksToMs(dto.startTicks),
+                                endMs = JellyfinAuthHeaderBuilder.ticksToMs(dto.endTicks),
+                            )
+                        }.filter { it.endMs > it.startMs }
+                        .sortedBy { it.startMs }
+                },
+            )
+
         suspend fun reportPlaybackStart(
             plan: JellyfinPlaybackPlan,
             positionMs: Long,
@@ -342,14 +359,6 @@ class JellyfinRepository
                     )
                 }
 
-        private fun subtitleExtForCodec(codec: String?): String =
-            when (codec?.trim()?.lowercase()) {
-                "vtt", "webvtt" -> "vtt"
-                "ass", "ssa" -> "ass"
-                "ttml" -> "ttml"
-                else -> "srt"
-            }
-
         companion object {
             private const val MAX_CATALOG_PAGES = 20
         }
@@ -395,4 +404,12 @@ class JellyfinRepository
                         ?.toIntOrNull(),
             )
         }
+    }
+
+private fun subtitleExtForCodec(codec: String?): String =
+    when (codec?.trim()?.lowercase()) {
+        "vtt", "webvtt" -> "vtt"
+        "ass", "ssa" -> "ass"
+        "ttml" -> "ttml"
+        else -> "srt"
     }

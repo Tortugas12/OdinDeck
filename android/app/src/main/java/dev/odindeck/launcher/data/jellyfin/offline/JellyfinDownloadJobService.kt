@@ -559,6 +559,20 @@ class JellyfinDownloadQueueManager
         suspend fun onDownloadFinished(downloadId: String) {
             backoffPendingIds.remove(downloadId)
             scheduledOrRunningIds.remove(downloadId)
+            val prefs = runCatchingCancellable { themeRepository.observePreferences().first() }.getOrNull()
+            if (prefs != null && (prefs.jellyfinOfflineStorageCapGb > 0 || prefs.jellyfinAutoDeleteWatchedEpisodes)) {
+                store.enforceOfflineQuota(
+                    storageCapBytes = storageCapGbToBytes(prefs.jellyfinOfflineStorageCapGb),
+                    autoDeleteWatchedEpisodes = prefs.jellyfinAutoDeleteWatchedEpisodes,
+                ) { pruned ->
+                    if (!pruned.documentUri.isNullOrBlank()) {
+                        runCatchingCancellable { safHelper.deleteDocument(pruned.documentUri) }
+                    }
+                    if (pruned.partFilePath.isNotBlank()) {
+                        runCatchingCancellable { File(pruned.partFilePath).delete() }
+                    }
+                }
+            }
             pumpQueue()
         }
 

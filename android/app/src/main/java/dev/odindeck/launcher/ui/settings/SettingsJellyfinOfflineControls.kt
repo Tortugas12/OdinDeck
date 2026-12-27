@@ -3,24 +3,42 @@ package dev.odindeck.launcher.ui.settings
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.runCatchingCancellable
+import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineManifest
+import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineStore
+import dev.odindeck.launcher.data.jellyfin.offline.OFFLINE_STORAGE_CAP_GB_OPTIONS
+import dev.odindeck.launcher.data.jellyfin.offline.OfflineMediaStorageGroup
+import dev.odindeck.launcher.data.jellyfin.offline.computeOfflineStorageBreakdown
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
+import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.Locale
 
 /**
  * Isolated offline-storage settings helper for SettingsCategory.JELLYFIN so SettingsViewModel
@@ -37,6 +55,25 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
         ) { checked ->
             actions.onUpdatePrefs { it.copy(jellyfinDownloadWifiOnly = checked) }
         }
+    }
+    item(key = "jellyfin_auto_delete_watched") {
+        ConsoleToggleRow(
+            label = "Auto-Delete Watched Offline Episodes",
+            checked = prefs.jellyfinAutoDeleteWatchedEpisodes,
+        ) { checked ->
+            actions.onUpdatePrefs { it.copy(jellyfinAutoDeleteWatchedEpisodes = checked) }
+        }
+    }
+    item(key = "jellyfin_offline_storage_cap") {
+        JellyfinOfflineStorageCapRow(
+            selectedCapGb = prefs.jellyfinOfflineStorageCapGb,
+            onSelectCapGb = { cap ->
+                actions.onUpdatePrefs { it.copy(jellyfinOfflineStorageCapGb = cap) }
+            },
+        )
+    }
+    item(key = "jellyfin_offline_breakdown") {
+        JellyfinOfflineStorageBreakdownCard(capGb = prefs.jellyfinOfflineStorageCapGb)
     }
     item(key = "jellyfin_movies_folder") {
         JellyfinSafFolderPickerRow(
@@ -119,3 +156,112 @@ private fun JellyfinSafFolderPickerRow(
 }
 
 private fun formatSafDisplayName(uri: String): String = uri.substringAfterLast("%3A").substringAfterLast(':').ifBlank { uri }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JellyfinOfflineStorageCapRow(
+    selectedCapGb: Int,
+    onSelectCapGb: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Offline Media Storage Cap",
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = "Automatically prunes oldest offline downloads when total storage exceeds this cap.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OFFLINE_STORAGE_CAP_GB_OPTIONS.forEach { capGb ->
+                val label = if (capGb == 0) "Unlimited" else "$capGb GB"
+                if (selectedCapGb == capGb) {
+                    ConsoleButton(onClick = { onSelectCapGb(capGb) }) { Text(label) }
+                } else {
+                    ConsoleOutlinedButton(onClick = { onSelectCapGb(capGb) }) { Text(label) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JellyfinOfflineStorageBreakdownCard(capGb: Int) {
+    val context = LocalContext.current
+    val groups: List<OfflineMediaStorageGroup> =
+        remember(context) {
+            runCatchingCancellable {
+                val indexFile =
+                    File(
+                        File(context.filesDir, JellyfinOfflineStore.DEFAULT_DIR_NAME),
+                        JellyfinOfflineStore.INDEX_FILE_NAME,
+                    )
+                if (!indexFile.exists()) return@runCatchingCancellable emptyList()
+                val manifest = Json { ignoreUnknownKeys = true }.decodeFromString<JellyfinOfflineManifest>(indexFile.readText())
+                computeOfflineStorageBreakdown(manifest.downloads)
+            }.getOrDefault(emptyList())
+        }
+    val totalBytes = groups.sumOf { it.totalBytes }
+    val capLabel = if (capGb > 0) " / $capGb GB cap" else " (Unlimited)"
+    Surface(
+        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Offline Storage Usage: ${formatOfflineBytes(totalBytes)}$capLabel",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (groups.isEmpty()) {
+                Text(
+                    text = "No completed offline media downloads yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                groups.take(6).forEach { group ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val suffix = if (group.isTvSeries) " (${group.itemCount} ep)" else ""
+                        Text(
+                            text = "${group.label}$suffix",
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = formatOfflineBytes(group.totalBytes),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatOfflineBytes(bytes: Long): String {
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
+        bytes >= kb -> String.format(Locale.US, "%.0f KB", bytes / kb)
+        else -> "$bytes B"
+    }
+}

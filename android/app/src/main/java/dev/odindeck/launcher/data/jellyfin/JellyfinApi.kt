@@ -91,6 +91,11 @@ interface JellyfinApi {
         @Body request: JellyfinPlaybackInfoRequestDto = JellyfinPlaybackInfoRequestDto(),
     ): Response<JellyfinPlaybackInfoResponseDto>
 
+    @GET("MediaSegments/{itemId}")
+    suspend fun getMediaSegments(
+        @Path("itemId") itemId: String,
+    ): Response<JellyfinMediaSegmentsResponseDto>
+
     @POST("Sessions/Playing")
     suspend fun reportPlaybackStart(
         @Body body: JellyfinPlaybackStartDto,

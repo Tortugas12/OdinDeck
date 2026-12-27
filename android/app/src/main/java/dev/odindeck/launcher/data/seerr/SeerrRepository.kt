@@ -157,12 +157,16 @@ class SeerrRepository
             return SeerrResult.Success(enriched, pageResult.resolvedBaseUrl)
         }
 
-        suspend fun createMovieRequest(tmdbId: Int): SeerrResult<SeerrRequestDto> =
+        suspend fun createMovieRequest(
+            tmdbId: Int,
+            is4k: Boolean = false,
+        ): SeerrResult<SeerrRequestDto> =
             executeAuthorized {
                 it.createRequest(
                     SeerrCreateRequestBody(
                         mediaType = SeerrMediaType.MOVIE.apiValue,
                         mediaId = tmdbId,
+                        is4k = is4k,
                     ),
                 )
             }
@@ -170,6 +174,7 @@ class SeerrRepository
         suspend fun createTvRequest(
             tmdbId: Int,
             seasons: List<Int>,
+            is4k: Boolean = false,
         ): SeerrResult<SeerrRequestDto> =
             executeAuthorized {
                 it.createRequest(
@@ -177,6 +182,7 @@ class SeerrRepository
                         mediaType = SeerrMediaType.TV.apiValue,
                         mediaId = tmdbId,
                         seasons = seasons,
+                        is4k = is4k,
                     ),
                 )
             }

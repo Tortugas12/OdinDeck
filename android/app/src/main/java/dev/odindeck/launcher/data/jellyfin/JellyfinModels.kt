@@ -175,6 +175,54 @@ data class JellyfinPlaybackStopDto(
 )
 
 @Serializable
+data class JellyfinMediaSegmentDto(
+    @SerialName("Id") val id: String = "",
+    @SerialName("ItemId") val itemId: String = "",
+    @SerialName("Type") val type: String = "",
+    @SerialName("StartTicks") val startTicks: Long = 0L,
+    @SerialName("EndTicks") val endTicks: Long = 0L,
+)
+
+@Serializable
+data class JellyfinMediaSegmentsResponseDto(
+    @SerialName("Items") val items: List<JellyfinMediaSegmentDto> = emptyList(),
+)
+
+enum class JellyfinMediaSegmentType(
+    val skipButtonLabel: String,
+) {
+    INTRO("Skip Intro"),
+    OUTRO("Skip Credits"),
+    RECAP("Skip Recap"),
+    PREVIEW("Skip Preview"),
+    COMMERCIAL("Skip Ad"),
+    UNKNOWN("Skip"),
+    ;
+
+    val isSkippable: Boolean
+        get() = this == INTRO || this == OUTRO || this == RECAP || this == COMMERCIAL
+
+    companion object {
+        fun fromApiType(raw: String): JellyfinMediaSegmentType =
+            when (raw.trim().lowercase()) {
+                "intro" -> INTRO
+                "outro", "credits" -> OUTRO
+                "recap" -> RECAP
+                "preview" -> PREVIEW
+                "commercial" -> COMMERCIAL
+                else -> UNKNOWN
+            }
+    }
+}
+
+data class JellyfinMediaSegment(
+    val id: String,
+    val type: JellyfinMediaSegmentType,
+    val startMs: Long,
+    val endMs: Long,
+)
+
+@Serializable
 data class JellyfinExtraConfig(
     val userId: String = "",
     val serverName: String = "",

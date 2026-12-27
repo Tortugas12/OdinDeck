@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Pause
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -266,6 +268,16 @@ private fun PlayerBottomBar(
                     ConsoleTonalButton(onClick = callbacks.onNextEpisode) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = "Next Episode")
                     }
+                }
+                ConsoleOutlinedButton(onClick = callbacks.onCycleSpeed) {
+                    Icon(Icons.Rounded.Speed, contentDescription = "Playback speed", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(JellyfinCinemaLogic.formatPlaybackSpeed(uiState.playbackSpeed), maxLines = 1, softWrap = false)
+                }
+                ConsoleOutlinedButton(onClick = callbacks.onCycleAspectMode) {
+                    Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect ratio", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(uiState.aspectMode.label, maxLines = 1, softWrap = false)
                 }
                 ConsoleOutlinedButton(onClick = callbacks.onOpenTrackPicker, focusRequester = tracksFocus) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))

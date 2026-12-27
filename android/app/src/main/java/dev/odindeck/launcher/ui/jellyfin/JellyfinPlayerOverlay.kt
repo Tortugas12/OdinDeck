@@ -51,7 +51,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.PlayerView
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.data.jellyfin.JellyfinMediaSegment
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
+import dev.odindeck.launcher.data.jellyfin.JellyfinResult
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
@@ -131,6 +133,8 @@ private class PlayerInteractiveState {
     var frozenPlayingState by mutableStateOf<Boolean?>(null)
     var directSeekPillText by mutableStateOf<String?>(null)
     var directSeekPillToken by mutableIntStateOf(0)
+    var mediaSegments by mutableStateOf<List<JellyfinMediaSegment>>(emptyList())
+    var dismissedUpNextItemId by mutableStateOf<String?>(null)
     val backToExitGuard = BackToExitGuard()
 
     val isAnyScrubbing: Boolean
@@ -266,8 +270,21 @@ private class PlayerInteractiveState {
         uiState: JellyfinPlayerUiState,
         hasPrevEpisode: Boolean,
         hasNextEpisode: Boolean,
-    ): PlayerOverlayUiFlags =
-        PlayerOverlayUiFlags(
+        currentItemId: String?,
+        nextEpisode: JellyfinMediaItem?,
+    ): PlayerOverlayUiFlags {
+        val activeSegment = JellyfinCinemaLogic.findActiveSkippableSegment(mediaSegments, uiState.positionMs)
+        val showUpNext =
+            JellyfinCinemaLogic.shouldShowUpNext(
+                isPlaybackEnded = uiState.isEnded,
+                hasNextEpisode = hasNextEpisode,
+                positionMs = uiState.positionMs,
+                durationMs = uiState.durationMs,
+                segments = mediaSegments,
+                dismissedItemId = dismissedUpNextItemId,
+                currentItemId = currentItemId,
+            )
+        return PlayerOverlayUiFlags(
             hudVisible = hudVisible,
             showTrackPicker = showTrackPicker,
             hasPrevEpisode = hasPrevEpisode,
@@ -278,7 +295,10 @@ private class PlayerInteractiveState {
             displayIsPlaying = frozenPlayingState ?: uiState.isPlaying,
             displayPositionMs = triggerScrubPositionMs ?: uiState.positionMs,
             preferTracksFocusOnWake = preferTracksFocusOnWake,
+            activeSkipSegment = activeSegment,
+            upNextEpisode = if (showUpNext) nextEpisode else null,
         )
+    }
 }
 
 @Composable
@@ -325,6 +345,7 @@ private fun JellyfinPlayerInteractiveLayer(
         )
     }
 
+    PlayerMediaSegmentsEffect(plan = plan, jellyfinViewModel = jellyfinViewModel) { state.mediaSegments = it }
     LaunchedEffect(state.directSeekPillToken, state.isTriggerScrubbing) {
         if (state.directSeekPillToken > 0 && !state.isTriggerScrubbing) {
             delay(DIRECT_SEEK_PILL_DURATION_MS)
@@ -367,19 +388,59 @@ private fun JellyfinPlayerInteractiveLayer(
             state.showTrackPicker = true
             state.bumpHud()
         }, switchEpisode, onLaunchIntent, exitPlayer)
-    val flags = state.toUiFlags(uiState, hasPrevEpisode = prevEpisode != null, hasNextEpisode = nextEpisode != null)
+    val activeItemId = item?.id ?: plan.itemId
+    val flags = state.toUiFlags(uiState, prevEpisode != null, nextEpisode != null, activeItemId, nextEpisode)
     val actions =
-        PlayerOverlayActions(
-            onScrubStateChange = { state.updateBarScrubState(it, uiState.isPlaying) },
-            onDirectSeek = onDirectSeek,
-            onTapSurface = state::toggleSurfaceHud,
-            onToggleTrackPicker = state::toggleTrackPicker,
-            onBack = handleBack,
-            onShowHud = state::bumpHud,
-            onFocusChanged = { state.playerHasFocus = it },
-        )
+        buildOverlayActions(state, controller, uiState, flags, activeItemId, nextEpisode, onDirectSeek, handleBack, switchEpisode)
     PlayerOverlayContent(controller, item, uiState, flags, rootFocus, hudCallbacks, actions, modifier)
 }
+
+@Composable
+private fun PlayerMediaSegmentsEffect(
+    plan: JellyfinPlaybackPlan,
+    jellyfinViewModel: JellyfinViewModel,
+    onLoaded: (List<JellyfinMediaSegment>) -> Unit,
+) {
+    LaunchedEffect(plan.itemId) {
+        onLoaded(emptyList())
+        if (!JellyfinDownloadsViewModel.isLocalPlaybackPlan(plan)) {
+            val result = withContext(Dispatchers.IO) { jellyfinViewModel.mediaRepository.getMediaSegments(plan.itemId) }
+            if (result is JellyfinResult.Success) {
+                onLoaded(result.data)
+            }
+        }
+    }
+}
+
+private fun buildOverlayActions(
+    state: PlayerInteractiveState,
+    controller: JellyfinPlayerController?,
+    uiState: JellyfinPlayerUiState,
+    flags: PlayerOverlayUiFlags,
+    activeItemId: String,
+    nextEpisode: JellyfinMediaItem?,
+    onDirectSeek: (Long) -> Unit,
+    handleBack: () -> Unit,
+    switchEpisode: (JellyfinMediaItem?) -> Unit,
+): PlayerOverlayActions =
+    PlayerOverlayActions(
+        onScrubStateChange = { state.updateBarScrubState(it, uiState.isPlaying) },
+        onDirectSeek = onDirectSeek,
+        onTapSurface = state::toggleSurfaceHud,
+        onToggleTrackPicker = state::toggleTrackPicker,
+        onBack = {
+            if (flags.upNextEpisode != null) {
+                state.dismissedUpNextItemId = activeItemId
+            } else {
+                handleBack()
+            }
+        },
+        onShowHud = state::bumpHud,
+        onFocusChanged = { state.playerHasFocus = it },
+        onSkipSegment = { seg -> controller?.seekTo(seg.endMs) },
+        onPlayUpNextNow = { switchEpisode(nextEpisode) },
+        onDismissUpNext = { state.dismissedUpNextItemId = activeItemId },
+    )
 
 private fun buildHudCallbacks(
     controller: JellyfinPlayerController?,
@@ -413,6 +474,14 @@ private fun buildHudCallbacks(
         },
         onPrevEpisode = { onSwitchEpisode(prevEpisode) },
         onNextEpisode = { onSwitchEpisode(nextEpisode) },
+        onCycleSpeed = {
+            controller?.cyclePlaybackSpeed()
+            onBumpHud()
+        },
+        onCycleAspectMode = {
+            controller?.cycleAspectMode()
+            onBumpHud()
+        },
         onOpenTrackPicker = onOpenTrackPicker,
         onOpenExternalPlayer = {
             val title = item?.title.orEmpty().ifBlank { "Jellyfin Video" }
@@ -505,6 +574,8 @@ private data class PlayerOverlayUiFlags(
     val displayIsPlaying: Boolean = false,
     val displayPositionMs: Long = 0L,
     val preferTracksFocusOnWake: Boolean = false,
+    val activeSkipSegment: JellyfinMediaSegment? = null,
+    val upNextEpisode: JellyfinMediaItem? = null,
 )
 
 private data class PlayerOverlayActions(
@@ -515,6 +586,9 @@ private data class PlayerOverlayActions(
     val onBack: () -> Unit,
     val onShowHud: () -> Unit,
     val onFocusChanged: (Boolean) -> Unit,
+    val onSkipSegment: (JellyfinMediaSegment) -> Unit = {},
+    val onPlayUpNextNow: () -> Unit = {},
+    val onDismissUpNext: () -> Unit = {},
 )
 
 @Composable
@@ -562,7 +636,10 @@ private fun PlayerOverlayContent(
                     descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 }
             },
-            update = { view -> view.player = controller?.exoPlayer },
+            update = { view ->
+                view.player = controller?.exoPlayer
+                view.resizeMode = uiState.aspectMode.resizeMode
+            },
             modifier = Modifier.fillMaxSize(),
         )
         AnimatedVisibility(visible = flags.hudVisible && !flags.showTrackPicker, enter = fadeIn(), exit = fadeOut()) {
@@ -589,6 +666,14 @@ private fun PlayerOverlayContent(
         ) {
             JellyfinDirectSeekPill(label = flags.directSeekPillText.orEmpty())
         }
+        PlayerCinemaOverlays(
+            flags = flags,
+            actions = actions,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 28.dp, bottom = if (flags.hudVisible) 148.dp else 36.dp),
+        )
         if (flags.showTrackPicker) {
             JellyfinTrackPickerModal(
                 audioTracks = uiState.audioTracks,
@@ -597,6 +682,40 @@ private fun PlayerOverlayContent(
                 onSelectAudio = { track -> controller?.selectAudioTrack(track) },
                 onSelectSubtitle = { track -> controller?.selectSubtitleTrack(track) },
                 onDismiss = actions.onBack,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerCinemaOverlays(
+    flags: PlayerOverlayUiFlags,
+    actions: PlayerOverlayActions,
+    modifier: Modifier = Modifier,
+) {
+    val skipSeg = flags.activeSkipSegment
+    AnimatedVisibility(
+        visible = !flags.showTrackPicker && flags.upNextEpisode == null && skipSeg != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        skipSeg?.let { seg ->
+            SkipSegmentPill(segment = seg, onSkip = { actions.onSkipSegment(seg) })
+        }
+    }
+    val upNext = flags.upNextEpisode
+    AnimatedVisibility(
+        visible = !flags.showTrackPicker && upNext != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        upNext?.let { ep ->
+            UpNextOverlayCard(
+                nextEpisode = ep,
+                onPlayNow = actions.onPlayUpNextNow,
+                onCancel = actions.onDismissUpNext,
             )
         }
     }

@@ -242,6 +242,30 @@ class JellyfinOfflineStore(
 
     fun getPendingSyncItems(): List<JellyfinPendingSyncRecord> = _manifest.value.pendingSync
 
+    suspend fun enforceOfflineQuota(
+        storageCapBytes: Long,
+        autoDeleteWatchedEpisodes: Boolean,
+        onDeleteLocalFile: (JellyfinOfflineDownloadRecord) -> Unit = {},
+    ): List<JellyfinOfflineDownloadRecord> {
+        val current = ensureHydrated()
+        val toPrune =
+            selectDownloadsToPruneForPolicy(
+                downloads = current.downloads,
+                resumeByItemId = current.resumeByItemId,
+                storageCapBytes = storageCapBytes,
+                autoDeleteWatchedEpisodes = autoDeleteWatchedEpisodes,
+            )
+        if (toPrune.isEmpty()) return emptyList()
+        val pruneIds = toPrune.map { it.id }.toSet()
+        toPrune.forEach { record ->
+            runCatchingCancellable { onDeleteLocalFile(record) }
+        }
+        updateManifest { manifest ->
+            manifest.copy(downloads = manifest.downloads.filterNot { it.id in pruneIds })
+        }
+        return toPrune
+    }
+
     private suspend fun updateManifest(transform: (JellyfinOfflineManifest) -> JellyfinOfflineManifest) {
         mutex.withLock {
             val next = transform(hydrateLocked())

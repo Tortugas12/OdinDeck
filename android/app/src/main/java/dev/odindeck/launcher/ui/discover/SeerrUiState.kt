@@ -78,6 +78,8 @@ data class SeerrPermissionsUi(
     val canManageRequests: Boolean = false,
     val canRequestMovie: Boolean = true,
     val canRequestTv: Boolean = true,
+    val canRequest4kMovie: Boolean = false,
+    val canRequest4kTv: Boolean = false,
 )
 
 @Immutable
@@ -118,8 +120,8 @@ data class SeerrDetailRequestUi(
 )
 
 data class SeerrDetailActions(
-    val onRequestMovie: (tmdbId: Int, title: String) -> Unit = { _, _ -> },
-    val onRequestTvSeasons: (tmdbId: Int, title: String, seasons: List<Int>) -> Unit = { _, _, _ -> },
+    val onRequestMovie: (tmdbId: Int, title: String, is4k: Boolean) -> Unit = { _, _, _ -> },
+    val onRequestTvSeasons: (tmdbId: Int, title: String, seasons: List<Int>, is4k: Boolean) -> Unit = { _, _, _, _ -> },
     val onCancelRequest: (requestId: Int, title: String) -> Unit = { _, _ -> },
     val onApproveRequest: (requestId: Int, title: String) -> Unit = { _, _ -> },
     val onDeclineRequest: (requestId: Int, title: String) -> Unit = { _, _ -> },
@@ -198,6 +200,8 @@ data class SeerrUiState(
     val popularTv: List<SeerrMediaCardUi> = emptyList(),
     val upcomingMovies: List<SeerrMediaCardUi> = emptyList(),
     val upcomingTv: List<SeerrMediaCardUi> = emptyList(),
+    val browsePage: Int = 1,
+    val browseHasMore: Boolean = true,
     val isBrowseLoading: Boolean = false,
     val browseError: String? = null,
     val searchQuery: String = "",
@@ -210,6 +214,8 @@ data class SeerrUiState(
     val searchError: String? = null,
     val requestFilter: SeerrRequestFilter = SeerrRequestFilter.ACTIVE,
     val requests: List<SeerrRequestItemUi> = emptyList(),
+    val requestsPage: Int = 1,
+    val requestsHasMore: Boolean = false,
     val isRequestsLoading: Boolean = false,
     val requestsError: String? = null,
     val liveDownloads: List<SeerrLiveDownloadUi> = emptyList(),
@@ -246,6 +252,8 @@ fun resolveSeerrPermissions(permissionMask: Long): SeerrPermissionsUi =
         canManageRequests = SeerrPermission.canManageRequests(permissionMask),
         canRequestMovie = SeerrPermission.canRequestMovie(permissionMask),
         canRequestTv = SeerrPermission.canRequestTv(permissionMask),
+        canRequest4kMovie = SeerrPermission.canRequest4kMovie(permissionMask),
+        canRequest4kTv = SeerrPermission.canRequest4kTv(permissionMask),
     )
 
 fun SeerrMediaResultDto.toCardUi(fallbackType: SeerrMediaType? = null): SeerrMediaCardUi? {

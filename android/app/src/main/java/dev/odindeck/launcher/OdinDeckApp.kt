@@ -56,6 +56,8 @@ class OdinDeckApp :
         dev.odindeck.launcher.core.diagnostics.CrashLogManager
             .installUncaughtExceptionHandler(this)
         createNotificationChannels()
+        dev.odindeck.launcher.data.seerr.SeerrRequestStatusWorker
+            .schedule(this)
     }
 
     private fun createNotificationChannels() {
@@ -86,13 +88,23 @@ class OdinDeckApp :
             ).apply {
                 description = "Notifications when new compatible GPU drivers are available"
             }
+        val seerrChannel =
+            NotificationChannel(
+                CHANNEL_SEERR_REQUESTS,
+                "Seerr Media Requests",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Notifications when requested movies or TV shows are approved or available"
+            }
         manager.createNotificationChannel(downloadChannel)
         manager.createNotificationChannel(syncChannel)
         manager.createNotificationChannel(gpuDriverChannel)
+        manager.createNotificationChannel(seerrChannel)
     }
 
     companion object {
         const val CHANNEL_GPU_DRIVERS = "odindeck_gpu_drivers"
+        const val CHANNEL_SEERR_REQUESTS = "odindeck_seerr_requests"
         internal const val WORK_MANAGER_JOB_ID_MIN = 1_000
         internal const val WORK_MANAGER_JOB_ID_MAX = 19_999
         private const val COIL_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L

@@ -500,6 +500,21 @@ private fun SeerrBrowseShelvesContent(
                     )
                 }
             }
+            if (state.browseHasMore) {
+                item(key = "seerr_browse_load_more") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        ConsoleTonalButton(
+                            onClick = { callbacks.onLoadMoreBrowse(state.browsePage + 1) },
+                            enabled = !state.isBrowseLoading,
+                        ) {
+                            Text("Load More Titles (Page ${state.browsePage + 1})")
+                        }
+                    }
+                }
+            }
         }
     }
 }
