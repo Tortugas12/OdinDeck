@@ -65,6 +65,7 @@ data class FilterState(
                 installFilter != InstallFilter.ALL ||
                 sortMode != SortMode.RECENT ||
                 favoritesOnly ||
+                showHidden ||
                 advancedFilterCount > 0
 
     fun nextInstallFilter(): InstallFilter {

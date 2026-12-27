@@ -131,6 +131,35 @@ object JellyfinPlayerLogic {
             String.format(Locale.US, "%02d:%02d", minutes, seconds)
         }
     }
+
+    fun subtitleMimeTypeForCodec(
+        codec: String?,
+        url: String?,
+    ): String {
+        val normalized = codec?.trim()?.lowercase().orEmpty()
+        val lowerUrl = url?.lowercase().orEmpty()
+        return when {
+            normalized == "vtt" || normalized == "webvtt" || lowerUrl.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+            normalized == "ass" || normalized == "ssa" || lowerUrl.endsWith(".ass") || lowerUrl.endsWith(".ssa") ->
+                MimeTypes.TEXT_SSA
+            normalized == "ttml" || lowerUrl.endsWith(".ttml") -> MimeTypes.APPLICATION_TTML
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+    }
+
+    fun buildSubtitleConfigurations(plan: JellyfinPlaybackPlan): List<MediaItem.SubtitleConfiguration> {
+        if (!plan.isDirectPlay) return emptyList()
+        return plan.subtitleTracks.mapNotNull { track ->
+            val url = track.deliveryUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            MediaItem.SubtitleConfiguration
+                .Builder(android.net.Uri.parse(url))
+                .setMimeType(subtitleMimeTypeForCodec(track.codec, url))
+                .setLanguage(track.language)
+                .setLabel(track.label)
+                .setSelectionFlags(if (track.isDefault) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+        }
+    }
 }
 
 /**
@@ -300,6 +329,10 @@ class JellyfinPlayerController(
         activePlan = plan
         val itemBuilder = MediaItem.Builder().setUri(plan.streamUrl)
         if (plan.isHls) itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        val subtitles = JellyfinPlayerLogic.buildSubtitleConfigurations(plan)
+        if (subtitles.isNotEmpty()) {
+            itemBuilder.setSubtitleConfigurations(subtitles)
+        }
         exoPlayer.setMediaItem(itemBuilder.build())
         if (plan.resumePositionMs > 0L) exoPlayer.seekTo(plan.resumePositionMs)
         exoPlayer.prepare()

@@ -112,32 +112,97 @@ class LocalRomScanner
             for (dir in topLevelDirs) {
                 val slug = resolvePlatformSlug(dir.name)
                 val children = safHelper.listChildren(treeUri, dir.documentId)
-                collectFilesFromPlatformDir(treeUri, dir.name, slug, children, allowedExts, results)
+                collectFilesFromPlatformDir(treeUri, dir.documentId, dir.name, slug, children, allowedExts, results)
             }
             return results
         }
 
         private fun collectFilesFromPlatformDir(
             treeUri: Uri,
+            platformDocId: String,
             folderName: String,
             slug: String,
             children: List<SafEntry>,
             allowedExts: Set<String>,
             out: MutableList<ScannedLocalFile>,
         ) {
+            val flatFiles = mutableListOf<SafEntry>()
             for (entry in children) {
                 if (entry.isDirectory) {
                     val nested = safHelper.listChildren(treeUri, entry.documentId)
-                    val preferred =
-                        nested.firstOrNull { !it.isDirectory && it.name.endsWith(".m3u", ignoreCase = true) }
-                            ?: nested.firstOrNull { !it.isDirectory && hasAllowedExt(it.name, allowedExts) }
+                    val preferred = pickPreferredSubfolderEntry(nested, allowedExts)
                     if (preferred != null) {
                         out.add(ScannedLocalFile(folderName, slug, preferred.name, preferred.uri, preferred.sizeBytes))
                     }
                 } else if (hasAllowedExt(entry.name, allowedExts)) {
-                    out.add(ScannedLocalFile(folderName, slug, entry.name, entry.uri, entry.sizeBytes))
+                    flatFiles.add(entry)
                 }
             }
+            val generatedM3u = generateMissingMultiDiscPlaylists(treeUri, platformDocId, folderName, slug, flatFiles)
+            out.addAll(generatedM3u)
+            flatFiles.forEach { entry ->
+                out.add(ScannedLocalFile(folderName, slug, entry.name, entry.uri, entry.sizeBytes))
+            }
+        }
+
+        private fun generateMissingMultiDiscPlaylists(
+            treeUri: Uri,
+            platformDocId: String,
+            folderName: String,
+            slug: String,
+            flatFiles: List<SafEntry>,
+        ): List<ScannedLocalFile> {
+            val generated = mutableListOf<ScannedLocalFile>()
+            val groups =
+                flatFiles.groupBy { entry ->
+                    ParsingUtils.normalizeMatchKey(ParsingUtils.parseMultiDiscName(entry.name).baseTitle)
+                }
+            for ((_, group) in groups) {
+                val hasM3u = group.any { it.name.endsWith(".m3u", ignoreCase = true) }
+                val discs =
+                    group
+                        .mapNotNull { entry ->
+                            val parsed = ParsingUtils.parseMultiDiscName(entry.name)
+                            parsed.discNumber?.let { num -> Triple(num, parsed.baseTitle, entry) }
+                        }.sortedWith(compareBy<Triple<Int, String, SafEntry>> { it.first }.thenBy { it.third.name })
+                if (!hasM3u && discs.size >= 2) {
+                    val baseTitle =
+                        discs.first().second.ifBlank {
+                            discs
+                                .first()
+                                .third.name
+                                .substringBeforeLast('.')
+                        }
+                    val m3uName = "$baseTitle.m3u"
+                    val playlistBody = discs.joinToString("\n") { it.third.name }
+                    val createdUri =
+                        runCatching {
+                            val docEntry =
+                                safHelper.openOrCreateChildDocument(
+                                    treeUri = treeUri,
+                                    parentDocumentId = platformDocId,
+                                    fileName = m3uName,
+                                    mimeType = "audio/x-mpegurl",
+                                ) ?: return@runCatching null
+                            safHelper.openOutputStream(Uri.parse(docEntry.uri), mode = "wt")?.use { os ->
+                                os.write(playlistBody.toByteArray(Charsets.UTF_8))
+                            }
+                            docEntry.uri
+                        }.getOrNull()
+                    if (createdUri != null) {
+                        generated.add(
+                            ScannedLocalFile(
+                                platformFolder = folderName,
+                                canonicalSlug = slug,
+                                displayName = m3uName,
+                                documentUri = createdUri,
+                                sizeBytes = playlistBody.length.toLong(),
+                            ),
+                        )
+                    }
+                }
+            }
+            return generated
         }
 
         private fun hasAllowedExt(
@@ -198,6 +263,29 @@ class LocalRomScanner
                     "pcgame",
                 )
 
+            private val EXTENSION_PRIORITY =
+                listOf("m3u", "cue", "chd", "rvz", "iso", "cso", "pbp", "nsp", "xci", "bin")
+
+            internal fun extensionPriorityRank(fileName: String): Int {
+                val ext = fileName.substringAfterLast('.', "").lowercase()
+                val idx = EXTENSION_PRIORITY.indexOf(ext)
+                return if (idx >= 0) idx else EXTENSION_PRIORITY.size
+            }
+
+            internal fun pickPreferredSubfolderEntry(
+                entries: List<SafEntry>,
+                allowedExts: Set<String>,
+            ): SafEntry? =
+                entries
+                    .filter { entry ->
+                        val ext = entry.name.substringAfterLast('.', "").lowercase()
+                        !entry.isDirectory && ext.isNotEmpty() && ext in allowedExts
+                    }.minWithOrNull(
+                        compareBy<SafEntry> { extensionPriorityRank(it.name) }
+                            .thenBy { ParsingUtils.parseMultiDiscName(it.name).discNumber ?: Int.MAX_VALUE }
+                            .thenBy { it.name.lowercase() },
+                    )
+
             fun resolvePlatformSlug(folderName: String): String = PlatformCanonicalizer.canonicalSlug(folderName)
 
             fun buildReconciliationPlan(
@@ -214,78 +302,122 @@ class LocalRomScanner
                 val localGames = mutableListOf<GameEntity>()
                 val localCountBySlug = mutableMapOf<String, Pair<Int, Long>>()
 
-                for (file in scannedFiles) {
-                    val baseTitle = ParsingUtils.parseMultiDiscName(file.displayName).baseTitle
-                    val normalizedFile = ParsingUtils.normalizeMatchKey(baseTitle)
-                    val candidates = rommBySlugAndKey[file.canonicalSlug].orEmpty()
+                val groupedFiles =
+                    scannedFiles.groupBy { file ->
+                        val baseTitle = ParsingUtils.parseMultiDiscName(file.displayName).baseTitle
+                        file.canonicalSlug to ParsingUtils.normalizeMatchKey(baseTitle)
+                    }
+
+                for ((groupKey, filesInGroup) in groupedFiles) {
+                    val (canonicalSlug, normalizedFile) = groupKey
+                    val primary = selectPrimaryGroupFile(filesInGroup)
+                    val baseTitle = ParsingUtils.parseMultiDiscName(primary.displayName).baseTitle
+                    val candidates = rommBySlugAndKey[canonicalSlug].orEmpty()
                     val matchedRomm =
                         candidates.firstOrNull { rom ->
-                            rom.fileName.equals(file.displayName, ignoreCase = true) ||
+                            filesInGroup.any { f -> rom.fileName.equals(f.displayName, ignoreCase = true) } ||
                                 ParsingUtils.normalizeMatchKey(rom.title) == normalizedFile ||
                                 ParsingUtils.normalizeMatchKey(rom.fileName.substringBeforeLast('.')) == normalizedFile
                         }
 
                     if (matchedRomm != null) {
-                        rommUpdates[matchedRomm.id] = file.documentUri
+                        rommUpdates[matchedRomm.id] = primary.documentUri
                     } else {
-                        val localId = "local_${file.canonicalSlug}_$normalizedFile"
-                        val prev = existingLocalGames[localId]
-                        val platformId = "local_${file.canonicalSlug}"
-                        localGames.add(
-                            GameEntity(
-                                id = localId,
-                                remoteId = localId,
-                                platformId = platformId,
-                                platformSlug = file.canonicalSlug,
-                                sourceType = SourceType.LOCAL.name,
-                                title = baseTitle.ifBlank { file.displayName },
-                                sortTitle = baseTitle.ifBlank { file.displayName },
-                                fileName = file.displayName,
-                                isInstalled = true,
-                                localPath = file.documentUri,
-                                coverUrl = prev?.coverUrl,
-                                heroUrl = prev?.heroUrl,
-                                customCoverPath = prev?.customCoverPath,
-                                customHeroPath = prev?.customHeroPath,
-                                fileSizeBytes = file.sizeBytes,
-                                lastPlayedAt = prev?.lastPlayedAt,
-                                addedAt = prev?.addedAt ?: now,
-                                playCount = prev?.playCount ?: 0,
-                                playtimeSeconds = prev?.playtimeSeconds ?: 0L,
-                                controllerSupport = ControllerSupport.FULL.name,
-                                isFavorite = prev?.isFavorite ?: false,
-                                isHidden = prev?.isHidden ?: false,
-                                completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
-                                updatedAt = now,
-                            ),
-                        )
-                        val (cnt, bytes) = localCountBySlug[file.canonicalSlug] ?: (0 to 0L)
-                        localCountBySlug[file.canonicalSlug] = (cnt + 1) to (bytes + file.sizeBytes)
+                        val localEntity =
+                            buildLocalGameEntity(
+                                canonicalSlug = canonicalSlug,
+                                normalizedFile = normalizedFile,
+                                baseTitle = baseTitle,
+                                primary = primary,
+                                filesInGroup = filesInGroup,
+                                prev = existingLocalGames["local_${canonicalSlug}_$normalizedFile"],
+                                now = now,
+                            )
+                        localGames.add(localEntity)
+                        val (cnt, bytes) = localCountBySlug[canonicalSlug] ?: (0 to 0L)
+                        localCountBySlug[canonicalSlug] = (cnt + 1) to (bytes + localEntity.fileSizeBytes)
                     }
                 }
 
-                val localPlatforms =
-                    localCountBySlug.map { (slug, stats) ->
-                        val (displayName, abbr) = PlatformCanonicalizer.displayNameAndAbbreviation(slug)
-                        PlatformEntity(
-                            id = "local_$slug",
-                            slug = "local_$slug",
-                            fsSlug = slug,
-                            name = displayName,
-                            abbreviation = abbr,
-                            sourceType = SourceType.LOCAL.name,
-                            romCount = stats.first,
-                            installedCount = stats.first,
-                            totalSizeBytes = stats.second,
-                            updatedAt = now,
-                        )
-                    }
-
+                val localPlatforms = buildLocalPlatformEntities(localCountBySlug, now)
                 return ReconciliationPlan(
                     rommInstallUpdates = rommUpdates,
                     localPlatforms = localPlatforms,
                     localGames = localGames.distinctBy { it.id },
                 )
             }
+
+            private fun selectPrimaryGroupFile(filesInGroup: List<ScannedLocalFile>): ScannedLocalFile =
+                filesInGroup.minWith(
+                    compareBy<ScannedLocalFile> { extensionPriorityRank(it.displayName) }
+                        .thenBy { ParsingUtils.parseMultiDiscName(it.displayName).discNumber ?: Int.MAX_VALUE }
+                        .thenBy { it.displayName.lowercase() },
+                )
+
+            private fun buildLocalGameEntity(
+                canonicalSlug: String,
+                normalizedFile: String,
+                baseTitle: String,
+                primary: ScannedLocalFile,
+                filesInGroup: List<ScannedLocalFile>,
+                prev: GameEntity?,
+                now: Long,
+            ): GameEntity {
+                val discFiles = filesInGroup.filterNot { it.displayName.endsWith(".m3u", ignoreCase = true) }
+                val discNumbers =
+                    discFiles
+                        .mapNotNull { ParsingUtils.parseMultiDiscName(it.displayName).discNumber }
+                        .distinct()
+                val resolvedDiscCount = maxOf(1, discNumbers.size, if (discFiles.size > 1) discFiles.size else 1)
+                val totalBytes = if (discFiles.isNotEmpty()) discFiles.sumOf { it.sizeBytes } else primary.sizeBytes
+                val localId = "local_${canonicalSlug}_$normalizedFile"
+                return GameEntity(
+                    id = localId,
+                    remoteId = localId,
+                    platformId = "local_$canonicalSlug",
+                    platformSlug = canonicalSlug,
+                    sourceType = SourceType.LOCAL.name,
+                    title = baseTitle.ifBlank { primary.displayName },
+                    sortTitle = baseTitle.ifBlank { primary.displayName },
+                    fileName = primary.displayName,
+                    isInstalled = true,
+                    localPath = primary.documentUri,
+                    coverUrl = prev?.coverUrl,
+                    heroUrl = prev?.heroUrl,
+                    customCoverPath = prev?.customCoverPath,
+                    customHeroPath = prev?.customHeroPath,
+                    fileSizeBytes = totalBytes,
+                    lastPlayedAt = prev?.lastPlayedAt,
+                    addedAt = prev?.addedAt ?: now,
+                    playCount = prev?.playCount ?: 0,
+                    playtimeSeconds = prev?.playtimeSeconds ?: 0L,
+                    controllerSupport = ControllerSupport.FULL.name,
+                    isFavorite = prev?.isFavorite ?: false,
+                    isHidden = prev?.isHidden ?: false,
+                    completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
+                    discCount = resolvedDiscCount,
+                    updatedAt = now,
+                )
+            }
+
+            private fun buildLocalPlatformEntities(
+                localCountBySlug: Map<String, Pair<Int, Long>>,
+                now: Long,
+            ): List<PlatformEntity> =
+                localCountBySlug.map { (slug, stats) ->
+                    val (displayName, abbr) = PlatformCanonicalizer.displayNameAndAbbreviation(slug)
+                    PlatformEntity(
+                        id = "local_$slug",
+                        slug = "local_$slug",
+                        fsSlug = slug,
+                        name = displayName,
+                        abbreviation = abbr,
+                        sourceType = SourceType.LOCAL.name,
+                        romCount = stats.first,
+                        installedCount = stats.first,
+                        totalSizeBytes = stats.second,
+                        updatedAt = now,
+                    )
+                }
         }
     }

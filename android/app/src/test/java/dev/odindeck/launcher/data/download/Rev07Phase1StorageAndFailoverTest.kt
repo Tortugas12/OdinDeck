@@ -458,7 +458,16 @@ class Rev07Phase1StorageAndFailoverTest {
                     mockk<RootLibsuAdapter> { every { isAvailable() } returns false },
                     mockk<ShizukuAdapter> { every { isAvailable() } returns false },
                 )
-            val engine = SaveSyncEngine(context, authManager, configDao, saveSyncDao, router, SaveBackupManager())
+            val engine =
+                SaveSyncEngine(
+                    context,
+                    authManager,
+                    configDao,
+                    saveSyncDao,
+                    router,
+                    SaveBackupManager(),
+                    mockk(relaxed = true),
+                )
             val outcome = engine.syncGameSave("romm_42", 42L, "retroarch", saveFile.absolutePath)
             assertEquals(SaveSyncOutcome.UpToDate, outcome)
         }

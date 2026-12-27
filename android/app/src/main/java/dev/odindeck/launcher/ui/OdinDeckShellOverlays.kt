@@ -454,26 +454,8 @@ private fun BoxScope.HostQuickDrawerOverlay(
 ) {
     val quickActions = remember(prefs.enabledPluginIds) { PluginRegistry.resolveQuickActions(prefs.enabledPluginIds) }
     val companionRuntime = deps.launcherViewModel.companionRuntime
-    val companionSlice =
-        if (state.modalState.showQuickDrawer) {
-            val sessionBus = companionRuntime.sessionBus
-            remember(sessionBus) {
-                sessionBus.state
-                    .map { bus ->
-                        QuickDrawerCompanionSlice(
-                            hasCompanionDisplay = bus.activeCompanionDisplayId != null,
-                            isCompanionBlackedOut = bus.isBlackedOut,
-                            hasExternalDisplay = bus.activeExternalDisplayId != null,
-                            handheldExternalMode = bus.handheldExternalMode,
-                            connectedXrState = bus.xrState?.takeIf { it.isConnected },
-                            xrGlanceDownEnabled = bus.xrGlanceDownEnabled,
-                            xrSbsUiDepthStep = bus.xrSbsUiDepthStep,
-                        )
-                    }.distinctUntilChanged()
-            }.collectAsStateWithLifecycle(initialValue = QuickDrawerCompanionSlice()).value
-        } else {
-            QuickDrawerCompanionSlice()
-        }
+    val liveTelemetry = rememberLiveQuickTelemetry(state.modalState.showQuickDrawer)
+    val companionSlice = rememberQuickDrawerCompanionSlice(state.modalState.showQuickDrawer, companionRuntime)
     val xrUiState =
         companionSlice.connectedXrState?.let { xrState ->
             dev.odindeck.launcher.ui.components.QuickConsoleXrUiState(
@@ -498,6 +480,17 @@ private fun BoxScope.HostQuickDrawerOverlay(
         activeDownloadCount = state.activeDownloadCount,
         freeStorageBytes = state.freeStorageBytes,
         allowRootHardware = prefs.allowRootSaves,
+        telemetry = liveTelemetry,
+        showMediaStrip = prefs.showQuickConsoleMediaStrip,
+        mediaSnapshot =
+            if (state.modalState.showQuickDrawer && prefs.showQuickConsoleMediaStrip) {
+                companionRuntime.mediaController.state
+                    .collectAsStateWithLifecycle()
+                    .value
+            } else {
+                MediaSessionSnapshot()
+            },
+        mediaController = companionRuntime.mediaController,
         callbacks =
             QuickConsoleDrawerCallbacks(
                 onToggleTailscale = { connect ->
@@ -523,14 +516,58 @@ private fun BoxScope.HostQuickDrawerOverlay(
                     onDismissDrawers()
                     onUpdateNav(ConsoleNavReducer.openStatsDashboard(state.navState))
                 },
-                onOpenSettings = {
-                    onUpdateModal(HostNavCoordinator.openDrawer(state.modalState, ActiveDrawer.SETTINGS))
-                },
+                onOpenSettings = { onUpdateModal(HostNavCoordinator.openDrawer(state.modalState, ActiveDrawer.SETTINGS)) },
                 onOpenDeviceSettings = deps.onOpenDeviceSettings,
                 onStatusBanner = { msg -> deps.launcherViewModel.postBanner(msg, isError = true) },
                 onDismiss = { onUpdateModal(state.modalState.clearDrawers()) },
             ),
     )
+}
+
+@Composable
+private fun rememberQuickDrawerCompanionSlice(
+    visible: Boolean,
+    companionRuntime: dev.odindeck.launcher.core.display.CompanionRuntime,
+): QuickDrawerCompanionSlice =
+    if (visible) {
+        val sessionBus = companionRuntime.sessionBus
+        remember(sessionBus) {
+            sessionBus.state
+                .map { bus ->
+                    QuickDrawerCompanionSlice(
+                        hasCompanionDisplay = bus.activeCompanionDisplayId != null,
+                        isCompanionBlackedOut = bus.isBlackedOut,
+                        hasExternalDisplay = bus.activeExternalDisplayId != null,
+                        handheldExternalMode = bus.handheldExternalMode,
+                        connectedXrState = bus.xrState?.takeIf { it.isConnected },
+                        xrGlanceDownEnabled = bus.xrGlanceDownEnabled,
+                        xrSbsUiDepthStep = bus.xrSbsUiDepthStep,
+                    )
+                }.distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = QuickDrawerCompanionSlice()).value
+    } else {
+        QuickDrawerCompanionSlice()
+    }
+
+@Composable
+private fun rememberLiveQuickTelemetry(active: Boolean): dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var snapshot by remember { mutableStateOf<dev.odindeck.launcher.data.telemetry.DeviceTelemetrySnapshot?>(null) }
+    androidx.compose.runtime.LaunchedEffect(active) {
+        if (!active) {
+            snapshot = null
+            return@LaunchedEffect
+        }
+        while (true) {
+            snapshot =
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
+                        .readQuickBatterySnapshot(context)
+                }
+            kotlinx.coroutines.delay(2_000L)
+        }
+    }
+    return snapshot
 }
 
 @Composable

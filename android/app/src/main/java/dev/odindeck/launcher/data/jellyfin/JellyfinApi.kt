@@ -57,6 +57,7 @@ interface JellyfinApi {
         @Query("Recursive") recursive: Boolean = true,
         @Query("SortBy") sortBy: String = "SortName",
         @Query("SortOrder") sortOrder: String = "Ascending",
+        @Query("StartIndex") startIndex: Int = 0,
         @Query("Limit") limit: Int = 100,
         @Query("SearchTerm") searchTerm: String? = null,
         @Query("Fields") fields: String = ITEM_FIELDS,

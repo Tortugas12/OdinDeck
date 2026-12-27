@@ -4,8 +4,10 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Build
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.runtime.staticCompositionLocalOf
 import java.util.EnumMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -22,6 +24,11 @@ enum class ConsoleSound {
     ERROR,
     XR_RECENTER,
 }
+
+/**
+ * Provides a debounced focus-move haptic/SFX callback to focusable console surfaces.
+ */
+val LocalConsoleFocusTick = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
  * Provides tactile console feedback:
@@ -54,6 +61,22 @@ class ConsoleFeedbackManager
                 view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }
             if (sfxEnabled) playToneAsync(ConsoleSound.FOCUS_TICK)
+        }
+
+        private val lastFocusTickMs = AtomicLong(0L)
+
+        fun onFocusMovedDebounced(
+            view: View?,
+            hapticsEnabled: Boolean,
+            sfxEnabled: Boolean,
+            nowMs: Long = SystemClock.uptimeMillis(),
+        ): Boolean {
+            if (!hapticsEnabled && !sfxEnabled) return false
+            val prev = lastFocusTickMs.get()
+            if (nowMs - prev < FOCUS_TICK_DEBOUNCE_MS) return false
+            if (!lastFocusTickMs.compareAndSet(prev, nowMs)) return false
+            onFocusMoved(view, hapticsEnabled, sfxEnabled)
+            return true
         }
 
         fun onConfirm(
@@ -226,5 +249,6 @@ class ConsoleFeedbackManager
 
         companion object {
             private const val SAMPLE_RATE = 22_050
+            internal const val FOCUS_TICK_DEBOUNCE_MS = 35L
         }
     }

@@ -169,7 +169,7 @@ class SeerrViewModel(
         viewModelScope.launch(ioDispatcher) {
             val cur = _uiState.value
             if (!cur.isConfigured) return@launch
-            if (!force && cur.hasBrowseShelves && cur.isBrowseLoading) return@launch
+            if (!force && (cur.hasBrowseShelves || cur.isBrowseLoading)) return@launch
             _uiState.update { it.copy(isBrowseLoading = true, browseError = null) }
             val results =
                 coroutineScope {
@@ -190,11 +190,14 @@ class SeerrViewModel(
         }
     }
 
+    private var searchJob: kotlinx.coroutines.Job? = null
+
     fun updateSearch(
         query: String,
         typeFilter: SeerrSearchTypeFilter = _uiState.value.searchTypeFilter,
     ) {
         val trimmed = query.trim()
+        searchJob?.cancel()
         _uiState.update {
             it.copy(
                 searchQuery = query,
@@ -208,7 +211,7 @@ class SeerrViewModel(
                 it.copy(searchResults = emptyList(), searchTotalPages = 1, searchTotalResults = 0, isSearchLoading = false)
             }
         } else {
-            runSearch(trimmed, page = 1)
+            runSearch(trimmed, page = 1, debounceMs = SEARCH_DEBOUNCE_MS)
         }
     }
 
@@ -222,10 +225,11 @@ class SeerrViewModel(
         if (trimmed.isBlank()) return
         val clamped = page.coerceIn(1, cur.searchTotalPages.coerceAtLeast(1))
         _uiState.update { it.copy(searchPage = clamped) }
-        runSearch(trimmed, clamped)
+        runSearch(trimmed, clamped, debounceMs = 0L)
     }
 
     fun clearSearch() {
+        searchJob?.cancel()
         _uiState.update {
             it.copy(
                 searchQuery = "",
@@ -243,36 +247,40 @@ class SeerrViewModel(
     private fun runSearch(
         query: String,
         page: Int,
+        debounceMs: Long = 0L,
     ) {
-        viewModelScope.launch(ioDispatcher) {
-            if (!_uiState.value.isConfigured) return@launch
-            _uiState.update { it.copy(isSearchLoading = true, searchError = null) }
-            when (val res = repository.search(query = query, page = page)) {
-                is SeerrRepository.SeerrResult.Success -> {
-                    val cards = res.data.results.mapNotNull { it.toCardUi() }
-                    _uiState.update {
-                        it.copy(
-                            isConnected = true,
-                            isUnauthorized = false,
-                            searchResults = cards,
-                            searchPage = res.data.page.coerceAtLeast(1),
-                            searchTotalPages = res.data.totalPages.coerceAtLeast(1),
-                            searchTotalResults = res.data.totalResults.coerceAtLeast(cards.size),
-                            isSearchLoading = false,
-                            searchError = null,
-                        )
+        searchJob?.cancel()
+        searchJob =
+            viewModelScope.launch(ioDispatcher) {
+                if (!_uiState.value.isConfigured) return@launch
+                if (debounceMs > 0L) kotlinx.coroutines.delay(debounceMs)
+                _uiState.update { it.copy(isSearchLoading = true, searchError = null) }
+                when (val res = repository.search(query = query, page = page)) {
+                    is SeerrRepository.SeerrResult.Success -> {
+                        val cards = res.data.results.mapNotNull { it.toCardUi() }
+                        _uiState.update {
+                            it.copy(
+                                isConnected = true,
+                                isUnauthorized = false,
+                                searchResults = cards,
+                                searchPage = res.data.page.coerceAtLeast(1),
+                                searchTotalPages = res.data.totalPages.coerceAtLeast(1),
+                                searchTotalResults = res.data.totalResults.coerceAtLeast(cards.size),
+                                isSearchLoading = false,
+                                searchError = null,
+                            )
+                        }
                     }
+                    else ->
+                        _uiState.update {
+                            it.copy(
+                                isSearchLoading = false,
+                                isUnauthorized = res is SeerrRepository.SeerrResult.Unauthorized,
+                                searchError = formatSeerrFailure(res),
+                            )
+                        }
                 }
-                else ->
-                    _uiState.update {
-                        it.copy(
-                            isSearchLoading = false,
-                            isUnauthorized = res is SeerrRepository.SeerrResult.Unauthorized,
-                            searchError = formatSeerrFailure(res),
-                        )
-                    }
             }
-        }
     }
 
     fun refreshRequests(filter: SeerrRequestFilter = _uiState.value.requestFilter) {
@@ -501,6 +509,7 @@ class SeerrViewModel(
     companion object {
         private const val REQUESTS_PAGE_SIZE = 40
         private const val ACTIVE_DOWNLOADS_LIMIT = 30
+        internal const val SEARCH_DEBOUNCE_MS = 250L
     }
 }
 
@@ -656,7 +665,7 @@ private fun extractSeerrCards(
 private fun formatSeerrFailure(result: SeerrRepository.SeerrResult<*>): String =
     when (result) {
         SeerrRepository.SeerrResult.Unauthorized ->
-            "Seerr authentication failed (401). Check your API key in Settings → Jellyfin Media."
+            "Seerr authentication failed (401). Check your API key in Settings → Jellyfin Media (Seerr)."
         is SeerrRepository.SeerrResult.Forbidden -> result.message
         is SeerrRepository.SeerrResult.Error -> result.error.message
         is SeerrRepository.SeerrResult.Success -> ""

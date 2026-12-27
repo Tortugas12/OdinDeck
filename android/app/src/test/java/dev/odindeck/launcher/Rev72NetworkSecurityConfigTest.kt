@@ -62,6 +62,7 @@ class Rev72NetworkSecurityConfigTest {
                 "images.igdb.com",
                 "id.twitch.tv",
                 "thumbnails.libretro.com",
+                "image.tmdb.org",
                 "www.xbox.com",
             )
 
@@ -78,7 +79,7 @@ class Rev72NetworkSecurityConfigTest {
                 .map { idx -> domainNodes.item(idx).textContent.trim() }
                 .toSet()
 
-        assertEquals(16, actualDomains.size)
+        assertEquals(17, actualDomains.size)
         assertTrue(actualDomains.containsAll(expectedDomains))
         assertEquals(expectedDomains, actualDomains)
 

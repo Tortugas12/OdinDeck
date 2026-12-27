@@ -130,6 +130,11 @@ fun BoxScope.QuickConsoleDrawer(
     xrUiState: QuickConsoleXrUiState? = null,
     allowRootHardware: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
+    showMediaStrip: Boolean = false,
+    mediaSnapshot: dev.odindeck.launcher.core.media.MediaSessionSnapshot =
+        dev.odindeck.launcher.core.media
+            .MediaSessionSnapshot(),
+    mediaController: dev.odindeck.launcher.core.media.CompanionMediaController? = null,
 ) {
     val sbsStereoActive = LocalSbsStereoActive.current
     val endPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 12).dp
@@ -200,6 +205,9 @@ fun BoxScope.QuickConsoleDrawer(
                         xrUiState = xrUiState,
                         allowRootHardware = allowRootHardware,
                         telemetry = telemetry,
+                        showMediaStrip = showMediaStrip,
+                        mediaSnapshot = mediaSnapshot,
+                        mediaController = mediaController,
                     ),
                 firstFocus = firstFocus,
                 onDrawerFocusChanged = { drawerHasFocus = it },
@@ -224,6 +232,11 @@ internal data class QuickDrawerShellInputs(
     val xrUiState: QuickConsoleXrUiState? = null,
     val allowRootHardware: Boolean,
     val telemetry: DeviceTelemetrySnapshot?,
+    val showMediaStrip: Boolean = false,
+    val mediaSnapshot: dev.odindeck.launcher.core.media.MediaSessionSnapshot =
+        dev.odindeck.launcher.core.media
+            .MediaSessionSnapshot(),
+    val mediaController: dev.odindeck.launcher.core.media.CompanionMediaController? = null,
 )
 
 @Composable
@@ -303,6 +316,7 @@ private fun QuickDrawerSinglePane(
         resolveQuickConsoleSections(
             isScraping = effectiveScrape.isRunning,
             showXrControls = ui.xrUiState != null,
+            showMedia = ui.showMediaStrip,
             showPcStreaming = showPcStreaming,
             showDisplays = showDisplays,
         )
@@ -406,7 +420,13 @@ private fun QuickDrawerSectionItem(
                 actions = deviceActions,
                 onLastFocused = onLastFocused,
             )
-        QuickConsoleSection.MEDIA_NOW_PLAYING -> Unit
+        QuickConsoleSection.MEDIA_NOW_PLAYING ->
+            if (ui.showMediaStrip) {
+                QuickConsoleMediaStrip(
+                    snapshot = ui.mediaSnapshot,
+                    mediaController = ui.mediaController,
+                )
+            }
     }
 }
 

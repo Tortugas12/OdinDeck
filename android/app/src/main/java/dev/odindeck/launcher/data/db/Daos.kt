@@ -80,6 +80,9 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE isHidden = 0 ORDER BY sortTitle ASC")
     fun observeAllVisible(): Flow<List<GameEntity>>
 
+    @Query("SELECT * FROM games ORDER BY sortTitle ASC")
+    fun observeAllIncludingHidden(): Flow<List<GameEntity>>
+
     @Query("SELECT * FROM games WHERE isHidden = 0 AND isFavorite = 1 ORDER BY sortTitle ASC")
     fun observeFavorites(): Flow<List<GameEntity>>
 

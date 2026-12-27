@@ -149,7 +149,7 @@ private fun PlayerTopBar(
     modifier: Modifier = Modifier,
 ) {
     val subtitle =
-        remember(item) {
+        remember(item, isHlsFallback) {
             buildList {
                 item?.seriesName?.takeIf { it.isNotBlank() }?.let(::add)
                 val s = item?.seasonNumber

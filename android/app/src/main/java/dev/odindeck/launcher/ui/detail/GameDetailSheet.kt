@@ -438,9 +438,17 @@ private fun GameDetailActionRow(
     var showArtworkMenu by remember(game.id) { mutableStateOf(false) }
     var showDeleteConfirm by remember(game.id) { mutableStateOf(false) }
     val context = LocalContext.current
-    val managedLocalRom =
-        remember(game.id, game.isInstalled, game.sourceType, game.localPath, context) {
-            resolveManagedLocalRomInfo(game, context.contentResolver)
+    val managedLocalRom by
+        androidx.compose.runtime.produceState<ManagedLocalRomInfo?>(
+            initialValue = null,
+            key1 = game.id,
+            key2 = game.isInstalled,
+            key3 = game.localPath,
+        ) {
+            value =
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    resolveManagedLocalRomInfo(game, context.contentResolver)
+                }
         }
     FlowRow(
         modifier = Modifier.focusGroup(),
@@ -502,9 +510,10 @@ private fun GameDetailActionRow(
             onDismiss = { showArtworkMenu = false },
         )
     }
-    if (showDeleteConfirm && managedLocalRom != null) {
+    val localRom = managedLocalRom
+    if (showDeleteConfirm && localRom != null) {
         LocalRomDeleteConfirmDialog(
-            file = managedLocalRom,
+            file = localRom,
             onDismiss = { showDeleteConfirm = false },
             onConfirm = {
                 showDeleteConfirm = false

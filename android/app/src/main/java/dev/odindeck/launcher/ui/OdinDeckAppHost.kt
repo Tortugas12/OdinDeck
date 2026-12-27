@@ -273,6 +273,7 @@ private fun OdinDeckLoadedHost(
             memoryStore = memoryStore,
             stageFocusRestoreEpoch = stageFocusRestoreEpoch,
             overlayRecoveryCount = ui.overlayRecoveryCount,
+            feedback = feedback,
             onRecenterXrAnchor = cb.onRecenterXrAnchor,
             isXrAnchorActive = shellState.isXrAnchorActive,
             inTreeDialogController = ui.inTreeDialogController,
@@ -349,15 +350,25 @@ private fun HostCompositionLocals(
     memoryStore: FocusMemoryStore,
     stageFocusRestoreEpoch: Int,
     overlayRecoveryCount: Int,
+    feedback: dev.odindeck.launcher.ui.input.ConsoleFeedbackManager? = null,
     onRecenterXrAnchor: () -> Unit,
     isXrAnchorActive: Boolean,
     inTreeDialogController: dev.odindeck.launcher.ui.components.InTreeDialogBackStack,
     content: @Composable () -> Unit,
 ) {
+    val rootView = LocalView.current
+    val onFocusTick =
+        remember(feedback, rootView, prefs.hapticsEnabled, prefs.sfxEnabled) {
+            {
+                feedback?.onFocusMovedDebounced(rootView, prefs.hapticsEnabled, prefs.sfxEnabled)
+                Unit
+            }
+        }
     CompositionLocalProvider(
         LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
         LocalCouchModeActive provides couchModeActive,
         LocalFocusMemoryStore provides memoryStore,
+        dev.odindeck.launcher.ui.input.LocalConsoleFocusTick provides onFocusTick,
         LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
         LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
         LocalShowRetroAchievements provides prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),

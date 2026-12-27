@@ -516,7 +516,13 @@ internal fun GameDetailStage(
                     onLaunchViaArtemis = { deps.launchOrDownload(current) },
                     onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
                     onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
-                    onSyncSavesNow = { deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+                    onSyncSavesNow = {
+                        deps.launcherViewModel.syncSaves(
+                            allowRoot = prefs.allowRootSaves,
+                            allowShizuku = prefs.allowShizukuSaves,
+                            game = current,
+                        )
+                    },
                     onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
                     onToggle3dSbsCapable = {
                         deps.launcherViewModel.companionRuntime.xrSession

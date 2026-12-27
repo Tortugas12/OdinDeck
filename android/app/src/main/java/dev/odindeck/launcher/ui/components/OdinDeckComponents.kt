@@ -199,6 +199,7 @@ fun SquareGameTile(
     titleMaxLines: Int = 1,
 ) {
     val pack = LocalThemePack.current
+    val onFocusTick = dev.odindeck.launcher.ui.input.LocalConsoleFocusTick.current
     val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
     val interactionSource = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
@@ -235,7 +236,10 @@ fun SquareGameTile(
                     val focused = focusState.isFocused
                     if (focused != isFocused) {
                         isFocused = focused
-                        if (focused) onFocused()
+                        if (focused) {
+                            onFocusTick()
+                            onFocused()
+                        }
                     }
                 }.consoleClickable(
                     interactionSource = interactionSource,

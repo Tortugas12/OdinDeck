@@ -66,11 +66,15 @@ internal fun MediaPosterCard(
     onFocused: (() -> Unit)? = null,
 ) {
     val pack = dev.odindeck.launcher.ui.theme.LocalThemePack.current
+    val onFocusTick = dev.odindeck.launcher.ui.input.LocalConsoleFocusTick.current
     val cornerRadius = pack.cardCornerRadiusDp.dp
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     LaunchedEffect(focused) {
-        if (focused) onFocused?.invoke()
+        if (focused) {
+            onFocusTick()
+            onFocused?.invoke()
+        }
     }
     val subtitle = remember(item) { buildMediaCardSubtitle(item) }
     Column(

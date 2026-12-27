@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,6 +67,7 @@ fun UnifiedFilterBar(
     onExpandedChange: ((Boolean) -> Unit)? = null,
     focusRequestEpoch: Int = 0,
     onBarFocusChanged: ((Boolean) -> Unit)? = null,
+    hiddenGamesCount: Int = 0,
 ) {
     var localEditingKey by remember { mutableStateOf<String?>(null) }
     var localExpanded by remember(isPopupMode) { mutableStateOf(isPopupMode || filter.advancedFilterCount > 0) }
@@ -129,6 +131,7 @@ fun UnifiedFilterBar(
                 filter = filter,
                 showAdvanced = showAdvanced,
                 showInlineReset = !isPopupMode,
+                hiddenGamesCount = hiddenGamesCount,
                 searchFocusRequester = searchFocusRequester,
                 resolvedEditingKey = resolvedEditingKey,
                 onRequestEdit = handleEdit,
@@ -202,6 +205,7 @@ private fun FilterQuickRow(
     filter: FilterState,
     showAdvanced: Boolean,
     showInlineReset: Boolean,
+    hiddenGamesCount: Int,
     searchFocusRequester: FocusRequester,
     resolvedEditingKey: String?,
     onRequestEdit: (String?) -> Unit,
@@ -233,6 +237,7 @@ private fun FilterQuickRow(
                     filter = filter,
                     showAdvanced = showAdvanced,
                     showInlineReset = showInlineReset,
+                    hiddenGamesCount = hiddenGamesCount,
                     onToggleAdvanced = onToggleAdvanced,
                     onFilterChange = onFilterChange,
                 )
@@ -259,6 +264,7 @@ private fun FilterQuickRow(
                 filter = filter,
                 showAdvanced = showAdvanced,
                 showInlineReset = showInlineReset,
+                hiddenGamesCount = hiddenGamesCount,
                 onToggleAdvanced = onToggleAdvanced,
                 onFilterChange = onFilterChange,
             )
@@ -271,6 +277,7 @@ private fun FilterQuickChips(
     filter: FilterState,
     showAdvanced: Boolean,
     showInlineReset: Boolean,
+    hiddenGamesCount: Int,
     onToggleAdvanced: () -> Unit,
     onFilterChange: (FilterState) -> Unit,
 ) {
@@ -298,6 +305,26 @@ private fun FilterQuickChips(
         },
         label = { Text("Favs", maxLines = 1, softWrap = false) },
     )
+    if (hiddenGamesCount > 0 || filter.showHidden) {
+        ConsoleFilterChip(
+            selected = filter.showHidden,
+            onClick = { onFilterChange(filter.copy(showHidden = !filter.showHidden)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.VisibilityOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = if (hiddenGamesCount > 0) "Hidden ($hiddenGamesCount)" else "Hidden",
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
+        )
+    }
     val advancedCount = filter.advancedFilterCount
     ConsoleFilterChip(
         selected = showAdvanced || advancedCount > 0,
@@ -446,6 +473,7 @@ private fun buildActiveFilterSummary(
         if (filter.query.isNotBlank()) add("\"${filter.query.trim()}\"")
         if (filter.installFilter != InstallFilter.ALL) add(installLabel(filter.installFilter))
         if (filter.favoritesOnly) add("Favorites")
+        if (filter.showHidden) add("Hidden")
         if (filter.sortMode != SortMode.RECENT) add("Sort: ${sortLabel(filter.sortMode)}")
         if (filter.controllerFilter != ControllerFilter.ANY) add("Controller: ${controllerLabel(filter.controllerFilter)}")
         filter.completionFilter?.let { add(it.label) }

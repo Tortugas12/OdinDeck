@@ -151,6 +151,7 @@ class Rev76JellyfinOfflineDownloadsTest {
             store.saveLocalResume(itemId = "item-1", positionMs = 95_000L, durationMs = 100_000L, enqueueServerSync = true)
 
             val reloaded = JellyfinOfflineStore(storeDir)
+            reloaded.ensureHydrated()
             assertEquals(1, reloaded.getCompletedDownloads().size)
             val resume = reloaded.getLocalResume("item-1")
             assertNotNull(resume)

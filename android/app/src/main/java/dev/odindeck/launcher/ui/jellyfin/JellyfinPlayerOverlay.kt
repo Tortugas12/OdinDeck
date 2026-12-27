@@ -455,24 +455,30 @@ private fun rememberJellyfinPlayerController(
                 onReportStart = { p, pos -> if (!isLocal) jellyfinViewModel.reportPlaybackStart(p, pos) },
                 onReportProgress = { p, pos, paused ->
                     if (isLocal) {
-                        if (paused) {
-                            downloadsViewModel?.saveLocalResumePosition(
-                                itemId = p.itemId,
-                                positionMs = pos,
-                                durationMs = item?.runtimeMs ?: 0L,
-                                isJellyfinItem = !p.itemId.startsWith("local:"),
-                            )
-                        }
+                        val effectiveDuration =
+                            (item?.runtimeMs ?: 0L).takeIf { it > 0L }
+                                ?: controller?.uiState?.value?.durationMs
+                                ?: 0L
+                        downloadsViewModel?.saveLocalResumePosition(
+                            itemId = p.itemId,
+                            positionMs = pos,
+                            durationMs = effectiveDuration,
+                            isJellyfinItem = !p.itemId.startsWith("local:"),
+                        )
                     } else {
                         jellyfinViewModel.reportPlaybackProgress(p, pos, paused)
                     }
                 },
                 onReportStopped = { p, pos ->
                     if (isLocal) {
+                        val effectiveDuration =
+                            (item?.runtimeMs ?: 0L).takeIf { it > 0L }
+                                ?: controller?.uiState?.value?.durationMs
+                                ?: 0L
                         downloadsViewModel?.saveLocalResumePosition(
                             itemId = p.itemId,
                             positionMs = pos,
-                            durationMs = item?.runtimeMs ?: 0L,
+                            durationMs = effectiveDuration,
                             isJellyfinItem = !p.itemId.startsWith("local:"),
                         )
                     } else {

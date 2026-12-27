@@ -122,6 +122,8 @@ data class JellyfinMediaStreamDto(
     @SerialName("DisplayTitle") val displayTitle: String? = null,
     @SerialName("Codec") val codec: String? = null,
     @SerialName("IsDefault") val isDefault: Boolean = false,
+    @SerialName("IsExternal") val isExternal: Boolean = false,
+    @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
 )
 
 @Serializable
@@ -247,6 +249,8 @@ data class JellyfinTrackOption(
     val language: String? = null,
     val codec: String? = null,
     val isDefault: Boolean = false,
+    val isExternal: Boolean = false,
+    val deliveryUrl: String? = null,
 )
 
 data class JellyfinPlaybackPlan(

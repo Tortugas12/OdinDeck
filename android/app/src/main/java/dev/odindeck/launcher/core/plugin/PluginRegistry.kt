@@ -230,12 +230,9 @@ object PluginRegistry {
         }
     }
 
-    fun visibleSettingsSections(enabledPluginIds: Set<String>): List<String> =
-        if (enabledPluginIds.isEmpty()) {
-            ConsoleNavState.SETTINGS_SECTIONS
-        } else {
-            ConsoleNavState.SETTINGS_SECTIONS
-        }
+    fun visibleSettingsSections(
+        @Suppress("UNUSED_PARAMETER") enabledPluginIds: Set<String>,
+    ): List<String> = ConsoleNavState.SETTINGS_SECTIONS
 
     fun pluginIdForSettingsSection(sectionKey: String): String? =
         when (sectionKey.uppercase()) {

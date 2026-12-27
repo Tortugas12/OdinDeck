@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.UserHandle
 import androidx.core.content.FileProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.data.db.EmulatorOverrideDao
@@ -16,6 +18,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.net.URLDecoder
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -117,6 +120,52 @@ class EmulatorRegistryRepository
             loadBundledSpecs()
         }
 
+        private val installedPackageCache = ConcurrentHashMap<String, Boolean>()
+
+        init {
+            registerPackageChangeCallback()
+        }
+
+        fun invalidatePackageCache() {
+            installedPackageCache.clear()
+        }
+
+        private fun registerPackageChangeCallback() {
+            runCatching {
+                val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
+                launcherApps.registerCallback(
+                    object : LauncherApps.Callback() {
+                        override fun onPackageRemoved(
+                            packageName: String?,
+                            user: UserHandle?,
+                        ) = invalidatePackageCache()
+
+                        override fun onPackageAdded(
+                            packageName: String?,
+                            user: UserHandle?,
+                        ) = invalidatePackageCache()
+
+                        override fun onPackageChanged(
+                            packageName: String?,
+                            user: UserHandle?,
+                        ) = invalidatePackageCache()
+
+                        override fun onPackagesAvailable(
+                            packageNames: Array<out String>?,
+                            user: UserHandle?,
+                            replacing: Boolean,
+                        ) = invalidatePackageCache()
+
+                        override fun onPackagesUnavailable(
+                            packageNames: Array<out String>?,
+                            user: UserHandle?,
+                            replacing: Boolean,
+                        ) = invalidatePackageCache()
+                    },
+                )
+            }
+        }
+
         fun getAllSpecs(): List<EmulatorSpec> = cachedSpecs
 
         fun observeOverrides(): Flow<List<EmulatorOverrideEntity>> = overrideDao.observeAll()
@@ -207,16 +256,17 @@ class EmulatorRegistryRepository
             val normalizedCore = coreName.trim().lowercase()
             if (normalizedCore.isBlank()) return true
             val fileName = "${normalizedCore}_libretro_android.so"
-            val candidateDirs =
+            val readableExternalDirs =
                 listOf(
-                    File("/data/user/0/$packageName/cores"),
-                    File("/data/data/$packageName/cores"),
                     File("/storage/emulated/0/RetroArch/cores"),
                     File("/storage/emulated/0/Android/data/$packageName/files/cores"),
-                )
-            return runCatching {
-                candidateDirs.any { dir -> File(dir, fileName).exists() }
-            }.getOrDefault(false)
+                ).filter { dir -> runCatching { dir.isDirectory && dir.canRead() }.getOrDefault(false) }
+            if (readableExternalDirs.isNotEmpty()) {
+                return readableExternalDirs.any { dir -> File(dir, fileName).exists() }
+            }
+            // Android 11+ scoped storage blocks inspecting /data/data/<pkg>/cores from another app;
+            // treat the declared default core as available rather than falsely disqualifying RetroArch.
+            return true
         }
 
         suspend fun saveOverride(override: EmulatorOverrideEntity) {
@@ -245,10 +295,12 @@ class EmulatorRegistryRepository
             pm: PackageManager,
             packageName: String,
         ): Boolean =
-            runCatching {
-                pm.getPackageInfo(packageName, 0)
-                true
-            }.getOrDefault(false)
+            installedPackageCache.getOrPut(packageName) {
+                runCatching {
+                    pm.getPackageInfo(packageName, 0)
+                    true
+                }.getOrDefault(false)
+            }
 
         companion object {
             fun parseSpecs(
@@ -311,7 +363,7 @@ class EmulatorIntentBuilder
                 Intent(resolved.effectiveAction).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    applyTargetComponent(this, pkg, resolved.effectiveActivity)
+                    applyTargetComponent(this, pkg, resolved.effectiveActivity, resolved.spec.fallbackActivities)
                 }
 
             applyRomArgument(
@@ -362,10 +414,20 @@ class EmulatorIntentBuilder
             intent: Intent,
             pkg: String,
             activityName: String?,
+            fallbackActivities: List<String> = emptyList(),
         ) {
-            if (!activityName.isNullOrBlank()) {
-                val fqClass = if (activityName.startsWith(".")) "$pkg$activityName" else activityName
-                intent.component = ComponentName(pkg, fqClass)
+            val chosenClass =
+                resolveTargetActivityName(
+                    pkg = pkg,
+                    primaryActivity = activityName,
+                    fallbackActivities = fallbackActivities,
+                    canResolve = { fqClass ->
+                        val probe = Intent(intent.action).setComponent(ComponentName(pkg, fqClass))
+                        runCatching { context.packageManager.resolveActivity(probe, 0) != null }.getOrDefault(false)
+                    },
+                )
+            if (chosenClass != null) {
+                intent.component = ComponentName(pkg, chosenClass)
             } else {
                 intent.setPackage(pkg)
             }
@@ -441,6 +503,21 @@ class EmulatorIntentBuilder
 
         companion object {
             const val GAMENATIVE_ACTION = "app.gamenative.LAUNCH_GAME"
+
+            internal fun resolveTargetActivityName(
+                pkg: String,
+                primaryActivity: String?,
+                fallbackActivities: List<String>,
+                canResolve: (fqClass: String) -> Boolean,
+            ): String? {
+                val candidates =
+                    (listOfNotNull(primaryActivity?.takeIf { it.isNotBlank() }) + fallbackActivities)
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .map { name -> if (name.startsWith(".")) "$pkg$name" else name }
+                if (candidates.isEmpty()) return null
+                return candidates.firstOrNull(canResolve) ?: candidates.first()
+            }
 
             fun parsePcShortcutContent(rawContent: String): PcShortcutSpec? {
                 val lines =

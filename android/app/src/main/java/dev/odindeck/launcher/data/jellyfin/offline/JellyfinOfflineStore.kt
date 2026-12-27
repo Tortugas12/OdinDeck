@@ -3,9 +3,13 @@ package dev.odindeck.launcher.data.jellyfin.offline
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -43,8 +47,29 @@ class JellyfinOfflineStore(
     private val tempFile: File
         get() = File(storageDir, "$INDEX_FILE_NAME.tmp")
 
-    private val _manifest = MutableStateFlow(readFromDisk())
+    private val _manifest = MutableStateFlow(JellyfinOfflineManifest())
     val manifest: StateFlow<JellyfinOfflineManifest> = _manifest.asStateFlow()
+
+    @Volatile
+    private var isHydrated = false
+    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        storeScope.launch { ensureHydrated() }
+    }
+
+    suspend fun ensureHydrated(): JellyfinOfflineManifest =
+        mutex.withLock {
+            hydrateLocked()
+        }
+
+    private fun hydrateLocked(): JellyfinOfflineManifest {
+        if (!isHydrated) {
+            _manifest.value = readFromDisk()
+            isHydrated = true
+        }
+        return _manifest.value
+    }
 
     suspend fun upsertDownload(record: JellyfinOfflineDownloadRecord) {
         updateManifest { current ->
@@ -56,7 +81,7 @@ class JellyfinOfflineStore(
 
     suspend fun getDownload(id: String): JellyfinOfflineDownloadRecord? =
         mutex.withLock {
-            _manifest.value.downloads.firstOrNull {
+            hydrateLocked().downloads.firstOrNull {
                 it.id ==
                     id
             }
@@ -75,7 +100,7 @@ class JellyfinOfflineStore(
     ) {
         mutex.withLock {
             val now = clock()
-            val current = _manifest.value
+            val current = hydrateLocked()
             val updated =
                 current.downloads.map { item ->
                     if (item.id == id) {
@@ -219,7 +244,7 @@ class JellyfinOfflineStore(
 
     private suspend fun updateManifest(transform: (JellyfinOfflineManifest) -> JellyfinOfflineManifest) {
         mutex.withLock {
-            val next = transform(_manifest.value)
+            val next = transform(hydrateLocked())
             writeToDisk(next)
             _manifest.value = next
         }

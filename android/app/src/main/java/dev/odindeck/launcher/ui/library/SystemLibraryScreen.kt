@@ -91,6 +91,7 @@ fun SystemLibraryScreen(
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
     isActiveLayer: Boolean = true,
     inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
+    hiddenGamesCount: Int = 0,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
     val filterCloseEpoch = rememberStageFocusRestoreEpoch(showFilterBar)
@@ -119,6 +120,7 @@ fun SystemLibraryScreen(
             activeFilterEditingFieldKey = activeFilterEditingFieldKey,
             isActiveLayer = isActiveLayer && !showFilterBar,
             inlineFilter = inlineFilter,
+            hiddenGamesCount = hiddenGamesCount,
             callbacks =
                 LibraryHeaderCallbacks(
                     onBack = onBack,
@@ -170,6 +172,7 @@ fun SystemLibraryScreen(
                 onRequestEditField = onFilterEditingFieldChange,
                 isActiveLayer = isActiveLayer && showFilterBar,
                 isPopupMode = true,
+                hiddenGamesCount = hiddenGamesCount,
             )
         }
     }
@@ -274,6 +277,7 @@ private fun LibraryHeaderBlock(
     activeFilterEditingFieldKey: String?,
     isActiveLayer: Boolean,
     inlineFilter: InlineFilterCallbacks,
+    hiddenGamesCount: Int,
     callbacks: LibraryHeaderCallbacks,
 ) {
     val onBack = callbacks.onBack
@@ -346,6 +350,7 @@ private fun LibraryHeaderBlock(
             onExpandedChange = inlineFilter.onExpandedChange,
             focusRequestEpoch = inlineFilter.focusRequestEpoch,
             onBarFocusChanged = inlineFilter.onFocusedChanged,
+            hiddenGamesCount = hiddenGamesCount,
         )
         Spacer(Modifier.height(8.dp))
     }

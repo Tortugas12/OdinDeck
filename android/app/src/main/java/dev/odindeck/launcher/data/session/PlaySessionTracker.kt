@@ -12,6 +12,7 @@ import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.SaveSyncDao
 import dev.odindeck.launcher.data.romm.PlaySessionReport
 import dev.odindeck.launcher.data.saves.SaveSyncEngine
+import dev.odindeck.launcher.data.saves.SyncDirection
 import kotlinx.coroutines.flow.first
 import java.time.Instant
 import javax.inject.Inject
@@ -95,32 +96,12 @@ class PlaySessionTracker
                 addedSeconds = elapsedSeconds,
             )
 
-            var syncedSaves = false
-            if (active.sourceType == SourceType.ROMM) {
-                val romId = active.remoteId.toLongOrNull()
-                val saveState = saveSyncDao.getForGameSlot(active.gameId, SaveSyncEngine.DEFAULT_SLOT)
-                if (romId != null && saveState != null && saveState.localFilePath.isNotBlank()) {
-                    val report =
-                        PlaySessionReport(
-                            romId = romId,
-                            startedAt = Instant.ofEpochMilli(active.startedAtMs).toString(),
-                            endedAt = Instant.ofEpochMilli(nowMs).toString(),
-                            durationSeconds = elapsedSeconds,
-                        )
-                    saveSyncEngine.syncGameSave(
-                        gameId = active.gameId,
-                        romId = romId,
-                        emulatorId = saveState.emulatorId,
-                        localFilePath = saveState.localFilePath,
-                        slot = saveState.slot,
-                        allowRoot = allowRoot,
-                        allowShizuku = allowShizuku,
-                        isRaHardcoreActive = isRaHardcoreActive,
-                        playSession = report,
-                    )
-                    syncedSaves = true
+            val syncedSaves =
+                if (active.sourceType == SourceType.ROMM) {
+                    syncPostExitRommSave(active, nowMs, elapsedSeconds, allowRoot, allowShizuku, isRaHardcoreActive)
+                } else {
+                    false
                 }
-            }
 
             return CompletedPlaySession(
                 gameId = active.gameId,
@@ -128,6 +109,49 @@ class PlaySessionTracker
                 elapsedSeconds = elapsedSeconds,
                 triggeredSaveSync = syncedSaves,
             )
+        }
+
+        private suspend fun syncPostExitRommSave(
+            active: ActivePlaySession,
+            nowMs: Long,
+            elapsedSeconds: Long,
+            allowRoot: Boolean,
+            allowShizuku: Boolean,
+            isRaHardcoreActive: Boolean,
+        ): Boolean {
+            val romId = active.remoteId.toLongOrNull() ?: return false
+            val report =
+                PlaySessionReport(
+                    romId = romId,
+                    startedAt = Instant.ofEpochMilli(active.startedAtMs).toString(),
+                    endedAt = Instant.ofEpochMilli(nowMs).toString(),
+                    durationSeconds = elapsedSeconds,
+                )
+            val saveState = saveSyncDao.getForGameSlot(active.gameId, SaveSyncEngine.DEFAULT_SLOT)
+            if (saveState != null && saveState.localFilePath.isNotBlank()) {
+                saveSyncEngine.syncGameSave(
+                    gameId = active.gameId,
+                    romId = romId,
+                    emulatorId = saveState.emulatorId,
+                    localFilePath = saveState.localFilePath,
+                    slot = saveState.slot,
+                    allowRoot = allowRoot,
+                    allowShizuku = allowShizuku,
+                    isRaHardcoreActive = isRaHardcoreActive,
+                    playSession = report,
+                )
+                return true
+            }
+            val game = gameDao.getById(active.gameId)?.toDomain() ?: return false
+            saveSyncEngine.bootstrapAndSyncGame(
+                game = game,
+                direction = SyncDirection.PUSH_POST_EXIT,
+                allowRoot = allowRoot,
+                allowShizuku = allowShizuku,
+                isRaHardcoreActive = isRaHardcoreActive,
+                playSession = report,
+            )
+            return true
         }
 
         private suspend fun consumeActiveSession(): ActivePlaySession? {
