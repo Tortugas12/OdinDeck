@@ -54,6 +54,7 @@ interface SecretStore {
         const val KEY_JELLYFIN_USER_ID = "jellyfin_user_id"
         const val KEY_JELLYFIN_DEVICE_ID = "jellyfin_device_id"
         const val KEY_REDUMP_IMPORTER_TOKEN = "redump_importer_bearer_token"
+        const val KEY_SEERR_API_KEY = "seerr_api_key"
     }
 }
 

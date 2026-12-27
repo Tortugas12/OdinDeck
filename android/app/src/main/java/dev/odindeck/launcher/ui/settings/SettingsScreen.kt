@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gamepad
@@ -90,6 +91,7 @@ import dev.odindeck.launcher.ui.ScraperUiState
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
+import dev.odindeck.launcher.ui.discover.SeerrUiState
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -124,6 +126,7 @@ internal enum class SettingsCategory(
         PluginId.STREAMING_HUB,
     ),
     JELLYFIN("Jellyfin Media", R.string.settings_category_jellyfin, Icons.Rounded.Movie, PluginId.JELLYFIN),
+    MEDIA_DISCOVERY("Media Discovery", R.string.settings_category_media_discovery, Icons.Rounded.Explore),
     TAILSCALE("Tailscale VPN", R.string.settings_category_tailscale, Icons.Rounded.VpnKey, PluginId.TAILSCALE),
     RETROACHIEVEMENTS(
         "RetroAchievements",
@@ -163,6 +166,7 @@ internal data class SettingsScreenData(
     val xrState: XrDeviceStateDto? = null,
     val liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
     val jellyfinState: JellyfinConnectionUiState = JellyfinConnectionUiState(),
+    val seerrState: SeerrUiState = SeerrUiState(),
     val redumpImporterState: RedumpImporterUiState = RedumpImporterUiState(),
 )
 
@@ -239,6 +243,7 @@ internal data class SettingsFormStates(
     val ra: RaFormState,
     val dualScreen: DualScreenFormState,
     val jellyfin: JellyfinFormState,
+    val seerr: SeerrFormState,
     val redumpImporter: RedumpImporterFormState,
 )
 
@@ -280,6 +285,20 @@ internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormS
                 data.jellyfinState.trustSelfSigned,
             )
         }
+    val seerrForm =
+        remember(
+            data.seerrState.baseUrl,
+            data.seerrState.tailscaleUrl,
+            data.seerrState.connectionMode,
+            data.seerrState.trustSelfSigned,
+        ) {
+            SeerrFormState(
+                data.seerrState.baseUrl,
+                data.seerrState.tailscaleUrl,
+                data.seerrState.connectionMode,
+                data.seerrState.trustSelfSigned,
+            )
+        }
     val redumpForm =
         remember(
             data.redumpImporterState.baseUrl,
@@ -292,8 +311,8 @@ internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormS
                 data.redumpImporterState.trustSelfSigned,
             )
         }
-    return remember(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm, redumpForm) {
-        SettingsFormStates(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm, redumpForm)
+    return remember(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm, seerrForm, redumpForm) {
+        SettingsFormStates(rommForm, pcForm, scraperForm, raForm, dualScreenForm, jellyfinForm, seerrForm, redumpForm)
     }
 }
 
@@ -317,6 +336,7 @@ fun SettingsScreen(
     xrState: XrDeviceStateDto? = null,
     liveImuFlow: StateFlow<XrLiveImuSample?>? = null,
     jellyfinState: JellyfinConnectionUiState = JellyfinConnectionUiState(),
+    seerrState: SeerrUiState = SeerrUiState(),
     redumpImporterState: RedumpImporterUiState = RedumpImporterUiState(),
     initialSection: String? = null,
     onSelectSection: ((String) -> Unit)? = null,
@@ -380,6 +400,7 @@ fun SettingsScreen(
             xrState = xrState,
             liveImuFlow = liveImuFlow,
             jellyfinState = jellyfinState,
+            seerrState = seerrState,
             redumpImporterState = redumpImporterState,
         )
 
@@ -595,7 +616,7 @@ internal fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
-        SettingsCategory.ROMM -> {
+        SettingsCategory.ROMM ->
             rommSettingsItems(
                 prefs = data.prefs,
                 rommState = data.rommState,
@@ -605,19 +626,6 @@ internal fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
-            redumpImporterSettingsItems(
-                state = data.redumpImporterState,
-                form = forms.redumpImporter,
-                activeEditingFieldKey = activeEditingFieldKey,
-                onRequestTextEdit = onRequestTextEdit,
-                callbacks =
-                    RedumpSettingsCallbacks(
-                        onSave = actions.onSaveRedumpImporter,
-                        onTest = actions.onTestRedumpImporter,
-                        onDisconnect = actions.onDisconnectRedumpImporter,
-                    ),
-            )
-        }
         SettingsCategory.PC_STREAMING ->
             pcStreamingSettingsItems(
                 prefs = data.prefs,
@@ -635,6 +643,15 @@ internal fun LazyListScope.settingsDetailItems(
                 prefs = data.prefs,
                 jellyfinState = data.jellyfinState,
                 form = forms.jellyfin,
+                activeEditingFieldKey = activeEditingFieldKey,
+                onRequestTextEdit = onRequestTextEdit,
+                firstControlFocus = detailFirstFocus,
+                actions = actions,
+            )
+        SettingsCategory.MEDIA_DISCOVERY ->
+            mediaDiscoverySettingsItems(
+                data = data,
+                forms = forms,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
@@ -662,6 +679,46 @@ internal fun LazyListScope.settingsDetailItems(
                 actions = actions,
             )
     }
+}
+
+private fun LazyListScope.mediaDiscoverySettingsItems(
+    data: SettingsScreenData,
+    forms: SettingsFormStates,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
+    actions: SettingsActions,
+) {
+    seerrSettingsItems(
+        prefs = data.prefs,
+        state = data.seerrState,
+        form = forms.seerr,
+        activeEditingFieldKey = activeEditingFieldKey,
+        onRequestTextEdit = onRequestTextEdit,
+        firstControlFocus = firstControlFocus,
+        callbacks =
+            SeerrSettingsCallbacks(
+                onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.SEERR, enabled) },
+                onSave = actions.onSaveSeerr,
+                onTest = actions.onTestSeerr,
+                onDisconnect = actions.onDisconnectSeerr,
+            ),
+    )
+    item(key = "media_discovery_divider") { Spacer(Modifier.height(10.dp)) }
+    redumpImporterSettingsItems(
+        prefs = data.prefs,
+        state = data.redumpImporterState,
+        form = forms.redumpImporter,
+        activeEditingFieldKey = activeEditingFieldKey,
+        onRequestTextEdit = onRequestTextEdit,
+        callbacks =
+            RedumpSettingsCallbacks(
+                onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.REDUMP_IMPORTER, enabled) },
+                onSave = actions.onSaveRedumpImporter,
+                onTest = actions.onTestRedumpImporter,
+                onDisconnect = actions.onDisconnectRedumpImporter,
+            ),
+    )
 }
 
 private fun LazyListScope.settingsSystemDetailItems(
@@ -833,6 +890,7 @@ internal fun resolveRailStatusDot(
             data.pcStreamingState.hostIp.isNotBlank() || data.pcStreamingState.tailscaleHost.isNotBlank()
         SettingsCategory.STREAMING_SERVICES -> true
         SettingsCategory.JELLYFIN -> data.jellyfinState.isConnected
+        SettingsCategory.MEDIA_DISCOVERY -> isMediaDiscoveryRailActive(data)
         SettingsCategory.TAILSCALE -> data.tailscaleStatus.isConnected
         SettingsCategory.SCRAPERS -> data.prefs.enabledScraperIds.isNotEmpty()
         SettingsCategory.RETROACHIEVEMENTS -> data.raState.isConfigured
@@ -843,6 +901,10 @@ internal fun resolveRailStatusDot(
         else -> null
     }
 }
+
+private fun isMediaDiscoveryRailActive(data: SettingsScreenData): Boolean =
+    (data.prefs.isPluginEnabled(PluginId.SEERR) && data.seerrState.isConnected) ||
+        (data.prefs.isPluginEnabled(PluginId.REDUMP_IMPORTER) && data.redumpImporterState.isConnected)
 
 @Composable
 private fun SettingsRailItem(

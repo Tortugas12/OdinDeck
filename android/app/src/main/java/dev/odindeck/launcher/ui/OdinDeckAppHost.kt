@@ -131,6 +131,7 @@ fun OdinDeckAppHost(
     jellyfinViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel = hiltViewModel(),
     jellyfinDownloadsViewModel: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel = hiltViewModel(),
     redumpImporterViewModel: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel = hiltViewModel(),
+    seerrViewModel: dev.odindeck.launcher.ui.discover.SeerrViewModel = hiltViewModel(),
 ) {
     val preferencesLoaded by settingsViewModel.preferencesLoaded.collectAsStateWithLifecycle()
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -159,6 +160,7 @@ fun OdinDeckAppHost(
             jellyfinViewModel = jellyfinViewModel,
             jellyfinDownloadsViewModel = jellyfinDownloadsViewModel,
             redumpImporterViewModel = redumpImporterViewModel,
+            seerrViewModel = seerrViewModel,
         )
     val couchModeActive by
         remember(launcherViewModel) {
@@ -588,6 +590,7 @@ private fun dismissHostModal(
     val nextModal = HostNavCoordinator.dismissTopModalLayer(currentModal)
     if (HostNavCoordinator.shouldClearMediaDetailOnDismiss(currentModal, nextModal)) {
         deps.jellyfinViewModel?.selectMediaItem(null)
+        deps.seerrViewModel?.dismissDetail()
     }
     onModalChanged(nextModal)
 }

@@ -317,6 +317,12 @@ class JellyfinRepository
                 primaryImageUrl = JellyfinAuthHeaderBuilder.primaryImageUrl(baseUrl, primaryTargetId),
                 backdropImageUrl = JellyfinAuthHeaderBuilder.backdropImageUrl(baseUrl, backdropTargetId),
                 sizeBytes = mediaSources.firstOrNull { (it.size ?: 0L) > 0L }?.size,
+                tmdbId =
+                    providerIds.entries
+                        .firstOrNull { it.key.equals("tmdb", ignoreCase = true) }
+                        ?.value
+                        ?.trim()
+                        ?.toIntOrNull(),
             )
         }
     }

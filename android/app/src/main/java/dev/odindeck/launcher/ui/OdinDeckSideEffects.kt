@@ -149,7 +149,7 @@ private fun performHostBack(
         feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
         return
     }
-    val hasLiveMediaDetail = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+    val hasLiveMediaDetail = hasOpenMediaOrDiscoverDetail(deps)
     val effectiveModal =
         if (hasLiveMediaDetail && !cur.modalState.hasMediaDetailOpen) {
             cur.modalState.copy(hasMediaDetailOpen = true)
@@ -166,6 +166,7 @@ private fun performHostBack(
             )
         if (HostNavCoordinator.shouldClearMediaDetailOnDismiss(effectiveModal, overlay)) {
             deps.jellyfinViewModel?.selectMediaItem(null)
+            deps.seerrViewModel?.dismissDetail()
         }
         setters.onModalChanged(overlay)
     }
@@ -206,6 +207,16 @@ private fun rememberGamepadActionDispatcher(
                 PluginRegistry.visibleTabs(
                     enabledPluginIds = cur.prefs.enabledPluginIds,
                     hasLocalMediaFolder = cur.prefs.hasAnyJellyfinLocalFolder(),
+                    hasSeerrConfigured =
+                        deps.seerrViewModel
+                            ?.uiState
+                            ?.value
+                            ?.isConfigured == true,
+                    hasRedumpConfigured =
+                        deps.redumpImporterViewModel
+                            ?.uiState
+                            ?.value
+                            ?.isConfigured == true,
                 )
             val sections = PluginRegistry.visibleSettingsSections(cur.prefs.enabledPluginIds)
             val xr = deps.launcherViewModel.companionRuntime.sessionBus.state.value.xrState
@@ -281,25 +292,8 @@ internal fun collectShellUiState(
         }.collectAsStateWithLifecycle(initialValue = false)
     val launcherBanner by deps.launcherViewModel.statusBanner.collectAsStateWithLifecycle()
     val settingsBanner by deps.settingsViewModel.statusBanner.collectAsStateWithLifecycle()
-    val isRedumpConfigured by
-        remember(deps.redumpImporterViewModel) {
-            deps.redumpImporterViewModel
-                ?.uiState
-                ?.map { it.isConfigured }
-                ?.distinctUntilChanged()
-        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
-    val redumpBanner by
-        remember(deps.redumpImporterViewModel) {
-            deps.redumpImporterViewModel
-                ?.uiState
-                ?.map { st ->
-                    when {
-                        !st.actionError.isNullOrBlank() -> StatusBanner(message = st.actionError, isError = true)
-                        !st.actionMessage.isNullOrBlank() -> StatusBanner(message = st.actionMessage, isError = false)
-                        else -> null
-                    }
-                }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
-        }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
+    val (isRedumpConfigured, redumpBanner) = collectRedumpShellSignals(deps)
+    val (isSeerrConfigured, seerrBanner) = collectSeerrShellSignals(deps)
     ConnectionTestBannerEffects(deps)
     val hasJellyfinDownloads by
         remember(deps.jellyfinDownloadsViewModel) {
@@ -316,7 +310,10 @@ internal fun collectShellUiState(
         isSyncing,
         activeDownloadCount,
         prefs.swapNintendoButtons,
-        selectLatestBanner(selectLatestBanner(launcherBanner, settingsBanner), redumpBanner),
+        selectLatestBanner(
+            selectLatestBanner(selectLatestBanner(launcherBanner, settingsBanner), redumpBanner),
+            seerrBanner,
+        ),
         activeConflict,
         modalState,
         settingsFocusState,
@@ -327,17 +324,22 @@ internal fun collectShellUiState(
             prefs.jellyfinLocalFolderUri,
             prefs.jellyfinMoviesFolderUri,
             prefs.jellyfinTvFolderUri,
+            isSeerrConfigured,
+            isRedumpConfigured,
         ) {
             PluginRegistry.visibleTabs(
                 enabledPluginIds = prefs.enabledPluginIds,
                 hasLocalMediaFolder = prefs.hasAnyJellyfinLocalFolder(),
+                hasSeerrConfigured = isSeerrConfigured,
+                hasRedumpConfigured = isRedumpConfigured,
             )
         },
         remember(prefs.enabledPluginIds) { PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds) },
         freeStorageBytes,
         prefs.gridColumns,
         hasDownloadTasks,
-        isRedumpConfigured,
+        PluginRegistry.isRedumpActive(prefs.enabledPluginIds, isRedumpConfigured) ||
+            PluginRegistry.isSeerrActive(prefs.enabledPluginIds, isSeerrConfigured),
         hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder(),
     )
 }
@@ -364,7 +366,7 @@ internal fun OdinDeckSideEffects(
     BackHandler(enabled = !shellState.navState.showOnboarding) {
         val xr = sessionBus.state.value.xrState
         val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
-        val hasJellyfinDetailOpen = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+        val hasDetailOpen = hasOpenMediaOrDiscoverDetail(deps)
         when (
             resolveSystemBackAction(
                 isXrAnchorActive = isXrAnchorActive,
@@ -372,7 +374,7 @@ internal fun OdinDeckSideEffects(
                 hasOpenModal =
                     latestShellState.modalState.hasAnyOpen ||
                         latestShellState.modalState.hasMediaDetailOpen ||
-                        hasJellyfinDetailOpen,
+                        hasDetailOpen,
             )
         ) {
             SystemBackAction.RECENTER_XR_ANCHOR -> latestCallbacks.onRecenterXrAnchor()
@@ -390,7 +392,7 @@ internal fun OdinDeckSideEffects(
             val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
             val hasModal = latestShellState.modalState.hasAnyOpen
             val hasFilterBar = latestShellState.navState.showFilterBar
-            val hasDetailSheet = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+            val hasDetailSheet = hasOpenMediaOrDiscoverDetail(deps)
             val hasTopOverlay = hasModal || hasFilterBar || hasDetailSheet
             if (shouldTriggerStageFocusRecovery(hasTopOverlay, latestMainStageHasFocus, inGameExternal)) {
                 latestCallbacks.onRecoverStageFocus()
@@ -414,9 +416,7 @@ internal fun OdinDeckSideEffects(
         val banner = shellState.activeBanner ?: return@LaunchedEffect
         if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
         delay(4_000L)
-        deps.launcherViewModel.postBanner(null)
-        deps.settingsViewModel.emitBanner(null)
-        deps.redumpImporterViewModel?.clearActionBanner()
+        clearAllHostBanners(deps)
     }
     JellyfinPendingSyncEffect(deps)
     LaunchedEffect(streams.resumeEvents) {
@@ -456,6 +456,23 @@ private fun JellyfinPendingSyncEffect(deps: HostDeps) {
     }
 }
 
+internal fun clearAllHostBanners(deps: HostDeps) {
+    deps.launcherViewModel.postBanner(null)
+    deps.settingsViewModel.emitBanner(null)
+    deps.redumpImporterViewModel?.clearActionBanner()
+    deps.seerrViewModel?.clearActionBanner()
+}
+
+private fun hasOpenMediaOrDiscoverDetail(deps: HostDeps): Boolean {
+    val hasJellyfin = deps.jellyfinViewModel?.selectedMediaItem?.value != null
+    val hasSeerr =
+        deps.seerrViewModel
+            ?.uiState
+            ?.value
+            ?.selectedDetail != null
+    return hasJellyfin || hasSeerr
+}
+
 private fun flushJellyfinSyncIfConnected(deps: HostDeps) {
     val isConnected =
         deps.jellyfinViewModel
@@ -468,9 +485,83 @@ private fun flushJellyfinSyncIfConnected(deps: HostDeps) {
 }
 
 @Composable
+private fun collectRedumpShellSignals(deps: HostDeps): Pair<Boolean, StatusBanner?> {
+    val isConfigured by
+        remember(deps.redumpImporterViewModel) {
+            deps.redumpImporterViewModel
+                ?.uiState
+                ?.map { it.isConfigured }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+    val banner by
+        remember(deps.redumpImporterViewModel) {
+            deps.redumpImporterViewModel
+                ?.uiState
+                ?.map { st ->
+                    when {
+                        !st.actionError.isNullOrBlank() ->
+                            StatusBanner(id = System.nanoTime(), message = st.actionError, isError = true)
+                        !st.actionMessage.isNullOrBlank() ->
+                            StatusBanner(id = System.nanoTime(), message = st.actionMessage, isError = false)
+                        else -> null
+                    }
+                }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
+        }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
+    return isConfigured to banner
+}
+
+@Composable
+private fun collectSeerrShellSignals(deps: HostDeps): Pair<Boolean, StatusBanner?> {
+    val isConfigured by
+        remember(deps.seerrViewModel) {
+            deps.seerrViewModel
+                ?.uiState
+                ?.map { it.isConfigured }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+    val banner by
+        remember(deps.seerrViewModel) {
+            deps.seerrViewModel
+                ?.uiState
+                ?.map { st ->
+                    when {
+                        !st.actionError.isNullOrBlank() ->
+                            StatusBanner(id = System.nanoTime(), message = st.actionError, isError = true)
+                        !st.actionMessage.isNullOrBlank() ->
+                            StatusBanner(id = System.nanoTime(), message = st.actionMessage, isError = false)
+                        else -> null
+                    }
+                }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
+        }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
+    return isConfigured to banner
+}
+
+@Composable
 private fun ConnectionTestBannerEffects(deps: HostDeps) {
     RedumpConnectionBannerEffect(deps)
+    SeerrConnectionBannerEffect(deps)
     JellyfinConnectionBannerEffect(deps)
+}
+
+@Composable
+private fun SeerrConnectionBannerEffect(deps: HostDeps) {
+    val seerrState by (deps.seerrViewModel?.uiState?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) })
+    var wasTesting by remember { mutableStateOf(false) }
+    LaunchedEffect(seerrState?.isTestingConnection, seerrState?.connectionStatusMessage, seerrState?.isConnected) {
+        val st = seerrState ?: return@LaunchedEffect
+        val finished = wasTesting && !st.isTestingConnection
+        wasTesting = st.isTestingConnection
+        if (finished) {
+            val detail = st.connectionStatusMessage?.takeIf { it.isNotBlank() }
+            val msg =
+                if (st.isConnected) {
+                    detail ?: "Seerr connected"
+                } else {
+                    detail?.let { "Seerr connection failed: $it" } ?: "Seerr connection failed"
+                }
+            deps.launcherViewModel.postBanner(msg, isError = !st.isConnected)
+        }
+    }
 }
 
 @Composable

@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
@@ -37,6 +39,7 @@ internal class RedumpImporterFormState(
 }
 
 internal data class RedumpSettingsCallbacks(
+    val onToggleEnabled: (Boolean) -> Unit,
     val onSave: (url: String, token: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit,
     val onTest: () -> Unit,
     val onDisconnect: () -> Unit,
@@ -44,20 +47,50 @@ internal data class RedumpSettingsCallbacks(
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.redumpImporterSettingsItems(
+    prefs: LauncherPreferences,
     state: RedumpImporterUiState,
     form: RedumpImporterFormState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
     callbacks: RedumpSettingsCallbacks,
 ) {
+    val isEnabled = prefs.isPluginEnabled(PluginId.REDUMP_IMPORTER)
     item(key = "redump_header") {
         SettingsSectionHeader(
-            title = "Redump Importer (Optional)",
+            title = "Redump Importer — ROM Discovery",
             subtitle =
-                "Connect a self-hosted redump-importer server (v1.4.1+) to browse Redump mega-torrents, " +
-                    "monitor qBittorrent, and manage Trash inside Downloads.",
+                "Connect a self-hosted redump-importer server (v1.4.1+) to browse Redump mega-torrents in Discover → ROMs " +
+                    "and monitor qBittorrent transfers inside Downloads.",
         )
     }
+    item(key = "redump_plugin_enable") {
+        ConsoleToggleRow(
+            label = "Enable Redump Importer (ROMs)",
+            checked = isEnabled,
+            onCheckedChange = callbacks.onToggleEnabled,
+        )
+    }
+    if (!isEnabled) {
+        item(key = "redump_disabled_notice") {
+            PluginDisabledNoticeCard(
+                description =
+                    "Redump Importer is disabled. Stored server URLs and API token are preserved — " +
+                        "enable it anytime to show Discover → ROMs.",
+            )
+        }
+        return
+    }
+    redumpImporterFormItems(state, form, activeEditingFieldKey, onRequestTextEdit, callbacks)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.redumpImporterFormItems(
+    state: RedumpImporterUiState,
+    form: RedumpImporterFormState,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    callbacks: RedumpSettingsCallbacks,
+) {
     item(key = "redump_status") { RedumpImporterStatusBanner(state) }
     item(key = "redump_url") {
         ConsoleTextField(
@@ -108,24 +141,25 @@ internal fun LazyListScope.redumpImporterSettingsItems(
         ) {
             ConsoleButton(
                 onClick = {
-                    callbacks.onSave(form.url, form.token, form.trustSelfSigned, form.tailscaleUrl)
-                    form.token = ""
+                    if (!state.isTestingConnection) {
+                        callbacks.onSave(form.url, form.token, form.trustSelfSigned, form.tailscaleUrl)
+                        form.token = ""
+                    }
                 },
-                enabled = !state.isTestingConnection,
             ) { Text(if (state.isTestingConnection) "Testing..." else "Save & Test Connection") }
             if (state.isConfigured) {
                 ConsoleTonalButton(
-                    onClick = callbacks.onTest,
-                    enabled = !state.isTestingConnection,
+                    onClick = { if (!state.isTestingConnection) callbacks.onTest() },
                 ) { Text("Test Connection") }
                 ConsoleOutlinedButton(
                     onClick = {
-                        form.url = ""
-                        form.tailscaleUrl = ""
-                        form.token = ""
-                        callbacks.onDisconnect()
+                        if (!state.isTestingConnection) {
+                            form.url = ""
+                            form.tailscaleUrl = ""
+                            form.token = ""
+                            callbacks.onDisconnect()
+                        }
                     },
-                    enabled = !state.isTestingConnection,
                 ) { Text("Disconnect") }
             }
         }
@@ -156,7 +190,7 @@ private fun RedumpImporterStatusBanner(state: RedumpImporterUiState) {
                             if (state.role.isNotBlank()) append(" (${state.role})")
                         }
                     state.isConfigured -> "Configured (Not Verified)"
-                    else -> "Not Configured (Downloads shows RomM queue only)"
+                    else -> "Not Configured (Discover → ROMs hidden)"
                 }
             Text(text = statusText, color = statusColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
         }

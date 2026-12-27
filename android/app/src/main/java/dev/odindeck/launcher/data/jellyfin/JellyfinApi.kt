@@ -120,7 +120,7 @@ interface JellyfinApi {
     companion object {
         const val RESUME_FIELDS = "Overview,Genres,RunTimeTicks,UserData,SeriesName,ParentIndexNumber,IndexNumber"
         const val NEXT_UP_FIELDS = "Overview,RunTimeTicks,UserData,SeriesName,ParentIndexNumber,IndexNumber"
-        const val ITEM_FIELDS = "Overview,Genres,RunTimeTicks,UserData,ProductionYear,CommunityRating,MediaSources"
+        const val ITEM_FIELDS = "Overview,Genres,RunTimeTicks,UserData,ProductionYear,CommunityRating,MediaSources,ProviderIds"
         const val SEASON_FIELDS = "Overview,UserData"
         const val EPISODE_FIELDS = "Overview,RunTimeTicks,UserData,SeriesName,ParentIndexNumber,IndexNumber,MediaSources"
     }

@@ -112,6 +112,15 @@ data class SettingsActions(
     val onSaveRedumpImporter: (url: String, token: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit = { _, _, _, _ -> },
     val onTestRedumpImporter: () -> Unit = {},
     val onDisconnectRedumpImporter: () -> Unit = {},
+    val onSaveSeerr: (
+        url: String,
+        apiKey: String,
+        trustSelfSigned: Boolean,
+        tailscaleUrl: String,
+        connectionMode: String,
+    ) -> Unit = { _, _, _, _, _ -> },
+    val onTestSeerr: () -> Unit = {},
+    val onDisconnectSeerr: () -> Unit = {},
     val onSavePcStreaming: (
         hostIp: String,
         tailscaleHost: String,
@@ -204,6 +213,7 @@ enum class ConsoleTab(
     SYSTEMS("Systems"),
     STREAMING("Streaming"),
     MEDIA("Media"),
+    DISCOVER("Discover"),
     BIOS("BIOS"),
     DOWNLOADS("Downloads"),
 }

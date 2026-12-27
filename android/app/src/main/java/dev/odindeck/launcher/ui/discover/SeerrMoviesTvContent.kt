@@ -1,0 +1,686 @@
+package dev.odindeck.launcher.ui.discover
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
+import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
+import dev.odindeck.launcher.ui.components.ConsoleFilterChip
+import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
+import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
+import dev.odindeck.launcher.ui.components.ConsoleTextField
+import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
+import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.launchScrollToHeader
+import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
+import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
+import dev.odindeck.launcher.ui.motion.consoleClickable
+import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import dev.odindeck.launcher.ui.theme.LocalThemePack
+import java.util.Locale
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+
+@Composable
+internal fun SeerrMoviesTvContent(
+    state: SeerrUiState,
+    callbacks: SeerrHubCallbacks,
+    gridColumns: Int,
+    filterUi: DiscoverFilterUiState,
+    headerFirstFocus: FocusRequester,
+    contentFirstFocus: FocusRequester,
+    subTabHeader: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    var queryDraft by remember(state.searchQuery) { mutableStateOf(state.searchQuery) }
+    var localEditKey by remember { mutableStateOf<String?>(null) }
+    val resolvedEditKey = if (filterUi.onEditingFieldChange != null) filterUi.activeEditingFieldKey else localEditKey
+    val handleEdit: (String?) -> Unit = { key ->
+        if (filterUi.onEditingFieldChange != null) filterUi.onEditingFieldChange.invoke(key) else localEditKey = key
+    }
+    val isSearchActive = state.searchQuery.isNotBlank()
+    val filterCloseEpoch = rememberStageFocusRestoreEpoch(hasOverlayOpen = filterUi.showFilterBar)
+    val hasContentFocus = if (isSearchActive) state.filteredSearchResults.isNotEmpty() else state.hasBrowseShelves
+    RequestInitialFocus(
+        focusRequester = contentFirstFocus,
+        key = isSearchActive to hasContentFocus,
+        enabled = hasContentFocus && !filterUi.showFilterBar,
+        extraRestoreEpoch = filterCloseEpoch,
+    )
+    RequestInitialFocus(
+        focusRequester = headerFirstFocus,
+        key = isSearchActive to hasContentFocus,
+        enabled = !hasContentFocus && !filterUi.showFilterBar,
+        extraRestoreEpoch = filterCloseEpoch,
+    )
+
+    val combinedHeader: @Composable () -> Unit = {
+        SeerrMoviesTvHeaderBlock(
+            state = state,
+            queryDraft = queryDraft,
+            onQueryDraftChange = { queryDraft = it },
+            filterUi = filterUi,
+            editingKey = resolvedEditKey,
+            onRequestEdit = handleEdit,
+            subTabHeader = subTabHeader,
+            callbacks = callbacks,
+        )
+    }
+
+    if (isSearchActive) {
+        SeerrSearchGridContent(
+            state = state,
+            gridColumns = gridColumns,
+            callbacks = callbacks,
+            headerContent = combinedHeader,
+            headerFocusRequester = headerFirstFocus,
+            firstItemFocusRequester = contentFirstFocus,
+            modifier = modifier,
+        )
+    } else {
+        SeerrBrowseShelvesContent(
+            state = state,
+            callbacks = callbacks,
+            headerContent = combinedHeader,
+            headerFocusRequester = headerFirstFocus,
+            firstItemFocusRequester = contentFirstFocus,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun SeerrMoviesTvHeaderBlock(
+    state: SeerrUiState,
+    queryDraft: String,
+    onQueryDraftChange: (String) -> Unit,
+    filterUi: DiscoverFilterUiState,
+    editingKey: String?,
+    onRequestEdit: (String?) -> Unit,
+    subTabHeader: (@Composable () -> Unit)?,
+    callbacks: SeerrHubCallbacks,
+) {
+    val isLoading = state.isBrowseLoading || state.isSearchLoading
+    val isSearchActive = state.searchQuery.isNotBlank()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        subTabHeader?.invoke()
+        SeerrMoviesTvSearchArea(
+            state = state,
+            queryDraft = queryDraft,
+            onQueryDraftChange = onQueryDraftChange,
+            filterUi = filterUi,
+            editingKey = editingKey,
+            onRequestEdit = onRequestEdit,
+            callbacks = callbacks,
+        )
+        if (isLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
+        }
+        val err = (if (isSearchActive) state.searchError else state.browseError)?.takeIf { it.isNotBlank() }
+        if (err != null) {
+            SeerrErrorBanner(
+                message = err,
+                onRetry = {
+                    if (isSearchActive) {
+                        callbacks.onUpdateSearch(state.searchQuery, state.searchTypeFilter)
+                    } else {
+                        callbacks.onRefreshBrowse(true)
+                    }
+                },
+                onOpenSettings = callbacks.onOpenSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeerrMoviesTvSearchArea(
+    state: SeerrUiState,
+    queryDraft: String,
+    onQueryDraftChange: (String) -> Unit,
+    filterUi: DiscoverFilterUiState,
+    editingKey: String?,
+    onRequestEdit: (String?) -> Unit,
+    callbacks: SeerrHubCallbacks,
+) {
+    val isSearchActive = state.searchQuery.isNotBlank()
+    AnimatedVisibility(visible = filterUi.showFilterBar) {
+        SeerrSearchFilterBar(
+            queryDraft = queryDraft,
+            onQueryDraftChange = onQueryDraftChange,
+            selectedType = state.searchTypeFilter,
+            activeEditingFieldKey = editingKey,
+            onRequestEdit = onRequestEdit,
+            isActiveLayer = filterUi.isActiveLayer && filterUi.showFilterBar,
+            onSubmitSearch = { callbacks.onUpdateSearch(queryDraft, state.searchTypeFilter) },
+            onSelectType = { type ->
+                callbacks.onSetSearchTypeFilter(type)
+                if (queryDraft.isNotBlank()) callbacks.onUpdateSearch(queryDraft, type)
+            },
+            onClearSearch = {
+                onQueryDraftChange("")
+                callbacks.onClearSearch()
+            },
+        )
+    }
+    AnimatedVisibility(visible = !filterUi.showFilterBar && isSearchActive) {
+        SeerrSearchSummaryStrip(
+            query = state.searchQuery,
+            typeFilter = state.searchTypeFilter,
+            onEdit = filterUi.onToggleFilterBar,
+            onClear = {
+                onQueryDraftChange("")
+                callbacks.onClearSearch()
+            },
+        )
+    }
+}
+
+@Composable
+internal fun SeerrSearchFilterBar(
+    queryDraft: String,
+    onQueryDraftChange: (String) -> Unit,
+    selectedType: SeerrSearchTypeFilter,
+    activeEditingFieldKey: String?,
+    onRequestEdit: (String?) -> Unit,
+    isActiveLayer: Boolean,
+    onSubmitSearch: () -> Unit,
+    onSelectType: (SeerrSearchTypeFilter) -> Unit,
+    onClearSearch: () -> Unit,
+) {
+    var barHasFocus by remember { mutableStateOf(false) }
+    var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+
+    RequestInitialFocus(
+        focusRequester = searchFocusRequester,
+        key = "seerr_search_filter_bar",
+        enabled = isActiveLayer,
+        restoreWithStageEpoch = false,
+    )
+    LaunchedEffect(isActiveLayer) {
+        if (isActiveLayer && !wasActiveLayer) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+        wasActiveLayer = isActiveLayer
+    }
+    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer) {
+        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .blockFocusEntry(!isActiveLayer)
+                .onFocusChanged { barHasFocus = it.hasFocus }
+                .topmostFocusClamp(isActiveLayer),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ConsoleTextField(
+                    fieldKey = "seerr_discover_search",
+                    value = queryDraft,
+                    onValueChange = onQueryDraftChange,
+                    activeEditingFieldKey = activeEditingFieldKey,
+                    onRequestEdit = onRequestEdit,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    placeholder = "Search movies & TV shows...",
+                    imeAction = ImeAction.Search,
+                    onImeAction = onSubmitSearch,
+                    focusRequester = searchFocusRequester,
+                    modifier = Modifier.weight(1f),
+                )
+                ConsoleTonalButton(onClick = onSubmitSearch) { Text("Search") }
+                if (queryDraft.isNotBlank()) {
+                    ConsoleOutlinedButton(onClick = onClearSearch) { Text("Clear") }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SeerrSearchTypeFilter.entries.forEach { option ->
+                    ConsoleFilterChip(
+                        selected = selectedType == option,
+                        onClick = { onSelectType(option) },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeerrSearchSummaryStrip(
+    query: String,
+    typeFilter: SeerrSearchTypeFilter,
+    onEdit: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val label =
+        buildList {
+            add("\"${query.trim()}\"")
+            if (typeFilter != SeerrSearchTypeFilter.ALL) add(typeFilter.label)
+        }.joinToString(" • ")
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleFilterChip(selected = false, onClick = onEdit, label = { Text("Edit") })
+            ConsoleFilterChip(
+                selected = false,
+                onClick = onClear,
+                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text("Clear") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeerrBrowseShelvesContent(
+    state: SeerrUiState,
+    callbacks: SeerrHubCallbacks,
+    headerContent: @Composable () -> Unit,
+    headerFocusRequester: FocusRequester,
+    firstItemFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val shelves =
+        remember(state.trending, state.popularMovies, state.popularTv, state.upcomingMovies, state.upcomingTv) {
+            listOf(
+                "Trending Now" to state.trending,
+                "Popular Movies" to state.popularMovies,
+                "Popular TV Shows" to state.popularTv,
+                "Upcoming Movies" to state.upcomingMovies,
+                "Upcoming TV Shows" to state.upcomingTv,
+            ).filter { it.second.isNotEmpty() }
+        }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val scrollUpModifier =
+        Modifier.scrollToTopOnUp(
+            isScrolledPastTop = { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
+            onScrollToTop = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
+        )
+    LazyColumn(
+        state = listState,
+        contentPadding =
+            PaddingValues(
+                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
+                vertical = 8.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = modifier.fillMaxSize(),
+    ) {
+        item(key = "seerr_browse_header") { headerContent() }
+        if (shelves.isEmpty() && !state.isBrowseLoading) {
+            item(key = "seerr_browse_empty") {
+                ConsoleEmptyStateCard(
+                    icon = Icons.Rounded.Explore,
+                    title = "No Discovery Items Loaded",
+                    message = "Tap Refresh or verify your Seerr connection in Settings → Media Discovery.",
+                    primaryActionLabel = "Refresh",
+                    onPrimaryAction = { callbacks.onRefreshBrowse(true) },
+                )
+            }
+        } else {
+            shelves.forEachIndexed { shelfIndex, (title, items) ->
+                item(key = "shelf:$title") {
+                    SeerrShelfRow(
+                        title = title,
+                        items = items,
+                        firstItemFocus = if (shelfIndex == 0) firstItemFocusRequester else null,
+                        upModifier = if (shelfIndex == 0) scrollUpModifier else Modifier,
+                        onSelectCard = { card -> callbacks.onOpenDetail(card.mediaType, card.tmdbId, card) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeerrShelfRow(
+    title: String,
+    items: List<SeerrMediaCardUi>,
+    firstItemFocus: FocusRequester?,
+    upModifier: Modifier,
+    onSelectCard: (SeerrMediaCardUi) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            itemsIndexed(items, key = { _, item -> item.stableKey }) { index, card ->
+                val mod =
+                    Modifier
+                        .width(136.dp)
+                        .let { if (index == 0 && firstItemFocus != null) it.focusRequester(firstItemFocus) else it }
+                        .then(upModifier)
+                SeerrPosterCard(card = card, onClick = { onSelectCard(card) }, modifier = mod)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeerrSearchGridContent(
+    state: SeerrUiState,
+    gridColumns: Int,
+    callbacks: SeerrHubCallbacks,
+    headerContent: @Composable () -> Unit,
+    headerFocusRequester: FocusRequester,
+    firstItemFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val items = state.filteredSearchResults
+    val clampedCols = gridColumns.coerceIn(3, 7)
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val scrollUpModifier =
+        Modifier.scrollToTopOnUp(
+            isScrolledPastTop = { shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
+            onScrollToTop = { scope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester) },
+        )
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Fixed(clampedCols),
+        contentPadding =
+            PaddingValues(
+                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
+                vertical = 10.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier.fillMaxSize(),
+    ) {
+        item(key = "seerr_search_header", span = { GridItemSpan(maxLineSpan) }) { headerContent() }
+        if (items.isEmpty() && !state.isSearchLoading) {
+            item(key = "seerr_search_empty", span = { GridItemSpan(maxLineSpan) }) {
+                ConsoleEmptyStateCard(
+                    icon = Icons.Rounded.Search,
+                    title = "No Matching Movies or TV Shows",
+                    message = "Try a different search query or switch the Movie / TV filter.",
+                    primaryActionLabel = "Clear Search",
+                    onPrimaryAction = callbacks.onClearSearch,
+                )
+            }
+        } else {
+            gridItemsIndexed(items, key = { _, card -> card.stableKey }) { index, card ->
+                val mod =
+                    Modifier
+                        .let { if (index == 0) it.focusRequester(firstItemFocusRequester) else it }
+                        .let { if (index < clampedCols) it.then(scrollUpModifier) else it }
+                SeerrPosterCard(
+                    card = card,
+                    onClick = { callbacks.onOpenDetail(card.mediaType, card.tmdbId, card) },
+                    modifier = mod,
+                )
+            }
+            if (state.searchTotalPages > 1) {
+                item(key = "seerr_search_pagination", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    ) {
+                        Text(
+                            text = "Page ${state.searchPage} of ${state.searchTotalPages}  •  ${state.searchTotalResults} results",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ConsoleOutlinedButton(
+                                onClick = { callbacks.onSetSearchPage(state.searchPage - 1) },
+                                enabled = state.searchPage > 1 && !state.isSearchLoading,
+                            ) { Text("Prev") }
+                            ConsoleOutlinedButton(
+                                onClick = { callbacks.onSetSearchPage(state.searchPage + 1) },
+                                enabled = state.searchPage < state.searchTotalPages && !state.isSearchLoading,
+                            ) { Text("Next") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SeerrPosterCard(
+    card: SeerrMediaCardUi,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pack = LocalThemePack.current
+    val cornerRadius = pack.cardCornerRadiusDp.dp
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val subtitle =
+        remember(card.mediaType, card.year, card.voteAverage) {
+            buildList {
+                add(card.mediaType.label)
+                card.year?.let { add(it.toString()) }
+                card.voteAverage?.let { add(String.format(Locale.US, "★ %.1f", it)) }
+            }.joinToString(" • ")
+        }
+    Column(
+        modifier = modifier.consoleClickable(interactionSource = interactionSource, onClick = onClick),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(cornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.68f)
+                    .consoleFocusRing(focused, cornerRadius, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (card.posterUrl != null) {
+                    AsyncImage(
+                        model = card.posterUrl,
+                        contentDescription = card.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Movie,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp).align(Alignment.Center),
+                    )
+                }
+                if (card.mediaStatus != SeerrMediaStatus.UNKNOWN) {
+                    SeerrStatusCornerPill(
+                        status = card.mediaStatus,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = card.title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SeerrStatusCornerPill(
+    status: SeerrMediaStatus,
+    modifier: Modifier = Modifier,
+) {
+    val (bg, label) =
+        when (status) {
+            SeerrMediaStatus.AVAILABLE -> Color(0xFF10B981) to "Available"
+            SeerrMediaStatus.PARTIALLY_AVAILABLE -> Color(0xFF0EA5E9) to "Partial"
+            SeerrMediaStatus.PROCESSING -> Color(0xFF6366F1) to "Processing"
+            SeerrMediaStatus.PENDING -> Color(0xFFF59E0B) to "Pending"
+            SeerrMediaStatus.UNKNOWN -> Color.Transparent to ""
+        }
+    if (label.isBlank()) return
+    Box(
+        modifier =
+            modifier
+                .background(bg.copy(alpha = 0.92f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+internal fun SeerrErrorBanner(
+    message: String,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            ConsoleTonalButton(onClick = onRetry) { Text("Retry") }
+            ConsoleOutlinedButton(onClick = onOpenSettings) {
+                Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Settings")
+            }
+        }
+    }
+}

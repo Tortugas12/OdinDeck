@@ -60,20 +60,19 @@ class Rev76JellyfinOfflineDownloadsTest {
 
     @Test
     fun `downloads sub-tabs unify RomM and Jellyfin into DEVICE`() {
-        val unconfigured = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false)
+        val unconfigured = resolveVisibleDownloadsSubTabs(isRedumpActive = false)
         assertEquals(listOf(DownloadsSubTab.DEVICE), unconfigured)
         assertEquals(DownloadsSubTab.DEVICE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, unconfigured))
 
-        val configured = resolveVisibleDownloadsSubTabs(isRedumpConfigured = true)
+        val configured = resolveVisibleDownloadsSubTabs(isRedumpActive = true)
         assertEquals(
             listOf(
                 DownloadsSubTab.DEVICE,
                 DownloadsSubTab.QBITTORRENT,
-                DownloadsSubTab.BROWSE,
             ),
             configured,
         )
-        assertEquals(DownloadsSubTab.BROWSE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.BROWSE, configured))
+        assertEquals(DownloadsSubTab.QBITTORRENT, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, configured))
     }
 
     @Test

@@ -33,10 +33,19 @@ import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.bios.BiosBrowserScreen
 import dev.odindeck.launcher.ui.detail.GameDetailScreen
+import dev.odindeck.launcher.ui.discover.DiscoverFilterUiState
+import dev.odindeck.launcher.ui.discover.DiscoverHubScreen
+import dev.odindeck.launcher.ui.discover.DiscoverRomsCallbacks
+import dev.odindeck.launcher.ui.discover.SeerrDetailActions
+import dev.odindeck.launcher.ui.discover.SeerrDetailSheet
+import dev.odindeck.launcher.ui.discover.SeerrHubCallbacks
+import dev.odindeck.launcher.ui.discover.SeerrUiState
+import dev.odindeck.launcher.ui.discover.findMatchingJellyfinItem
 import dev.odindeck.launcher.ui.downloads.DownloadsHubScreen
 import dev.odindeck.launcher.ui.downloads.JellyfinDownloadsCallbacks
 import dev.odindeck.launcher.ui.downloads.RedumpHubCallbacks
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
+import dev.odindeck.launcher.ui.downloads.SeerrDownloadsCallbacks
 import dev.odindeck.launcher.ui.drivers.GpuDriverManagerScreen
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
@@ -204,14 +213,179 @@ internal fun GpuDriverStage(
 }
 
 @Composable
-internal fun DownloadsStage(
+internal fun DiscoverStage(
     navState: ConsoleNavState,
     filterEditingFieldKey: String?,
+    gridColumns: Int,
     hasModalOpen: Boolean,
+    hasDetailDialogOpen: Boolean,
     deps: HostDeps,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
+    onDetailOpenChanged: (Boolean) -> Unit,
+    onDetailDialogOpenChanged: (Boolean) -> Unit,
 ) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val seerrState by
+        deps.seerrViewModel?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(SeerrUiState()) }
+    val redumpState by
+        deps.redumpImporterViewModel?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(RedumpImporterUiState()) }
+    val activeDetail = seerrState.selectedDetail
+    var dismissDialogEpoch by remember { mutableIntStateOf(0) }
+    var wasDialogOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeDetail != null) { onDetailOpenChanged(activeDetail != null) }
+    LaunchedEffect(hasDetailDialogOpen) {
+        if (wasDialogOpen && !hasDetailDialogOpen) dismissDialogEpoch += 1
+        wasDialogOpen = hasDetailDialogOpen
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onDetailOpenChanged(false)
+            onDetailDialogOpenChanged(false)
+        }
+    }
+
+    val seerrCallbacks = rememberDiscoverSeerrCallbacks(deps.seerrViewModel, navState, onUpdateNav)
+    val romsCallbacks = rememberDiscoverRomsCallbacks(deps.redumpImporterViewModel)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (activeDetail == null) {
+            DiscoverHubScreen(
+                isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, seerrState.isConfigured),
+                isRedumpActive = PluginRegistry.isRedumpActive(prefs.enabledPluginIds, redumpState.isConfigured),
+                seerrState = seerrState,
+                seerrCallbacks = seerrCallbacks,
+                redumpState = redumpState,
+                romsCallbacks = romsCallbacks,
+                gridColumns = gridColumns,
+                filterUi =
+                    DiscoverFilterUiState(
+                        showFilterBar = navState.showFilterBar,
+                        onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+                        activeEditingFieldKey = filterEditingFieldKey,
+                        onEditingFieldChange = onUpdateFilterEditing,
+                        isActiveLayer = !hasModalOpen,
+                    ),
+            )
+        } else {
+            DiscoverSeerrDetailOverlay(
+                detail = activeDetail,
+                seerrState = seerrState,
+                navState = navState,
+                deps = deps,
+                dismissDialogEpoch = dismissDialogEpoch,
+                onUpdateNav = onUpdateNav,
+                onDetailDialogOpenChanged = onDetailDialogOpenChanged,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberDiscoverSeerrCallbacks(
+    seerrVm: dev.odindeck.launcher.ui.discover.SeerrViewModel?,
+    navState: ConsoleNavState,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+): SeerrHubCallbacks =
+    remember(seerrVm, navState, onUpdateNav) {
+        SeerrHubCallbacks(
+            onRefreshSession = { seerrVm?.refreshSession() },
+            onRefreshBrowse = { force -> seerrVm?.refreshBrowseShelves(force) },
+            onSetViewMode = { seerrVm?.setViewMode(it) },
+            onSetRequestFilter = { seerrVm?.setRequestFilter(it) },
+            onRefreshRequests = { seerrVm?.refreshRequests() },
+            onUpdateSearch = { q, type -> seerrVm?.updateSearch(q, type) },
+            onSetSearchTypeFilter = { seerrVm?.setSearchTypeFilter(it) },
+            onSetSearchPage = { seerrVm?.setSearchPage(it) },
+            onClearSearch = { seerrVm?.clearSearch() },
+            onOpenDetail = { type, id, card -> seerrVm?.openDetail(type, id, card) },
+            onCancelRequest = { id, title -> seerrVm?.cancelRequest(id, title) },
+            onApproveRequest = { id, title -> seerrVm?.approveRequest(id, title) },
+            onDeclineRequest = { id, title -> seerrVm?.declineRequest(id, title) },
+            onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_MEDIA_DISCOVERY)) },
+        )
+    }
+
+@Composable
+private fun rememberDiscoverRomsCallbacks(redumpVm: dev.odindeck.launcher.ui.downloads.RedumpImporterViewModel?): DiscoverRomsCallbacks =
+    remember(redumpVm) {
+        DiscoverRomsCallbacks(
+            onRefreshSession = { redumpVm?.refreshSession() },
+            onRefreshBrowse = { redumpVm?.refreshBrowse() },
+            onRefreshLive = { redumpVm?.refreshLiveStatus(isBackgroundPoll = false) },
+            onPollLive = { redumpVm?.refreshLiveStatus(isBackgroundPoll = true) },
+            onUpdateBrowseFilters = { q, sys, st, letter -> redumpVm?.updateBrowseFilters(q, sys, st, letter) },
+            onSetBrowsePage = { page -> redumpVm?.setBrowsePage(page) },
+            onQueueGame = { game -> redumpVm?.queueGameDownload(game) },
+            onCancelPriority = { item -> redumpVm?.cancelPriority(item) },
+        )
+    }
+
+@Composable
+internal fun DiscoverSeerrDetailOverlay(
+    detail: dev.odindeck.launcher.ui.discover.SeerrDetailUi,
+    seerrState: SeerrUiState,
+    navState: ConsoleNavState,
+    deps: HostDeps,
+    dismissDialogEpoch: Int,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onDetailDialogOpenChanged: (Boolean) -> Unit,
+) {
+    val jfConn by
+        deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(JellyfinConnectionUiState()) }
+    val jfLib by
+        deps.jellyfinViewModel?.libraryState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(JellyfinLibraryUiState()) }
+    val matchedJellyfin =
+        remember(detail, jfConn.isConnected, jfLib.movies, jfLib.tvShows) {
+            if (jfConn.isConnected) findMatchingJellyfinItem(detail, jfLib.movies, jfLib.tvShows) else null
+        }
+    val seerrVm = deps.seerrViewModel
+    SeerrDetailSheet(
+        detail = detail,
+        permissions = seerrState.permissions,
+        isLoading = seerrState.isDetailLoading,
+        errorMessage = seerrState.detailError,
+        isBusy = seerrState.busyActionKey != null,
+        matchedJellyfinItem = matchedJellyfin,
+        dismissDialogEpoch = dismissDialogEpoch,
+        actions =
+            SeerrDetailActions(
+                onRequestMovie = { id, title -> seerrVm?.requestMovie(id, title) },
+                onRequestTvSeasons = { id, title, seasons -> seerrVm?.requestTvSeasons(id, title, seasons) },
+                onCancelRequest = { id, title -> seerrVm?.cancelRequest(id, title) },
+                onApproveRequest = { id, title -> seerrVm?.approveRequest(id, title) },
+                onDeclineRequest = { id, title -> seerrVm?.declineRequest(id, title) },
+                onOpenInJellyfin =
+                    if (matchedJellyfin != null && deps.jellyfinViewModel != null) {
+                        { jfItem ->
+                            seerrVm?.dismissDetail()
+                            val unified =
+                                dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem(
+                                    item = jfItem,
+                                    isStreaming = true,
+                                    isLocal = false,
+                                )
+                            deps.jellyfinViewModel.pendingDetailUnifiedItem.value = unified
+                            deps.jellyfinViewModel.selectMediaItem(jfItem)
+                            onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.MEDIA))
+                        }
+                    } else {
+                        null
+                    },
+                onDismiss = { seerrVm?.dismissDetail() },
+                onDialogOpenChanged = onDetailDialogOpenChanged,
+            ),
+    )
+}
+
+@Composable
+internal fun DownloadsStage(deps: HostDeps) {
+    val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val downloads by deps.launcherViewModel.downloads.collectAsStateWithLifecycle()
     val liveProgress by deps.launcherViewModel.liveDownloadProgress.collectAsStateWithLifecycle()
     val telemetry by deps.launcherViewModel.downloadTelemetry.collectAsStateWithLifecycle()
@@ -220,20 +394,30 @@ internal fun DownloadsStage(
     val redumpState by
         redumpVm?.uiState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(RedumpImporterUiState()) }
+    val seerrVm = deps.seerrViewModel
+    val seerrState by
+        seerrVm?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(SeerrUiState()) }
+    val isRedumpActive = PluginRegistry.isRedumpActive(prefs.enabledPluginIds, redumpState.isConfigured)
+    val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, seerrState.isConfigured)
     val redumpCallbacks =
         remember(redumpVm) {
             RedumpHubCallbacks(
                 onRefreshSession = { redumpVm?.refreshSession() },
                 onRefreshLive = { isPoll -> redumpVm?.refreshLiveStatus(isBackgroundPoll = isPoll) },
-                onUpdateBrowseFilters = { q, sys, st, letter -> redumpVm?.updateBrowseFilters(q, sys, st, letter) },
-                onSetBrowsePage = { page -> redumpVm?.setBrowsePage(page) },
-                onRefreshBrowse = { redumpVm?.refreshBrowse() },
-                onQueueGame = { game -> redumpVm?.queueGameDownload(game) },
                 onCancelPriority = { item -> redumpVm?.cancelPriority(item) },
                 onStopTorrent = { hash -> redumpVm?.stopTorrent(hash) },
                 onRefreshTrash = { redumpVm?.refreshTrash() },
                 onRestoreTrash = { id -> redumpVm?.restoreTrashItem(id) },
                 onEmptyTrash = { redumpVm?.emptyTrash() },
+            )
+        }
+    val seerrCallbacks =
+        remember(seerrVm) {
+            SeerrDownloadsCallbacks(
+                onRefreshSession = { seerrVm?.refreshSession() },
+                onRefreshActiveDownloads = { isPoll -> seerrVm?.refreshActiveDownloads(isBackgroundPoll = isPoll) },
+                onCancelRequest = { id, title -> seerrVm?.cancelRequest(id, title) },
             )
         }
     val jfDownloadsVm = deps.jellyfinDownloadsViewModel
@@ -263,22 +447,14 @@ internal fun DownloadsStage(
         onCancel = { deps.launcherViewModel.manageDownload(it, "cancel") },
         onClearFinished = { deps.launcherViewModel.manageDownload("", "clear_finished") },
         onRemove = { deps.launcherViewModel.manageDownload(it, "remove") },
+        isRedumpActive = isRedumpActive,
         redumpState = redumpState,
         redumpCallbacks = redumpCallbacks,
+        isSeerrActive = isSeerrActive,
+        seerrState = seerrState,
+        seerrCallbacks = seerrCallbacks,
         jellyfinDownloadsState = jfDownloadsState,
         jellyfinCallbacks = jfCallbacks,
-        showBrowseFilterBar = navState.showFilterBar && navState.isDownloadsBrowseActive,
-        onToggleBrowseFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
-        activeBrowseEditingFieldKey = filterEditingFieldKey,
-        onBrowseEditingFieldChange = onUpdateFilterEditing,
-        isActiveLayer = !hasModalOpen,
-        onSelectedSubTabChanged = { subTab ->
-            val isBrowse = subTab == dev.odindeck.launcher.ui.downloads.DownloadsSubTab.BROWSE
-            val updated = ConsoleNavReducer.setDownloadsBrowseActive(navState, isBrowse)
-            if (updated != navState) {
-                onUpdateNav(updated)
-            }
-        },
         maxConcurrentRommDownloads = maxConcurrentRommDownloads,
         onMaxConcurrentRommDownloadsChange = { deps.launcherViewModel.manageDownload(it.toString(), "set_max_concurrent") },
     )
@@ -509,6 +685,9 @@ internal fun rememberHostSettingsScreenData(
     val jellyfinState by
         deps.jellyfinViewModel?.connectionState?.collectAsStateWithLifecycle()
             ?: remember { androidx.compose.runtime.mutableStateOf(JellyfinConnectionUiState()) }
+    val seerrState by
+        deps.seerrViewModel?.uiState?.collectAsStateWithLifecycle()
+            ?: remember { mutableStateOf(SeerrUiState()) }
     val redumpImporterState by
         deps.redumpImporterViewModel?.uiState?.collectAsStateWithLifecycle()
             ?: remember { mutableStateOf(RedumpImporterUiState()) }
@@ -531,6 +710,7 @@ internal fun rememberHostSettingsScreenData(
         xrState = companionState.xrState,
         liveImuFlow = launcherVm.companionRuntime.externalPluginBridge.liveImuSample,
         jellyfinState = jellyfinState,
+        seerrState = seerrState,
         redumpImporterState = redumpImporterState,
     )
 }
@@ -567,6 +747,7 @@ internal fun SettingsStage(
         xrState = data.xrState,
         liveImuFlow = data.liveImuFlow,
         jellyfinState = data.jellyfinState,
+        seerrState = data.seerrState,
         redumpImporterState = data.redumpImporterState,
         initialSection = navState.settingsSection,
         onSelectSection = { section -> onUpdateNav(ConsoleNavReducer.selectSettingsSection(navState, section)) },

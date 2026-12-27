@@ -108,22 +108,21 @@ class Rev77ThorPolishAndBrowseFixesTest {
     }
 
     @Test
-    fun `DownloadsSubTab unifies ROMM and JELLYFIN into DEVICE and omits TRASH`() {
+    fun `DownloadsSubTab unifies ROMM and JELLYFIN into DEVICE and moves BROWSE to Discover`() {
         assertEquals(
             listOf(
                 DownloadsSubTab.DEVICE,
                 DownloadsSubTab.QBITTORRENT,
-                DownloadsSubTab.BROWSE,
             ),
             DownloadsSubTab.entries,
         )
         assertEquals(
-            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = true),
+            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT),
+            resolveVisibleDownloadsSubTabs(isRedumpActive = true),
         )
         assertEquals(
             listOf(DownloadsSubTab.DEVICE),
-            resolveVisibleDownloadsSubTabs(isRedumpConfigured = false),
+            resolveVisibleDownloadsSubTabs(isRedumpActive = false),
         )
     }
 

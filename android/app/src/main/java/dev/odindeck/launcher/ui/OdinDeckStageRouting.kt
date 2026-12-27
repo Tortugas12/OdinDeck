@@ -170,31 +170,7 @@ private fun TabRootStage(
                 HomeStage(navState, deps, onUpdateNav, onUpdateModal)
             }
         ConsoleTab.ALL_GAMES ->
-            if (spatial3dActive) {
-                SpatialAllGamesStage(
-                    navState,
-                    state.filterEditingFieldKey,
-                    state.effectiveGridColumns,
-                    !hasModalOpen,
-                    deps,
-                    onUpdateNav,
-                    onUpdateModal,
-                    onUpdateFilterEditing,
-                    onBack,
-                )
-            } else {
-                AllGamesStage(
-                    navState,
-                    state.filterEditingFieldKey,
-                    state.effectiveGridColumns,
-                    !hasModalOpen,
-                    deps,
-                    onUpdateNav,
-                    onUpdateModal,
-                    onUpdateFilterEditing,
-                    onBack,
-                )
-            }
+            AllGamesTabRoute(state, deps, spatial3dActive, hasModalOpen, onUpdateNav, onUpdateModal, onUpdateFilterEditing, onBack)
         ConsoleTab.SYSTEMS ->
             if (spatial3dActive) {
                 SpatialSystemsStage(navState, !hasModalOpen, deps, onUpdateNav, onFocusPlatform)
@@ -216,16 +192,22 @@ private fun TabRootStage(
                 onMediaDetailOpenChanged,
                 onMediaDetailDialogOpenChanged,
             )
+        ConsoleTab.DISCOVER ->
+            DiscoverTabRoute(
+                state,
+                deps,
+                spatial3dActive,
+                hasModalOpen,
+                onUpdateNav,
+                onUpdateFilterEditing,
+                onMediaDetailOpenChanged,
+                onMediaDetailDialogOpenChanged,
+            )
         ConsoleTab.BIOS -> SpatialGlassIfActive(spatial3dActive) { BiosStage(navState, deps, onUpdateNav, onBack) }
         ConsoleTab.DOWNLOADS ->
             SpatialGlassIfActive(spatial3dActive) {
                 DownloadsStage(
-                    navState = navState,
-                    filterEditingFieldKey = state.filterEditingFieldKey,
-                    hasModalOpen = hasModalOpen,
                     deps = deps,
-                    onUpdateNav = onUpdateNav,
-                    onUpdateFilterEditing = onUpdateFilterEditing,
                 )
             }
     }
@@ -751,6 +733,84 @@ private fun SpatialSystemCatalogStage(
                 onFilterEditingFieldChange = onUpdateFilterEditing,
             ),
     )
+}
+
+@Composable
+private fun AllGamesTabRoute(
+    state: ShellUiState,
+    deps: HostDeps,
+    spatial3dActive: Boolean,
+    hasModalOpen: Boolean,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
+    onBack: () -> Unit,
+) {
+    if (spatial3dActive) {
+        SpatialAllGamesStage(
+            state.navState,
+            state.filterEditingFieldKey,
+            state.effectiveGridColumns,
+            !hasModalOpen,
+            deps,
+            onUpdateNav,
+            onUpdateModal,
+            onUpdateFilterEditing,
+            onBack,
+        )
+    } else {
+        AllGamesStage(
+            state.navState,
+            state.filterEditingFieldKey,
+            state.effectiveGridColumns,
+            !hasModalOpen,
+            deps,
+            onUpdateNav,
+            onUpdateModal,
+            onUpdateFilterEditing,
+            onBack,
+        )
+    }
+}
+
+@Composable
+private fun DiscoverTabRoute(
+    state: ShellUiState,
+    deps: HostDeps,
+    spatial3dActive: Boolean,
+    hasModalOpen: Boolean,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateFilterEditing: (String?) -> Unit,
+    onDetailOpenChanged: (Boolean) -> Unit,
+    onDetailDialogOpenChanged: (Boolean) -> Unit,
+) {
+    if (spatial3dActive) {
+        dev.odindeck.launcher.ui.xr.SpatialDiscoverStage(
+            navState = state.navState,
+            filterEditingFieldKey = state.filterEditingFieldKey,
+            gridColumns = state.effectiveGridColumns,
+            hasModalOpen = hasModalOpen,
+            hasDetailDialogOpen = state.modalState.hasMediaDetailDialogOpen,
+            deps = deps,
+            onUpdateNav = onUpdateNav,
+            onUpdateFilterEditing = onUpdateFilterEditing,
+            onDetailOpenChanged = onDetailOpenChanged,
+            onDetailDialogOpenChanged = onDetailDialogOpenChanged,
+        )
+    } else {
+        DiscoverStage(
+            navState = state.navState,
+            filterEditingFieldKey = state.filterEditingFieldKey,
+            gridColumns = state.effectiveGridColumns,
+            hasModalOpen = hasModalOpen,
+            hasDetailDialogOpen = state.modalState.hasMediaDetailDialogOpen,
+            deps = deps,
+            onUpdateNav = onUpdateNav,
+            onUpdateFilterEditing = onUpdateFilterEditing,
+            onDetailOpenChanged = onDetailOpenChanged,
+            onDetailDialogOpenChanged = onDetailDialogOpenChanged,
+        )
+    }
 }
 
 @Composable

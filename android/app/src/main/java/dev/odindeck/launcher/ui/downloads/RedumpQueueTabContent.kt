@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,8 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
+import dev.odindeck.launcher.ui.discover.SeerrLiveDownloadUi
+import dev.odindeck.launcher.ui.discover.SeerrUiState
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
 import dev.odindeck.launcher.ui.input.scrollToTopOnUp
@@ -52,10 +55,15 @@ internal fun RedumpQueueTabContent(
     onCancelPriority: (RedumpLiveQueueItemUi) -> Unit,
     onStopTorrent: (String) -> Unit,
     modifier: Modifier = Modifier,
+    isRedumpActive: Boolean = true,
+    seerrState: SeerrUiState = SeerrUiState(),
+    isSeerrActive: Boolean = false,
+    onCancelSeerrRequest: (requestId: Int, title: String) -> Unit = { _, _ -> },
     headerContent: (@Composable () -> Unit)? = null,
 ) {
     var pendingCancelItem by remember { mutableStateOf<RedumpLiveQueueItemUi?>(null) }
     var pendingStopItem by remember { mutableStateOf<RedumpLiveQueueItemUi?>(null) }
+    var pendingCancelSeerr by remember { mutableStateOf<SeerrLiveDownloadUi?>(null) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val isScrolledPastTop = {
@@ -67,6 +75,11 @@ internal fun RedumpQueueTabContent(
     val scrollUpModifier =
         Modifier.scrollToTopOnUp(isScrolledPastTop = isScrolledPastTop, onScrollToTop = scrollToHeader)
 
+    val redumpItems = if (isRedumpActive) state.liveItems else emptyList()
+    val seerrItems = if (isSeerrActive) seerrState.liveDownloads else emptyList()
+    val hasAnyItems = seerrItems.isNotEmpty() || redumpItems.isNotEmpty()
+    val isLoading = (isRedumpActive && state.isLiveLoading) || (isSeerrActive && seerrState.isLiveDownloadsLoading)
+
     LazyColumn(
         state = listState,
         contentPadding = ConsoleScreenChrome.ListContentPadding,
@@ -77,90 +90,177 @@ internal fun RedumpQueueTabContent(
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
     ) {
         if (headerContent != null) {
-            item(key = "qbittorrent_sub_tab_header") {
-                headerContent()
-            }
+            item(key = "qbittorrent_sub_tab_header") { headerContent() }
         }
         item(key = "qbittorrent_summary_row") {
-            RedumpQueueSummaryRow(
-                state = state,
-                refreshFocus = if (state.liveItems.isEmpty()) contentFirstFocus else null,
+            ServerQueueSummaryRow(
+                redumpState = state,
+                isRedumpActive = isRedumpActive,
+                seerrState = seerrState,
+                isSeerrActive = isSeerrActive,
+                isLoading = isLoading,
+                refreshFocus = if (!hasAnyItems) contentFirstFocus else null,
                 upModifier = scrollUpModifier,
                 onRefresh = onRefresh,
             )
         }
-        state.liveError?.takeIf { it.isNotBlank() }?.let { err ->
-            item(key = "qbittorrent_live_error") {
-                Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-        }
-        if (state.liveItems.isEmpty()) {
-            item(key = "qbittorrent_empty_state") {
-                ConsoleEmptyStateCard(
-                    icon = Icons.Rounded.CloudDownload,
-                    title = if (state.isLiveLoading) "Loading qBittorrent Status..." else "No Active or Seeding Torrents",
-                    message = "Queue games from the Browse tab to start selective mega-torrent downloads on your server.",
-                )
-            }
-        } else {
-            itemsIndexed(
-                items = state.liveItems,
-                key = { index, item -> "${item.infoHash}:${item.title}:$index" },
-            ) { index, item ->
-                RedumpLiveQueueCard(
-                    item = item,
-                    canDownload = state.permissions.canDownload,
-                    isBusy = state.busyActionKey != null,
-                    primaryFocus = if (index == 0) contentFirstFocus else null,
-                    upModifier = if (index == 0) scrollUpModifier else Modifier,
-                    onRequestCancel = { pendingCancelItem = item },
-                    onRequestStop = { pendingStopItem = item },
-                )
-            }
-        }
-    }
-
-    pendingCancelItem?.let { item ->
-        CancelPriorityConfirmDialog(
-            item = item,
-            onDismiss = { pendingCancelItem = null },
-            onConfirm = {
-                pendingCancelItem = null
-                onCancelPriority(item)
-            },
+        serverQueueErrorItems(isSeerrActive, seerrState.liveDownloadsError, isRedumpActive, state.liveError)
+        serverQueueBodyItems(
+            seerrItems = seerrItems,
+            redumpItems = redumpItems,
+            seerrBusy = seerrState.busyActionKey != null,
+            redumpBusy = state.busyActionKey != null,
+            canDownloadRedump = state.permissions.canDownload,
+            isLoading = isLoading,
+            contentFirstFocus = contentFirstFocus,
+            scrollUpModifier = scrollUpModifier,
+            onRequestCancelSeerr = { pendingCancelSeerr = it },
+            onRequestCancelRedump = { pendingCancelItem = it },
+            onRequestStopRedump = { pendingStopItem = it },
         )
     }
 
-    pendingStopItem?.let { item ->
-        StopSeedingConfirmDialog(
+    ServerQueueConfirmDialogs(
+        pendingCancelSeerr = pendingCancelSeerr,
+        pendingCancelItem = pendingCancelItem,
+        pendingStopItem = pendingStopItem,
+        onDismissSeerr = { pendingCancelSeerr = null },
+        onConfirmSeerr = { item ->
+            pendingCancelSeerr = null
+            item.requestId?.let { id -> onCancelSeerrRequest(id, item.title) }
+        },
+        onDismissCancel = { pendingCancelItem = null },
+        onConfirmCancel = { item ->
+            pendingCancelItem = null
+            onCancelPriority(item)
+        },
+        onDismissStop = { pendingStopItem = null },
+        onConfirmStop = { item ->
+            pendingStopItem = null
+            onStopTorrent(item.infoHash)
+        },
+    )
+}
+
+private fun LazyListScope.serverQueueErrorItems(
+    isSeerrActive: Boolean,
+    seerrError: String?,
+    isRedumpActive: Boolean,
+    redumpError: String?,
+) {
+    if (isSeerrActive && !seerrError.isNullOrBlank()) {
+        item(key = "seerr_live_error") {
+            Text(text = "Seerr: $seerrError", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (isRedumpActive && !redumpError.isNullOrBlank()) {
+        item(key = "qbittorrent_live_error") {
+            Text(text = "Redump: $redumpError", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+private fun LazyListScope.serverQueueBodyItems(
+    seerrItems: List<SeerrLiveDownloadUi>,
+    redumpItems: List<RedumpLiveQueueItemUi>,
+    seerrBusy: Boolean,
+    redumpBusy: Boolean,
+    canDownloadRedump: Boolean,
+    isLoading: Boolean,
+    contentFirstFocus: FocusRequester,
+    scrollUpModifier: Modifier,
+    onRequestCancelSeerr: (SeerrLiveDownloadUi) -> Unit,
+    onRequestCancelRedump: (RedumpLiveQueueItemUi) -> Unit,
+    onRequestStopRedump: (RedumpLiveQueueItemUi) -> Unit,
+) {
+    if (seerrItems.isEmpty() && redumpItems.isEmpty()) {
+        item(key = "qbittorrent_empty_state") {
+            ConsoleEmptyStateCard(
+                icon = Icons.Rounded.CloudDownload,
+                title = if (isLoading) "Loading Server Downloads..." else "No Active Server Downloads",
+                message = "Request Movies/TV or queue ROMs in the Discover tab to monitor server downloads here.",
+            )
+        }
+        return
+    }
+    itemsIndexed(items = seerrItems, key = { _, item -> item.key }) { index, item ->
+        SeerrLiveDownloadCard(
             item = item,
-            onDismiss = { pendingStopItem = null },
-            onConfirm = {
-                pendingStopItem = null
-                onStopTorrent(item.infoHash)
-            },
+            isBusy = seerrBusy,
+            primaryFocus = if (index == 0) contentFirstFocus else null,
+            upModifier = if (index == 0) scrollUpModifier else Modifier,
+            onRequestCancel = { onRequestCancelSeerr(item) },
+        )
+    }
+    itemsIndexed(items = redumpItems, key = { index, item -> "${item.infoHash}:${item.title}:$index" }) { index, item ->
+        val isFirstOverall = seerrItems.isEmpty() && index == 0
+        RedumpLiveQueueCard(
+            item = item,
+            canDownload = canDownloadRedump,
+            isBusy = redumpBusy,
+            primaryFocus = if (isFirstOverall) contentFirstFocus else null,
+            upModifier = if (isFirstOverall) scrollUpModifier else Modifier,
+            onRequestCancel = { onRequestCancelRedump(item) },
+            onRequestStop = { onRequestStopRedump(item) },
         )
     }
 }
 
 @Composable
-private fun RedumpQueueSummaryRow(
-    state: RedumpImporterUiState,
+private fun ServerQueueConfirmDialogs(
+    pendingCancelSeerr: SeerrLiveDownloadUi?,
+    pendingCancelItem: RedumpLiveQueueItemUi?,
+    pendingStopItem: RedumpLiveQueueItemUi?,
+    onDismissSeerr: () -> Unit,
+    onConfirmSeerr: (SeerrLiveDownloadUi) -> Unit,
+    onDismissCancel: () -> Unit,
+    onConfirmCancel: (RedumpLiveQueueItemUi) -> Unit,
+    onDismissStop: () -> Unit,
+    onConfirmStop: (RedumpLiveQueueItemUi) -> Unit,
+) {
+    pendingCancelSeerr?.let { item ->
+        CancelSeerrDownloadConfirmDialog(item = item, onDismiss = onDismissSeerr, onConfirm = { onConfirmSeerr(item) })
+    }
+    pendingCancelItem?.let { item ->
+        CancelPriorityConfirmDialog(item = item, onDismiss = onDismissCancel, onConfirm = { onConfirmCancel(item) })
+    }
+    pendingStopItem?.let { item ->
+        StopSeedingConfirmDialog(item = item, onDismiss = onDismissStop, onConfirm = { onConfirmStop(item) })
+    }
+}
+
+@Composable
+private fun ServerQueueSummaryRow(
+    redumpState: RedumpImporterUiState,
+    isRedumpActive: Boolean,
+    seerrState: SeerrUiState,
+    isSeerrActive: Boolean,
+    isLoading: Boolean,
     refreshFocus: FocusRequester?,
     upModifier: Modifier,
     onRefresh: () -> Unit,
 ) {
-    val totalDown = state.liveItems.sumOf { it.downloadSpeed }
-    val totalUp = state.liveItems.sumOf { it.uploadSpeed }
+    val activeCount =
+        (if (isRedumpActive) redumpState.activeDownloadCount else 0) +
+            (if (isSeerrActive) seerrState.activeDownloadCount else 0)
+    val summary =
+        buildList {
+            add("Active: $activeCount")
+            if (isRedumpActive) {
+                val totalDown = redumpState.liveItems.sumOf { it.downloadSpeed }
+                val totalUp = redumpState.liveItems.sumOf { it.uploadSpeed }
+                add("Seeding: ${redumpState.seedingCount}")
+                add("↓ ${formatRedumpSpeed(totalDown)}")
+                add("↑ ${formatRedumpSpeed(totalUp)}")
+            }
+        }.joinToString("  •  ")
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text =
-                "Active: ${state.activeDownloadCount}  •  Seeding: ${state.seedingCount}" +
-                    "  •  ↓ ${formatRedumpSpeed(totalDown)}  •  ↑ ${formatRedumpSpeed(totalUp)}",
+            text = summary,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -168,7 +268,95 @@ private fun RedumpQueueSummaryRow(
             onClick = onRefresh,
             focusRequester = refreshFocus,
             modifier = upModifier,
-        ) { Text(if (state.isLiveLoading) "Refreshing..." else "Refresh") }
+        ) { Text(if (isLoading) "Refreshing..." else "Refresh") }
+    }
+}
+
+@Composable
+private fun SeerrLiveDownloadCard(
+    item: SeerrLiveDownloadUi,
+    isBusy: Boolean,
+    primaryFocus: FocusRequester?,
+    upModifier: Modifier,
+    onRequestCancel: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(14.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "SEERR • ${item.mediaType.label.uppercase(Locale.US)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (item.releaseTitle.isNotBlank() && !item.releaseTitle.equals(item.title, ignoreCase = true)) {
+                Text(
+                    text = item.releaseTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.progressPct != null) {
+                LinearProgressIndicator(
+                    progress = { (item.progressPct / 100.0).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            val meta =
+                buildList {
+                    if (item.progressPct != null) {
+                        add(String.format(Locale.US, "%s • %.1f%%", item.statusText, item.progressPct))
+                    } else {
+                        add(item.statusText)
+                    }
+                    if (item.sizeBytes > 0L) {
+                        add("${formatRedumpBytes(item.sizeLeftBytes)} left / ${formatRedumpBytes(item.sizeBytes)}")
+                    }
+                    if (item.timeLeftText != "--") {
+                        add("ETA ${item.timeLeftText}")
+                    }
+                }.joinToString("  •  ")
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (item.canCancel && item.requestId != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ConsoleOutlinedButton(
+                        onClick = onRequestCancel,
+                        enabled = !isBusy,
+                        focusRequester = primaryFocus,
+                        modifier = upModifier,
+                    ) { Text("Cancel Request") }
+                }
+            }
+        }
     }
 }
 
@@ -253,6 +441,36 @@ private fun RedumpLiveQueueCard(
             }
         }
     }
+}
+
+@Composable
+private fun CancelSeerrDownloadConfirmDialog(
+    item: SeerrLiveDownloadUi,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val swapNintendo = LocalSwapNintendoButtons.current
+    val initialFocus = rememberDialogInitialFocusRequester("seerr_cancel_dl:${item.key}")
+    ConsoleAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
+        stackButtons = true,
+        title = { Text("Cancel Seerr Request?") },
+        text = { Text("Remove the Seerr request for \"${item.title}\"?") },
+        confirmButton = {
+            ConsoleButton(
+                onClick = onConfirm,
+                focusRequester = initialFocus,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Cancel Request", maxLines = 1, softWrap = false) }
+        },
+        dismissButton = {
+            ConsoleOutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Keep Request", maxLines = 1, softWrap = false) }
+        },
+    )
 }
 
 @Composable

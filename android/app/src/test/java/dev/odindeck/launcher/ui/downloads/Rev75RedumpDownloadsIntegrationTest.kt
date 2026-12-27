@@ -50,24 +50,26 @@ class Rev75RedumpDownloadsIntegrationTest {
     }
 
     @Test
-    fun `settings category count remains locked to 15 with redump inside ROMM`() {
-        assertEquals(15, SettingsCategory.entries.size)
+    fun `settings category count includes Media Discovery alongside ROMM`() {
+        assertEquals(16, SettingsCategory.entries.size)
         assertTrue(SettingsCategory.entries.contains(SettingsCategory.ROMM))
+        assertTrue(SettingsCategory.entries.contains(SettingsCategory.MEDIA_DISCOVERY))
     }
 
     @Test
     fun `sub-tabs are hidden when unconfigured and sanitize selected tab back to DEVICE`() {
-        val visible = resolveVisibleDownloadsSubTabs(isRedumpConfigured = false)
+        val visible = resolveVisibleDownloadsSubTabs(isRedumpActive = false)
         assertEquals(listOf(DownloadsSubTab.DEVICE), visible)
         assertEquals(DownloadsSubTab.DEVICE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, visible))
-        assertEquals(DownloadsSubTab.DEVICE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.BROWSE, visible))
     }
 
     @Test
-    fun `sub-tabs omit Trash even when user has trash permissions`() {
-        val visible = resolveVisibleDownloadsSubTabs(isRedumpConfigured = true)
-        assertEquals(listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.BROWSE), visible)
-        assertEquals(DownloadsSubTab.BROWSE, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.BROWSE, visible))
+    fun `sub-tabs expose DEVICE and QBITTORRENT when redump or seerr is active`() {
+        val visible = resolveVisibleDownloadsSubTabs(isRedumpActive = true)
+        assertEquals(listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT), visible)
+        assertEquals(DownloadsSubTab.QBITTORRENT, sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, visible))
+        val seerrOnly = resolveVisibleDownloadsSubTabs(isRedumpActive = false, isSeerrActive = true)
+        assertEquals(listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT), seerrOnly)
     }
 
     @Test

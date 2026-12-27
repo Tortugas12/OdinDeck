@@ -136,6 +136,36 @@ object PluginRegistry {
                 settingsSectionKey = ConsoleNavState.SECTION_JELLYFIN,
                 badgeNote = "Controls Media tab",
             ),
+            PluginManifest(
+                id = PluginId.SEERR,
+                name = "Seerr Media Requests",
+                summary = "Discover, search, and request Movies and TV Shows from your self-hosted Seerr server.",
+                category = "Streaming",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = false,
+                capabilities =
+                    setOf(
+                        PluginCapability.HUD_TAB,
+                        PluginCapability.SETTINGS_PAGE,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_MEDIA_DISCOVERY,
+                badgeNote = "Controls Discover → Movies/TV",
+            ),
+            PluginManifest(
+                id = PluginId.REDUMP_IMPORTER,
+                name = "Redump Importer",
+                summary = "Browse Redump ROM mega-torrents and monitor server qBittorrent transfers.",
+                category = "Library",
+                tier = PluginTier.BUILTIN,
+                defaultEnabled = false,
+                capabilities =
+                    setOf(
+                        PluginCapability.HUD_TAB,
+                        PluginCapability.SETTINGS_PAGE,
+                    ),
+                settingsSectionKey = ConsoleNavState.SECTION_MEDIA_DISCOVERY,
+                badgeNote = "Controls Discover → ROMs & qBittorrent",
+            ),
         )
 
     fun resolveUpgradeDefaults(
@@ -157,14 +187,29 @@ object PluginRegistry {
         return defaults
     }
 
+    fun isSeerrActive(
+        enabledPluginIds: Set<String>,
+        hasSeerrConfigured: Boolean,
+    ): Boolean = PluginId.SEERR in enabledPluginIds && hasSeerrConfigured
+
+    fun isRedumpActive(
+        enabledPluginIds: Set<String>,
+        hasRedumpConfigured: Boolean,
+    ): Boolean = PluginId.REDUMP_IMPORTER in enabledPluginIds && hasRedumpConfigured
+
     fun visibleTabs(
         enabledPluginIds: Set<String>,
         hasLocalMediaFolder: Boolean = false,
-    ): List<ConsoleTab> =
-        ConsoleTab.entries.filter { tab ->
+        hasSeerrConfigured: Boolean = false,
+        hasRedumpConfigured: Boolean = false,
+    ): List<ConsoleTab> {
+        val seerrActive = isSeerrActive(enabledPluginIds, hasSeerrConfigured)
+        val redumpActive = isRedumpActive(enabledPluginIds, hasRedumpConfigured)
+        return ConsoleTab.entries.filter { tab ->
             when (tab) {
                 ConsoleTab.STREAMING -> PluginId.STREAMING_HUB in enabledPluginIds
                 ConsoleTab.MEDIA -> PluginId.JELLYFIN in enabledPluginIds || hasLocalMediaFolder
+                ConsoleTab.DISCOVER -> seerrActive || redumpActive
                 ConsoleTab.BIOS -> false
                 ConsoleTab.HOME,
                 ConsoleTab.ALL_GAMES,
@@ -173,6 +218,7 @@ object PluginRegistry {
                 -> true
             }
         }
+    }
 
     fun visibleSettingsSections(enabledPluginIds: Set<String>): List<String> =
         if (enabledPluginIds.isEmpty()) {
