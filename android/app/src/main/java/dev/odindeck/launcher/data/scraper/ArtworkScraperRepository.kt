@@ -10,9 +10,12 @@ import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.theme.LauncherPreferences
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -144,50 +147,51 @@ class ArtworkScraperRepository
             enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
             endpoints: ScraperEndpoints = ScraperEndpoints(),
             sgdbBaseUrl: String = endpoints.sgdbBaseUrl,
-        ): List<ArtworkCandidate> {
-            val candidates = mutableListOf<ArtworkCandidate>()
-            if (SCRAPER_STEAMGRIDDB in enabledScraperIds) {
-                val sgdbKey = secretStore.get(SecretStore.KEY_SGDB_API_KEY).orEmpty()
-                if (sgdbKey.isNotBlank()) {
-                    candidates.addAll(fetchSteamGridDbCandidates(game.title, kind, sgdbKey, sgdbBaseUrl))
+        ): List<ArtworkCandidate> =
+            withContext(Dispatchers.IO) {
+                val candidates = mutableListOf<ArtworkCandidate>()
+                if (SCRAPER_STEAMGRIDDB in enabledScraperIds) {
+                    val sgdbKey = secretStore.get(SecretStore.KEY_SGDB_API_KEY).orEmpty()
+                    if (sgdbKey.isNotBlank()) {
+                        candidates.addAll(fetchSteamGridDbCandidates(game.title, kind, sgdbKey, sgdbBaseUrl))
+                    }
                 }
-            }
-            if (SCRAPER_SCREENSCRAPER in enabledScraperIds) {
-                val creds = loadScreenScraperCredentials()
-                if (creds.isComplete) {
-                    candidates.addAll(
-                        ScreenScraperProvider.fetchCandidates(
-                            okHttpClient = okHttpClient,
-                            json = json,
-                            platformSlug = game.platformSlug,
-                            title = game.title,
-                            kind = kind,
-                            creds = creds,
-                            baseUrl = endpoints.screenScraperBaseUrl,
-                        ),
-                    )
+                if (SCRAPER_SCREENSCRAPER in enabledScraperIds) {
+                    val creds = loadScreenScraperCredentials()
+                    if (creds.isComplete) {
+                        candidates.addAll(
+                            ScreenScraperProvider.fetchCandidates(
+                                okHttpClient = okHttpClient,
+                                json = json,
+                                platformSlug = game.platformSlug,
+                                title = game.title,
+                                kind = kind,
+                                creds = creds,
+                                baseUrl = endpoints.screenScraperBaseUrl,
+                            ),
+                        )
+                    }
                 }
-            }
-            if (SCRAPER_IGDB in enabledScraperIds) {
-                val creds = loadIgdbCredentials()
-                if (creds.isComplete) {
-                    candidates.addAll(
-                        igdbProvider.fetchCandidates(
-                            title = game.title,
-                            kind = kind,
-                            creds = creds,
-                            twitchTokenUrl = endpoints.twitchTokenUrl,
-                            igdbBaseUrl = endpoints.igdbBaseUrl,
-                        ),
-                    )
+                if (SCRAPER_IGDB in enabledScraperIds) {
+                    val creds = loadIgdbCredentials()
+                    if (creds.isComplete) {
+                        candidates.addAll(
+                            igdbProvider.fetchCandidates(
+                                title = game.title,
+                                kind = kind,
+                                creds = creds,
+                                twitchTokenUrl = endpoints.twitchTokenUrl,
+                                igdbBaseUrl = endpoints.igdbBaseUrl,
+                            ),
+                        )
+                    }
                 }
+                addNativeCandidate(game, kind, candidates)
+                if (SCRAPER_LIBRETRO in enabledScraperIds) {
+                    candidates.addAll(LibretroThumbnailCatalog.buildCandidates(game.platformSlug, game.title, kind))
+                }
+                candidates.distinctBy { it.url }
             }
-            addNativeCandidate(game, kind, candidates)
-            if (SCRAPER_LIBRETRO in enabledScraperIds) {
-                candidates.addAll(LibretroThumbnailCatalog.buildCandidates(game.platformSlug, game.title, kind))
-            }
-            return candidates.distinctBy { it.url }
-        }
 
         /**
          * Downloads the chosen artwork to local app cache and persists only the local file path in Room.
@@ -197,39 +201,81 @@ class ArtworkScraperRepository
             gameId: String,
             candidate: ArtworkCandidate,
         ): Result<File> =
-            runCatchingCancellable {
-                val artDir = File(context.filesDir, "custom_art").apply { mkdirs() }
-                val suffix = if (candidate.kind == ArtworkKind.SQUARE_COVER) "cover" else "hero"
-                val outFile = File(artDir, "${gameId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}_$suffix.img")
-                val req =
-                    Request
-                        .Builder()
-                        .url(candidate.url)
-                        .get()
-                        .build()
-                okHttpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Artwork download failed (HTTP ${resp.code})")
-                    val bytes = resp.body.bytes()
-                    require(bytes.isNotEmpty()) { "Artwork response was empty" }
-                    outFile.writeBytes(bytes)
+            withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    val artDir = File(context.filesDir, "custom_art").apply { mkdirs() }
+                    val suffix = if (candidate.kind == ArtworkKind.SQUARE_COVER) "cover" else "hero"
+                    val outFile = File(artDir, "${gameId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}_$suffix.img")
+                    val req =
+                        Request
+                            .Builder()
+                            .url(candidate.url)
+                            .get()
+                            .build()
+                    okHttpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) error("Artwork download failed (HTTP ${resp.code})")
+                        val bytes = resp.body.bytes()
+                        require(bytes.isNotEmpty()) { "Artwork response was empty" }
+                        outFile.writeBytes(bytes)
+                    }
+                    if (candidate.kind == ArtworkKind.SQUARE_COVER) {
+                        gameDao.updateCustomCover(gameId, outFile.absolutePath)
+                    } else {
+                        gameDao.updateCustomHero(gameId, outFile.absolutePath)
+                    }
+                    outFile
                 }
-                if (candidate.kind == ArtworkKind.SQUARE_COVER) {
-                    gameDao.updateCustomCover(gameId, outFile.absolutePath)
-                } else {
-                    gameDao.updateCustomHero(gameId, outFile.absolutePath)
-                }
-                outFile
             }
 
         suspend fun autoScrapeGame(
             game: GameItem,
             enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
             endpoints: ScraperEndpoints = ScraperEndpoints(),
-        ): Pair<Boolean, Boolean> {
-            val coverOk = applyFirstValidCandidate(game, ArtworkKind.SQUARE_COVER, enabledScraperIds, endpoints)
-            val heroOk = applyFirstValidCandidate(game, ArtworkKind.HERO_BANNER, enabledScraperIds, endpoints)
-            return coverOk to heroOk
-        }
+        ): Pair<Boolean, Boolean> =
+            withContext(Dispatchers.IO) {
+                val coverOk = applyFirstValidCandidate(game, ArtworkKind.SQUARE_COVER, enabledScraperIds, endpoints)
+                val heroOk = applyFirstValidCandidate(game, ArtworkKind.HERO_BANNER, enabledScraperIds, endpoints)
+                if (SCRAPER_SCREENSCRAPER in enabledScraperIds) {
+                    scrapeAndMergeExtendedMetadata(game, endpoints)
+                }
+                coverOk to heroOk
+            }
+
+        suspend fun scrapeAndMergeExtendedMetadata(
+            game: GameItem,
+            endpoints: ScraperEndpoints = ScraperEndpoints(),
+        ): Boolean =
+            withContext(Dispatchers.IO) {
+                val creds = loadScreenScraperCredentials()
+                if (!creds.isComplete) return@withContext false
+                val meta =
+                    ScreenScraperProvider.fetchMetadata(
+                        okHttpClient = okHttpClient,
+                        json = json,
+                        platformSlug = game.platformSlug,
+                        title = game.title,
+                        creds = creds,
+                        baseUrl = endpoints.screenScraperBaseUrl,
+                    ) ?: return@withContext false
+                val screenshotsJson =
+                    meta.screenshotUrls
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { json.encodeToString(it) }
+                gameDao.mergeScrapedMetadata(
+                    gameId = game.id,
+                    developer = meta.developer,
+                    publisher = meta.publisher,
+                    releaseYear = meta.releaseYear,
+                    genres = meta.genres,
+                    rating = meta.rating,
+                    clearLogoUrl = meta.clearLogoUrl,
+                    screenshotUrlsJson = screenshotsJson,
+                    videoPreviewUrl = meta.videoPreviewUrl,
+                    summary = meta.summary,
+                    updatedAt = System.currentTimeMillis(),
+                )
+                true
+            }
 
         suspend fun verifySteamGridDb(
             apiKey: String? = null,

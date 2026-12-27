@@ -47,6 +47,7 @@ import dev.odindeck.launcher.core.model.NextAchievementTarget
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.StatsDashboardSnapshot
 import dev.odindeck.launcher.core.model.SystemPlaytimeEntry
+import dev.odindeck.launcher.data.db.PlaySessionEntity
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
@@ -78,6 +79,8 @@ fun StatsDashboardScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenSystem: (String) -> Unit = {},
+    recentSessions: List<PlaySessionEntity> = emptyList(),
+    gameTitlesById: Map<String, String> = emptyMap(),
 ) {
     val primaryFocus = remember { FocusRequester() }
     val hasInitialFocusTarget = snapshot.nextAchievementTarget != null || snapshot.systemPlaytime.isNotEmpty()
@@ -110,50 +113,95 @@ fun StatsDashboardScreen(
             return
         }
 
-        val maxPlaytime =
-            remember(snapshot.systemPlaytime) {
-                snapshot.systemPlaytime.maxOfOrNull { it.playtimeSeconds }?.coerceAtLeast(1L) ?: 1L
+        StatsDashboardContentList(
+            snapshot = snapshot,
+            primaryFocus = primaryFocus,
+            recentSessions = recentSessions,
+            gameTitlesById = gameTitlesById,
+            onOpenGame = onOpenGame,
+            onOpenSystem = onOpenSystem,
+        )
+    }
+}
+
+@Composable
+private fun StatsDashboardContentList(
+    snapshot: StatsDashboardSnapshot,
+    primaryFocus: FocusRequester,
+    recentSessions: List<PlaySessionEntity>,
+    gameTitlesById: Map<String, String>,
+    onOpenGame: (GameItem) -> Unit,
+    onOpenSystem: (String) -> Unit,
+) {
+    val maxPlaytime =
+        remember(snapshot.systemPlaytime) {
+            snapshot.systemPlaytime.maxOfOrNull { it.playtimeSeconds }?.coerceAtLeast(1L) ?: 1L
+        }
+    LazyColumn(
+        contentPadding = ConsoleScreenChrome.ListContentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item(key = "stats_summary", contentType = "stats_summary") { StatsSummaryGrid(snapshot) }
+        snapshot.nextAchievementTarget?.let { target ->
+            item(key = "stats_next_ra", contentType = "stats_next_ra") {
+                NextAchievementChaseCard(
+                    target = target,
+                    focusRequester = primaryFocus,
+                    onOpenGame = { onOpenGame(target.game) },
+                )
             }
-        LazyColumn(
-            contentPadding = ConsoleScreenChrome.ListContentPadding,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "stats_summary", contentType = "stats_summary") { StatsSummaryGrid(snapshot) }
-            snapshot.nextAchievementTarget?.let { target ->
-                item(key = "stats_next_ra", contentType = "stats_next_ra") {
-                    NextAchievementChaseCard(
-                        target = target,
-                        focusRequester = primaryFocus,
-                        onOpenGame = { onOpenGame(target.game) },
-                    )
-                }
+        }
+        item(key = "stats_completion_pills", contentType = "stats_completion_pills") {
+            StatsCompletionBreakdownRow(snapshot)
+        }
+        if (recentSessions.isNotEmpty()) {
+            item(key = "stats_weekly_chart", contentType = "stats_weekly_chart") {
+                WeeklyActivityChartCard(sessions = recentSessions)
             }
-            item(key = "stats_completion_pills", contentType = "stats_completion_pills") {
-                StatsCompletionBreakdownRow(snapshot)
+        }
+        if (snapshot.systemPlaytime.isNotEmpty()) {
+            item(key = "stats_playtime_header", contentType = "section_header") {
+                Text(
+                    text = "Playtime by System",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
             }
-            if (snapshot.systemPlaytime.isNotEmpty()) {
-                item(key = "stats_playtime_header", contentType = "section_header") {
-                    Text(
-                        text = "Playtime by System",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                val firstPlaytimeSlug = snapshot.systemPlaytime.firstOrNull()?.canonicalSlug
-                items(snapshot.systemPlaytime, key = { it.canonicalSlug }, contentType = { "stat_row" }) { entry ->
-                    SystemPlaytimeBarRow(
-                        entry = entry,
-                        maxSeconds = maxPlaytime,
-                        focusRequester =
-                            if (snapshot.nextAchievementTarget == null && entry.canonicalSlug == firstPlaytimeSlug) {
-                                primaryFocus
-                            } else {
-                                null
-                            },
-                        onClick = { onOpenSystem(entry.canonicalSlug) },
-                    )
-                }
+            val firstPlaytimeSlug = snapshot.systemPlaytime.firstOrNull()?.canonicalSlug
+            items(snapshot.systemPlaytime, key = { it.canonicalSlug }, contentType = { "stat_row" }) { entry ->
+                SystemPlaytimeBarRow(
+                    entry = entry,
+                    maxSeconds = maxPlaytime,
+                    focusRequester =
+                        if (snapshot.nextAchievementTarget == null && entry.canonicalSlug == firstPlaytimeSlug) {
+                            primaryFocus
+                        } else {
+                            null
+                        },
+                    onClick = { onOpenSystem(entry.canonicalSlug) },
+                )
+            }
+        }
+        if (recentSessions.isNotEmpty()) {
+            item(key = "stats_recent_sessions_header", contentType = "section_header") {
+                Text(
+                    text = "Recent Sessions",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            items(recentSessions.take(10), key = { it.id }, contentType = { "recent_session" }) { session ->
+                RecentSessionRow(
+                    entry =
+                        RecentSessionEntry(
+                            id = session.id,
+                            gameId = session.gameId,
+                            gameTitle = gameTitlesById[session.gameId] ?: session.gameId,
+                            startedAtMs = session.startedAtMs,
+                            activeSeconds = (session.activeDurationMs / 1000L).coerceAtLeast(0L),
+                        ),
+                )
             }
         }
     }

@@ -133,6 +133,14 @@ data class GameItem(
     val completionStatus: CompletionStatus = CompletionStatus.NONE,
     val discGroupKey: String? = null,
     val discCount: Int = 1,
+    val developer: String? = null,
+    val publisher: String? = null,
+    val releaseYear: Int? = null,
+    val genres: String? = null,
+    val rating: Float? = null,
+    val clearLogoUrl: String? = null,
+    val screenshotUrls: List<String> = emptyList(),
+    val videoPreviewUrl: String? = null,
 ) {
     val effectiveCover: String?
         get() = customCoverPath?.takeIf { it.isNotBlank() } ?: coverUrl

@@ -600,10 +600,32 @@ class LauncherViewModel(
         game: GameItem,
         toggleFavorite: Boolean = false,
         toggleHidden: Boolean = false,
+        metadata: dev.odindeck.launcher.ui.detail.EditableGameMetadata? = null,
     ) {
         viewModelScope.launch(ioDispatcher) {
             if (toggleFavorite) gameDao.setFavorite(game.id, !game.isFavorite)
             if (toggleHidden) gameDao.setHidden(game.id, !game.isHidden)
+            if (metadata != null) {
+                val existing = gameDao.getById(game.id) ?: return@launch
+                gameDao.upsert(
+                    existing.copy(
+                        title = metadata.title,
+                        sortTitle = metadata.sortTitle,
+                        summary = metadata.summary,
+                        completionStatus = metadata.completionStatus.name,
+                        developer = metadata.developer,
+                        publisher = metadata.publisher,
+                        releaseYear = metadata.releaseYear,
+                        genres = metadata.genres,
+                        rating = metadata.rating,
+                        clearLogoUrl = metadata.clearLogoUrl,
+                        customCoverPath = metadata.customCoverPath,
+                        customHeroPath = metadata.customHeroPath,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                postBanner("Saved metadata for ${metadata.title}")
+            }
         }
     }
 

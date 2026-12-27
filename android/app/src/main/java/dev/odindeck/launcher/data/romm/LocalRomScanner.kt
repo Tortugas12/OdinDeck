@@ -12,6 +12,8 @@ import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.GameEntity
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
+import dev.odindeck.launcher.data.db.RomRootDao
+import dev.odindeck.launcher.data.db.RomRootEntity
 import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
 import dev.odindeck.launcher.data.theme.ThemePackRepository
@@ -41,383 +43,436 @@ data class LocalScanSummary(
  * platforms/games when playing offline or with no RomM server configured.
  */
 @Singleton
-class LocalRomScanner
+class LocalRomScanner {
+    private val safHelper: SafDirectoryHelper
+    private val emulatorRegistry: EmulatorRegistryRepository
+    private val themeRepository: ThemePackRepository
+    private val platformDao: PlatformDao
+    private val gameDao: GameDao
+    private val romRootDao: RomRootDao?
+
     @Inject
     constructor(
-        private val safHelper: SafDirectoryHelper,
-        private val emulatorRegistry: EmulatorRegistryRepository,
-        private val themeRepository: ThemePackRepository,
-        private val platformDao: PlatformDao,
-        private val gameDao: GameDao,
+        safHelper: SafDirectoryHelper,
+        emulatorRegistry: EmulatorRegistryRepository,
+        themeRepository: ThemePackRepository,
+        platformDao: PlatformDao,
+        gameDao: GameDao,
+        romRootDao: RomRootDao,
     ) {
-        suspend fun scanBaseRomFolder(): Result<LocalScanSummary> {
-            val prefs = themeRepository.observePreferences().first()
-            val treeUriStr =
-                prefs.baseRomTreeUri
-                    ?: return Result.failure(IllegalStateException("Select a Base ROM Folder in Settings first."))
-            val treeUri = Uri.parse(treeUriStr)
-            val allowedExts =
-                emulatorRegistry
-                    .getAllSpecs()
-                    .flatMap { it.supportedExtensions }
-                    .map { it.lowercase() }
-                    .toSet() + DEFAULT_ROM_EXTENSIONS
+        this.safHelper = safHelper
+        this.emulatorRegistry = emulatorRegistry
+        this.themeRepository = themeRepository
+        this.platformDao = platformDao
+        this.gameDao = gameDao
+        this.romRootDao = romRootDao
+    }
 
-            val scanned = collectLocalFiles(treeUri, allowedExts)
-            val existingRommGames = gameDao.getBySourceType(SourceType.ROMM.name)
-            val existingLocalGames = gameDao.getBySourceType(SourceType.LOCAL.name).associateBy { it.id }
-            val existingPlatformsById = platformDao.getAll().associateBy { it.id }
-            val now = System.currentTimeMillis()
+    constructor(
+        safHelper: SafDirectoryHelper,
+        emulatorRegistry: EmulatorRegistryRepository,
+        themeRepository: ThemePackRepository,
+        platformDao: PlatformDao,
+        gameDao: GameDao,
+    ) {
+        this.safHelper = safHelper
+        this.emulatorRegistry = emulatorRegistry
+        this.themeRepository = themeRepository
+        this.platformDao = platformDao
+        this.gameDao = gameDao
+        this.romRootDao = null
+    }
 
-            val plan = buildReconciliationPlan(scanned, existingRommGames, existingLocalGames, now)
+    suspend fun scanBaseRomFolder(): Result<LocalScanSummary> {
+        val prefs = themeRepository.observePreferences().first()
+        val registeredRoots = romRootDao?.getAll().orEmpty()
+        val rootUris =
+            buildEffectiveRootUris(
+                primaryTreeUri = prefs.baseRomTreeUri,
+                additionalRoots = registeredRoots,
+            )
+        if (rootUris.isEmpty()) {
+            return Result.failure(IllegalStateException("Select a Base ROM Folder in Settings first."))
+        }
+        val allowedExts =
+            emulatorRegistry
+                .getAllSpecs()
+                .flatMap { it.supportedExtensions }
+                .map { it.lowercase() }
+                .toSet() + DEFAULT_ROM_EXTENSIONS
 
-            if (plan.rommInstallUpdates.isNotEmpty()) {
-                gameDao.updateInstallStatesBatch(plan.rommInstallUpdates, updatedAt = now)
+        val scanned =
+            rootUris
+                .flatMap { uriStr -> collectLocalFiles(Uri.parse(uriStr), allowedExts) }
+                .distinctBy { it.documentUri }
+        val existingRommGames = gameDao.getBySourceType(SourceType.ROMM.name)
+        val existingLocalGames = gameDao.getBySourceType(SourceType.LOCAL.name).associateBy { it.id }
+        val existingPlatformsById = platformDao.getAll().associateBy { it.id }
+        val now = System.currentTimeMillis()
+        registeredRoots.forEach { root -> romRootDao?.updateLastScanned(root.id, now) }
+
+        val plan = buildReconciliationPlan(scanned, existingRommGames, existingLocalGames, now)
+
+        if (plan.rommInstallUpdates.isNotEmpty()) {
+            gameDao.updateInstallStatesBatch(plan.rommInstallUpdates, updatedAt = now)
+        }
+        if (plan.localPlatforms.isNotEmpty()) {
+            val platformsWithIcons =
+                plan.localPlatforms.map { platform ->
+                    val prevIcon = existingPlatformsById[platform.id]?.customIconPath
+                    if (prevIcon.isNullOrBlank()) platform else platform.copy(customIconPath = prevIcon)
+                }
+            platformDao.upsertAll(platformsWithIcons)
+            platformDao.pruneMissingBySource(SourceType.LOCAL.name, platformsWithIcons.map { it.id })
+        } else {
+            platformDao.deleteBySourceType(SourceType.LOCAL.name)
+        }
+        if (plan.localGames.isNotEmpty()) {
+            gameDao.upsertAll(plan.localGames)
+            gameDao.pruneMissingBySource(SourceType.LOCAL.name, plan.localGames.map { it.id })
+        } else {
+            gameDao.deleteBySourceType(SourceType.LOCAL.name)
+        }
+        platformDao.refreshInstalledCounts()
+
+        return Result.success(
+            LocalScanSummary(
+                scannedFiles = scanned.size,
+                matchedRommGames = plan.rommInstallUpdates.size,
+                standaloneLocalGames = plan.localGames.size,
+                platformCount = plan.localPlatforms.size,
+            ),
+        )
+    }
+
+    private fun collectLocalFiles(
+        treeUri: Uri,
+        allowedExts: Set<String>,
+    ): List<ScannedLocalFile> {
+        val results = mutableListOf<ScannedLocalFile>()
+        val topLevelDirs = safHelper.listChildren(treeUri).filter { it.isDirectory }
+        for (dir in topLevelDirs) {
+            val slug = resolvePlatformSlug(dir.name)
+            val children = safHelper.listChildren(treeUri, dir.documentId)
+            collectFilesFromPlatformDir(treeUri, dir.documentId, dir.name, slug, children, allowedExts, results)
+        }
+        return results
+    }
+
+    private fun collectFilesFromPlatformDir(
+        treeUri: Uri,
+        platformDocId: String,
+        folderName: String,
+        slug: String,
+        children: List<SafEntry>,
+        allowedExts: Set<String>,
+        out: MutableList<ScannedLocalFile>,
+    ) {
+        val flatFiles = mutableListOf<SafEntry>()
+        for (entry in children) {
+            if (entry.isDirectory) {
+                val nested = safHelper.listChildren(treeUri, entry.documentId)
+                val preferred = pickPreferredSubfolderEntry(nested, allowedExts)
+                if (preferred != null) {
+                    out.add(ScannedLocalFile(folderName, slug, preferred.name, preferred.uri, preferred.sizeBytes))
+                }
+            } else if (hasAllowedExt(entry.name, allowedExts)) {
+                flatFiles.add(entry)
             }
-            if (plan.localPlatforms.isNotEmpty()) {
-                val platformsWithIcons =
-                    plan.localPlatforms.map { platform ->
-                        val prevIcon = existingPlatformsById[platform.id]?.customIconPath
-                        if (prevIcon.isNullOrBlank()) platform else platform.copy(customIconPath = prevIcon)
+        }
+        val generatedM3u = generateMissingMultiDiscPlaylists(treeUri, platformDocId, folderName, slug, flatFiles)
+        out.addAll(generatedM3u)
+        flatFiles.forEach { entry ->
+            out.add(ScannedLocalFile(folderName, slug, entry.name, entry.uri, entry.sizeBytes))
+        }
+    }
+
+    private fun generateMissingMultiDiscPlaylists(
+        treeUri: Uri,
+        platformDocId: String,
+        folderName: String,
+        slug: String,
+        flatFiles: List<SafEntry>,
+    ): List<ScannedLocalFile> {
+        val generated = mutableListOf<ScannedLocalFile>()
+        val groups =
+            flatFiles.groupBy { entry ->
+                ParsingUtils.normalizeMatchKey(ParsingUtils.parseMultiDiscName(entry.name).baseTitle)
+            }
+        for ((_, group) in groups) {
+            val hasM3u = group.any { it.name.endsWith(".m3u", ignoreCase = true) }
+            val discs =
+                group
+                    .mapNotNull { entry ->
+                        val parsed = ParsingUtils.parseMultiDiscName(entry.name)
+                        parsed.discNumber?.let { num -> Triple(num, parsed.baseTitle, entry) }
+                    }.sortedWith(compareBy<Triple<Int, String, SafEntry>> { it.first }.thenBy { it.third.name })
+            if (!hasM3u && discs.size >= 2) {
+                val baseTitle =
+                    discs.first().second.ifBlank {
+                        discs
+                            .first()
+                            .third.name
+                            .substringBeforeLast('.')
                     }
-                platformDao.upsertAll(platformsWithIcons)
-                platformDao.pruneMissingBySource(SourceType.LOCAL.name, platformsWithIcons.map { it.id })
-            } else {
-                platformDao.deleteBySourceType(SourceType.LOCAL.name)
+                val m3uName = "$baseTitle.m3u"
+                val playlistBody = discs.joinToString("\n") { it.third.name }
+                val createdUri =
+                    runCatching {
+                        val docEntry =
+                            safHelper.openOrCreateChildDocument(
+                                treeUri = treeUri,
+                                parentDocumentId = platformDocId,
+                                fileName = m3uName,
+                                mimeType = "audio/x-mpegurl",
+                            ) ?: return@runCatching null
+                        safHelper.openOutputStream(Uri.parse(docEntry.uri), mode = "wt")?.use { os ->
+                            os.write(playlistBody.toByteArray(Charsets.UTF_8))
+                        }
+                        docEntry.uri
+                    }.getOrNull()
+                if (createdUri != null) {
+                    generated.add(
+                        ScannedLocalFile(
+                            platformFolder = folderName,
+                            canonicalSlug = slug,
+                            displayName = m3uName,
+                            documentUri = createdUri,
+                            sizeBytes = playlistBody.length.toLong(),
+                        ),
+                    )
+                }
             }
-            if (plan.localGames.isNotEmpty()) {
-                gameDao.upsertAll(plan.localGames)
-                gameDao.pruneMissingBySource(SourceType.LOCAL.name, plan.localGames.map { it.id })
-            } else {
-                gameDao.deleteBySourceType(SourceType.LOCAL.name)
-            }
-            platformDao.refreshInstalledCounts()
+        }
+        return generated
+    }
 
-            return Result.success(
-                LocalScanSummary(
-                    scannedFiles = scanned.size,
-                    matchedRommGames = plan.rommInstallUpdates.size,
-                    standaloneLocalGames = plan.localGames.size,
-                    platformCount = plan.localPlatforms.size,
-                ),
+    private fun hasAllowedExt(
+        fileName: String,
+        allowedExts: Set<String>,
+    ): Boolean {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        return ext.isNotEmpty() && ext in allowedExts
+    }
+
+    data class ReconciliationPlan(
+        val rommInstallUpdates: Map<String, String>,
+        val localPlatforms: List<PlatformEntity>,
+        val localGames: List<GameEntity>,
+    )
+
+    companion object {
+        private val DEFAULT_ROM_EXTENSIONS =
+            setOf(
+                "chd",
+                "iso",
+                "rvz",
+                "cso",
+                "nsp",
+                "xci",
+                "nds",
+                "cci",
+                "cia",
+                "3dsx",
+                "sfc",
+                "smc",
+                "nes",
+                "gba",
+                "gb",
+                "gbc",
+                "z64",
+                "n64",
+                "v64",
+                "md",
+                "gen",
+                "sms",
+                "gg",
+                "pce",
+                "cue",
+                "bin",
+                "pbp",
+                "m3u",
+                "wua",
+                "wux",
+                "zip",
+                "7z",
+                "xiso",
+                "xex",
+                "zar",
+                "steam",
+                "gamenative",
+                "droiddeck",
+                "pcgame",
+            )
+
+        private val EXTENSION_PRIORITY =
+            listOf("m3u", "cue", "chd", "rvz", "iso", "cso", "pbp", "nsp", "xci", "bin")
+
+        internal fun extensionPriorityRank(fileName: String): Int {
+            val ext = fileName.substringAfterLast('.', "").lowercase()
+            val idx = EXTENSION_PRIORITY.indexOf(ext)
+            return if (idx >= 0) idx else EXTENSION_PRIORITY.size
+        }
+
+        internal fun pickPreferredSubfolderEntry(
+            entries: List<SafEntry>,
+            allowedExts: Set<String>,
+        ): SafEntry? =
+            entries
+                .filter { entry ->
+                    val ext = entry.name.substringAfterLast('.', "").lowercase()
+                    !entry.isDirectory && ext.isNotEmpty() && ext in allowedExts
+                }.minWithOrNull(
+                    compareBy<SafEntry> { extensionPriorityRank(it.name) }
+                        .thenBy { ParsingUtils.parseMultiDiscName(it.name).discNumber ?: Int.MAX_VALUE }
+                        .thenBy { it.name.lowercase() },
+                )
+
+        fun resolvePlatformSlug(folderName: String): String = PlatformCanonicalizer.canonicalSlug(folderName)
+
+        fun buildEffectiveRootUris(
+            primaryTreeUri: String?,
+            additionalRoots: List<RomRootEntity>,
+        ): List<String> {
+            val ordered = LinkedHashSet<String>()
+            primaryTreeUri?.trim()?.takeIf { it.isNotEmpty() }?.let { ordered.add(it) }
+            additionalRoots
+                .sortedByDescending { it.isPrimary }
+                .mapNotNull { it.treeUri.trim().takeIf(String::isNotEmpty) }
+                .forEach { ordered.add(it) }
+            return ordered.toList()
+        }
+
+        fun buildReconciliationPlan(
+            scannedFiles: List<ScannedLocalFile>,
+            existingRommGames: List<GameEntity>,
+            existingLocalGames: Map<String, GameEntity>,
+            now: Long,
+        ): ReconciliationPlan {
+            val rommBySlugAndKey =
+                existingRommGames.groupBy {
+                    resolvePlatformSlug(it.platformSlug)
+                }
+            val rommUpdates = mutableMapOf<String, String>()
+            val localGames = mutableListOf<GameEntity>()
+            val localCountBySlug = mutableMapOf<String, Pair<Int, Long>>()
+
+            val groupedFiles =
+                scannedFiles.groupBy { file ->
+                    val baseTitle = ParsingUtils.parseMultiDiscName(file.displayName).baseTitle
+                    file.canonicalSlug to ParsingUtils.normalizeMatchKey(baseTitle)
+                }
+
+            for ((groupKey, filesInGroup) in groupedFiles) {
+                val (canonicalSlug, normalizedFile) = groupKey
+                val primary = selectPrimaryGroupFile(filesInGroup)
+                val baseTitle = ParsingUtils.parseMultiDiscName(primary.displayName).baseTitle
+                val candidates = rommBySlugAndKey[canonicalSlug].orEmpty()
+                val matchedRomm =
+                    candidates.firstOrNull { rom ->
+                        filesInGroup.any { f -> rom.fileName.equals(f.displayName, ignoreCase = true) } ||
+                            ParsingUtils.normalizeMatchKey(rom.title) == normalizedFile ||
+                            ParsingUtils.normalizeMatchKey(rom.fileName.substringBeforeLast('.')) == normalizedFile
+                    }
+
+                if (matchedRomm != null) {
+                    rommUpdates[matchedRomm.id] = primary.documentUri
+                } else {
+                    val localEntity =
+                        buildLocalGameEntity(
+                            canonicalSlug = canonicalSlug,
+                            normalizedFile = normalizedFile,
+                            baseTitle = baseTitle,
+                            primary = primary,
+                            filesInGroup = filesInGroup,
+                            prev = existingLocalGames["local_${canonicalSlug}_$normalizedFile"],
+                            now = now,
+                        )
+                    localGames.add(localEntity)
+                    val (cnt, bytes) = localCountBySlug[canonicalSlug] ?: (0 to 0L)
+                    localCountBySlug[canonicalSlug] = (cnt + 1) to (bytes + localEntity.fileSizeBytes)
+                }
+            }
+
+            val localPlatforms = buildLocalPlatformEntities(localCountBySlug, now)
+            return ReconciliationPlan(
+                rommInstallUpdates = rommUpdates,
+                localPlatforms = localPlatforms,
+                localGames = localGames.distinctBy { it.id },
             )
         }
 
-        private fun collectLocalFiles(
-            treeUri: Uri,
-            allowedExts: Set<String>,
-        ): List<ScannedLocalFile> {
-            val results = mutableListOf<ScannedLocalFile>()
-            val topLevelDirs = safHelper.listChildren(treeUri).filter { it.isDirectory }
-            for (dir in topLevelDirs) {
-                val slug = resolvePlatformSlug(dir.name)
-                val children = safHelper.listChildren(treeUri, dir.documentId)
-                collectFilesFromPlatformDir(treeUri, dir.documentId, dir.name, slug, children, allowedExts, results)
-            }
-            return results
+        private fun selectPrimaryGroupFile(filesInGroup: List<ScannedLocalFile>): ScannedLocalFile =
+            filesInGroup.minWith(
+                compareBy<ScannedLocalFile> { extensionPriorityRank(it.displayName) }
+                    .thenBy { ParsingUtils.parseMultiDiscName(it.displayName).discNumber ?: Int.MAX_VALUE }
+                    .thenBy { it.displayName.lowercase() },
+            )
+
+        private fun buildLocalGameEntity(
+            canonicalSlug: String,
+            normalizedFile: String,
+            baseTitle: String,
+            primary: ScannedLocalFile,
+            filesInGroup: List<ScannedLocalFile>,
+            prev: GameEntity?,
+            now: Long,
+        ): GameEntity {
+            val discFiles = filesInGroup.filterNot { it.displayName.endsWith(".m3u", ignoreCase = true) }
+            val discNumbers =
+                discFiles
+                    .mapNotNull { ParsingUtils.parseMultiDiscName(it.displayName).discNumber }
+                    .distinct()
+            val resolvedDiscCount = maxOf(1, discNumbers.size, if (discFiles.size > 1) discFiles.size else 1)
+            val totalBytes = if (discFiles.isNotEmpty()) discFiles.sumOf { it.sizeBytes } else primary.sizeBytes
+            val localId = "local_${canonicalSlug}_$normalizedFile"
+            return GameEntity(
+                id = localId,
+                remoteId = localId,
+                platformId = "local_$canonicalSlug",
+                platformSlug = canonicalSlug,
+                sourceType = SourceType.LOCAL.name,
+                title = baseTitle.ifBlank { primary.displayName },
+                sortTitle = baseTitle.ifBlank { primary.displayName },
+                fileName = primary.displayName,
+                isInstalled = true,
+                localPath = primary.documentUri,
+                coverUrl = prev?.coverUrl,
+                heroUrl = prev?.heroUrl,
+                customCoverPath = prev?.customCoverPath,
+                customHeroPath = prev?.customHeroPath,
+                fileSizeBytes = totalBytes,
+                lastPlayedAt = prev?.lastPlayedAt,
+                addedAt = prev?.addedAt ?: now,
+                playCount = prev?.playCount ?: 0,
+                playtimeSeconds = prev?.playtimeSeconds ?: 0L,
+                controllerSupport = ControllerSupport.FULL.name,
+                isFavorite = prev?.isFavorite ?: false,
+                isHidden = prev?.isHidden ?: false,
+                completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
+                discCount = resolvedDiscCount,
+                updatedAt = now,
+            )
         }
 
-        private fun collectFilesFromPlatformDir(
-            treeUri: Uri,
-            platformDocId: String,
-            folderName: String,
-            slug: String,
-            children: List<SafEntry>,
-            allowedExts: Set<String>,
-            out: MutableList<ScannedLocalFile>,
-        ) {
-            val flatFiles = mutableListOf<SafEntry>()
-            for (entry in children) {
-                if (entry.isDirectory) {
-                    val nested = safHelper.listChildren(treeUri, entry.documentId)
-                    val preferred = pickPreferredSubfolderEntry(nested, allowedExts)
-                    if (preferred != null) {
-                        out.add(ScannedLocalFile(folderName, slug, preferred.name, preferred.uri, preferred.sizeBytes))
-                    }
-                } else if (hasAllowedExt(entry.name, allowedExts)) {
-                    flatFiles.add(entry)
-                }
-            }
-            val generatedM3u = generateMissingMultiDiscPlaylists(treeUri, platformDocId, folderName, slug, flatFiles)
-            out.addAll(generatedM3u)
-            flatFiles.forEach { entry ->
-                out.add(ScannedLocalFile(folderName, slug, entry.name, entry.uri, entry.sizeBytes))
-            }
-        }
-
-        private fun generateMissingMultiDiscPlaylists(
-            treeUri: Uri,
-            platformDocId: String,
-            folderName: String,
-            slug: String,
-            flatFiles: List<SafEntry>,
-        ): List<ScannedLocalFile> {
-            val generated = mutableListOf<ScannedLocalFile>()
-            val groups =
-                flatFiles.groupBy { entry ->
-                    ParsingUtils.normalizeMatchKey(ParsingUtils.parseMultiDiscName(entry.name).baseTitle)
-                }
-            for ((_, group) in groups) {
-                val hasM3u = group.any { it.name.endsWith(".m3u", ignoreCase = true) }
-                val discs =
-                    group
-                        .mapNotNull { entry ->
-                            val parsed = ParsingUtils.parseMultiDiscName(entry.name)
-                            parsed.discNumber?.let { num -> Triple(num, parsed.baseTitle, entry) }
-                        }.sortedWith(compareBy<Triple<Int, String, SafEntry>> { it.first }.thenBy { it.third.name })
-                if (!hasM3u && discs.size >= 2) {
-                    val baseTitle =
-                        discs.first().second.ifBlank {
-                            discs
-                                .first()
-                                .third.name
-                                .substringBeforeLast('.')
-                        }
-                    val m3uName = "$baseTitle.m3u"
-                    val playlistBody = discs.joinToString("\n") { it.third.name }
-                    val createdUri =
-                        runCatching {
-                            val docEntry =
-                                safHelper.openOrCreateChildDocument(
-                                    treeUri = treeUri,
-                                    parentDocumentId = platformDocId,
-                                    fileName = m3uName,
-                                    mimeType = "audio/x-mpegurl",
-                                ) ?: return@runCatching null
-                            safHelper.openOutputStream(Uri.parse(docEntry.uri), mode = "wt")?.use { os ->
-                                os.write(playlistBody.toByteArray(Charsets.UTF_8))
-                            }
-                            docEntry.uri
-                        }.getOrNull()
-                    if (createdUri != null) {
-                        generated.add(
-                            ScannedLocalFile(
-                                platformFolder = folderName,
-                                canonicalSlug = slug,
-                                displayName = m3uName,
-                                documentUri = createdUri,
-                                sizeBytes = playlistBody.length.toLong(),
-                            ),
-                        )
-                    }
-                }
-            }
-            return generated
-        }
-
-        private fun hasAllowedExt(
-            fileName: String,
-            allowedExts: Set<String>,
-        ): Boolean {
-            val ext = fileName.substringAfterLast('.', "").lowercase()
-            return ext.isNotEmpty() && ext in allowedExts
-        }
-
-        data class ReconciliationPlan(
-            val rommInstallUpdates: Map<String, String>,
-            val localPlatforms: List<PlatformEntity>,
-            val localGames: List<GameEntity>,
-        )
-
-        companion object {
-            private val DEFAULT_ROM_EXTENSIONS =
-                setOf(
-                    "chd",
-                    "iso",
-                    "rvz",
-                    "cso",
-                    "nsp",
-                    "xci",
-                    "nds",
-                    "cci",
-                    "cia",
-                    "3dsx",
-                    "sfc",
-                    "smc",
-                    "nes",
-                    "gba",
-                    "gb",
-                    "gbc",
-                    "z64",
-                    "n64",
-                    "v64",
-                    "md",
-                    "gen",
-                    "sms",
-                    "gg",
-                    "pce",
-                    "cue",
-                    "bin",
-                    "pbp",
-                    "m3u",
-                    "wua",
-                    "wux",
-                    "zip",
-                    "7z",
-                    "xiso",
-                    "xex",
-                    "zar",
-                    "steam",
-                    "gamenative",
-                    "droiddeck",
-                    "pcgame",
-                )
-
-            private val EXTENSION_PRIORITY =
-                listOf("m3u", "cue", "chd", "rvz", "iso", "cso", "pbp", "nsp", "xci", "bin")
-
-            internal fun extensionPriorityRank(fileName: String): Int {
-                val ext = fileName.substringAfterLast('.', "").lowercase()
-                val idx = EXTENSION_PRIORITY.indexOf(ext)
-                return if (idx >= 0) idx else EXTENSION_PRIORITY.size
-            }
-
-            internal fun pickPreferredSubfolderEntry(
-                entries: List<SafEntry>,
-                allowedExts: Set<String>,
-            ): SafEntry? =
-                entries
-                    .filter { entry ->
-                        val ext = entry.name.substringAfterLast('.', "").lowercase()
-                        !entry.isDirectory && ext.isNotEmpty() && ext in allowedExts
-                    }.minWithOrNull(
-                        compareBy<SafEntry> { extensionPriorityRank(it.name) }
-                            .thenBy { ParsingUtils.parseMultiDiscName(it.name).discNumber ?: Int.MAX_VALUE }
-                            .thenBy { it.name.lowercase() },
-                    )
-
-            fun resolvePlatformSlug(folderName: String): String = PlatformCanonicalizer.canonicalSlug(folderName)
-
-            fun buildReconciliationPlan(
-                scannedFiles: List<ScannedLocalFile>,
-                existingRommGames: List<GameEntity>,
-                existingLocalGames: Map<String, GameEntity>,
-                now: Long,
-            ): ReconciliationPlan {
-                val rommBySlugAndKey =
-                    existingRommGames.groupBy {
-                        resolvePlatformSlug(it.platformSlug)
-                    }
-                val rommUpdates = mutableMapOf<String, String>()
-                val localGames = mutableListOf<GameEntity>()
-                val localCountBySlug = mutableMapOf<String, Pair<Int, Long>>()
-
-                val groupedFiles =
-                    scannedFiles.groupBy { file ->
-                        val baseTitle = ParsingUtils.parseMultiDiscName(file.displayName).baseTitle
-                        file.canonicalSlug to ParsingUtils.normalizeMatchKey(baseTitle)
-                    }
-
-                for ((groupKey, filesInGroup) in groupedFiles) {
-                    val (canonicalSlug, normalizedFile) = groupKey
-                    val primary = selectPrimaryGroupFile(filesInGroup)
-                    val baseTitle = ParsingUtils.parseMultiDiscName(primary.displayName).baseTitle
-                    val candidates = rommBySlugAndKey[canonicalSlug].orEmpty()
-                    val matchedRomm =
-                        candidates.firstOrNull { rom ->
-                            filesInGroup.any { f -> rom.fileName.equals(f.displayName, ignoreCase = true) } ||
-                                ParsingUtils.normalizeMatchKey(rom.title) == normalizedFile ||
-                                ParsingUtils.normalizeMatchKey(rom.fileName.substringBeforeLast('.')) == normalizedFile
-                        }
-
-                    if (matchedRomm != null) {
-                        rommUpdates[matchedRomm.id] = primary.documentUri
-                    } else {
-                        val localEntity =
-                            buildLocalGameEntity(
-                                canonicalSlug = canonicalSlug,
-                                normalizedFile = normalizedFile,
-                                baseTitle = baseTitle,
-                                primary = primary,
-                                filesInGroup = filesInGroup,
-                                prev = existingLocalGames["local_${canonicalSlug}_$normalizedFile"],
-                                now = now,
-                            )
-                        localGames.add(localEntity)
-                        val (cnt, bytes) = localCountBySlug[canonicalSlug] ?: (0 to 0L)
-                        localCountBySlug[canonicalSlug] = (cnt + 1) to (bytes + localEntity.fileSizeBytes)
-                    }
-                }
-
-                val localPlatforms = buildLocalPlatformEntities(localCountBySlug, now)
-                return ReconciliationPlan(
-                    rommInstallUpdates = rommUpdates,
-                    localPlatforms = localPlatforms,
-                    localGames = localGames.distinctBy { it.id },
-                )
-            }
-
-            private fun selectPrimaryGroupFile(filesInGroup: List<ScannedLocalFile>): ScannedLocalFile =
-                filesInGroup.minWith(
-                    compareBy<ScannedLocalFile> { extensionPriorityRank(it.displayName) }
-                        .thenBy { ParsingUtils.parseMultiDiscName(it.displayName).discNumber ?: Int.MAX_VALUE }
-                        .thenBy { it.displayName.lowercase() },
-                )
-
-            private fun buildLocalGameEntity(
-                canonicalSlug: String,
-                normalizedFile: String,
-                baseTitle: String,
-                primary: ScannedLocalFile,
-                filesInGroup: List<ScannedLocalFile>,
-                prev: GameEntity?,
-                now: Long,
-            ): GameEntity {
-                val discFiles = filesInGroup.filterNot { it.displayName.endsWith(".m3u", ignoreCase = true) }
-                val discNumbers =
-                    discFiles
-                        .mapNotNull { ParsingUtils.parseMultiDiscName(it.displayName).discNumber }
-                        .distinct()
-                val resolvedDiscCount = maxOf(1, discNumbers.size, if (discFiles.size > 1) discFiles.size else 1)
-                val totalBytes = if (discFiles.isNotEmpty()) discFiles.sumOf { it.sizeBytes } else primary.sizeBytes
-                val localId = "local_${canonicalSlug}_$normalizedFile"
-                return GameEntity(
-                    id = localId,
-                    remoteId = localId,
-                    platformId = "local_$canonicalSlug",
-                    platformSlug = canonicalSlug,
+        private fun buildLocalPlatformEntities(
+            localCountBySlug: Map<String, Pair<Int, Long>>,
+            now: Long,
+        ): List<PlatformEntity> =
+            localCountBySlug.map { (slug, stats) ->
+                val (displayName, abbr) = PlatformCanonicalizer.displayNameAndAbbreviation(slug)
+                PlatformEntity(
+                    id = "local_$slug",
+                    slug = "local_$slug",
+                    fsSlug = slug,
+                    name = displayName,
+                    abbreviation = abbr,
                     sourceType = SourceType.LOCAL.name,
-                    title = baseTitle.ifBlank { primary.displayName },
-                    sortTitle = baseTitle.ifBlank { primary.displayName },
-                    fileName = primary.displayName,
-                    isInstalled = true,
-                    localPath = primary.documentUri,
-                    coverUrl = prev?.coverUrl,
-                    heroUrl = prev?.heroUrl,
-                    customCoverPath = prev?.customCoverPath,
-                    customHeroPath = prev?.customHeroPath,
-                    fileSizeBytes = totalBytes,
-                    lastPlayedAt = prev?.lastPlayedAt,
-                    addedAt = prev?.addedAt ?: now,
-                    playCount = prev?.playCount ?: 0,
-                    playtimeSeconds = prev?.playtimeSeconds ?: 0L,
-                    controllerSupport = ControllerSupport.FULL.name,
-                    isFavorite = prev?.isFavorite ?: false,
-                    isHidden = prev?.isHidden ?: false,
-                    completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
-                    discCount = resolvedDiscCount,
+                    romCount = stats.first,
+                    installedCount = stats.first,
+                    totalSizeBytes = stats.second,
                     updatedAt = now,
                 )
             }
-
-            private fun buildLocalPlatformEntities(
-                localCountBySlug: Map<String, Pair<Int, Long>>,
-                now: Long,
-            ): List<PlatformEntity> =
-                localCountBySlug.map { (slug, stats) ->
-                    val (displayName, abbr) = PlatformCanonicalizer.displayNameAndAbbreviation(slug)
-                    PlatformEntity(
-                        id = "local_$slug",
-                        slug = "local_$slug",
-                        fsSlug = slug,
-                        name = displayName,
-                        abbreviation = abbr,
-                        sourceType = SourceType.LOCAL.name,
-                        romCount = stats.first,
-                        installedCount = stats.first,
-                        totalSizeBytes = stats.second,
-                        updatedAt = now,
-                    )
-                }
-        }
     }
+}

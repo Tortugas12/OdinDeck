@@ -47,6 +47,30 @@ data class IgdbCredentials(
         get() = clientId.isNotBlank() && clientSecret.isNotBlank()
 }
 
+data class ScrapedGameMetadata(
+    val developer: String? = null,
+    val publisher: String? = null,
+    val releaseYear: Int? = null,
+    val genres: String? = null,
+    val rating: Float? = null,
+    val clearLogoUrl: String? = null,
+    val screenshotUrls: List<String> = emptyList(),
+    val videoPreviewUrl: String? = null,
+    val summary: String? = null,
+) {
+    val hasAnyData: Boolean
+        get() =
+            !developer.isNullOrBlank() ||
+                !publisher.isNullOrBlank() ||
+                releaseYear != null ||
+                !genres.isNullOrBlank() ||
+                rating != null ||
+                !clearLogoUrl.isNullOrBlank() ||
+                screenshotUrls.isNotEmpty() ||
+                !videoPreviewUrl.isNullOrBlank() ||
+                !summary.isNullOrBlank()
+}
+
 internal object LibretroThumbnailCatalog {
     val SYSTEM_MAP: Map<String, String> =
         mapOf(
@@ -248,6 +272,211 @@ internal object ScreenScraperProvider {
             }
         }
         return results.distinctBy { it.url }.take(6)
+    }
+
+    fun fetchMetadata(
+        okHttpClient: OkHttpClient,
+        json: Json,
+        platformSlug: String,
+        title: String,
+        creds: ScreenScraperCredentials,
+        baseUrl: String,
+    ): ScrapedGameMetadata? {
+        if (!creds.isComplete) return null
+        val systemId = SYSTEM_IDS[PlatformCanonicalizer.canonicalSlug(platformSlug)] ?: return null
+        val cleanBase = baseUrl.trimEnd('/')
+        val query =
+            listOf(
+                "devid" to creds.devId,
+                "devpassword" to creds.devPassword,
+                "softname" to "OdinDeck",
+                "output" to "json",
+                "ssid" to creds.user,
+                "sspassword" to creds.password,
+                "systemeid" to systemId.toString(),
+                "romnom" to title.trim(),
+            ).joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
+
+        val request =
+            Request
+                .Builder()
+                .url("$cleanBase/jeuInfos.php?$query")
+                .get()
+                .build()
+        val body =
+            runCatching {
+                okHttpClient.newCall(request).execute().use { resp ->
+                    if (resp.isSuccessful) resp.body.string() else null
+                }
+            }.getOrNull() ?: return null
+
+        return parseMetadata(json, body)
+    }
+
+    internal fun parseMetadata(
+        json: Json,
+        rawJson: String,
+    ): ScrapedGameMetadata? {
+        val jeu =
+            runCatching {
+                json
+                    .parseToJsonElement(rawJson)
+                    .jsonObject["response"]
+                    ?.jsonObject
+                    ?.get("jeu")
+                    ?.jsonObject
+            }.getOrNull() ?: return null
+
+        val developer =
+            jeu["developpeur"]
+                ?.jsonObject
+                ?.get("text")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+        val publisher =
+            jeu["editeur"]
+                ?.jsonObject
+                ?.get("text")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+        val releaseYear = extractReleaseYear(jeu["dates"])
+        val genres = extractGenres(jeu["genres"])
+        val rating =
+            jeu["note"]
+                ?.jsonObject
+                ?.get("text")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.toFloatOrNull()
+                ?.let { raw -> if (raw > 5f) (raw / 4f).coerceIn(0f, 5f) else raw.coerceIn(0f, 5f) }
+        val summary = extractLocalizedText(jeu["synopsis"])
+        val medias = jeu["medias"]?.let { runCatching { it.jsonArray }.getOrNull() }
+        val clearLogo = findPreferredMediaUrl(medias, listOf("wheel-hd", "wheel"))
+        val videoPreview = findPreferredMediaUrl(medias, listOf("video-normalized", "video"))
+        val screenshots = findAllMediaUrls(medias, listOf("ss", "sstitle", "fanart"), limit = 6)
+
+        val result =
+            ScrapedGameMetadata(
+                developer = developer,
+                publisher = publisher,
+                releaseYear = releaseYear,
+                genres = genres,
+                rating = rating,
+                clearLogoUrl = clearLogo,
+                screenshotUrls = screenshots,
+                videoPreviewUrl = videoPreview,
+                summary = summary,
+            )
+        return result.takeIf { it.hasAnyData }
+    }
+
+    private fun extractReleaseYear(datesElement: kotlinx.serialization.json.JsonElement?): Int? {
+        val arr = datesElement?.let { runCatching { it.jsonArray }.getOrNull() } ?: return null
+        val sorted =
+            arr
+                .mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+                .sortedBy { obj ->
+                    val region =
+                        obj["region"]
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                            ?.lowercase()
+                            .orEmpty()
+                    val idx = REGION_PRIORITY.indexOf(region)
+                    if (idx >= 0) idx else REGION_PRIORITY.size
+                }
+        val text =
+            sorted
+                .firstOrNull()
+                ?.get("text")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                .orEmpty()
+        return Regex("\\b(19|20)\\d{2}\\b").find(text)?.value?.toIntOrNull()
+    }
+
+    private fun extractGenres(genresElement: kotlinx.serialization.json.JsonElement?): String? {
+        val arr = genresElement?.let { runCatching { it.jsonArray }.getOrNull() } ?: return null
+        val names =
+            arr.mapNotNull { entry ->
+                val noms = runCatching { entry.jsonObject["noms"]?.jsonArray }.getOrNull() ?: return@mapNotNull null
+                val en =
+                    noms
+                        .mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+                        .firstOrNull { it["langue"]?.jsonPrimitive?.contentOrNull.equals("en", ignoreCase = true) }
+                        ?: noms.firstOrNull()?.let { runCatching { it.jsonObject }.getOrNull() }
+                en
+                    ?.get("text")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+                    ?.takeIf { it.isNotBlank() }
+            }
+        return names
+            .distinct()
+            .take(3)
+            .joinToString(", ")
+            .takeIf { it.isNotBlank() }
+    }
+
+    private fun extractLocalizedText(element: kotlinx.serialization.json.JsonElement?): String? {
+        val arr = element?.let { runCatching { it.jsonArray }.getOrNull() } ?: return null
+        val objects = arr.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+        val en = objects.firstOrNull { it["langue"]?.jsonPrimitive?.contentOrNull.equals("en", ignoreCase = true) }
+        return (en ?: objects.firstOrNull())
+            ?.get("text")
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun findPreferredMediaUrl(
+        medias: JsonArray?,
+        types: List<String>,
+    ): String? {
+        if (medias == null) return null
+        for (mediaType in types) {
+            val match =
+                medias
+                    .mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+                    .filter { it["type"]?.jsonPrimitive?.contentOrNull.equals(mediaType, ignoreCase = true) }
+                    .sortedBy { obj ->
+                        val region =
+                            obj["region"]
+                                ?.jsonPrimitive
+                                ?.contentOrNull
+                                ?.lowercase()
+                                .orEmpty()
+                        val idx = REGION_PRIORITY.indexOf(region)
+                        if (idx >= 0) idx else REGION_PRIORITY.size
+                    }.firstOrNull()
+            val url =
+                match
+                    ?.get("url")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+                    ?.takeIf { it.isNotBlank() }
+            if (url != null) return url
+        }
+        return null
+    }
+
+    private fun findAllMediaUrls(
+        medias: JsonArray?,
+        types: List<String>,
+        limit: Int,
+    ): List<String> {
+        if (medias == null) return emptyList()
+        val urls = mutableListOf<String>()
+        for (mediaType in types) {
+            medias
+                .mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+                .filter { it["type"]?.jsonPrimitive?.contentOrNull.equals(mediaType, ignoreCase = true) }
+                .mapNotNull { it["url"]?.jsonPrimitive?.contentOrNull?.takeIf { u -> u.isNotBlank() } }
+                .forEach { urls.add(it) }
+        }
+        return urls.distinct().take(limit)
     }
 }
 

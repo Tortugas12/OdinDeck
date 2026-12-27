@@ -664,20 +664,29 @@ class SettingsViewModel(
     fun updateGameEmulatorOverride(
         game: dev.odindeck.launcher.core.model.GameItem,
         emulator: ResolvedEmulator?,
+        customOverride: EmulatorOverrideEntity? = null,
     ) {
         viewModelScope.launch(ioDispatcher) {
-            if (emulator == null) {
-                emulatorRegistry.clearOverride("game:${game.id}")
-                emitBanner("Reset ${game.title} to system default emulator.")
-            } else {
-                emulatorRegistry.saveOverride(
-                    EmulatorOverrideEntity(
-                        key = "game:${game.id}",
-                        emulatorId = emulator.spec.id,
-                        customPackageName = emulator.installedPackage,
-                    ),
-                )
-                emitBanner("Emulator for ${game.title}: ${emulator.spec.displayName}")
+            when {
+                customOverride != null -> {
+                    emulatorRegistry.saveOverride(customOverride)
+                    val detail = customOverride.retroArchCore ?: customOverride.customPackageName ?: customOverride.emulatorId
+                    emitBanner("Saved emulator profile for ${game.title} ($detail)")
+                }
+                emulator == null -> {
+                    emulatorRegistry.clearOverride("game:${game.id}")
+                    emitBanner("Reset ${game.title} to system default emulator.")
+                }
+                else -> {
+                    emulatorRegistry.saveOverride(
+                        EmulatorOverrideEntity(
+                            key = "game:${game.id}",
+                            emulatorId = emulator.spec.id,
+                            customPackageName = emulator.installedPackage,
+                        ),
+                    )
+                    emitBanner("Emulator for ${game.title}: ${emulator.spec.displayName}")
+                }
             }
         }
     }

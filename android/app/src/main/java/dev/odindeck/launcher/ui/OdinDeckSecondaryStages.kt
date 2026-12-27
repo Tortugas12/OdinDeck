@@ -550,7 +550,11 @@ internal fun GameDetailStage(
                     },
                     onRefreshRa = { deps.launcherViewModel.refreshRaForGame(current) },
                     onSelectEmulator = { emu -> deps.settingsViewModel.updateGameEmulatorOverride(current, emu) },
+                    onSaveEmulatorOverride = { entity ->
+                        deps.settingsViewModel.updateGameEmulatorOverride(current, null, customOverride = entity)
+                    },
                     onResetEmulatorToDefault = { deps.settingsViewModel.updateGameEmulatorOverride(current, null) },
+                    onSaveMetadata = { meta -> deps.launcherViewModel.updateGameFlag(current, metadata = meta) },
                     onBack = onBack,
                 ),
         )
