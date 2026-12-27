@@ -91,6 +91,10 @@ internal data class ShellUiState(
     val hasDownloadTasks: Boolean = false,
     val isRedumpImporterConfigured: Boolean = false,
     val hasJellyfinDownloads: Boolean = false,
+    val isXrAnchorActive: Boolean = false,
+    val subTabContext: SubTabCycleContext = SubTabCycleContext(),
+    val isInlineFilterVisible: Boolean = false,
+    val isInlineFilterFocused: Boolean = false,
 )
 
 internal object HostNavCoordinator {
@@ -127,7 +131,7 @@ internal object HostNavCoordinator {
             onDismissModal()
             return
         }
-        if (!hasModalOpen && navState.showFilterBar && state.filterEditingFieldKey != null) {
+        if (!hasModalOpen && state.filterEditingFieldKey != null) {
             onClearFilterEdit()
             onBackFeedback()
             return
@@ -141,7 +145,7 @@ internal object HostNavCoordinator {
             }
             return
         }
-        val result = ConsoleNavReducer.onBack(navState, hasModalOpen)
+        val result = ConsoleNavReducer.onBack(navState, hasModalOpen, isInlineFilterFocused = state.isInlineFilterFocused)
         if (result.effect != BackEffect.CONSUMED_AT_TAB_ROOT) onBackFeedback()
         if (result.effect == BackEffect.DISMISS_MODAL) onDismissModal() else onApplyNav(result.state)
     }
@@ -276,10 +280,16 @@ internal object HostNavCoordinator {
         onSkipOnboarding: () -> Unit = {},
         isXrAnchorActive: Boolean = true,
         hasInTreeDialog: Boolean = false,
+        subTabContext: SubTabCycleContext = SubTabCycleContext(),
+        isInlineFilterVisible: Boolean = false,
     ) {
+        if (action == GamepadAction.RECENTER_XR_ANCHOR) {
+            if (isXrAnchorActive) onRecenterXrAnchor()
+            return
+        }
         if (modalState.hasActiveMediaPlayer) return
         if (hasInTreeDialog) {
-            if (action == GamepadAction.BACK || action == GamepadAction.RECENTER_XR_ANCHOR) onBack()
+            if (action == GamepadAction.BACK) onBack()
             return
         }
         if (navState.showOnboarding) {
@@ -310,10 +320,9 @@ internal object HostNavCoordinator {
                     onOpenMediaDetails = onOpenMediaDetails,
                 )
             GamepadAction.BACK -> onBack()
-            GamepadAction.RECENTER_XR_ANCHOR ->
-                handleRecenterXrAnchorAction(navState, modalState, isXrAnchorActive, onBack, onRecenterXrAnchor)
+            GamepadAction.RECENTER_XR_ANCHOR -> Unit
             GamepadAction.FILTER_BAR ->
-                handleFilterBarToggle(navState, modalState, onConfirmFeedback, onUpdateNav)
+                handleFilterBarToggle(navState, modalState, isInlineFilterVisible, onConfirmFeedback, onUpdateNav)
             GamepadAction.PREV_TAB, GamepadAction.NEXT_TAB ->
                 handleTabOrMediaTrackCycle(
                     forward = action == GamepadAction.NEXT_TAB,
@@ -325,6 +334,15 @@ internal object HostNavCoordinator {
                     onUpdateNav = onUpdateNav,
                     onMediaPrevTrack = onMediaPrevTrack,
                     onMediaNextTrack = onMediaNextTrack,
+                )
+            GamepadAction.PREV_SUB_TAB, GamepadAction.NEXT_SUB_TAB ->
+                handleSubTabCycle(
+                    forward = action == GamepadAction.NEXT_SUB_TAB,
+                    navState = navState,
+                    modalState = modalState,
+                    subTabContext = subTabContext,
+                    onTabFeedback = onTabFeedback,
+                    onUpdateNav = onUpdateNav,
                 )
             GamepadAction.CONFIRM -> Unit
         }
@@ -361,11 +379,13 @@ internal object HostNavCoordinator {
     fun recenterXrAnchorIfAnchored(
         deps: HostDeps,
         xrSession: XrSessionController,
-    ) {
+    ): Boolean {
         val xr = deps.launcherViewModel.companionRuntime.sessionBus.state.value.xrState
-        if (xr?.isConnected == true && xr.threeDofMode == Xr3DofMode.ANCHOR) {
+        return if (xr?.isConnected == true && xr.threeDofMode == Xr3DofMode.ANCHOR) {
             xrSession.recenterAnchor()
-            deps.launcherViewModel.postBanner("VITURE Anchor recentered")
+            true
+        } else {
+            false
         }
     }
 
@@ -459,41 +479,37 @@ private fun handleOnboardingGamepadAction(
     onBack: () -> Unit,
     onSkipOnboarding: () -> Unit,
 ) {
-    val isBackAction =
-        action == GamepadAction.BACK ||
-            (action == GamepadAction.RECENTER_XR_ANCHOR && modalState.hasAnyOpen)
-    if (!isBackAction) return
+    if (action != GamepadAction.BACK) return
     if (modalState.hasAnyOpen) onBack() else onSkipOnboarding()
-}
-
-private fun handleRecenterXrAnchorAction(
-    navState: ConsoleNavState,
-    modalState: HostModalState,
-    isXrAnchorActive: Boolean,
-    onBack: () -> Unit,
-    onRecenterXrAnchor: () -> Unit,
-) {
-    val hasNestedBackTarget =
-        modalState.hasAnyOpen ||
-            modalState.hasMediaDetailOpen ||
-            navState.showFilterBar ||
-            navState.isSettingsOpen ||
-            navState.currentTabStack.size > 1
-    if (hasNestedBackTarget || !isXrAnchorActive) {
-        onBack()
-    } else {
-        onRecenterXrAnchor()
-    }
 }
 
 private fun handleFilterBarToggle(
     navState: ConsoleNavState,
     modalState: HostModalState,
+    isInlineFilterVisible: Boolean,
     onConfirmFeedback: () -> Unit,
     onUpdateNav: (ConsoleNavState) -> Unit,
 ) {
     if (!modalState.hasAnyOpen && !modalState.hasMediaDetailOpen && navState.supportsFilterBar) {
         onConfirmFeedback()
-        onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState))
+        onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState, isInlineFilterVisible))
+    }
+}
+
+private fun handleSubTabCycle(
+    forward: Boolean,
+    navState: ConsoleNavState,
+    modalState: HostModalState,
+    subTabContext: SubTabCycleContext,
+    onTabFeedback: () -> Unit,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+) {
+    val overlayBlocked = modalState.hasAnyOpen || modalState.hasMediaDetailOpen
+    val navBlocked = navState.isSettingsOpen || !navState.isHudVisible
+    if (overlayBlocked || navBlocked) return
+    val updated = ConsoleSubTabReducer.cycleSubTab(navState, forward, subTabContext)
+    if (updated != navState) {
+        onTabFeedback()
+        onUpdateNav(updated)
     }
 }

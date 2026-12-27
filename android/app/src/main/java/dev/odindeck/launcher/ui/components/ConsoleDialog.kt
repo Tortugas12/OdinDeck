@@ -50,6 +50,8 @@ import androidx.compose.ui.zIndex
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
+import dev.odindeck.launcher.ui.input.ChordKeyOutcome
+import dev.odindeck.launcher.ui.input.DualButtonChordTracker
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
@@ -58,12 +60,13 @@ import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 
 val LocalXrAnchorRecenter = staticCompositionLocalOf<() -> Unit> { {} }
+val LocalIsXrAnchorActive = staticCompositionLocalOf { false }
 
 /**
  * Dialog-window gamepad key handler.
  * Android Dialog windows bypass MainActivity.dispatchKeyEvent, so dialogs attach this modifier
- * to symmetrically remap confirm (`A`/swapped `B`) to DPAD_CENTER and dismiss cleanly on
- * `B`/Escape/`KEYCODE_BACK` (`RECENTER_XR_ANCHOR`).
+ * to symmetrically remap confirm (`A`/swapped `B`) to DPAD_CENTER, route `L3+R3` to XR Anchor
+ * recenter without dismissing, and dismiss cleanly on `B`/Escape/`KEYCODE_BACK`.
  */
 fun Modifier.consoleDialogKeys(
     swapNintendoButtons: Boolean,
@@ -71,8 +74,30 @@ fun Modifier.consoleDialogKeys(
 ): Modifier =
     composed {
         val rootView = LocalView.current.rootView
+        val recenterXr = LocalXrAnchorRecenter.current
+        val isXrAnchorActive = LocalIsXrAnchorActive.current
+        val thumbstickChord =
+            remember {
+                DualButtonChordTracker(
+                    leftKeyCode = android.view.KeyEvent.KEYCODE_BUTTON_THUMBL,
+                    rightKeyCode = android.view.KeyEvent.KEYCODE_BUTTON_THUMBR,
+                    leftAction = GamepadAction.APP_DRAWER,
+                    rightAction = GamepadAction.MEDIA_OVERLAY,
+                    chordAction = GamepadAction.RECENTER_XR_ANCHOR,
+                )
+            }
         this.onPreviewKeyEvent { keyEvent ->
             val native = keyEvent.nativeKeyEvent
+            if (isXrAnchorActive) {
+                when (thumbstickChord.onKeyEvent(native.keyCode, native.action, native.repeatCount, chordEnabled = true)) {
+                    is ChordKeyOutcome.EmitAndConsume -> {
+                        if (native.action == android.view.KeyEvent.ACTION_DOWN) recenterXr()
+                        return@onPreviewKeyEvent true
+                    }
+                    ChordKeyOutcome.Consume -> return@onPreviewKeyEvent true
+                    ChordKeyOutcome.NotHandled -> Unit
+                }
+            }
             when (
                 val decision =
                     KeyDispatchHelper.decide(
@@ -90,7 +115,7 @@ fun Modifier.consoleDialogKeys(
                 is KeyDispatchDecision.EmitAndConsume -> {
                     if (decision.shouldEmit) {
                         when (decision.action) {
-                            GamepadAction.BACK, GamepadAction.RECENTER_XR_ANCHOR -> onDismiss()
+                            GamepadAction.BACK -> onDismiss()
                             else -> Unit
                         }
                     }

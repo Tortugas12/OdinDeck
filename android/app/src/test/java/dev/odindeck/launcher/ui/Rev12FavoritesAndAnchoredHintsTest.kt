@@ -77,9 +77,10 @@ class Rev12FavoritesAndAnchoredHintsTest {
 
         assertEquals("L1", expectedLeft.single().button)
         assertEquals("R1", expectedLeft.single().secondaryButton)
-        assertEquals(listOf("L3", "R3", "Select", "Start"), expectedHomeRight.map { it.button })
+        assertEquals(listOf("L1+R1", "L3", "R3", "Select", "Start"), expectedHomeRight.map { it.button })
         assertEquals(
             listOf(
+                GamepadAction.GLOBAL_SEARCH,
                 GamepadAction.APP_DRAWER,
                 GamepadAction.MEDIA_OVERLAY,
                 GamepadAction.SETTINGS_DRAWER,
@@ -87,9 +88,10 @@ class Rev12FavoritesAndAnchoredHintsTest {
             ),
             expectedHomeRight.map { it.action },
         )
-        assertEquals(listOf("L3", "R3", "Select", "Start", "Home"), expectedNonHomeRight.map { it.button })
+        assertEquals(listOf("L1+R1", "L3", "R3", "Select", "Start", "Home"), expectedNonHomeRight.map { it.button })
         assertEquals(
             listOf(
+                GamepadAction.GLOBAL_SEARCH,
                 GamepadAction.APP_DRAWER,
                 GamepadAction.MEDIA_OVERLAY,
                 GamepadAction.SETTINGS_DRAWER,
@@ -108,11 +110,22 @@ class Rev12FavoritesAndAnchoredHintsTest {
     }
 
     @Test
-    fun `resolveHintBarLayout uses R2 for Media tab global search`() {
+    fun `resolveHintBarLayout uses L1+R1 global search and dynamic L2 R2 sub-tabs on Media tab`() {
         val home = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
-        val mediaLayout = resolveHintBarLayout(ConsoleNavReducer.selectTab(home, ConsoleTab.MEDIA), SettingsFocusState(), null)
-        val searchHint = mediaLayout.contextual.first { it.action == GamepadAction.GLOBAL_SEARCH }
-        assertEquals("R2", searchHint.button)
+        val mediaLayout =
+            resolveHintBarLayout(
+                navState = ConsoleNavReducer.selectTab(home, ConsoleTab.MEDIA),
+                settingsFocusState = SettingsFocusState(),
+                filterEditingFieldKey = null,
+                hasVisibleSubTabs = true,
+            )
+        assertEquals(
+            listOf(GamepadAction.PREV_TAB, GamepadAction.PREV_SUB_TAB),
+            mediaLayout.leftPinned.map { it.action },
+        )
+        assertEquals(null, mediaLayout.contextual.firstOrNull { it.action == GamepadAction.GLOBAL_SEARCH })
+        val searchHint = mediaLayout.rightPinned.first { it.action == GamepadAction.GLOBAL_SEARCH }
+        assertEquals("L1+R1", searchHint.button)
         assertEquals("Search", searchHint.label)
     }
 

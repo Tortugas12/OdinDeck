@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 
 class GamepadPresenceHelperTest {
     @Test
-    fun `resolveSystemBackAction prioritizes open modals before XR anchor recenter and gamepad ignore`() {
+    fun `resolveSystemBackAction always returns NAVIGATE_BACK across XR and gamepad states`() {
         assertEquals(
             SystemBackAction.NAVIGATE_BACK,
             resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true, hasOpenModal = true),
@@ -21,11 +21,11 @@ class GamepadPresenceHelperTest {
             resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = false, hasOpenModal = true),
         )
         assertEquals(
-            SystemBackAction.RECENTER_XR_ANCHOR,
+            SystemBackAction.NAVIGATE_BACK,
             resolveSystemBackAction(isXrAnchorActive = true, hasPhysicalGamepad = true, hasOpenModal = false),
         )
         assertEquals(
-            SystemBackAction.IGNORE,
+            SystemBackAction.NAVIGATE_BACK,
             resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true, hasOpenModal = false),
         )
         assertEquals(

@@ -72,7 +72,7 @@ Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`*
 - **3DoF Mode:** Cycles through **0DoF → Anchor → Smooth Follow** (all running in Beast Native Mode so Display Size and Distance stay active in every mode; hardware-button mode changes on the glasses also sync back automatically).
 - **3D SBS (3840×1080):** Manually toggle Side-by-Side 3D mode on or off.
 - **UltraWide 32:9:** Toggle the 32:9 aspect mode and Apollo UltraWide PC streaming profile.
-- **Recenter Anchor:** Appears while in **Anchor** mode (also triggered anytime in Anchor mode by pressing the dedicated physical **bottom-right button** below the right joystick on the AYN Odin 3 Pro—Android 15 Predictive Back is disabled for this button so it never navigates back and only recenters Anchor). Recenters hardware 3DoF and updates the Auto-Transparency pitch baseline.
+- **Recenter Anchor:** Appears while in **Anchor** mode (also triggered anytime in Anchor mode by pressing **`L3 + R3`** together—even over dialogs, drawers, Settings, or active video playback—so **`Back`** remains a dedicated Back button everywhere). Recenters hardware 3DoF and updates the Auto-Transparency pitch baseline.
 - **Auto-Transparency (Glance-Down):** Toggle automatic glance-down electrochromic transparency on or off directly from Quick Console (runs only in **Anchor** mode and adjusts automatically when you recenter).
 - **Instant Clear Lenses / Restore Lens Tint:** 1-tap toggle right next to Dimming to clear the electrochromic lenses immediately or restore your saved dimming level.
 - **Display Size (`−` / `+`):** Step cleanly through Beast's 5 native virtual screen sizes (**Small**, **Medium**, **Large**, **Extra**, **Ultra**).
@@ -115,8 +115,8 @@ Run through these seven checks in order:
    - **Expected result:** A second display appears with role **`EXTERNAL_DISPLAY`** and the glasses' resolution (e.g., `1920x1080` or `1920x1200`).
 3. **Test 3 — Contextual Quick Console XR Card & Hardware Recenter:**
    - With glasses plugged in, press **`Start`** to open the **Quick Console** and switch **3DoF Mode** to **Anchor**.
-   - Press the Odin 3 Pro's dedicated **bottom-right hardware button** (below the right stick).
-   - **Expected result:** OdinDeck does **not** navigate back; instead, it displays `"VITURE Anchor recentered"` and updates the `center:` value in **Settings → Dual-Screen & XR**.
+   - Press **`L3 + R3`** together (clicking both thumbsticks simultaneously).
+   - **Expected result:** OdinDeck recenters immediately without opening Apps or Media drawers and displays the **`XR Anchor Recentered`** toast while updating the `center:` value in **Settings → Dual-Screen & XR**. Pressing **`Back`** remains a dedicated Back button.
 4. **Test 4 — Auto-Transparency & Live `X / Y / Z` Sensor Readout:**
    - In **Anchor** mode, open **Settings → Dual-Screen & XR** and watch the status line below **Auto-Transparency (Glance-Down)**.
    - **Expected result:** Live `Pitch`, `center`, and `X / Y / Z` values update continuously. Looking down by `22°+` clears the lenses cleanly; tilting your head side-to-side (`X`) does **not** false-trigger; looking back up restores your saved tint.
@@ -140,8 +140,8 @@ Run through these seven checks in order:
 - **Auto-Transparency doesn't trigger when looking down:**
   - Confirm **3DoF Mode** is set to **Anchor** (Auto-Transparency intentionally stays off in `0DoF` and `Smooth Follow`).
   - Open **Settings → Dual-Screen & XR** and check the live `Pitch`, `center`, and `X / Y / Z` readout while looking straight ahead vs. looking down at your handheld. Press **Recenter Anchor** while looking straight ahead to set a fresh baseline, and confirm `Pitch` moves **more negative** than `center` when you look down.
-- **Bottom-right hardware button still goes Back:**
-  - Make sure you installed the `v2.0.0+` OdinDeck APK (which disables Android 15 Predictive Back `enableOnBackInvokedCallback="false"` and routes `BackHandler` to Anchor Recenter). Use **`B`** (or swapped **`A`**) to go back inside OdinDeck.
+- **`L3 + R3` opens Apps or Media instead of recentering:**
+  - Confirm **3DoF Mode** is set to **Anchor** and the glasses are connected. While Anchor is active, `L3` and `R3` fire on release so pressing both together immediately recenters without opening either drawer. Use **`Back`** to navigate back anywhere in OdinDeck.
 - **Wear Detection shows `Requires Beast firmware & SDK update`:**
   - Update your VITURE Beast firmware, download VITURE XR Glasses SDK **v2.4.2+**, point `vitureSdkDir` in `local.properties` to it, and rebuild/reinstall `:viture-beast-plugin`.
 - **3D SBS UI appears stretched instead of stereoscopic:**

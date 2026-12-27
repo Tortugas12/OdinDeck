@@ -107,17 +107,12 @@ fun XrSpatialCarouselStage(
                 .focusable(),
     ) {
         SpatialBackdropAura(heroUrl = state.heroUrl)
-        if (state.homeCategory != null) {
-            Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.TopCenter) {
-                XrHomeCategoryPillRow(selected = state.homeCategory, onSelect = actions.onSelectHomeCategory)
-            }
-        }
         if (state.items.isEmpty()) {
             SpatialEmptyGlassCard(
                 title = state.emptyTitle,
                 actionLabel = state.emptyActionLabel,
                 onAction = actions.onEmptyAction,
-                modifier = Modifier.align(Alignment.Center).padding(top = 104.dp),
+                modifier = Modifier.align(Alignment.Center).padding(top = 48.dp),
             )
         } else {
             CarouselCardDeck(state.items, safeIndex, focusedItem, actions)

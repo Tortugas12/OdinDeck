@@ -62,15 +62,25 @@ fun UnifiedFilterBar(
     activeEditingFieldKey: String? = null,
     onRequestEditField: ((String?) -> Unit)? = null,
     isActiveLayer: Boolean = true,
+    isPopupMode: Boolean = true,
+    expanded: Boolean = isPopupMode || filter.advancedFilterCount > 0,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+    focusRequestEpoch: Int = 0,
+    onBarFocusChanged: ((Boolean) -> Unit)? = null,
 ) {
     var localEditingKey by remember { mutableStateOf<String?>(null) }
-    var showAdvanced by remember { mutableStateOf(filter.advancedFilterCount > 0) }
+    var localExpanded by remember(isPopupMode) { mutableStateOf(isPopupMode || filter.advancedFilterCount > 0) }
     var barHasFocus by remember { mutableStateOf(false) }
     var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
     val searchFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
     val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
+    val showAdvanced = if (onExpandedChange != null) expanded else localExpanded
+    val handleToggleAdvanced: () -> Unit = {
+        val next = !showAdvanced
+        if (onExpandedChange != null) onExpandedChange(next) else localExpanded = next
+    }
     val handleEdit: (String?) -> Unit = { key ->
         if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
     }
@@ -78,17 +88,24 @@ fun UnifiedFilterBar(
     RequestInitialFocus(
         focusRequester = searchFocusRequester,
         key = "unified_filter_bar",
-        enabled = isActiveLayer,
+        enabled = isPopupMode && isActiveLayer,
         restoreWithStageEpoch = false,
     )
-    LaunchedEffect(isActiveLayer) {
-        if (isActiveLayer && !wasActiveLayer) {
+    LaunchedEffect(focusRequestEpoch) {
+        if (!isPopupMode && focusRequestEpoch > 0) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+    }
+    LaunchedEffect(isActiveLayer, isPopupMode) {
+        if (isPopupMode && isActiveLayer && !wasActiveLayer) {
             acquireFocusWithRetry(searchFocusRequester, inputModeManager)
         }
         wasActiveLayer = isActiveLayer
     }
-    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer) {
-        if (shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)) {
+    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer, isPopupMode) {
+        if (isPopupMode &&
+            shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)
+        ) {
             acquireFocusWithRetry(searchFocusRequester, inputModeManager)
         }
     }
@@ -100,8 +117,10 @@ fun UnifiedFilterBar(
         modifier =
             modifier
                 .fillMaxWidth()
-                .onFocusChanged { barHasFocus = it.hasFocus }
-                .topmostFocusClamp(isActiveLayer),
+                .onFocusChanged {
+                    barHasFocus = it.hasFocus
+                    onBarFocusChanged?.invoke(it.hasFocus)
+                }.let { if (isPopupMode) it.topmostFocusClamp(isActiveLayer) else it },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -113,7 +132,7 @@ fun UnifiedFilterBar(
                 searchFocusRequester = searchFocusRequester,
                 resolvedEditingKey = resolvedEditingKey,
                 onRequestEdit = handleEdit,
-                onToggleAdvanced = { showAdvanced = !showAdvanced },
+                onToggleAdvanced = handleToggleAdvanced,
                 onFilterChange = onFilterChange,
             )
             AnimatedVisibility(visible = showAdvanced) {

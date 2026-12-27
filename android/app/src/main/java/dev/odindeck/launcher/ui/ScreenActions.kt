@@ -245,3 +245,12 @@ data class QuickConsoleDrawerCallbacks(
     val onStatusBanner: (String) -> Unit = {},
     val onDismiss: () -> Unit,
 )
+
+@Immutable
+data class InlineFilterCallbacks(
+    val isExpanded: Boolean = false,
+    val focusRequestEpoch: Int = 0,
+    val onExpandedChange: (Boolean) -> Unit = {},
+    val onVisibleChanged: (Boolean) -> Unit = {},
+    val onFocusedChanged: (Boolean) -> Unit = {},
+)

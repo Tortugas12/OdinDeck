@@ -2,21 +2,8 @@ package dev.odindeck.launcher.ui.xr
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +24,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,7 +35,6 @@ import dev.odindeck.launcher.ui.DiscoverSeerrDetailOverlay
 import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
-import dev.odindeck.launcher.ui.components.ConsoleGlassPill
 import dev.odindeck.launcher.ui.discover.DiscoverSubTab
 import dev.odindeck.launcher.ui.discover.RedumpRequestedRomUi
 import dev.odindeck.launcher.ui.discover.SeerrMediaCardUi
@@ -289,13 +272,16 @@ private fun SpatialDiscoverConnectedContent(
     onUpdateFilterEditing: (String?) -> Unit,
     onDetailDialogOpenChanged: (Boolean) -> Unit,
 ) {
-    var selectedTabName by rememberSaveable { mutableStateOf(inputs.visibleTabs.first().name) }
     val selectedTab =
-        remember(selectedTabName, inputs.visibleTabs) {
-            val parsed = DiscoverSubTab.entries.firstOrNull { it.name == selectedTabName } ?: inputs.visibleTabs.first()
-            sanitizeSelectedDiscoverSubTab(parsed, inputs.visibleTabs)
+        remember(inputs.navState.discoverSubTab, inputs.visibleTabs) {
+            sanitizeSelectedDiscoverSubTab(inputs.navState.discoverSubTab, inputs.visibleTabs)
         }
-    LaunchedEffect(selectedTab) { if (selectedTabName != selectedTab.name) selectedTabName = selectedTab.name }
+    val onSelectSubTab: (DiscoverSubTab) -> Unit = { target ->
+        onUpdateNav(
+            dev.odindeck.launcher.ui.ConsoleSubTabReducer
+                .selectDiscoverSubTab(inputs.navState, target),
+        )
+    }
 
     SpatialDiscoverLifecycleEffects(selectedTab, inputs.isSeerrActive, inputs.isRedumpActive, inputs.seerrState, inputs.redumpState, deps)
 
@@ -303,7 +289,7 @@ private fun SpatialDiscoverConnectedContent(
     val showFilterPill = selectedTab != DiscoverSubTab.REQUESTS
     val headerCount = inputs.visibleTabs.size + (if (showFilterPill) 2 else 1)
     var spatialNav by remember(selectedTab, inputs.seerrState.searchQuery.isNotBlank()) {
-        mutableStateOf(SpatialDiscoverNavState(headerFocused = catalog.itemCount == 0))
+        mutableStateOf(SpatialDiscoverNavState(headerFocused = false))
     }
     var pendingCancelRom by remember { mutableStateOf<RedumpLiveQueueItemUi?>(null) }
     val safeItemIndex = spatialNav.itemIndex.coerceIn(0, (catalog.itemCount - 1).coerceAtLeast(0))
@@ -319,7 +305,7 @@ private fun SpatialDiscoverConnectedContent(
             showFilterPill,
             inputs,
             deps,
-            { selectedTabName = it.name },
+            onSelectSubTab,
             onUpdateNav,
         )
     }
@@ -346,10 +332,10 @@ private fun SpatialDiscoverConnectedContent(
             hasOverlay = hasOverlay,
             focusRequester = focusRequester,
             deps = deps,
-            onUpdateSpatialNav = { spatialNav = it },
+            onUpdateSpatialNav = { spatialNav = it.copy(headerFocused = false) },
             onActivateHeader = activateHeader,
             onOpenFocusedItem = openFocusedItem,
-            onSelectTab = { selectedTabName = it.name },
+            onSelectTab = onSelectSubTab,
             onToggleFilter = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(inputs.navState)) },
         )
         SpatialDiscoverOverlays(
@@ -415,30 +401,16 @@ private fun SpatialDiscoverMainCanvas(
             requestEntries = catalog.requestEntries,
             posterCols = catalog.posterCols,
             safeItemIndex = safeItemIndex,
-            headerFocused = spatialNav.headerFocused,
+            headerFocused = false,
             isFilterActive = catalog.isFilterActive,
             onEmptyAction = { triggerSpatialDiscoverEmptyAction(selectedTab, inputs, deps, onSelectTab) },
             onClickItem = { idx ->
-                if (!spatialNav.headerFocused && idx == safeItemIndex) {
+                if (idx == safeItemIndex) {
                     onOpenFocusedItem()
                 } else {
                     onUpdateSpatialNav(spatialNav.copy(headerFocused = false, itemIndex = idx))
                 }
             },
-        )
-        SpatialDiscoverHeaderBar(
-            visibleTabs = inputs.visibleTabs,
-            selectedTab = selectedTab,
-            activeRequestsCount = catalog.requestEntries.size,
-            showFilterBar = inputs.navState.showFilterBar,
-            isFilterActive = catalog.isFilterActive,
-            isLoading = inputs.seerrState.isBrowseLoading || inputs.seerrState.isSearchLoading || inputs.redumpState.isBrowseLoading,
-            nav = spatialNav,
-            onActivateHeader = { idx ->
-                onUpdateSpatialNav(spatialNav.copy(headerFocused = true, headerIndex = idx))
-                onActivateHeader(idx)
-            },
-            modifier = Modifier.align(Alignment.TopCenter),
         )
     }
 }
@@ -488,98 +460,6 @@ private fun SpatialDiscoverLifecycleEffects(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SpatialDiscoverHeaderBar(
-    visibleTabs: List<DiscoverSubTab>,
-    selectedTab: DiscoverSubTab,
-    activeRequestsCount: Int,
-    showFilterBar: Boolean,
-    isFilterActive: Boolean,
-    isLoading: Boolean,
-    nav: SpatialDiscoverNavState,
-    onActivateHeader: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val showFilterPill = selectedTab != DiscoverSubTab.REQUESTS
-    val filterIdx = visibleTabs.size
-    val refreshIdx = if (showFilterPill) visibleTabs.size + 1 else visibleTabs.size
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 48.dp, vertical = 14.dp)
-                .sbsDepthPlane(SbsDepthPlane.HUD_ANCHOR),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            visibleTabs.forEachIndexed { idx, tab ->
-                val badge = if (tab == DiscoverSubTab.REQUESTS && activeRequestsCount > 0) " ($activeRequestsCount)" else ""
-                SpatialDiscoverGlassPill(
-                    label = "${tab.label}$badge",
-                    selected = tab == selectedTab,
-                    focused = nav.headerFocused && nav.headerIndex == idx,
-                    onClick = { onActivateHeader(idx) },
-                )
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            if (showFilterPill) {
-                val filterLabel =
-                    when {
-                        selectedTab == DiscoverSubTab.MOVIES_TV && isFilterActive -> "Search •"
-                        selectedTab == DiscoverSubTab.MOVIES_TV -> "Search"
-                        isFilterActive -> "Filter •"
-                        else -> "Filter"
-                    }
-                val icon = if (selectedTab == DiscoverSubTab.MOVIES_TV) Icons.Rounded.Search else Icons.Rounded.Tune
-                SpatialDiscoverGlassPill(
-                    label = filterLabel,
-                    selected = showFilterBar || isFilterActive,
-                    focused = nav.headerFocused && nav.headerIndex == filterIdx,
-                    icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    onClick = { onActivateHeader(filterIdx) },
-                )
-            }
-            SpatialDiscoverGlassPill(
-                label = "Refresh",
-                selected = false,
-                focused = nav.headerFocused && nav.headerIndex == refreshIdx,
-                enabled = !isLoading,
-                icon = { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                onClick = { onActivateHeader(refreshIdx) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SpatialDiscoverGlassPill(
-    label: String,
-    selected: Boolean,
-    focused: Boolean,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    icon: (@Composable () -> Unit)? = null,
-) {
-    ConsoleGlassPill(
-        selected = selected,
-        focusedOverride = focused,
-        onClick = onClick,
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
-    ) {
-        icon?.invoke()
-        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

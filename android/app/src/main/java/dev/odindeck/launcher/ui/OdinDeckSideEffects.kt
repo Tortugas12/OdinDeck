@@ -22,7 +22,6 @@ import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.ConsoleFeedbackManager
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.SystemBackAction
-import dev.odindeck.launcher.ui.input.hasConnectedPhysicalGamepad
 import dev.odindeck.launcher.ui.input.resolveSystemBackAction
 import dev.odindeck.launcher.ui.input.shouldTriggerOverlayFocusRecovery
 import dev.odindeck.launcher.ui.input.shouldTriggerStageFocusRecovery
@@ -90,7 +89,15 @@ internal fun rememberHostCallbacks(
                     return@remember
                 }
                 if (updated.activeTab != cur.navState.activeTab) deps.launcherViewModel.updateFocusedGame(null)
-                if (!updated.showFilterBar) setters.onFilterEditingChanged(null)
+                if (updated.screenKey != cur.navState.screenKey || updated.activeTab != cur.navState.activeTab) {
+                    setters.onInlineFilterVisibleChanged(false)
+                    setters.onInlineFilterFocusedChanged(false)
+                }
+                val shouldClearFilterEdit =
+                    updated.screenKey != cur.navState.screenKey ||
+                        (cur.navState.showFilterBar && !updated.showFilterBar) ||
+                        (cur.navState.inlineFilterExpanded && !updated.inlineFilterExpanded)
+                if (shouldClearFilterEdit) setters.onFilterEditingChanged(null)
                 setters.onTransformSettingsFocus { currentFocus ->
                     HostNavCoordinator.syncSettingsFocus(cur.navState, updated, currentFocus)
                 }
@@ -102,7 +109,15 @@ internal fun rememberHostCallbacks(
             { performHostBack(latest.value, deps, xrSession, setters, applyNav, feedback, rootView) }
         }
     val recenterXrAnchor: () -> Unit =
-        remember(deps, xrSession) { { HostNavCoordinator.recenterXrAnchorIfAnchored(deps, xrSession) } }
+        remember(deps, xrSession, feedback, rootView, setters) {
+            {
+                if (HostNavCoordinator.recenterXrAnchorIfAnchored(deps, xrSession)) {
+                    val p = latest.value.prefs
+                    feedback.onXrRecenter(rootView, p.hapticsEnabled, p.sfxEnabled)
+                    setters.onXrRecentered()
+                }
+            }
+        }
     val onResetSettings = remember { { setters.onSettingsFocusChanged(SettingsFocusReducer.initial()) } }
     val dispatchGamepadAction =
         rememberGamepadActionDispatcher(deps, latest, applyNav, setters.onModalChanged, onResetSettings, performBack, recenterXrAnchor)
@@ -268,6 +283,8 @@ private fun rememberGamepadActionDispatcher(
                 },
                 isXrAnchorActive = isXrAnchorActive,
                 hasInTreeDialog = hasInTreeDialog,
+                subTabContext = cur.shellState.subTabContext,
+                isInlineFilterVisible = cur.shellState.isInlineFilterVisible,
             )
         }
     }
@@ -281,6 +298,9 @@ internal fun collectShellUiState(
     settingsFocusState: SettingsFocusState,
     filterEditingFieldKey: String?,
     deps: HostDeps,
+    spatial3dActive: Boolean = false,
+    isInlineFilterVisible: Boolean = false,
+    isInlineFilterFocused: Boolean = false,
 ): ShellUiState {
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
     val activeDownloadCount by deps.launcherViewModel.activeDownloadCount.collectAsStateWithLifecycle()
@@ -302,46 +322,117 @@ internal fun collectShellUiState(
                 ?.map { it.hasAnyDownloadsOrLocalFolder }
                 ?.distinctUntilChanged()
         }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+    val isJellyfinConnected by
+        remember(deps.jellyfinViewModel) {
+            deps.jellyfinViewModel
+                ?.connectionState
+                ?.map { it.isConnected }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+    val isXrAnchorActive by
+        remember(deps.launcherViewModel) {
+            deps.launcherViewModel.companionRuntime.sessionBus.state
+                .map { it.xrState?.isConnected == true && it.xrState.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = false)
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
+    val subTabContext =
+        rememberSubTabCycleContext(
+            prefs = prefs,
+            isSeerrConfigured = isSeerrConfigured,
+            isRedumpConfigured = isRedumpConfigured,
+            isJellyfinConnected = isJellyfinConnected,
+            hasJellyfinDownloads = hasJellyfinDownloads,
+            spatial3dActive = spatial3dActive,
+        )
+    val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, isSeerrConfigured)
+    val isRedumpActive = PluginRegistry.isRedumpActive(prefs.enabledPluginIds, isRedumpConfigured)
     return ShellUiState(
-        navState,
-        isSyncing,
-        activeDownloadCount,
-        prefs.swapNintendoButtons,
-        selectLatestBanner(
-            selectLatestBanner(selectLatestBanner(launcherBanner, settingsBanner), redumpBanner),
-            seerrBanner,
-        ),
-        activeConflict,
-        modalState,
-        settingsFocusState,
-        filterEditingFieldKey,
-        tailscaleStatus.isConnected,
-        remember(
-            prefs.enabledPluginIds,
-            prefs.jellyfinLocalFolderUri,
-            prefs.jellyfinMoviesFolderUri,
-            prefs.jellyfinTvFolderUri,
-            isSeerrConfigured,
-            isRedumpConfigured,
-        ) {
-            PluginRegistry.visibleTabs(
-                enabledPluginIds = prefs.enabledPluginIds,
-                hasLocalMediaFolder = prefs.hasAnyJellyfinLocalFolder(),
-                hasSeerrConfigured = isSeerrConfigured,
-                hasRedumpConfigured = isRedumpConfigured,
-            )
-        },
-        remember(prefs.enabledPluginIds) { PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds) },
-        freeStorageBytes,
-        prefs.gridColumns,
-        hasDownloadTasks,
-        PluginRegistry.isRedumpActive(prefs.enabledPluginIds, isRedumpConfigured) ||
-            PluginRegistry.isSeerrActive(prefs.enabledPluginIds, isSeerrConfigured),
-        hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder(),
+        navState = navState,
+        isSyncing = isSyncing,
+        activeDownloadCount = activeDownloadCount,
+        swapNintendoButtons = prefs.swapNintendoButtons,
+        activeBanner =
+            selectLatestBanner(
+                selectLatestBanner(selectLatestBanner(launcherBanner, settingsBanner), redumpBanner),
+                seerrBanner,
+            ),
+        activeConflict = activeConflict,
+        modalState = modalState,
+        settingsFocusState = settingsFocusState,
+        filterEditingFieldKey = filterEditingFieldKey,
+        tailscaleConnected = tailscaleStatus.isConnected,
+        visibleTabs = rememberVisibleTabsForShell(prefs, isSeerrConfigured, isRedumpConfigured),
+        showTailscaleBadge =
+            remember(prefs.enabledPluginIds) {
+                PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds)
+            },
+        freeStorageBytes = freeStorageBytes,
+        effectiveGridColumns = prefs.gridColumns,
+        hasDownloadTasks = hasDownloadTasks,
+        isRedumpImporterConfigured = isRedumpActive || isSeerrActive,
+        hasJellyfinDownloads = hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder(),
+        isXrAnchorActive = isXrAnchorActive,
+        subTabContext = subTabContext,
+        isInlineFilterVisible = if (spatial3dActive) false else isInlineFilterVisible,
+        isInlineFilterFocused = if (spatial3dActive) false else isInlineFilterFocused,
     )
+}
+
+@Composable
+private fun rememberVisibleTabsForShell(
+    prefs: LauncherPreferences,
+    isSeerrConfigured: Boolean,
+    isRedumpConfigured: Boolean,
+): List<ConsoleTab> =
+    remember(
+        prefs.enabledPluginIds,
+        prefs.jellyfinLocalFolderUri,
+        prefs.jellyfinMoviesFolderUri,
+        prefs.jellyfinTvFolderUri,
+        isSeerrConfigured,
+        isRedumpConfigured,
+    ) {
+        PluginRegistry.visibleTabs(
+            enabledPluginIds = prefs.enabledPluginIds,
+            hasLocalMediaFolder = prefs.hasAnyJellyfinLocalFolder(),
+            hasSeerrConfigured = isSeerrConfigured,
+            hasRedumpConfigured = isRedumpConfigured,
+        )
+    }
+
+@Composable
+private fun rememberSubTabCycleContext(
+    prefs: LauncherPreferences,
+    isSeerrConfigured: Boolean,
+    isRedumpConfigured: Boolean,
+    isJellyfinConnected: Boolean,
+    hasJellyfinDownloads: Boolean,
+    spatial3dActive: Boolean,
+): SubTabCycleContext {
+    val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, isSeerrConfigured)
+    val isRedumpActive = PluginRegistry.isRedumpActive(prefs.enabledPluginIds, isRedumpConfigured)
+    val visibleDiscoverSubTabs =
+        remember(isSeerrActive, isRedumpActive) {
+            dev.odindeck.launcher.ui.discover
+                .resolveVisibleDiscoverSubTabs(isSeerrActive, isRedumpActive)
+        }
+    val visibleDownloadsSubTabs =
+        remember(isRedumpActive, isSeerrActive) {
+            dev.odindeck.launcher.ui.downloads
+                .resolveVisibleDownloadsSubTabs(isRedumpActive, isSeerrActive)
+        }
+    val hasMediaAccess = isJellyfinConnected || hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder()
+    return remember(spatial3dActive, visibleDiscoverSubTabs, visibleDownloadsSubTabs, hasMediaAccess) {
+        SubTabCycleContext(
+            spatial3dActive = spatial3dActive,
+            visibleDiscoverSubTabs = visibleDiscoverSubTabs,
+            visibleDownloadsSubTabs = visibleDownloadsSubTabs,
+            hasMediaAccess = hasMediaAccess,
+        )
+    }
 }
 
 @Composable
@@ -364,22 +455,8 @@ internal fun OdinDeckSideEffects(
     val latestCallbacks by rememberUpdatedState(callbacks)
     val sessionBus = deps.launcherViewModel.companionRuntime.sessionBus
     BackHandler(enabled = !shellState.navState.showOnboarding) {
-        val xr = sessionBus.state.value.xrState
-        val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
-        val hasDetailOpen = hasOpenMediaOrDiscoverDetail(deps)
-        when (
-            resolveSystemBackAction(
-                isXrAnchorActive = isXrAnchorActive,
-                hasPhysicalGamepad = hasConnectedPhysicalGamepad(),
-                hasOpenModal =
-                    latestShellState.modalState.hasAnyOpen ||
-                        latestShellState.modalState.hasMediaDetailOpen ||
-                        hasDetailOpen,
-            )
-        ) {
-            SystemBackAction.RECENTER_XR_ANCHOR -> latestCallbacks.onRecenterXrAnchor()
+        when (resolveSystemBackAction()) {
             SystemBackAction.NAVIGATE_BACK -> latestCallbacks.onBack()
-            SystemBackAction.IGNORE -> Unit
         }
     }
     LaunchedEffect(streams.focusRecoveryEvents, sessionBus) {

@@ -20,6 +20,7 @@ enum class ConsoleSound {
     BACK,
     TAB_SWITCH,
     ERROR,
+    XR_RECENTER,
 }
 
 /**
@@ -40,6 +41,7 @@ class ConsoleFeedbackManager
                 ConsoleSound.BACK to synthesizeTone(startHz = 420.0, endHz = 280.0, durationMs = 48, gain = 0.14),
                 ConsoleSound.TAB_SWITCH to synthesizeTone(startHz = 460.0, endHz = 700.0, durationMs = 44, gain = 0.13),
                 ConsoleSound.ERROR to synthesizeTone(startHz = 240.0, endHz = 180.0, durationMs = 85, gain = 0.18),
+                ConsoleSound.XR_RECENTER to synthesizeTone(startHz = 540.0, endHz = 960.0, durationMs = 70, gain = 0.16),
             )
         }
 
@@ -91,6 +93,23 @@ class ConsoleFeedbackManager
                 view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }
             if (sfxEnabled) playToneAsync(ConsoleSound.TAB_SWITCH)
+        }
+
+        fun onXrRecenter(
+            view: View?,
+            hapticsEnabled: Boolean,
+            sfxEnabled: Boolean,
+        ) {
+            if (hapticsEnabled) {
+                val constant =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        HapticFeedbackConstants.CONFIRM
+                    } else {
+                        HapticFeedbackConstants.VIRTUAL_KEY
+                    }
+                view?.performHapticFeedback(constant)
+            }
+            if (sfxEnabled) playToneAsync(ConsoleSound.XR_RECENTER)
         }
 
         fun onError(

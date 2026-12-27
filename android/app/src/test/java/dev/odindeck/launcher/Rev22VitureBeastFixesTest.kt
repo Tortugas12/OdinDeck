@@ -95,13 +95,13 @@ class Rev22VitureBeastFixesTest {
     }
 
     @Test
-    fun `bottom-right keycode back routes solely to recenter xr anchor while B and escape map to back`() {
+    fun `bottom-right keycode back, B, and escape all route to dedicated back`() {
         assertEquals(
-            GamepadAction.RECENTER_XR_ANCHOR,
+            GamepadAction.BACK,
             GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BACK, swapNintendoButtons = false),
         )
         assertEquals(
-            GamepadAction.RECENTER_XR_ANCHOR,
+            GamepadAction.BACK,
             GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_BACK, swapNintendoButtons = true),
         )
         assertEquals(
@@ -113,11 +113,11 @@ class Rev22VitureBeastFixesTest {
             GamepadKeyMapper.mapKeyDown(KeyEvent.KEYCODE_ESCAPE, swapNintendoButtons = false),
         )
         assertEquals(
-            KeyDispatchDecision.EmitAndConsume(GamepadAction.RECENTER_XR_ANCHOR, shouldEmit = true),
+            KeyDispatchDecision.EmitAndConsume(GamepadAction.BACK, shouldEmit = true),
             KeyDispatchHelper.decide(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN, 0, swapNintendoButtons = false),
         )
         assertEquals(
-            KeyDispatchDecision.EmitAndConsume(GamepadAction.RECENTER_XR_ANCHOR, shouldEmit = false),
+            KeyDispatchDecision.EmitAndConsume(GamepadAction.BACK, shouldEmit = false),
             KeyDispatchHelper.decide(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP, 0, swapNintendoButtons = false),
         )
     }

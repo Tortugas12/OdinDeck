@@ -152,7 +152,7 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `tab stacks remain independent when switching away from a subscreen and back`() {
+    fun `switching tabs resets outgoing and incoming stacks back to root`() {
         var state = ConsoleNavReducer.initial(onboardingCompleted = true, defaultStartupTab = "HOME")
         state = ConsoleNavReducer.openSystemCatalog(state, "romm_ngc")
         assertEquals(TabDestination.SystemCatalog("romm_ngc"), state.currentDestination)
@@ -161,9 +161,9 @@ class ConsoleNavReducerTest {
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.STREAMING)
         assertEquals(TabDestination.Root(ConsoleTab.STREAMING), state.currentDestination)
 
-        // Switch back to SYSTEMS -> preserves SystemCatalog("romm_ngc") on SYSTEMS stack
+        // Switch back to SYSTEMS -> reset to SYSTEMS root
         state = ConsoleNavReducer.selectTab(state, ConsoleTab.SYSTEMS)
-        assertEquals(TabDestination.SystemCatalog("romm_ngc"), state.currentDestination)
+        assertEquals(TabDestination.Root(ConsoleTab.SYSTEMS), state.currentDestination)
     }
 
     @Test

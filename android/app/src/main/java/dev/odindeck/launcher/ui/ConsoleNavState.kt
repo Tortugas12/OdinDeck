@@ -3,6 +3,10 @@ package dev.odindeck.launcher.ui
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
+import dev.odindeck.launcher.ui.discover.DiscoverSubTab
+import dev.odindeck.launcher.ui.downloads.DownloadsSubTab
+import dev.odindeck.launcher.ui.jellyfin.MediaSubTab
+import dev.odindeck.launcher.ui.xr.XrHomeCategory
 
 internal val ConsoleNavStateSaver: Saver<ConsoleNavState, Any> =
     listSaver(
@@ -14,6 +18,11 @@ internal val ConsoleNavStateSaver: Saver<ConsoleNavState, Any> =
                 state.settingsSection,
                 state.returnToSettingsSection,
                 state.lastTransitionForward,
+                state.mediaSubTab.name,
+                state.discoverSubTab.name,
+                state.downloadsSubTab.name,
+                state.xrHomeCategory.name,
+                state.lastSubTabTransitionForward,
             )
         },
         restore = { list ->
@@ -24,6 +33,15 @@ internal val ConsoleNavStateSaver: Saver<ConsoleNavState, Any> =
             val settingsSection = list.getOrNull(3) as? String
             val returnToSettingsSection = list.getOrNull(4) as? String
             val lastTransitionForward = list.getOrNull(5) as? Boolean ?: true
+            val mediaSubTab =
+                MediaSubTab.entries.firstOrNull { it.name == (list.getOrNull(6) as? String) } ?: MediaSubTab.DISCOVER
+            val discoverSubTab =
+                DiscoverSubTab.entries.firstOrNull { it.name == (list.getOrNull(7) as? String) } ?: DiscoverSubTab.MOVIES_TV
+            val downloadsSubTab =
+                DownloadsSubTab.entries.firstOrNull { it.name == (list.getOrNull(8) as? String) } ?: DownloadsSubTab.DEVICE
+            val xrHomeCategory =
+                XrHomeCategory.entries.firstOrNull { it.name == (list.getOrNull(9) as? String) } ?: XrHomeCategory.RECENT
+            val lastSubTabTransitionForward = list.getOrNull(10) as? Boolean ?: true
             ConsoleNavState(
                 showOnboarding = showOnboarding,
                 activeTab = activeTab,
@@ -31,6 +49,11 @@ internal val ConsoleNavStateSaver: Saver<ConsoleNavState, Any> =
                 settingsSection = settingsSection,
                 returnToSettingsSection = returnToSettingsSection,
                 lastTransitionForward = lastTransitionForward,
+                mediaSubTab = mediaSubTab,
+                discoverSubTab = discoverSubTab,
+                downloadsSubTab = downloadsSubTab,
+                xrHomeCategory = xrHomeCategory,
+                lastSubTabTransitionForward = lastSubTabTransitionForward,
             )
         },
     )
@@ -85,6 +108,13 @@ data class ConsoleNavState(
     val settingsSection: String? = null,
     val returnToSettingsSection: String? = null,
     val lastTransitionForward: Boolean = true,
+    val mediaSubTab: MediaSubTab = MediaSubTab.DISCOVER,
+    val discoverSubTab: DiscoverSubTab = DiscoverSubTab.MOVIES_TV,
+    val downloadsSubTab: DownloadsSubTab = DownloadsSubTab.DEVICE,
+    val xrHomeCategory: XrHomeCategory = XrHomeCategory.RECENT,
+    val lastSubTabTransitionForward: Boolean = true,
+    val inlineFilterExpanded: Boolean = false,
+    val inlineFilterFocusEpoch: Int = 0,
 ) {
     val currentTabStack: List<TabDestination>
         get() = tabStacks[activeTab] ?: listOf(TabDestination.Root(activeTab))
@@ -112,7 +142,7 @@ data class ConsoleNavState(
                     is TabDestination.Root ->
                         dest.tab == ConsoleTab.ALL_GAMES ||
                             dest.tab == ConsoleTab.MEDIA ||
-                            dest.tab == ConsoleTab.DISCOVER
+                            (dest.tab == ConsoleTab.DISCOVER && discoverSubTab != DiscoverSubTab.REQUESTS)
                     is TabDestination.SystemCatalog -> true
                     is TabDestination.GameDetail -> false
                     TabDestination.StatsDashboard -> false
@@ -227,25 +257,31 @@ object ConsoleNavReducer {
         state: ConsoleNavState,
         target: ConsoleTab,
     ): ConsoleNavState {
-        val forward = target.ordinal >= state.activeTab.ordinal
-        return state.copy(
+        val resetOutgoing = resetTabState(state, state.activeTab)
+        val resetIncoming = resetTabState(resetOutgoing, target)
+        val forward = if (target == state.activeTab) false else target.ordinal >= state.activeTab.ordinal
+        return resetIncoming.copy(
             showOnboarding = false,
             activeTab = target,
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             lastTransitionForward = forward,
         )
     }
 
-    fun goHome(state: ConsoleNavState): ConsoleNavState =
-        state.copy(
+    fun goHome(state: ConsoleNavState): ConsoleNavState {
+        val resetOutgoing = resetTabState(state, state.activeTab)
+        val resetHome = resetTabState(resetOutgoing, ConsoleTab.HOME)
+        return resetHome.copy(
             showOnboarding = false,
             activeTab = ConsoleTab.HOME,
-            tabStacks = state.tabStacks + (ConsoleTab.HOME to listOf(TabDestination.Root(ConsoleTab.HOME))),
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             lastTransitionForward = false,
         )
+    }
 
     fun cycleTab(
         state: ConsoleNavState,
@@ -261,9 +297,12 @@ object ConsoleNavReducer {
                 val delta = if (forward) 1 else -1
                 tabs[(currentIdx + delta + tabs.size) % tabs.size]
             }
-        return state.copy(
+        val resetOutgoing = resetTabState(state, state.activeTab)
+        val resetIncoming = resetTabState(resetOutgoing, next)
+        return resetIncoming.copy(
             activeTab = next,
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             lastTransitionForward = forward,
         )
@@ -277,9 +316,11 @@ object ConsoleNavReducer {
         if (state.activeTab in candidates) {
             return state
         }
-        return state.copy(
-            activeTab = candidates.firstOrNull() ?: ConsoleTab.HOME,
+        val fallback = candidates.firstOrNull() ?: ConsoleTab.HOME
+        return resetTabState(state, state.activeTab).copy(
+            activeTab = fallback,
             showFilterBar = false,
+            inlineFilterExpanded = false,
         )
     }
 
@@ -288,7 +329,8 @@ object ConsoleNavReducer {
         platformId: String,
     ): ConsoleNavState {
         val targetTab = ConsoleTab.SYSTEMS
-        val existing = state.tabStacks[targetTab] ?: listOf(TabDestination.Root(targetTab))
+        val base = if (state.activeTab != targetTab) resetTabState(state, state.activeTab) else state
+        val existing = base.tabStacks[targetTab] ?: listOf(TabDestination.Root(targetTab))
         val target = TabDestination.SystemCatalog(platformId)
         val updatedStack =
             if (existing.lastOrNull() == target) {
@@ -296,10 +338,11 @@ object ConsoleNavReducer {
             } else {
                 listOf(TabDestination.Root(targetTab), target)
             }
-        return state.copy(
+        return base.copy(
             activeTab = targetTab,
-            tabStacks = state.tabStacks + (targetTab to updatedStack),
+            tabStacks = base.tabStacks + (targetTab to updatedStack),
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             lastTransitionForward = true,
         )
@@ -315,6 +358,7 @@ object ConsoleNavReducer {
         return state.copy(
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             lastTransitionForward = true,
         )
@@ -327,6 +371,7 @@ object ConsoleNavReducer {
         return state.copy(
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             lastTransitionForward = true,
         )
@@ -342,6 +387,7 @@ object ConsoleNavReducer {
         return state.copy(
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             returnToSettingsSection = returnToSettingsSection,
             lastTransitionForward = true,
@@ -358,6 +404,7 @@ object ConsoleNavReducer {
         return state.copy(
             tabStacks = state.tabStacks + (state.activeTab to updatedStack),
             showFilterBar = false,
+            inlineFilterExpanded = false,
             settingsSection = null,
             returnToSettingsSection = returnToSettingsSection,
             lastTransitionForward = true,
@@ -374,6 +421,7 @@ object ConsoleNavReducer {
                     .normalizeCategory(section),
             returnToSettingsSection = null,
             showFilterBar = false,
+            inlineFilterExpanded = false,
             lastTransitionForward = true,
         )
 
@@ -403,17 +451,27 @@ object ConsoleNavReducer {
         return state.copy(settingsSection = next)
     }
 
-    fun toggleFilterBar(state: ConsoleNavState): ConsoleNavState =
-        if (state.supportsFilterBar) {
-            state.copy(showFilterBar = !state.showFilterBar)
-        } else {
-            state
+    fun toggleFilterBar(
+        state: ConsoleNavState,
+        isInlineFilterVisible: Boolean = false,
+    ): ConsoleNavState {
+        if (!state.supportsFilterBar) return state
+        return when {
+            state.showFilterBar -> state.copy(showFilterBar = false)
+            isInlineFilterVisible && !state.inlineFilterExpanded ->
+                state.copy(
+                    inlineFilterExpanded = true,
+                    inlineFilterFocusEpoch = state.inlineFilterFocusEpoch + 1,
+                )
+            isInlineFilterVisible -> state.copy(inlineFilterExpanded = false)
+            else -> state.copy(showFilterBar = true, inlineFilterExpanded = false)
         }
+    }
 
     /**
-     * Guaranteed 5-Level Back Priority:
+     * Guaranteed Back Priority:
      * 1. Modal open -> DISMISS_MODAL
-     * 2. Filter bar open -> CLOSED_FILTER (stays on screen)
+     * 2. Filter popup open (or focused inline filter expanded) -> CLOSED_FILTER (stays on screen)
      * 3. Settings open -> CLOSED_SETTINGS (returns to activeTab)
      * 4. Active tab stack depth > 1 -> POPPED_SUBSCREEN (pops active tab stack ONLY)
      * 5. Active tab root -> CONSUMED_AT_TAB_ROOT (NO-OP; never leaves activeTab or jumps to Home)
@@ -421,10 +479,13 @@ object ConsoleNavReducer {
     fun onBack(
         state: ConsoleNavState,
         hasModalOpen: Boolean,
+        isInlineFilterFocused: Boolean = false,
     ): BackResult =
         when {
             hasModalOpen -> BackResult(state, BackEffect.DISMISS_MODAL)
             state.showFilterBar -> BackResult(state.copy(showFilterBar = false), BackEffect.CLOSED_FILTER)
+            isInlineFilterFocused && state.inlineFilterExpanded ->
+                BackResult(state.copy(inlineFilterExpanded = false), BackEffect.CLOSED_FILTER)
             state.settingsSection != null ->
                 BackResult(
                     state.copy(settingsSection = null, lastTransitionForward = false),
@@ -444,6 +505,7 @@ object ConsoleNavReducer {
                         tabStacks = state.tabStacks + (state.activeTab to popped),
                         settingsSection = restoreSettings,
                         returnToSettingsSection = if (restoreSettings != null) null else state.returnToSettingsSection,
+                        inlineFilterExpanded = false,
                         lastTransitionForward = false,
                     ),
                     BackEffect.POPPED_SUBSCREEN,
@@ -451,4 +513,151 @@ object ConsoleNavReducer {
             }
             else -> BackResult(state, BackEffect.CONSUMED_AT_TAB_ROOT)
         }
+}
+
+private fun resetTabState(
+    state: ConsoleNavState,
+    tab: ConsoleTab,
+): ConsoleNavState {
+    val resetStacks = state.tabStacks + (tab to listOf(TabDestination.Root(tab)))
+    return when (tab) {
+        ConsoleTab.MEDIA -> state.copy(tabStacks = resetStacks, mediaSubTab = MediaSubTab.DISCOVER)
+        ConsoleTab.DISCOVER -> state.copy(tabStacks = resetStacks, discoverSubTab = DiscoverSubTab.MOVIES_TV)
+        ConsoleTab.DOWNLOADS -> state.copy(tabStacks = resetStacks, downloadsSubTab = DownloadsSubTab.DEVICE)
+        ConsoleTab.HOME -> state.copy(tabStacks = resetStacks, xrHomeCategory = XrHomeCategory.RECENT)
+        else -> state.copy(tabStacks = resetStacks)
+    }
+}
+
+internal data class SubTabCycleContext(
+    val spatial3dActive: Boolean = false,
+    val visibleDiscoverSubTabs: List<DiscoverSubTab> = emptyList(),
+    val visibleDownloadsSubTabs: List<DownloadsSubTab> = emptyList(),
+    val hasMediaAccess: Boolean = false,
+)
+
+internal object ConsoleSubTabReducer {
+    fun selectMediaSubTab(
+        state: ConsoleNavState,
+        target: MediaSubTab,
+    ): ConsoleNavState =
+        state.copy(
+            mediaSubTab = target,
+            lastSubTabTransitionForward = target.ordinal >= state.mediaSubTab.ordinal,
+            showFilterBar = false,
+            inlineFilterExpanded = false,
+        )
+
+    fun selectDiscoverSubTab(
+        state: ConsoleNavState,
+        target: DiscoverSubTab,
+    ): ConsoleNavState =
+        state.copy(
+            discoverSubTab = target,
+            lastSubTabTransitionForward = target.ordinal >= state.discoverSubTab.ordinal,
+            showFilterBar = false,
+            inlineFilterExpanded = false,
+        )
+
+    fun selectDownloadsSubTab(
+        state: ConsoleNavState,
+        target: DownloadsSubTab,
+    ): ConsoleNavState =
+        state.copy(
+            downloadsSubTab = target,
+            lastSubTabTransitionForward = target.ordinal >= state.downloadsSubTab.ordinal,
+            showFilterBar = false,
+            inlineFilterExpanded = false,
+        )
+
+    fun selectXrHomeCategory(
+        state: ConsoleNavState,
+        target: XrHomeCategory,
+    ): ConsoleNavState =
+        state.copy(
+            xrHomeCategory = target,
+            lastSubTabTransitionForward = target.ordinal >= state.xrHomeCategory.ordinal,
+            showFilterBar = false,
+            inlineFilterExpanded = false,
+        )
+
+    fun hasVisibleSubTabs(
+        state: ConsoleNavState,
+        context: SubTabCycleContext,
+    ): Boolean {
+        if (!state.isHudVisible || state.currentDestination !is TabDestination.Root) return false
+        return when (state.activeTab) {
+            ConsoleTab.MEDIA -> context.hasMediaAccess && MediaSubTab.entries.size > 1
+            ConsoleTab.DISCOVER -> context.visibleDiscoverSubTabs.size > 1
+            ConsoleTab.DOWNLOADS -> context.visibleDownloadsSubTabs.size > 1
+            ConsoleTab.HOME -> context.spatial3dActive && XrHomeCategory.entries.size > 1
+            else -> false
+        }
+    }
+
+    fun cycleSubTab(
+        state: ConsoleNavState,
+        forward: Boolean,
+        context: SubTabCycleContext,
+    ): ConsoleNavState {
+        if (!hasVisibleSubTabs(state, context)) return state
+        return when (state.activeTab) {
+            ConsoleTab.MEDIA -> {
+                val tabs = MediaSubTab.entries
+                val next = stepWrap(tabs, state.mediaSubTab, forward)
+                state.copy(
+                    mediaSubTab = next,
+                    lastSubTabTransitionForward = forward,
+                    showFilterBar = false,
+                    inlineFilterExpanded = false,
+                )
+            }
+            ConsoleTab.DISCOVER -> {
+                val tabs = context.visibleDiscoverSubTabs
+                val current = if (state.discoverSubTab in tabs) state.discoverSubTab else tabs.first()
+                val next = stepWrap(tabs, current, forward)
+                state.copy(
+                    discoverSubTab = next,
+                    lastSubTabTransitionForward = forward,
+                    showFilterBar = false,
+                    inlineFilterExpanded = false,
+                )
+            }
+            ConsoleTab.DOWNLOADS -> {
+                val tabs = context.visibleDownloadsSubTabs
+                val current = if (state.downloadsSubTab in tabs) state.downloadsSubTab else tabs.first()
+                val next = stepWrap(tabs, current, forward)
+                state.copy(
+                    downloadsSubTab = next,
+                    lastSubTabTransitionForward = forward,
+                    showFilterBar = false,
+                    inlineFilterExpanded = false,
+                )
+            }
+            ConsoleTab.HOME -> {
+                val tabs = XrHomeCategory.entries
+                val next = stepWrap(tabs, state.xrHomeCategory, forward)
+                state.copy(
+                    xrHomeCategory = next,
+                    lastSubTabTransitionForward = forward,
+                    showFilterBar = false,
+                    inlineFilterExpanded = false,
+                )
+            }
+            else -> state
+        }
+    }
+
+    fun collapseInlineFilter(state: ConsoleNavState): ConsoleNavState =
+        if (state.inlineFilterExpanded) state.copy(inlineFilterExpanded = false) else state
+
+    private fun <T> stepWrap(
+        items: List<T>,
+        current: T,
+        forward: Boolean,
+    ): T {
+        val idx = items.indexOf(current).let { if (it >= 0) it else 0 }
+        val delta = if (forward) 1 else -1
+        return items[(idx + delta + items.size) % items.size]
+    }
 }

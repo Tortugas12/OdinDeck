@@ -88,7 +88,7 @@ private val DiscoverPosterRowPitchDp = 278.dp
 private val DiscoverPosterTopRestDp = 28.dp
 private val DiscoverListRowPitchDp = 116.dp
 private val DiscoverListTopRestDp = 20.dp
-private val DiscoverHeaderClearanceDp = 68.dp
+private val DiscoverHeaderClearanceDp = 28.dp
 
 @Composable
 internal fun SpatialDiscoverBodyRibbon(

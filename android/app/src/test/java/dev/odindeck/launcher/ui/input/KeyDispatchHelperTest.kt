@@ -71,17 +71,17 @@ class KeyDispatchHelperTest {
             listOf(
                 KeyEvent.KEYCODE_BUTTON_X to GamepadAction.QUICK_ACTIONS,
                 KeyEvent.KEYCODE_BUTTON_Y to GamepadAction.FILTER_BAR,
-                KeyEvent.KEYCODE_BUTTON_L2 to GamepadAction.FILTER_BAR,
+                KeyEvent.KEYCODE_BUTTON_L2 to GamepadAction.PREV_SUB_TAB,
                 KeyEvent.KEYCODE_BUTTON_L1 to GamepadAction.PREV_TAB,
                 KeyEvent.KEYCODE_BUTTON_R1 to GamepadAction.NEXT_TAB,
-                KeyEvent.KEYCODE_BUTTON_R2 to GamepadAction.GLOBAL_SEARCH,
+                KeyEvent.KEYCODE_BUTTON_R2 to GamepadAction.NEXT_SUB_TAB,
                 KeyEvent.KEYCODE_SEARCH to GamepadAction.GLOBAL_SEARCH,
                 KeyEvent.KEYCODE_BUTTON_SELECT to GamepadAction.SETTINGS_DRAWER,
                 KeyEvent.KEYCODE_BUTTON_START to GamepadAction.QUICK_MENU,
                 KeyEvent.KEYCODE_BUTTON_THUMBL to GamepadAction.APP_DRAWER,
                 KeyEvent.KEYCODE_BUTTON_THUMBR to GamepadAction.MEDIA_OVERLAY,
                 KeyEvent.KEYCODE_BUTTON_MODE to GamepadAction.GO_HOME,
-                KeyEvent.KEYCODE_BACK to GamepadAction.RECENTER_XR_ANCHOR,
+                KeyEvent.KEYCODE_BACK to GamepadAction.BACK,
             )
         mapping.forEach { (keyCode, expected) ->
             assertEquals(

@@ -40,6 +40,7 @@ internal fun ConsoleScreenStage(
     onBack: () -> Unit,
     onExitSettings: () -> Unit = onBack,
     spatial3dActive: Boolean = false,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     val navState = state.navState
     val hasModalOpen = state.modalState.hasAnyOpen
@@ -103,6 +104,8 @@ internal fun ConsoleScreenStage(
                             onUpdateModal = onUpdateModal,
                             onUpdateFilterEditing = onUpdateFilterEditing,
                             onBack = onBack,
+                            isInlineFilterVisible = state.isInlineFilterVisible,
+                            inlineFilter = inlineFilter,
                         )
                     }
                 is TabDestination.Root ->
@@ -116,6 +119,7 @@ internal fun ConsoleScreenStage(
                         onFocusPlatform = onFocusPlatform,
                         onBack = onBack,
                         spatial3dActive = spatial3dActive,
+                        inlineFilter = inlineFilter,
                     )
             }
     }
@@ -144,6 +148,7 @@ private fun TabRootStage(
     onFocusPlatform: (PlatformItem?) -> Unit,
     onBack: () -> Unit,
     spatial3dActive: Boolean,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     val navState = state.navState
     val hasModalOpen = state.modalState.hasAnyOpen
@@ -170,7 +175,17 @@ private fun TabRootStage(
                 HomeStage(navState, deps, onUpdateNav, onUpdateModal)
             }
         ConsoleTab.ALL_GAMES ->
-            AllGamesTabRoute(state, deps, spatial3dActive, hasModalOpen, onUpdateNav, onUpdateModal, onUpdateFilterEditing, onBack)
+            AllGamesTabRoute(
+                state,
+                deps,
+                spatial3dActive,
+                hasModalOpen,
+                onUpdateNav,
+                onUpdateModal,
+                onUpdateFilterEditing,
+                onBack,
+                inlineFilter,
+            )
         ConsoleTab.SYSTEMS ->
             if (spatial3dActive) {
                 SpatialSystemsStage(navState, !hasModalOpen, deps, onUpdateNav, onFocusPlatform)
@@ -191,6 +206,7 @@ private fun TabRootStage(
                 onUpdateFilterEditing,
                 onMediaDetailOpenChanged,
                 onMediaDetailDialogOpenChanged,
+                inlineFilter,
             )
         ConsoleTab.DISCOVER ->
             DiscoverTabRoute(
@@ -202,12 +218,14 @@ private fun TabRootStage(
                 onUpdateFilterEditing,
                 onMediaDetailOpenChanged,
                 onMediaDetailDialogOpenChanged,
+                inlineFilter,
             )
         ConsoleTab.BIOS -> SpatialGlassIfActive(spatial3dActive) { BiosStage(navState, deps, onUpdateNav, onBack) }
         ConsoleTab.DOWNLOADS ->
             SpatialGlassIfActive(spatial3dActive) {
                 DownloadsStage(
                     deps = deps,
+                    navState = navState,
                 )
             }
     }
@@ -377,6 +395,8 @@ private fun AllGamesStage(
     onUpdateModal: (HostModalState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onBack: () -> Unit,
+    isInlineFilterVisible: Boolean = false,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
     val games by deps.launcherViewModel.allFilteredGames.collectAsStateWithLifecycle()
@@ -387,7 +407,7 @@ private fun AllGamesStage(
         games = games,
         filter = filter,
         showFilterBar = navState.showFilterBar,
-        onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+        onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState, isInlineFilterVisible)) },
         onFilterChange = deps.launcherViewModel::updateFilter,
         onOpenGame = { g ->
             if (dev.odindeck.launcher.ui.detail
@@ -411,6 +431,7 @@ private fun AllGamesStage(
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
         isActiveLayer = isActiveLayer,
+        inlineFilter = inlineFilter,
     )
 }
 
@@ -465,6 +486,8 @@ private fun SystemCatalogStage(
     onUpdateModal: (HostModalState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onBack: () -> Unit,
+    isInlineFilterVisible: Boolean = false,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     LaunchedEffect(platformId) { deps.launcherViewModel.selectPlatform(platformId) }
     val prefs by deps.settingsViewModel.preferences.collectAsStateWithLifecycle()
@@ -478,7 +501,7 @@ private fun SystemCatalogStage(
         games = games,
         filter = filter,
         showFilterBar = navState.showFilterBar,
-        onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState)) },
+        onToggleFilterBar = { onUpdateNav(ConsoleNavReducer.toggleFilterBar(navState, isInlineFilterVisible)) },
         onFilterChange = deps.launcherViewModel::updateFilter,
         onOpenGame = { g ->
             if (dev.odindeck.launcher.ui.detail
@@ -516,6 +539,7 @@ private fun SystemCatalogStage(
         activeFilterEditingFieldKey = filterEditingFieldKey,
         onFilterEditingFieldChange = onUpdateFilterEditing,
         isActiveLayer = isActiveLayer,
+        inlineFilter = inlineFilter,
     )
 }
 
@@ -530,7 +554,7 @@ private fun SpatialHomeStage(
     val favoriteGames by deps.launcherViewModel.favoriteGames.collectAsStateWithLifecycle()
     val favoritePlatforms by deps.launcherViewModel.favoritePlatforms.collectAsStateWithLifecycle()
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
-    var selectedCategory by remember { mutableStateOf(XrHomeCategory.RECENT) }
+    val selectedCategory = navState.xrHomeCategory
     var focusedIndex by remember(selectedCategory) { mutableIntStateOf(0) }
     val items: List<XrCarouselItem> =
         when (selectedCategory) {
@@ -580,7 +604,7 @@ private fun SpatialHomeStage(
                     }
                 },
                 onQuickActionGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onSelectHomeCategory = { selectedCategory = it },
+                onSelectHomeCategory = { onUpdateNav(ConsoleSubTabReducer.selectXrHomeCategory(navState, it)) },
                 onEmptyAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
             ),
         isActiveLayer = isActiveLayer,
@@ -745,6 +769,7 @@ private fun AllGamesTabRoute(
     onUpdateModal: (HostModalState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onBack: () -> Unit,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     if (spatial3dActive) {
         SpatialAllGamesStage(
@@ -769,6 +794,8 @@ private fun AllGamesTabRoute(
             onUpdateModal,
             onUpdateFilterEditing,
             onBack,
+            state.isInlineFilterVisible,
+            inlineFilter,
         )
     }
 }
@@ -783,6 +810,7 @@ private fun DiscoverTabRoute(
     onUpdateFilterEditing: (String?) -> Unit,
     onDetailOpenChanged: (Boolean) -> Unit,
     onDetailDialogOpenChanged: (Boolean) -> Unit,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     if (spatial3dActive) {
         dev.odindeck.launcher.ui.xr.SpatialDiscoverStage(
@@ -809,6 +837,8 @@ private fun DiscoverTabRoute(
             onUpdateFilterEditing = onUpdateFilterEditing,
             onDetailOpenChanged = onDetailOpenChanged,
             onDetailDialogOpenChanged = onDetailDialogOpenChanged,
+            isInlineFilterVisible = state.isInlineFilterVisible,
+            inlineFilter = inlineFilter,
         )
     }
 }
@@ -823,6 +853,7 @@ private fun MediaTabRoute(
     onUpdateFilterEditing: (String?) -> Unit,
     onMediaDetailOpenChanged: (Boolean) -> Unit,
     onMediaDetailDialogOpenChanged: (Boolean) -> Unit,
+    inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
 ) {
     if (spatial3dActive) {
         SpatialMediaStage(
@@ -848,6 +879,8 @@ private fun MediaTabRoute(
             state.modalState.hasMediaDetailDialogOpen,
             onMediaDetailOpenChanged,
             onMediaDetailDialogOpenChanged,
+            state.isInlineFilterVisible,
+            inlineFilter,
         )
     }
 }

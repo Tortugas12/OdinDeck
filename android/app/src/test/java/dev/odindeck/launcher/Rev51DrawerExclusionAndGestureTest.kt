@@ -304,7 +304,7 @@ class Rev51DrawerExclusionAndGestureTest {
     }
 
     @Test
-    fun `KEYCODE_BACK peels open drawers and sub-overlays while ignoring root Home with gamepad`() {
+    fun `KEYCODE_BACK is dedicated back while L3+R3 recenter fires even over open drawers`() {
         assertEquals(
             SystemBackAction.NAVIGATE_BACK,
             resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true, hasOpenModal = true),
@@ -314,7 +314,7 @@ class Rev51DrawerExclusionAndGestureTest {
             resolveSystemBackAction(isXrAnchorActive = true, hasPhysicalGamepad = true, hasOpenModal = true),
         )
         assertEquals(
-            SystemBackAction.IGNORE,
+            SystemBackAction.NAVIGATE_BACK,
             resolveSystemBackAction(isXrAnchorActive = false, hasPhysicalGamepad = true, hasOpenModal = false),
         )
 
@@ -334,14 +334,14 @@ class Rev51DrawerExclusionAndGestureTest {
             onConfirmFeedback = {},
             onRecenterXrAnchor = { recenterCount++ },
         )
-        assertEquals(1, backCount)
-        assertEquals(0, recenterCount)
+        assertEquals(0, backCount)
+        assertEquals(1, recenterCount)
 
         HostNavCoordinator.handleGlobalGamepadAction(
-            action = GamepadAction.RECENTER_XR_ANCHOR,
+            action = GamepadAction.BACK,
             navState = ConsoleNavState(showOnboarding = false),
             focusState = HostFocusState(),
-            modalState = HostModalState(),
+            modalState = openModal,
             onUpdateNav = {},
             onUpdateModal = {},
             onResetSettingsFocus = {},
