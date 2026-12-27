@@ -174,7 +174,6 @@ data class ConsoleNavState(
         const val SECTION_PC_STREAMING = "PC_STREAMING"
         const val SECTION_STREAMING_SERVICES = "STREAMING_SERVICES"
         const val SECTION_JELLYFIN = "JELLYFIN"
-        const val SECTION_MEDIA_DISCOVERY = "MEDIA_DISCOVERY"
         const val SECTION_TAILSCALE = "TAILSCALE"
         const val SECTION_RETROACHIEVEMENTS = "RETROACHIEVEMENTS"
         const val SECTION_DUAL_SCREEN = "DUAL_SCREEN"
@@ -194,7 +193,6 @@ data class ConsoleNavState(
                 SECTION_PC_STREAMING,
                 SECTION_STREAMING_SERVICES,
                 SECTION_JELLYFIN,
-                SECTION_MEDIA_DISCOVERY,
                 SECTION_TAILSCALE,
                 SECTION_RETROACHIEVEMENTS,
                 SECTION_DUAL_SCREEN,
@@ -533,6 +531,7 @@ internal data class SubTabCycleContext(
     val spatial3dActive: Boolean = false,
     val visibleDiscoverSubTabs: List<DiscoverSubTab> = emptyList(),
     val visibleDownloadsSubTabs: List<DownloadsSubTab> = emptyList(),
+    val visibleMediaSubTabs: List<MediaSubTab> = MediaSubTab.entries,
     val hasMediaAccess: Boolean = false,
 )
 
@@ -587,7 +586,7 @@ internal object ConsoleSubTabReducer {
     ): Boolean {
         if (!state.isHudVisible || state.currentDestination !is TabDestination.Root) return false
         return when (state.activeTab) {
-            ConsoleTab.MEDIA -> context.hasMediaAccess && MediaSubTab.entries.size > 1
+            ConsoleTab.MEDIA -> context.hasMediaAccess && context.visibleMediaSubTabs.size > 1
             ConsoleTab.DISCOVER -> context.visibleDiscoverSubTabs.size > 1
             ConsoleTab.DOWNLOADS -> context.visibleDownloadsSubTabs.size > 1
             ConsoleTab.HOME -> context.spatial3dActive && XrHomeCategory.entries.size > 1
@@ -603,8 +602,9 @@ internal object ConsoleSubTabReducer {
         if (!hasVisibleSubTabs(state, context)) return state
         return when (state.activeTab) {
             ConsoleTab.MEDIA -> {
-                val tabs = MediaSubTab.entries
-                val next = stepWrap(tabs, state.mediaSubTab, forward)
+                val tabs = context.visibleMediaSubTabs
+                val current = if (state.mediaSubTab in tabs) state.mediaSubTab else tabs.first()
+                val next = stepWrap(tabs, current, forward)
                 state.copy(
                     mediaSubTab = next,
                     lastSubTabTransitionForward = forward,

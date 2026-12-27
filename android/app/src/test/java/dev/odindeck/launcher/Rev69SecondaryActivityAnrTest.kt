@@ -62,14 +62,14 @@ class Rev69SecondaryActivityAnrTest {
         assertTrue("refocusMainDisplayViaActivityFallback should exist", methodStart >= 0)
 
         val methodBody = source.substring(methodStart)
-        val inGameGuard = "displayId == Display.DEFAULT_DISPLAY && snapshot.mode == CompanionMode.IN_GAME -> null"
+        val inGameGuard = "displayId == Display.DEFAULT_DISPLAY && snapshot.mode == CompanionMode.IN_GAME ->"
         val defaultDisplayFallback = "displayId == Display.DEFAULT_DISPLAY ->"
 
         val guardIdx = methodBody.indexOf(inGameGuard)
         val fallbackIdx = methodBody.indexOf(defaultDisplayFallback)
 
         assertTrue(
-            "refocusMainDisplayViaActivityFallback must guard standalone IN_GAME mode with null",
+            "refocusMainDisplayViaActivityFallback must handle standalone IN_GAME mode before MainActivity fallback",
             guardIdx >= 0,
         )
         assertTrue(

@@ -86,7 +86,7 @@ internal data class DiscoverRequestsCallbacks(
 internal fun DiscoverRequestsContent(
     inputs: DiscoverRequestsUiInputs,
     callbacks: DiscoverRequestsCallbacks,
-    headerContent: @Composable () -> Unit,
+    headerContent: (@Composable () -> Unit)?,
     focusRequesters: Pair<FocusRequester, FocusRequester>,
     modifier: Modifier = Modifier,
 ) {
@@ -184,10 +184,10 @@ private fun DiscoverRequestsHeaderBlock(
     inputs: DiscoverRequestsUiInputs,
     isLoading: Boolean,
     callbacks: SeerrHubCallbacks,
-    headerContent: @Composable () -> Unit,
+    headerContent: (@Composable () -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        headerContent()
+        headerContent?.invoke()
         if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
         inputs.seerrState.requestsError?.takeIf { inputs.isSeerrActive && it.isNotBlank() }?.let { err ->
             SeerrErrorBanner(err, callbacks.onRefreshRequests, callbacks.onOpenSettings)

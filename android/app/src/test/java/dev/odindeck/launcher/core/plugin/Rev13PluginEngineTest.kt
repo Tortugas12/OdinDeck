@@ -67,7 +67,7 @@ class Rev13PluginEngineTest {
         val noStreamingOrRomm = setOf(PluginId.PC_STREAMING, PluginId.TAILSCALE, PluginId.RETROACHIEVEMENTS)
         val reducedTabs = PluginRegistry.visibleTabs(noStreamingOrRomm)
         assertEquals(
-            listOf(ConsoleTab.HOME, ConsoleTab.ALL_GAMES, ConsoleTab.SYSTEMS, ConsoleTab.DOWNLOADS),
+            listOf(ConsoleTab.HOME, ConsoleTab.ALL_GAMES, ConsoleTab.SYSTEMS),
             reducedTabs,
         )
 
@@ -89,7 +89,6 @@ class Rev13PluginEngineTest {
                 ConsoleTab.HOME,
                 ConsoleTab.ALL_GAMES,
                 ConsoleTab.SYSTEMS,
-                ConsoleTab.DOWNLOADS,
                 ConsoleTab.HOME,
             ),
             visited,
@@ -102,11 +101,11 @@ class Rev13PluginEngineTest {
     }
 
     @Test
-    fun `visibleSettingsSections keeps all 16 sections permanent and cycles cleanly`() {
+    fun `visibleSettingsSections keeps all 15 sections permanent and cycles cleanly`() {
         val allDisabled = emptySet<String>()
         val visible = PluginRegistry.visibleSettingsSections(allDisabled)
         assertEquals(ConsoleNavState.SETTINGS_SECTIONS, visible)
-        assertEquals(16, visible.size)
+        assertEquals(15, visible.size)
 
         assertEquals(
             ConsoleNavState.SECTION_ROMM,

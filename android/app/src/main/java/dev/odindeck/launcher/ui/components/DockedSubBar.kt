@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -146,14 +145,22 @@ private fun DockedSubTabsContent(
     model: DockedSubBarModel.SubTabs,
     isCompactPortrait: Boolean,
 ) {
+    val hasTrailingActions = model.trailingAction != null || model.onRefresh != null
     val hasTrailing =
-        !isCompactPortrait && (model.trailingAction != null || model.onRefresh != null || !model.trailingSubtitle.isNullOrBlank())
+        hasTrailingActions || (!isCompactPortrait && !model.trailingSubtitle.isNullOrBlank())
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (hasTrailing) Arrangement.SpaceBetween else Arrangement.Center,
+        horizontalArrangement =
+            if (isCompactPortrait) {
+                Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+            } else if (hasTrailing) {
+                Arrangement.SpaceBetween
+            } else {
+                Arrangement.Center
+            },
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (hasTrailing) Spacer(Modifier.weight(1f))
+        if (!isCompactPortrait && hasTrailing) Spacer(Modifier.weight(1f))
         Surface(
             shape = ConsoleGlassTokens.PillShape,
             color = ConsoleGlassTokens.surfaceColor(),
@@ -165,13 +172,14 @@ private fun DockedSubTabsContent(
                 horizontalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 4.dp else 6.dp),
                 modifier = Modifier.padding(horizontal = if (isCompactPortrait) 8.dp else 10.dp, vertical = 4.dp),
             ) {
-                if (!isCompactPortrait) {
+                val showTriggerKeycaps = !isCompactPortrait && model.items.size > 1
+                if (showTriggerKeycaps) {
                     SubBarKeycapChip(label = "L2", onClick = model.onPrevSubTab)
                 }
                 model.items.forEach { entry ->
                     SubBarTabPill(entry = entry, isCompactPortrait = isCompactPortrait)
                 }
-                if (!isCompactPortrait) {
+                if (showTriggerKeycaps) {
                     SubBarKeycapChip(label = "R2", onClick = model.onNextSubTab)
                 }
             }
@@ -180,21 +188,25 @@ private fun DockedSubTabsContent(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
-                modifier = Modifier.weight(1f),
+                modifier = if (isCompactPortrait) Modifier else Modifier.weight(1f),
             ) {
-                DockedTrailingActions(model = model)
+                DockedTrailingActions(model = model, compactIconOnly = isCompactPortrait)
             }
         }
     }
 }
 
 @Composable
-private fun DockedTrailingActions(model: DockedSubBarModel.SubTabs) {
+private fun DockedTrailingActions(
+    model: DockedSubBarModel.SubTabs,
+    compactIconOnly: Boolean = false,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (!model.trailingSubtitle.isNullOrBlank() && model.trailingAction == null && model.onRefresh == null) {
+        val hasControls = model.trailingAction != null || model.onRefresh != null
+        if (!compactIconOnly && !hasControls && !model.trailingSubtitle.isNullOrBlank()) {
             Text(
                 text = model.trailingSubtitle,
                 style = MaterialTheme.typography.labelSmall,
@@ -204,16 +216,20 @@ private fun DockedTrailingActions(model: DockedSubBarModel.SubTabs) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        model.trailingAction?.let { action -> DockedActionPill(action) }
+        model.trailingAction?.let { action -> DockedActionPill(action, iconOnly = compactIconOnly) }
         model.onRefresh?.let { onRefresh -> DockedRefreshButton(model.isRefreshing, onRefresh) }
     }
 }
 
 @Composable
-private fun DockedActionPill(action: DockedSubBarAction) {
+private fun DockedActionPill(
+    action: DockedSubBarAction,
+    iconOnly: Boolean = false,
+) {
     val active = action.active
+    val shape = if (iconOnly) CircleShape else ConsoleGlassTokens.PillShape
     Surface(
-        shape = ConsoleGlassTokens.PillShape,
+        shape = shape,
         color = if (active) ConsoleGlassTokens.selectedPillSurfaceColor() else ConsoleGlassTokens.pillSurfaceColor(),
         border =
             BorderStroke(
@@ -226,31 +242,43 @@ private fun DockedActionPill(action: DockedSubBarAction) {
             ),
         modifier =
             Modifier
-                .clip(ConsoleGlassTokens.PillShape)
+                .let { if (iconOnly) it.size(28.dp) else it }
+                .clip(shape)
                 .focusProperties { canFocus = false }
                 .pointerInput(action.enabled, action.onClick) {
                     detectTapGestures { if (action.enabled) action.onClick() }
                 },
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = action.label,
-                tint = if (active) ConsoleGlassTokens.primaryAccent() else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = if (active) "${action.label} •" else action.label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-            )
+        if (iconOnly) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.label,
+                    tint = if (active) ConsoleGlassTokens.primaryAccent() else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.label,
+                    tint = if (active) ConsoleGlassTokens.primaryAccent() else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = if (active) "${action.label} •" else action.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
@@ -396,20 +424,6 @@ private fun DockedBreadcrumbPill(model: DockedSubBarModel.Breadcrumb) {
                 contentDescription = "Back to ${model.parentLabel}",
                 tint = ConsoleGlassTokens.primaryAccent(),
                 modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = model.parentLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(14.dp),
             )
             if (!model.platformSlug.isNullOrBlank()) {
                 SystemIconBadge(

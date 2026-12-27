@@ -313,7 +313,7 @@ private fun rememberDiscoverSeerrCallbacks(
             onCancelRequest = { id, title -> seerrVm?.cancelRequest(id, title) },
             onApproveRequest = { id, title -> seerrVm?.approveRequest(id, title) },
             onDeclineRequest = { id, title -> seerrVm?.declineRequest(id, title) },
-            onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_MEDIA_DISCOVERY)) },
+            onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
         )
     }
 
@@ -411,6 +411,8 @@ internal fun DownloadsStage(
             ?: remember { mutableStateOf(SeerrUiState()) }
     val isRedumpActive = PluginRegistry.isRedumpActive(prefs.enabledPluginIds, redumpState.isConfigured)
     val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, seerrState.isConfigured)
+    val isRommEnabled = dev.odindeck.launcher.core.plugin.PluginId.ROMM in prefs.enabledPluginIds
+    val isJellyfinEnabled = dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds
     val redumpCallbacks =
         remember(redumpVm) {
             RedumpHubCallbacks(
@@ -464,6 +466,8 @@ internal fun DownloadsStage(
         isSeerrActive = isSeerrActive,
         seerrState = seerrState,
         seerrCallbacks = seerrCallbacks,
+        isRommEnabled = isRommEnabled,
+        isJellyfinEnabled = isJellyfinEnabled,
         jellyfinDownloadsState = jfDownloadsState,
         jellyfinCallbacks = jfCallbacks,
         maxConcurrentRommDownloads = maxConcurrentRommDownloads,
@@ -614,7 +618,7 @@ internal fun MediaStage(
                     hasModalOpen = hasModalOpen,
                     scrollStates = discoverListState to mediaGridState,
                     deps = deps,
-                    useExternalPlayer = prefs.jellyfinUseExternalPlayer,
+                    prefs = prefs,
                     onUpdateNav = onUpdateNav,
                     onUpdateFilterEditing = onUpdateFilterEditing,
                     onOpenDetails = openDetails,
@@ -899,6 +903,7 @@ private data class MediaStageGridParams(
     val onFocusUnifiedItem: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem?) -> Unit,
     val isInlineFilterVisible: Boolean = false,
     val inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
+    val isJellyfinEnabled: Boolean = true,
 )
 
 @Composable
@@ -933,6 +938,7 @@ private fun MediaStageGridContent(p: MediaStageGridParams) {
         selectedTabOverride = p.navState.mediaSubTab,
         subTabTransitionForward = p.navState.lastSubTabTransitionForward,
         inlineFilter = p.inlineFilter,
+        isJellyfinEnabled = p.isJellyfinEnabled,
     )
 }
 
@@ -1015,7 +1021,7 @@ private fun buildMediaStageGridParams(
     hasModalOpen: Boolean,
     scrollStates: Pair<LazyListState, LazyGridState>,
     deps: HostDeps,
-    useExternalPlayer: Boolean,
+    prefs: dev.odindeck.launcher.data.theme.LauncherPreferences,
     onUpdateNav: (ConsoleNavState) -> Unit,
     onUpdateFilterEditing: (String?) -> Unit,
     onOpenDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit,
@@ -1040,7 +1046,7 @@ private fun buildMediaStageGridParams(
         onSelectUnified = { u ->
             dispatchMediaPrimarySelect(
                 u,
-                useExternalPlayer,
+                prefs.jellyfinUseExternalPlayer,
                 deps.jellyfinViewModel,
                 deps.jellyfinDownloadsViewModel,
                 deps.onLaunchIntent,
@@ -1051,6 +1057,7 @@ private fun buildMediaStageGridParams(
         onFocusUnifiedItem = { u -> deps.jellyfinViewModel?.focusedMediaItem?.value = u },
         isInlineFilterVisible = isInlineFilterVisible,
         inlineFilter = inlineFilter,
+        isJellyfinEnabled = dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds,
     )
 
 private fun dispatchMediaPrimarySelect(

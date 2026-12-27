@@ -48,7 +48,6 @@ import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
-import dev.odindeck.launcher.ui.input.topmostFocusClamp
 
 @Composable
 fun MediaFilterBar(
@@ -65,14 +64,13 @@ fun MediaFilterBar(
     onExpandedChange: ((Boolean) -> Unit)? = null,
     focusRequestEpoch: Int = 0,
     onBarFocusChanged: ((Boolean) -> Unit)? = null,
+    externalSearchFocusRequester: FocusRequester? = null,
 ) {
     var localEditingKey by remember { mutableStateOf<String?>(null) }
     var localExpanded by remember(isPopupMode) { mutableStateOf(isPopupMode || filter.advancedFilterCount > 0) }
     var barHasFocus by remember { mutableStateOf(false) }
-    var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
-    val searchFocusRequester = remember { FocusRequester() }
-    val inputModeManager = LocalInputModeManager.current
-    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    val internalSearchFocus = remember { FocusRequester() }
+    val searchFocusRequester = externalSearchFocusRequester ?: internalSearchFocus
     val resolvedEditingKey = if (onRequestEditField != null) activeEditingFieldKey else localEditingKey
     val showAdvanced = if (onExpandedChange != null) expanded else localExpanded
     val handleToggleAdvanced: () -> Unit = {
@@ -83,42 +81,25 @@ fun MediaFilterBar(
         if (onRequestEditField != null) onRequestEditField(key) else localEditingKey = key
     }
 
-    RequestInitialFocus(
-        focusRequester = searchFocusRequester,
-        key = "media_filter_bar",
-        enabled = isPopupMode && isActiveLayer,
-        restoreWithStageEpoch = false,
+    MediaFilterBarFocusEffects(
+        searchFocusRequester = searchFocusRequester,
+        isPopupMode = isPopupMode,
+        isActiveLayer = isActiveLayer,
+        focusRequestEpoch = focusRequestEpoch,
+        barHasFocus = barHasFocus,
     )
-    LaunchedEffect(focusRequestEpoch) {
-        if (!isPopupMode && focusRequestEpoch > 0) {
-            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
-        }
-    }
-    LaunchedEffect(isActiveLayer, isPopupMode) {
-        if (isPopupMode && isActiveLayer && !wasActiveLayer) {
-            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
-        }
-        wasActiveLayer = isActiveLayer
-    }
-    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer, isPopupMode) {
-        if (isPopupMode &&
-            shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)
-        ) {
-            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
-        }
-    }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ConsoleGlassTokens.surfaceColor(),
-        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
+        color = if (isPopupMode) ConsoleGlassTokens.popupSurfaceColor() else ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, if (isPopupMode) ConsoleGlassTokens.elevatedBorderBrush() else ConsoleGlassTokens.borderBrush()),
         modifier =
             modifier
                 .fillMaxWidth()
                 .onFocusChanged {
                     barHasFocus = it.hasFocus
                     onBarFocusChanged?.invoke(it.hasFocus)
-                }.let { if (isPopupMode) it.topmostFocusClamp(isActiveLayer) else it },
+                },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -127,6 +108,7 @@ fun MediaFilterBar(
             MediaFilterQuickRow(
                 filter = filter,
                 showAdvanced = showAdvanced,
+                showInlineReset = !isPopupMode,
                 searchFocusRequester = searchFocusRequester,
                 resolvedEditingKey = resolvedEditingKey,
                 onRequestEdit = handleEdit,
@@ -152,6 +134,43 @@ fun MediaFilterBar(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MediaFilterBarFocusEffects(
+    searchFocusRequester: FocusRequester,
+    isPopupMode: Boolean,
+    isActiveLayer: Boolean,
+    focusRequestEpoch: Int,
+    barHasFocus: Boolean,
+) {
+    var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    RequestInitialFocus(
+        focusRequester = searchFocusRequester,
+        key = "media_filter_bar",
+        enabled = isPopupMode && isActiveLayer,
+        restoreWithStageEpoch = false,
+    )
+    LaunchedEffect(focusRequestEpoch) {
+        if (!isPopupMode && focusRequestEpoch > 0) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+    }
+    LaunchedEffect(isActiveLayer, isPopupMode) {
+        if (isPopupMode && isActiveLayer && !wasActiveLayer) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+        wasActiveLayer = isActiveLayer
+    }
+    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer, isPopupMode) {
+        if (isPopupMode &&
+            shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)
+        ) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
         }
     }
 }
@@ -205,6 +224,7 @@ fun ActiveMediaFilterSummaryStrip(
 private fun MediaFilterQuickRow(
     filter: MediaFilterState,
     showAdvanced: Boolean,
+    showInlineReset: Boolean,
     searchFocusRequester: FocusRequester,
     resolvedEditingKey: String?,
     onRequestEdit: (String?) -> Unit,
@@ -241,7 +261,7 @@ private fun MediaFilterQuickRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MediaFilterQuickChips(filter, showAdvanced, onToggleAdvanced, onFilterChange)
+                MediaFilterQuickChips(filter, showAdvanced, showInlineReset, onToggleAdvanced, onFilterChange)
             }
         }
     } else {
@@ -251,7 +271,7 @@ private fun MediaFilterQuickRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             searchField(Modifier.weight(1f))
-            MediaFilterQuickChips(filter, showAdvanced, onToggleAdvanced, onFilterChange)
+            MediaFilterQuickChips(filter, showAdvanced, showInlineReset, onToggleAdvanced, onFilterChange)
         }
     }
 }
@@ -260,6 +280,7 @@ private fun MediaFilterQuickRow(
 private fun MediaFilterQuickChips(
     filter: MediaFilterState,
     showAdvanced: Boolean,
+    showInlineReset: Boolean,
     onToggleAdvanced: () -> Unit,
     onFilterChange: (MediaFilterState) -> Unit,
 ) {
@@ -287,7 +308,7 @@ private fun MediaFilterQuickChips(
         },
         label = { Text(if (advCount > 0) "More ($advCount)" else "More", maxLines = 1, softWrap = false) },
     )
-    if (filter.isActive) {
+    if (showInlineReset && filter.isActive) {
         ConsoleFilterChip(
             selected = false,
             onClick = { onFilterChange(MediaFilterState()) },

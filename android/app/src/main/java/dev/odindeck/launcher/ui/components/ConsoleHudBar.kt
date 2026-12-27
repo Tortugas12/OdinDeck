@@ -235,13 +235,11 @@ private fun TabStrip(
             contentDescription = "Apps",
             onClick = onOpenAppDrawer,
         )
-        if (!isCompactPortrait) {
-            HudTouchIconButton(
-                icon = Icons.Rounded.Search,
-                contentDescription = "Search",
-                onClick = onOpenGlobalSearch,
-            )
-        }
+        HudTouchIconButton(
+            icon = Icons.Rounded.Search,
+            contentDescription = "Search",
+            onClick = onOpenGlobalSearch,
+        )
         Box(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.Center,
@@ -251,14 +249,14 @@ private fun TabStrip(
                     if (isCompactPortrait) {
                         Modifier.fillMaxWidth()
                     } else {
-                        Modifier.widthIn(max = if (isCompactScale) 580.dp else 520.dp).fillMaxWidth()
+                        Modifier.widthIn(max = 580.dp).fillMaxWidth()
                     },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!isCompactPortrait) {
                     HudKeycapPill(label = "L1", onClick = onPrevTab)
-                    Spacer(Modifier.width(if (isCompactScale) 6.dp else 10.dp))
+                    Spacer(Modifier.width(6.dp))
                 }
                 AnimatedContent(
                     targetState = activeTab,
@@ -279,7 +277,7 @@ private fun TabStrip(
                     CarouselTabRow(visibleTabs, currentActive, maxVisible, isCompactScale, onSelectTab)
                 }
                 if (!isCompactPortrait) {
-                    Spacer(Modifier.width(if (isCompactScale) 6.dp else 10.dp))
+                    Spacer(Modifier.width(6.dp))
                     HudKeycapPill(label = "R1", onClick = onNextTab)
                 }
             }
@@ -362,7 +360,7 @@ private fun CarouselTabItem(
                     }
                 }.focusProperties { canFocus = false }
                 .pointerInput(tab) { detectTapGestures { onClick() } }
-                .padding(horizontal = if (isCompactScale) 7.dp else 12.dp, vertical = 5.dp),
+                .padding(horizontal = if (isCompactScale) 7.dp else 9.dp, vertical = 5.dp),
     ) {
         Text(
             text = tab.label,

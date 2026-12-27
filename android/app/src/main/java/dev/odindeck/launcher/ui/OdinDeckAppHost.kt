@@ -43,7 +43,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.plugin.PluginId
-import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SecretStoreFallbackNotice
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinStorageFallbackNotice
@@ -212,10 +211,11 @@ private fun OdinDeckLoadedHost(
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
     val navStateStore = deps.launcherViewModel.companionRuntime.navStateStore
     var navState by rememberSaveable(stateSaver = ConsoleNavStateSaver) {
-        val tabs = PluginRegistry.visibleTabs(prefs.enabledPluginIds, prefs.hasAnyJellyfinLocalFolder())
+        val tabs = resolveInitialHostTabs(prefs, deps)
         mutableStateOf(navStateStore.resolveOrInit { ConsoleNavReducer.initial(prefs.onboardingCompleted, prefs.defaultStartupTab, tabs) })
     }
     val applyNav: (ConsoleNavState) -> Unit = { updated ->
+        applyHostNavigationSideEffects(navState, updated, deps)
         navState = updated
         navStateStore.update(updated)
     }
@@ -493,9 +493,12 @@ private fun OdinDeckShell(
                 )
             }
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
+            val hasDockedSubBar =
+                HostNavCoordinator.shouldShowShellHud(navState, state.modalState) &&
+                    hasShellDockedSubBar(navState, state, spatial3dActive)
             XrRecenterToastOverlay(
                 recenterEpoch = recenterToastEpoch,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = if (hasDockedSubBar) 114.dp else 72.dp),
             )
         }
     }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,7 +45,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -61,6 +58,7 @@ import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleGlassPill
+import dev.odindeck.launcher.ui.components.FilterPopupOverlay
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
 import dev.odindeck.launcher.ui.input.LocalExternalPresentationHost
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
@@ -195,34 +193,24 @@ private fun SpatialXmbFilterOverlay(
     state: XrSpatialXmbState,
     actions: XrSpatialXmbActions,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
-                    .background(dev.odindeck.launcher.ui.components.ConsoleGlassTokens.ScrimColor)
-                    .pointerInput(Unit) { detectTapGestures { actions.onToggleFilterBar() } }
-                    .focusProperties { canFocus = false },
+    FilterPopupOverlay(
+        visible = true,
+        title = "Filter & Sort",
+        matchCountLabel = if (state.games.size == 1) "1 game" else "${state.games.size} games",
+        hasActiveFilters = state.filter.hasActiveFilters,
+        onResetFilters = { actions.onFilterChange(FilterState()) },
+        onDismiss = actions.onToggleFilterBar,
+    ) {
+        UnifiedFilterBar(
+            filter = state.filter,
+            onFilterChange = actions.onFilterChange,
+            collections = state.collections,
+            onManageCollections = actions.onManageCollections,
+            activeEditingFieldKey = state.activeFilterEditingFieldKey,
+            onRequestEditField = actions.onFilterEditingFieldChange,
+            isActiveLayer = state.isFilterBarActiveLayer,
+            isPopupMode = true,
         )
-        Box(
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(start = 48.dp, top = 64.dp, end = 48.dp)
-                    .sbsDepthPlane(SbsDepthPlane.OVERLAY)
-                    .pointerInput(Unit) { detectTapGestures { } },
-        ) {
-            UnifiedFilterBar(
-                filter = state.filter,
-                onFilterChange = actions.onFilterChange,
-                collections = state.collections,
-                onManageCollections = actions.onManageCollections,
-                activeEditingFieldKey = state.activeFilterEditingFieldKey,
-                onRequestEditField = actions.onFilterEditingFieldChange,
-                isActiveLayer = state.isFilterBarActiveLayer,
-            )
-        }
     }
 }
 

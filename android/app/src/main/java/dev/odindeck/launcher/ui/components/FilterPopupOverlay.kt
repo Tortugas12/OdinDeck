@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+import dev.odindeck.launcher.ui.input.topmostFocusClamp
 
 /**
  * Reusable top-anchored slide-down filter popup overlay.
@@ -67,7 +68,7 @@ fun FilterPopupOverlay(
                     Modifier
                         .fillMaxSize()
                         .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
-                        .background(ConsoleGlassTokens.ScrimColor)
+                        .background(ConsoleGlassTokens.PopupScrimColor)
                         .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
                         .focusProperties { canFocus = false },
             )
@@ -94,7 +95,7 @@ fun FilterPopupOverlay(
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().topmostFocusClamp(visible),
             ) {
                 FilterPopupHeaderRow(
                     title = title,
@@ -121,8 +122,8 @@ private fun FilterPopupHeaderRow(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = ConsoleGlassTokens.surfaceColor(),
-        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
+        color = ConsoleGlassTokens.popupSurfaceColor(),
+        border = BorderStroke(1.dp, ConsoleGlassTokens.elevatedBorderBrush()),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,7 +45,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -64,7 +61,7 @@ import dev.odindeck.launcher.ui.ConsoleNavState
 import dev.odindeck.launcher.ui.HostDeps
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
-import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
+import dev.odindeck.launcher.ui.components.FilterPopupOverlay
 import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -410,36 +407,30 @@ private fun SpatialMediaOverlays(
     onDismissFilterBar: () -> Unit,
 ) {
     val jellyfinVm = deps.jellyfinViewModel
-    if (model.showFilterBar) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .sbsDepthPlane(SbsDepthPlane.OVERLAY_SCRIM)
-                        .background(ConsoleGlassTokens.ScrimColor)
-                        .pointerInput(Unit) { detectTapGestures { onDismissFilterBar() } }
-                        .focusProperties { canFocus = false },
-            )
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(start = 48.dp, top = 64.dp, end = 48.dp)
-                        .sbsDepthPlane(SbsDepthPlane.OVERLAY)
-                        .pointerInput(Unit) { detectTapGestures { } },
-            ) {
-                MediaFilterBar(
-                    filter = model.filterState,
-                    availableGenres = model.availableGenres,
-                    showTypeFilter = model.selectedTab == MediaSubTab.DISCOVER,
-                    activeEditingFieldKey = model.filterEditingFieldKey,
-                    onRequestEditField = onUpdateFilterEditing,
-                    onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
-                    isActiveLayer = model.isFilterBarActiveLayer,
-                )
-            }
+    val matchCount =
+        when (model.selectedTab) {
+            MediaSubTab.DISCOVER -> model.libraryState.movies.size + model.libraryState.tvShows.size
+            MediaSubTab.MOVIES -> model.libraryState.movies.size
+            MediaSubTab.TV_SHOWS -> model.libraryState.tvShows.size
         }
+    FilterPopupOverlay(
+        visible = model.showFilterBar,
+        title = "Filter Media",
+        matchCountLabel = if (matchCount == 1) "1 item" else "$matchCount items",
+        hasActiveFilters = model.filterState.isActive,
+        onResetFilters = { jellyfinVm?.mediaFilterState?.value = MediaFilterState() },
+        onDismiss = onDismissFilterBar,
+    ) {
+        MediaFilterBar(
+            filter = model.filterState,
+            availableGenres = model.availableGenres,
+            showTypeFilter = model.selectedTab == MediaSubTab.DISCOVER,
+            activeEditingFieldKey = model.filterEditingFieldKey,
+            onRequestEditField = onUpdateFilterEditing,
+            onFilterChange = { updated -> jellyfinVm?.mediaFilterState?.value = updated },
+            isActiveLayer = model.isFilterBarActiveLayer && model.showFilterBar,
+            isPopupMode = true,
+        )
     }
     model.selectedItem?.let { item ->
         Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.OVERLAY)) {

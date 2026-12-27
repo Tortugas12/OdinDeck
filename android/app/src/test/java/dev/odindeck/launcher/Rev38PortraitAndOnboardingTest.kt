@@ -26,9 +26,10 @@ class Rev38PortraitAndOnboardingTest {
 
     @Test
     fun `resolveEffectiveGridColumns clamps portrait grids and preserves landscape grids`() {
-        // Portrait games: 2-3 columns
+        // Portrait games: 2-3 columns (3 when >= DEFAULT_GRID_COLUMNS = 6)
         assertEquals(2, resolveEffectiveGridColumns(gridColumns = 4, isSystemsScreen = false, isCompactPortrait = true))
-        assertEquals(3, resolveEffectiveGridColumns(gridColumns = 5, isSystemsScreen = false, isCompactPortrait = true))
+        assertEquals(2, resolveEffectiveGridColumns(gridColumns = 5, isSystemsScreen = false, isCompactPortrait = true))
+        assertEquals(3, resolveEffectiveGridColumns(gridColumns = 6, isSystemsScreen = false, isCompactPortrait = true))
         assertEquals(3, resolveEffectiveGridColumns(gridColumns = 8, isSystemsScreen = false, isCompactPortrait = true))
 
         // Portrait systems: 2 columns

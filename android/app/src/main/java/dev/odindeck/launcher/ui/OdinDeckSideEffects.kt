@@ -221,7 +221,12 @@ private fun rememberGamepadActionDispatcher(
             val tabs =
                 PluginRegistry.visibleTabs(
                     enabledPluginIds = cur.prefs.enabledPluginIds,
-                    hasLocalMediaFolder = cur.prefs.hasAnyJellyfinLocalFolder(),
+                    hasLocalMedia =
+                        deps.jellyfinDownloadsViewModel
+                            ?.uiState
+                            ?.value
+                            ?.localVideos
+                            ?.isNotEmpty() == true,
                     hasSeerrConfigured =
                         deps.seerrViewModel
                             ?.uiState
@@ -315,6 +320,7 @@ internal fun collectShellUiState(
     val (isRedumpConfigured, redumpBanner) = collectRedumpShellSignals(deps)
     val (isSeerrConfigured, seerrBanner) = collectSeerrShellSignals(deps)
     ConnectionTestBannerEffects(deps)
+    val localMediaPresence = collectLocalMediaPresence(deps)
     val hasJellyfinDownloads by
         remember(deps.jellyfinDownloadsViewModel) {
             deps.jellyfinDownloadsViewModel
@@ -345,6 +351,7 @@ internal fun collectShellUiState(
             isRedumpConfigured = isRedumpConfigured,
             isJellyfinConnected = isJellyfinConnected,
             hasJellyfinDownloads = hasJellyfinDownloads,
+            localMediaPresence = localMediaPresence,
             spatial3dActive = spatial3dActive,
         )
     val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, isSeerrConfigured)
@@ -364,7 +371,7 @@ internal fun collectShellUiState(
         settingsFocusState = settingsFocusState,
         filterEditingFieldKey = filterEditingFieldKey,
         tailscaleConnected = tailscaleStatus.isConnected,
-        visibleTabs = rememberVisibleTabsForShell(prefs, isSeerrConfigured, isRedumpConfigured),
+        visibleTabs = rememberVisibleTabsForShell(prefs, localMediaPresence.hasAny, isSeerrConfigured, isRedumpConfigured),
         showTailscaleBadge =
             remember(prefs.enabledPluginIds) {
                 PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds)
@@ -373,7 +380,9 @@ internal fun collectShellUiState(
         effectiveGridColumns = prefs.gridColumns,
         hasDownloadTasks = hasDownloadTasks,
         isRedumpImporterConfigured = isRedumpActive || isSeerrActive,
-        hasJellyfinDownloads = hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder(),
+        hasJellyfinDownloads =
+            dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds &&
+                (hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder()),
         isXrAnchorActive = isXrAnchorActive,
         subTabContext = subTabContext,
         isInlineFilterVisible = if (spatial3dActive) false else isInlineFilterVisible,
@@ -381,23 +390,56 @@ internal fun collectShellUiState(
     )
 }
 
+private data class LocalMediaPresence(
+    val hasMovies: Boolean = false,
+    val hasTvShows: Boolean = false,
+) {
+    val hasAny: Boolean get() = hasMovies || hasTvShows
+}
+
+@Composable
+private fun collectLocalMediaPresence(deps: HostDeps): LocalMediaPresence {
+    val presence by
+        remember(deps.jellyfinDownloadsViewModel) {
+            deps.jellyfinDownloadsViewModel
+                ?.uiState
+                ?.map { state ->
+                    val hasMovies =
+                        state.localVideos.any {
+                            val type =
+                                dev.odindeck.launcher.ui.jellyfin
+                                    .classifyLocalVideo(it)
+                            type != dev.odindeck.launcher.data.jellyfin.JellyfinMediaType.EPISODE
+                        }
+                    val hasTvShows =
+                        state.localVideos.any {
+                            val type =
+                                dev.odindeck.launcher.ui.jellyfin
+                                    .classifyLocalVideo(it)
+                            type == dev.odindeck.launcher.data.jellyfin.JellyfinMediaType.EPISODE
+                        }
+                    LocalMediaPresence(hasMovies = hasMovies, hasTvShows = hasTvShows)
+                }?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = LocalMediaPresence()) ?: remember { mutableStateOf(LocalMediaPresence()) }
+    return presence
+}
+
 @Composable
 private fun rememberVisibleTabsForShell(
     prefs: LauncherPreferences,
+    hasDetectedLocalMedia: Boolean,
     isSeerrConfigured: Boolean,
     isRedumpConfigured: Boolean,
 ): List<ConsoleTab> =
     remember(
         prefs.enabledPluginIds,
-        prefs.jellyfinLocalFolderUri,
-        prefs.jellyfinMoviesFolderUri,
-        prefs.jellyfinTvFolderUri,
+        hasDetectedLocalMedia,
         isSeerrConfigured,
         isRedumpConfigured,
     ) {
         PluginRegistry.visibleTabs(
             enabledPluginIds = prefs.enabledPluginIds,
-            hasLocalMediaFolder = prefs.hasAnyJellyfinLocalFolder(),
+            hasLocalMedia = hasDetectedLocalMedia,
             hasSeerrConfigured = isSeerrConfigured,
             hasRedumpConfigured = isRedumpConfigured,
         )
@@ -410,6 +452,7 @@ private fun rememberSubTabCycleContext(
     isRedumpConfigured: Boolean,
     isJellyfinConnected: Boolean,
     hasJellyfinDownloads: Boolean,
+    localMediaPresence: LocalMediaPresence,
     spatial3dActive: Boolean,
 ): SubTabCycleContext {
     val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, isSeerrConfigured)
@@ -419,17 +462,34 @@ private fun rememberSubTabCycleContext(
             dev.odindeck.launcher.ui.discover
                 .resolveVisibleDiscoverSubTabs(isSeerrActive, isRedumpActive)
         }
+    val isRommEnabled = dev.odindeck.launcher.core.plugin.PluginId.ROMM in prefs.enabledPluginIds
+    val isJellyfinEnabled = dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds
     val visibleDownloadsSubTabs =
-        remember(isRedumpActive, isSeerrActive) {
-            dev.odindeck.launcher.ui.downloads
-                .resolveVisibleDownloadsSubTabs(isRedumpActive, isSeerrActive)
+        remember(isRedumpActive, isSeerrActive, isRommEnabled, isJellyfinEnabled) {
+            dev.odindeck.launcher.ui.downloads.resolveVisibleDownloadsSubTabs(
+                isRedumpActive = isRedumpActive,
+                isSeerrActive = isSeerrActive,
+                isRommEnabled = isRommEnabled,
+                isJellyfinEnabled = isJellyfinEnabled,
+            )
         }
-    val hasMediaAccess = isJellyfinConnected || hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder()
-    return remember(spatial3dActive, visibleDiscoverSubTabs, visibleDownloadsSubTabs, hasMediaAccess) {
+    val visibleMediaSubTabs =
+        remember(isJellyfinEnabled, localMediaPresence) {
+            dev.odindeck.launcher.ui.jellyfin.resolveVisibleMediaSubTabs(
+                isJellyfinEnabled = isJellyfinEnabled,
+                hasLocalMovies = localMediaPresence.hasMovies,
+                hasLocalTvShows = localMediaPresence.hasTvShows,
+            )
+        }
+    val hasMediaAccess =
+        localMediaPresence.hasAny ||
+            (isJellyfinEnabled && (isJellyfinConnected || hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder()))
+    return remember(spatial3dActive, visibleDiscoverSubTabs, visibleDownloadsSubTabs, visibleMediaSubTabs, hasMediaAccess) {
         SubTabCycleContext(
             spatial3dActive = spatial3dActive,
             visibleDiscoverSubTabs = visibleDiscoverSubTabs,
             visibleDownloadsSubTabs = visibleDownloadsSubTabs,
+            visibleMediaSubTabs = visibleMediaSubTabs,
             hasMediaAccess = hasMediaAccess,
         )
     }

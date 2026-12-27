@@ -50,7 +50,6 @@ import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
-import dev.odindeck.launcher.ui.input.topmostFocusClamp
 
 @Composable
 fun UnifiedFilterBar(
@@ -112,15 +111,15 @@ fun UnifiedFilterBar(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ConsoleGlassTokens.surfaceColor(),
-        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
+        color = if (isPopupMode) ConsoleGlassTokens.popupSurfaceColor() else ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, if (isPopupMode) ConsoleGlassTokens.elevatedBorderBrush() else ConsoleGlassTokens.borderBrush()),
         modifier =
             modifier
                 .fillMaxWidth()
                 .onFocusChanged {
                     barHasFocus = it.hasFocus
                     onBarFocusChanged?.invoke(it.hasFocus)
-                }.let { if (isPopupMode) it.topmostFocusClamp(isActiveLayer) else it },
+                },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -129,6 +128,7 @@ fun UnifiedFilterBar(
             FilterQuickRow(
                 filter = filter,
                 showAdvanced = showAdvanced,
+                showInlineReset = !isPopupMode,
                 searchFocusRequester = searchFocusRequester,
                 resolvedEditingKey = resolvedEditingKey,
                 onRequestEdit = handleEdit,
@@ -201,6 +201,7 @@ fun ActiveFilterSummaryStrip(
 private fun FilterQuickRow(
     filter: FilterState,
     showAdvanced: Boolean,
+    showInlineReset: Boolean,
     searchFocusRequester: FocusRequester,
     resolvedEditingKey: String?,
     onRequestEdit: (String?) -> Unit,
@@ -231,6 +232,7 @@ private fun FilterQuickRow(
                 FilterQuickChips(
                     filter = filter,
                     showAdvanced = showAdvanced,
+                    showInlineReset = showInlineReset,
                     onToggleAdvanced = onToggleAdvanced,
                     onFilterChange = onFilterChange,
                 )
@@ -256,6 +258,7 @@ private fun FilterQuickRow(
             FilterQuickChips(
                 filter = filter,
                 showAdvanced = showAdvanced,
+                showInlineReset = showInlineReset,
                 onToggleAdvanced = onToggleAdvanced,
                 onFilterChange = onFilterChange,
             )
@@ -267,6 +270,7 @@ private fun FilterQuickRow(
 private fun FilterQuickChips(
     filter: FilterState,
     showAdvanced: Boolean,
+    showInlineReset: Boolean,
     onToggleAdvanced: () -> Unit,
     onFilterChange: (FilterState) -> Unit,
 ) {
@@ -313,7 +317,7 @@ private fun FilterQuickChips(
             )
         },
     )
-    if (filter.hasActiveFilters) {
+    if (showInlineReset && filter.hasActiveFilters) {
         ConsoleFilterChip(
             selected = false,
             onClick = { onFilterChange(FilterState()) },

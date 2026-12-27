@@ -209,12 +209,14 @@ private fun resolveMediaHintBarLayout(
         leftPinned = HintBarAnchors.leftPinnedFor(hasVisibleSubTabs),
         contextual =
             buildList {
-                add(GamepadHint("CONFIRM", "Play"))
-                add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
                 if (navState.showFilterBar) {
                     add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
+                    add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+                } else {
+                    add(GamepadHint("CONFIRM", "Play"))
+                    add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
+                    add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
                 }
-                add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
             },
         rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination, isXrAnchorActive),
     )
@@ -228,12 +230,16 @@ private fun resolveDiscoverHintBarLayout(
         leftPinned = HintBarAnchors.leftPinnedFor(hasVisibleSubTabs),
         contextual =
             buildList {
-                add(GamepadHint("CONFIRM", "Select"))
                 if (navState.showFilterBar) {
                     add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
-                }
-                if (navState.supportsFilterBar) {
-                    add(GamepadHint("Y", "Search / Filter", GamepadAction.FILTER_BAR))
+                    if (navState.supportsFilterBar) {
+                        add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+                    }
+                } else {
+                    add(GamepadHint("CONFIRM", "Select"))
+                    if (navState.supportsFilterBar) {
+                        add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+                    }
                 }
             },
         rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination, isXrAnchorActive),
@@ -292,18 +298,17 @@ private fun resolveFilterableHintBarLayout(
         leftPinned = HintBarAnchors.leftPinnedFor(hasVisibleSubTabs),
         contextual =
             buildList {
-                add(GamepadHint("CONFIRM", if (focusedGameIsInstalled) "Play" else "Details"))
-                if (navState.showFilterBar || navState.currentDestination is TabDestination.SystemCatalog) {
-                    add(
-                        GamepadHint(
-                            "BACK",
-                            if (navState.showFilterBar) "Close Filter" else "Back",
-                            GamepadAction.BACK,
-                        ),
-                    )
+                if (navState.showFilterBar) {
+                    add(GamepadHint("BACK", "Close Filter", GamepadAction.BACK))
+                    add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
+                } else {
+                    add(GamepadHint("CONFIRM", if (focusedGameIsInstalled) "Play" else "Details"))
+                    if (navState.currentDestination is TabDestination.SystemCatalog) {
+                        add(GamepadHint("BACK", "Back", GamepadAction.BACK))
+                    }
+                    add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
+                    add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
                 }
-                add(GamepadHint("X", "Details", GamepadAction.QUICK_ACTIONS))
-                add(GamepadHint("Y", "Filter", GamepadAction.FILTER_BAR))
             },
         rightPinned = HintBarAnchors.globalRightFor(navState.currentDestination, isXrAnchorActive),
     )

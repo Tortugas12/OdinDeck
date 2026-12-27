@@ -14,9 +14,9 @@ import org.junit.Test
 
 class Rev32SettingsAndQuickConsoleTest {
     @Test
-    fun `settings sections have 14 entries starting with STORAGE ending with EXTERNAL_PLUGINS and separating DUAL_SCREEN and XR_DISPLAY`() {
+    fun `settings sections have 15 entries starting with STORAGE ending with EXTERNAL_PLUGINS and separating DUAL_SCREEN and XR_DISPLAY`() {
         val sections = ConsoleNavState.SETTINGS_SECTIONS
-        assertEquals(14, sections.size)
+        assertEquals(15, sections.size)
         assertEquals(ConsoleNavState.SECTION_STORAGE, sections.first())
         assertEquals(ConsoleNavState.SECTION_EXTERNAL_PLUGINS, sections.last())
         assertTrue(ConsoleNavState.SECTION_DUAL_SCREEN in sections)
@@ -25,9 +25,9 @@ class Rev32SettingsAndQuickConsoleTest {
     }
 
     @Test
-    fun `visibleSettingsSections keeps all 14 rail items visible even when plugins are disabled`() {
+    fun `visibleSettingsSections keeps all 15 rail items visible even when plugins are disabled`() {
         val visible = PluginRegistry.visibleSettingsSections(emptySet())
-        assertEquals(14, visible.size)
+        assertEquals(15, visible.size)
         assertEquals(ConsoleNavState.SETTINGS_SECTIONS, visible)
     }
 

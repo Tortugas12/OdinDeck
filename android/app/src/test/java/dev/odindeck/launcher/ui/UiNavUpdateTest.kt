@@ -1,6 +1,15 @@
 package dev.odindeck.launcher.ui
 
 import android.view.KeyEvent
+import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.model.FilterState
+import dev.odindeck.launcher.core.model.InstallFilter
+import dev.odindeck.launcher.core.model.SortMode
+import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
+import dev.odindeck.launcher.ui.components.GamepadHint
+import dev.odindeck.launcher.ui.components.resolveContextualHintBudgetForPinned
+import dev.odindeck.launcher.ui.components.resolveRightPinnedHints
 import dev.odindeck.launcher.ui.discover.DiscoverSubTab
 import dev.odindeck.launcher.ui.downloads.DownloadsSubTab
 import dev.odindeck.launcher.ui.input.ChordKeyOutcome
@@ -12,6 +21,7 @@ import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.SystemBackAction
 import dev.odindeck.launcher.ui.input.resolveSystemBackAction
 import dev.odindeck.launcher.ui.jellyfin.MediaSubTab
+import dev.odindeck.launcher.ui.jellyfin.resolveMediaPosterCardWidth
 import dev.odindeck.launcher.ui.settings.SettingsFocusReducer
 import dev.odindeck.launcher.ui.xr.XrHomeCategory
 import org.junit.Assert.assertEquals
@@ -361,5 +371,182 @@ class UiNavUpdateTest {
                 hasVisibleSubTabs = true,
             )
         assertFalse(requestsLayout.contextual.any { it.action == GamepadAction.FILTER_BAR })
+    }
+
+    @Test
+    fun librarySearchQueryClearsAcrossLibraryDestinationsWhilePreservingQuickFilters() {
+        val original =
+            FilterState(
+                query = "Zelda",
+                sortMode = SortMode.NAME_ASC,
+                installFilter = InstallFilter.INSTALLED,
+                favoritesOnly = true,
+            )
+        val cleared = clearLibrarySearchQuery(original)
+        assertEquals("", cleared.query)
+        assertEquals(SortMode.NAME_ASC, cleared.sortMode)
+        assertEquals(InstallFilter.INSTALLED, cleared.installFilter)
+        assertTrue(cleared.favoritesOnly)
+
+        val allGames = ConsoleNavState(activeTab = ConsoleTab.ALL_GAMES)
+        val systems = ConsoleNavReducer.selectTab(allGames, ConsoleTab.SYSTEMS)
+        val ps2 = ConsoleNavReducer.openSystemCatalog(systems, "ps2")
+        val gc = ConsoleNavReducer.openSystemCatalog(ps2, "gc")
+        val detail = ConsoleNavReducer.openGameDetail(allGames, "g1")
+
+        assertTrue(shouldClearLibrarySearchOnNav(allGames, systems))
+        assertTrue(shouldClearLibrarySearchOnNav(ps2, gc))
+        assertTrue(shouldClearLibrarySearchOnNav(ps2, allGames))
+        assertFalse(shouldClearLibrarySearchOnNav(allGames, detail))
+        assertFalse(shouldClearLibrarySearchOnNav(ps2, ps2))
+    }
+
+    @Test
+    fun mediaFilterResetsWhenLeavingMediaOrSwitchingSubTab() {
+        val mediaDiscover = ConsoleNavState(activeTab = ConsoleTab.MEDIA, mediaSubTab = MediaSubTab.DISCOVER)
+        val mediaMovies = ConsoleSubTabReducer.selectMediaSubTab(mediaDiscover, MediaSubTab.MOVIES)
+        val home = ConsoleNavReducer.selectTab(mediaMovies, ConsoleTab.HOME)
+
+        assertTrue(shouldResetMediaFilterOnNav(mediaDiscover, mediaMovies))
+        assertTrue(shouldResetMediaFilterOnNav(mediaMovies, home))
+        assertFalse(shouldResetMediaFilterOnNav(mediaMovies, mediaMovies))
+    }
+
+    @Test
+    fun mediaPosterCardWidthMatchesGridColumnsAcrossLandscapeAndPortrait() {
+        val landscapeWidth = resolveMediaPosterCardWidth(availableWidth = 784.dp, gridColumns = 5, isCompactPortrait = false)
+        assertEquals((784f - 48f) / 5f, landscapeWidth.value, 0.01f)
+
+        val portraitWidth = resolveMediaPosterCardWidth(availableWidth = 360.dp, gridColumns = 6, isCompactPortrait = true)
+        assertEquals((360f - 24f) / 3f, portraitWidth.value, 0.01f)
+    }
+
+    @Test
+    fun compactPortraitHintBudgetAndPopupHintLabelsAvoidClipping() {
+        val rightPinned =
+            listOf(
+                GamepadHint("START", "Menu", GamepadAction.QUICK_MENU),
+                GamepadHint("L3", "Apps", GamepadAction.APP_DRAWER),
+            )
+        assertTrue(resolveRightPinnedHints(rightPinned, screenWidthDp = 412, fontScale = 1.0f, hasActiveMedia = false).isEmpty())
+        assertEquals(2, resolveContextualHintBudgetForPinned(screenWidthDp = 412, fontScale = 1.0f, pinnedCount = 2))
+
+        val mediaPopup = ConsoleNavState(activeTab = ConsoleTab.MEDIA, showFilterBar = true)
+        val mediaLayout =
+            resolveHintBarLayout(
+                navState = mediaPopup,
+                settingsFocusState = SettingsFocusReducer.initial(),
+                filterEditingFieldKey = null,
+                hasVisibleSubTabs = true,
+            )
+        assertEquals(listOf("Close Filter", "Filter"), mediaLayout.contextual.map { it.label })
+
+        val discover = ConsoleNavState(activeTab = ConsoleTab.DISCOVER, discoverSubTab = DiscoverSubTab.MOVIES_TV)
+        val discoverLayout =
+            resolveHintBarLayout(
+                navState = discover,
+                settingsFocusState = SettingsFocusReducer.initial(),
+                filterEditingFieldKey = null,
+                hasVisibleSubTabs = true,
+            )
+        assertTrue(discoverLayout.contextual.any { it.action == GamepadAction.FILTER_BAR && it.label == "Filter" })
+    }
+
+    @Test
+    fun visibleTabsIncludeDiscoverWhenSeerrOrRedumpIsEnabled() {
+        val enabled = PluginId.DEFAULT_UPGRADE_ENABLED + PluginId.JELLYFIN + PluginId.SEERR
+        val tabs =
+            PluginRegistry.visibleTabs(
+                enabledPluginIds = enabled,
+                hasLocalMedia = false,
+                hasSeerrConfigured = true,
+                hasRedumpConfigured = false,
+            )
+        assertTrue(ConsoleTab.DISCOVER in tabs)
+    }
+
+    @Test
+    fun mediaAndDownloadsTabAndSubTabVisibilityRespectPluginAndLocalMediaRules() {
+        val noMediaOrDownloadPlugins = setOf(PluginId.PC_STREAMING, PluginId.STREAMING_HUB)
+
+        // Turning off Jellyfin (with no detected local media) hides Media tab;
+        // turning off Jellyfin + Redump + RomM (+ Seerr) hides Downloads tab.
+        val allOffTabs =
+            PluginRegistry.visibleTabs(
+                enabledPluginIds = noMediaOrDownloadPlugins,
+                hasLocalMedia = false,
+                hasSeerrConfigured = false,
+                hasRedumpConfigured = false,
+            )
+        assertFalse(ConsoleTab.MEDIA in allOffTabs)
+        assertFalse(ConsoleTab.DOWNLOADS in allOffTabs)
+
+        // Detected local media keeps Media tab visible, while Downloads stays hidden if RomM/Jellyfin/Redump/Seerr are off.
+        val localOnlyTabs =
+            PluginRegistry.visibleTabs(
+                enabledPluginIds = noMediaOrDownloadPlugins,
+                hasLocalMedia = true,
+            )
+        assertTrue(ConsoleTab.MEDIA in localOnlyTabs)
+        assertFalse(ConsoleTab.DOWNLOADS in localOnlyTabs)
+
+        // When Jellyfin is off, only Media subtabs with detected local media are visible.
+        assertEquals(
+            listOf(MediaSubTab.MOVIES),
+            dev.odindeck.launcher.ui.jellyfin.resolveVisibleMediaSubTabs(
+                isJellyfinEnabled = false,
+                hasLocalMovies = true,
+                hasLocalTvShows = false,
+            ),
+        )
+        assertEquals(
+            listOf(MediaSubTab.TV_SHOWS),
+            dev.odindeck.launcher.ui.jellyfin.resolveVisibleMediaSubTabs(
+                isJellyfinEnabled = false,
+                hasLocalMovies = false,
+                hasLocalTvShows = true,
+            ),
+        )
+        assertEquals(
+            listOf(MediaSubTab.MOVIES, MediaSubTab.TV_SHOWS),
+            dev.odindeck.launcher.ui.jellyfin.resolveVisibleMediaSubTabs(
+                isJellyfinEnabled = false,
+                hasLocalMovies = true,
+                hasLocalTvShows = true,
+            ),
+        )
+        assertEquals(
+            MediaSubTab.MOVIES,
+            dev.odindeck.launcher.ui.jellyfin.sanitizeSelectedMediaSubTab(
+                selected = MediaSubTab.DISCOVER,
+                visible = listOf(MediaSubTab.MOVIES, MediaSubTab.TV_SHOWS),
+            ),
+        )
+
+        // Redump requires RomM and Seerr requires Jellyfin, so enabling them without their
+        // parent services keeps Discover and Downloads hidden.
+        val orphanedAddonsTabs =
+            PluginRegistry.visibleTabs(
+                enabledPluginIds = noMediaOrDownloadPlugins + PluginId.REDUMP_IMPORTER + PluginId.SEERR,
+                hasRedumpConfigured = true,
+                hasSeerrConfigured = true,
+            )
+        assertFalse(ConsoleTab.DISCOVER in orphanedAddonsTabs)
+        assertFalse(ConsoleTab.DOWNLOADS in orphanedAddonsTabs)
+
+        // Downloads sub-tab helper hides Device Downloads when both RomM and Jellyfin are off.
+        val downloadsSubTabs =
+            dev.odindeck.launcher.ui.downloads.resolveVisibleDownloadsSubTabs(
+                isRedumpActive = true,
+                isSeerrActive = false,
+                isRommEnabled = false,
+                isJellyfinEnabled = false,
+            )
+        assertEquals(listOf(DownloadsSubTab.QBITTORRENT), downloadsSubTabs)
+        assertEquals(
+            DownloadsSubTab.QBITTORRENT,
+            dev.odindeck.launcher.ui.downloads
+                .sanitizeSelectedDownloadsSubTab(DownloadsSubTab.DEVICE, downloadsSubTabs),
+        )
     }
 }

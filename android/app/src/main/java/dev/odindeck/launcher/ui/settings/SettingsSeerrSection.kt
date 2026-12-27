@@ -56,7 +56,7 @@ internal fun LazyListScope.seerrSettingsItems(
     form: SeerrFormState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
-    firstControlFocus: FocusRequester,
+    firstControlFocus: FocusRequester? = null,
     callbacks: SeerrSettingsCallbacks,
 ) {
     val isEnabled = prefs.isPluginEnabled(PluginId.SEERR)

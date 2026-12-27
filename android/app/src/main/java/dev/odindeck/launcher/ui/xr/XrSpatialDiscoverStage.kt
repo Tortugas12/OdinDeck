@@ -173,8 +173,8 @@ internal fun SpatialDiscoverStage(
             Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
             SpatialEmptyGlassCard(
                 title = "Connect Seerr or Redump Importer",
-                actionLabel = "Media Discovery Settings",
-                onAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_MEDIA_DISCOVERY)) },
+                actionLabel = "Jellyfin & Seerr Settings",
+                onAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
                 modifier = Modifier.align(Alignment.Center),
             )
         }

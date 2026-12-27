@@ -276,7 +276,7 @@ class RedumpImporterViewModel(
                             permissions = RedumpPermissionsUi(),
                             isLiveLoading = false,
                             isLiveRefreshing = false,
-                            liveError = "Session expired (401). Reconnect in Settings → Media Discovery.",
+                            liveError = "Session expired (401). Reconnect in Settings → RomM Server.",
                         )
                     }
                 }
@@ -357,7 +357,7 @@ class RedumpImporterViewModel(
                             isConnected = false,
                             isUnauthorized = true,
                             isBrowseLoading = false,
-                            browseError = "Session expired (401). Reconnect in Settings → Media Discovery.",
+                            browseError = "Session expired (401). Reconnect in Settings → RomM Server.",
                         )
                     }
                 }
@@ -432,7 +432,7 @@ class RedumpImporterViewModel(
                             isConnected = false,
                             isUnauthorized = true,
                             isTrashLoading = false,
-                            trashError = "Session expired (401). Reconnect in Settings → Media Discovery.",
+                            trashError = "Session expired (401). Reconnect in Settings → RomM Server.",
                         )
                     }
                 }
@@ -510,7 +510,7 @@ class RedumpImporterViewModel(
                             busyActionKey = null,
                             isConnected = false,
                             isUnauthorized = true,
-                            actionError = "Session expired (401). Reconnect in Settings → Media Discovery.",
+                            actionError = "Session expired (401). Reconnect in Settings → RomM Server.",
                         )
                     }
                 }

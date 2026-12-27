@@ -144,9 +144,10 @@ internal fun XrBeastControlsList(
             firstFocus = firstFocus,
         )
         if (state.threeDofMode == Xr3DofMode.ANCHOR) {
+            val onRecenterXrAnchor = LocalXrAnchorRecenter.current
             XrControlButton(
                 label = "Recenter Anchor",
-                onClick = { onCommand(XrCommandDto(XrCommandDto.RECENTER_DOF)) },
+                onClick = { onRecenterXrAnchor() },
                 touchOnly = touchOnly,
             )
         }

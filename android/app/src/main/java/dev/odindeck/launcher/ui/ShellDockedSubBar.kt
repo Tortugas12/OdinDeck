@@ -18,10 +18,61 @@ import dev.odindeck.launcher.ui.discover.buildRedumpRequestedRoms
 import dev.odindeck.launcher.ui.discover.filterDisplayedSeerrRequests
 import dev.odindeck.launcher.ui.downloads.DownloadsSubTab
 import dev.odindeck.launcher.ui.input.GamepadAction
-import dev.odindeck.launcher.ui.jellyfin.MediaSubTab
 import dev.odindeck.launcher.ui.xr.XrHomeCategory
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+
+internal fun resolveInitialHostTabs(
+    prefs: dev.odindeck.launcher.data.theme.LauncherPreferences,
+    deps: HostDeps,
+): List<ConsoleTab> {
+    val hasLocalMedia =
+        deps.jellyfinDownloadsViewModel
+            ?.uiState
+            ?.value
+            ?.localVideos
+            ?.isNotEmpty() == true
+    return dev.odindeck.launcher.core.plugin.PluginRegistry.visibleTabs(
+        enabledPluginIds = prefs.enabledPluginIds,
+        hasLocalMedia = hasLocalMedia,
+    )
+}
+
+internal fun applyHostNavigationSideEffects(
+    previous: ConsoleNavState,
+    updated: ConsoleNavState,
+    deps: HostDeps,
+) {
+    if (shouldClearLibrarySearchOnNav(previous, updated)) {
+        val current = deps.launcherViewModel.filterState.value
+        val cleared = clearLibrarySearchQuery(current)
+        if (cleared != current) deps.launcherViewModel.updateFilter(cleared)
+    }
+    if (shouldResetMediaFilterOnNav(previous, updated)) {
+        deps.jellyfinViewModel?.mediaFilterState?.value =
+            dev.odindeck.launcher.ui.jellyfin
+                .MediaFilterState()
+    }
+}
+
+internal fun hasShellDockedSubBar(
+    navState: ConsoleNavState,
+    state: ShellUiState,
+    spatial3dActive: Boolean,
+): Boolean =
+    when (val dest = navState.currentDestination) {
+        is TabDestination.SystemCatalog -> true
+        is TabDestination.Root ->
+            when (dest.tab) {
+                ConsoleTab.MEDIA ->
+                    state.subTabContext.hasMediaAccess && state.subTabContext.visibleMediaSubTabs.isNotEmpty()
+                ConsoleTab.DISCOVER -> state.subTabContext.visibleDiscoverSubTabs.size > 1
+                ConsoleTab.DOWNLOADS -> state.subTabContext.visibleDownloadsSubTabs.size > 1
+                ConsoleTab.HOME -> spatial3dActive
+                else -> false
+            }
+        else -> false
+    }
 
 @Composable
 internal fun ShellDockedSubBar(
@@ -37,8 +88,8 @@ internal fun ShellDockedSubBar(
             is TabDestination.Root ->
                 when (dest.tab) {
                     ConsoleTab.MEDIA ->
-                        if (state.subTabContext.hasMediaAccess) {
-                            rememberMediaSubBarModel(navState, deps, cb)
+                        if (state.subTabContext.hasMediaAccess && state.subTabContext.visibleMediaSubTabs.isNotEmpty()) {
+                            rememberMediaSubBarModel(navState, state, deps, cb)
                         } else {
                             DockedSubBarModel.None
                         }
@@ -86,10 +137,15 @@ private fun rememberSystemBreadcrumbModel(
 @Composable
 private fun rememberMediaSubBarModel(
     navState: ConsoleNavState,
+    state: ShellUiState,
     deps: HostDeps,
     cb: HostSideEffectCallbacks,
 ): DockedSubBarModel.SubTabs {
     val jfVm = deps.jellyfinViewModel
+    val visible = state.subTabContext.visibleMediaSubTabs
+    val current =
+        dev.odindeck.launcher.ui.jellyfin
+            .sanitizeSelectedMediaSubTab(navState.mediaSubTab, visible)
     val isFilterActive by
         remember(jfVm) {
             jfVm?.mediaFilterState?.map { it.isActive }?.distinctUntilChanged()
@@ -99,13 +155,13 @@ private fun rememberMediaSubBarModel(
             jfVm?.libraryState?.map { it.isLoading }?.distinctUntilChanged()
         }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
     val entries =
-        MediaSubTab.entries.map { tab ->
+        visible.map { tab ->
             SubTabPillEntry(
                 id = tab.name,
                 label = tab.label,
-                selected = tab == navState.mediaSubTab,
+                selected = tab == current,
                 onSelect = {
-                    if (tab != navState.mediaSubTab) {
+                    if (tab != current) {
                         cb.onTabFeedback()
                         cb.onUpdateNav(ConsoleSubTabReducer.selectMediaSubTab(navState, tab))
                     }

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gamepad
@@ -126,7 +125,6 @@ internal enum class SettingsCategory(
         PluginId.STREAMING_HUB,
     ),
     JELLYFIN("Jellyfin Media", R.string.settings_category_jellyfin, Icons.Rounded.Movie, PluginId.JELLYFIN),
-    MEDIA_DISCOVERY("Media Discovery", R.string.settings_category_media_discovery, Icons.Rounded.Explore),
     TAILSCALE("Tailscale VPN", R.string.settings_category_tailscale, Icons.Rounded.VpnKey, PluginId.TAILSCALE),
     RETROACHIEVEMENTS(
         "RetroAchievements",
@@ -617,10 +615,9 @@ internal fun LazyListScope.settingsDetailItems(
                 actions = actions,
             )
         SettingsCategory.ROMM ->
-            rommSettingsItems(
-                prefs = data.prefs,
-                rommState = data.rommState,
-                form = forms.romm,
+            rommWithRedumpSettingsItems(
+                data = data,
+                forms = forms,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
@@ -639,17 +636,7 @@ internal fun LazyListScope.settingsDetailItems(
         SettingsCategory.STREAMING_SERVICES ->
             streamingServicesSettingsItems(data.prefs, data.streamingServices, detailFirstFocus, actions)
         SettingsCategory.JELLYFIN ->
-            jellyfinSettingsItems(
-                prefs = data.prefs,
-                jellyfinState = data.jellyfinState,
-                form = forms.jellyfin,
-                activeEditingFieldKey = activeEditingFieldKey,
-                onRequestTextEdit = onRequestTextEdit,
-                firstControlFocus = detailFirstFocus,
-                actions = actions,
-            )
-        SettingsCategory.MEDIA_DISCOVERY ->
-            mediaDiscoverySettingsItems(
+            jellyfinWithSeerrSettingsItems(
                 data = data,
                 forms = forms,
                 activeEditingFieldKey = activeEditingFieldKey,
@@ -681,7 +668,7 @@ internal fun LazyListScope.settingsDetailItems(
     }
 }
 
-private fun LazyListScope.mediaDiscoverySettingsItems(
+private fun LazyListScope.rommWithRedumpSettingsItems(
     data: SettingsScreenData,
     forms: SettingsFormStates,
     activeEditingFieldKey: String?,
@@ -689,36 +676,68 @@ private fun LazyListScope.mediaDiscoverySettingsItems(
     firstControlFocus: FocusRequester,
     actions: SettingsActions,
 ) {
-    seerrSettingsItems(
+    rommSettingsItems(
         prefs = data.prefs,
-        state = data.seerrState,
-        form = forms.seerr,
+        rommState = data.rommState,
+        form = forms.romm,
         activeEditingFieldKey = activeEditingFieldKey,
         onRequestTextEdit = onRequestTextEdit,
         firstControlFocus = firstControlFocus,
-        callbacks =
-            SeerrSettingsCallbacks(
-                onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.SEERR, enabled) },
-                onSave = actions.onSaveSeerr,
-                onTest = actions.onTestSeerr,
-                onDisconnect = actions.onDisconnectSeerr,
-            ),
+        actions = actions,
     )
-    item(key = "media_discovery_divider") { Spacer(Modifier.height(10.dp)) }
-    redumpImporterSettingsItems(
+    if (data.prefs.isPluginEnabled(PluginId.ROMM)) {
+        item(key = "romm_redump_divider") { Spacer(Modifier.height(10.dp)) }
+        redumpImporterSettingsItems(
+            prefs = data.prefs,
+            state = data.redumpImporterState,
+            form = forms.redumpImporter,
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestTextEdit = onRequestTextEdit,
+            callbacks =
+                RedumpSettingsCallbacks(
+                    onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.REDUMP_IMPORTER, enabled) },
+                    onSave = actions.onSaveRedumpImporter,
+                    onTest = actions.onTestRedumpImporter,
+                    onDisconnect = actions.onDisconnectRedumpImporter,
+                ),
+        )
+    }
+}
+
+private fun LazyListScope.jellyfinWithSeerrSettingsItems(
+    data: SettingsScreenData,
+    forms: SettingsFormStates,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
+    actions: SettingsActions,
+) {
+    jellyfinSettingsItems(
         prefs = data.prefs,
-        state = data.redumpImporterState,
-        form = forms.redumpImporter,
+        jellyfinState = data.jellyfinState,
+        form = forms.jellyfin,
         activeEditingFieldKey = activeEditingFieldKey,
         onRequestTextEdit = onRequestTextEdit,
-        callbacks =
-            RedumpSettingsCallbacks(
-                onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.REDUMP_IMPORTER, enabled) },
-                onSave = actions.onSaveRedumpImporter,
-                onTest = actions.onTestRedumpImporter,
-                onDisconnect = actions.onDisconnectRedumpImporter,
-            ),
+        firstControlFocus = firstControlFocus,
+        actions = actions,
     )
+    if (data.prefs.isPluginEnabled(PluginId.JELLYFIN)) {
+        item(key = "jellyfin_seerr_divider") { Spacer(Modifier.height(10.dp)) }
+        seerrSettingsItems(
+            prefs = data.prefs,
+            state = data.seerrState,
+            form = forms.seerr,
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestTextEdit = onRequestTextEdit,
+            callbacks =
+                SeerrSettingsCallbacks(
+                    onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.SEERR, enabled) },
+                    onSave = actions.onSaveSeerr,
+                    onTest = actions.onTestSeerr,
+                    onDisconnect = actions.onDisconnectSeerr,
+                ),
+        )
+    }
 }
 
 private fun LazyListScope.settingsSystemDetailItems(
@@ -890,7 +909,6 @@ internal fun resolveRailStatusDot(
             data.pcStreamingState.hostIp.isNotBlank() || data.pcStreamingState.tailscaleHost.isNotBlank()
         SettingsCategory.STREAMING_SERVICES -> true
         SettingsCategory.JELLYFIN -> data.jellyfinState.isConnected
-        SettingsCategory.MEDIA_DISCOVERY -> isMediaDiscoveryRailActive(data)
         SettingsCategory.TAILSCALE -> data.tailscaleStatus.isConnected
         SettingsCategory.SCRAPERS -> data.prefs.enabledScraperIds.isNotEmpty()
         SettingsCategory.RETROACHIEVEMENTS -> data.raState.isConfigured
@@ -901,10 +919,6 @@ internal fun resolveRailStatusDot(
         else -> null
     }
 }
-
-private fun isMediaDiscoveryRailActive(data: SettingsScreenData): Boolean =
-    (data.prefs.isPluginEnabled(PluginId.SEERR) && data.seerrState.isConnected) ||
-        (data.prefs.isPluginEnabled(PluginId.REDUMP_IMPORTER) && data.redumpImporterState.isConnected)
 
 @Composable
 private fun SettingsRailItem(

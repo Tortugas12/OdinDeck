@@ -40,7 +40,6 @@
     <string name="settings_category_pc_streaming">PC Streaming</string>
     <string name="settings_category_streaming_services">Streaming Services</string>
     <string name="settings_category_jellyfin">Jellyfin Media</string>
-    <string name="settings_category_media_discovery">Media Discovery</string>
     <string name="settings_category_tailscale">Tailscale VPN</string>
     <string name="settings_category_retroachievements">RetroAchievements</string>
     <string name="settings_category_dual_screen">Dual-Screen</string>

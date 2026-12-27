@@ -160,7 +160,7 @@ fun DiscoverHubScreen(
             filterUi = filterUi,
             inlineFilter = inlineFilter,
             focusRequesters = headerFirstFocus to contentFirstFocus,
-            subTabHeader = {},
+            subTabHeader = null,
             onSwitchSubTab = onSwitchSubTab,
         )
     }
@@ -181,7 +181,7 @@ private fun DiscoverHubTabBody(
     filterUi: DiscoverFilterUiState,
     inlineFilter: InlineFilterCallbacks,
     focusRequesters: Pair<FocusRequester, FocusRequester>,
-    subTabHeader: @Composable () -> Unit,
+    subTabHeader: (@Composable () -> Unit)?,
     onSwitchSubTab: (DiscoverSubTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {

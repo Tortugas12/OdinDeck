@@ -133,7 +133,7 @@ private fun CarouselCardDeck(
     val visibleEnd = (focusedIndex + 3).coerceAtMost(items.lastIndex)
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(top = 104.dp, bottom = 20.dp),
+        modifier = Modifier.fillMaxSize().padding(top = 64.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

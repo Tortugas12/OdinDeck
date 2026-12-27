@@ -1,11 +1,13 @@
 package dev.odindeck.launcher.ui.discover
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -68,6 +71,8 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.FilterPopupOverlay
+import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
+import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -77,7 +82,7 @@ import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.scrollToTopOnUp
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
-import dev.odindeck.launcher.ui.input.topmostFocusClamp
+import dev.odindeck.launcher.ui.jellyfin.resolveMediaPosterCardWidth
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
@@ -134,18 +139,12 @@ internal fun SeerrMoviesTvContent(
             onRequestEdit = handleEdit,
             subTabHeader = subTabHeader,
             inlineFilter = inlineFilter,
+            headerFirstFocus = headerFirstFocus,
             callbacks = callbacks,
         )
     }
 
-    val matchCount =
-        if (isSearchActive) {
-            state.filteredSearchResults.size
-        } else {
-            (state.trending + state.popularMovies + state.popularTv + state.upcomingMovies + state.upcomingTv)
-                .distinctBy { it.stableKey }
-                .size
-        }
+    val matchCount = resolveSeerrMatchCount(state, isSearchActive)
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().blockFocusEntry(filterUi.showFilterBar)) {
@@ -163,6 +162,7 @@ internal fun SeerrMoviesTvContent(
             } else {
                 SeerrBrowseShelvesContent(
                     state = state,
+                    gridColumns = gridColumns,
                     callbacks = callbacks,
                     headerContent = combinedHeader,
                     headerFocusRequester = headerFirstFocus,
@@ -245,6 +245,7 @@ private fun SeerrMoviesTvHeaderBlock(
     onRequestEdit: (String?) -> Unit,
     subTabHeader: (@Composable () -> Unit)?,
     inlineFilter: InlineFilterCallbacks,
+    headerFirstFocus: FocusRequester,
     callbacks: SeerrHubCallbacks,
 ) {
     val isLoading = state.isBrowseLoading || state.isSearchLoading
@@ -259,8 +260,10 @@ private fun SeerrMoviesTvHeaderBlock(
             onRequestEdit = onRequestEdit,
             isActiveLayer = filterUi.isActiveLayer && !filterUi.showFilterBar,
             isPopupMode = false,
+            expanded = inlineFilter.isExpanded,
             focusRequestEpoch = inlineFilter.focusRequestEpoch,
             onBarFocusChanged = inlineFilter.onFocusedChanged,
+            externalSearchFocusRequester = headerFirstFocus,
             onSubmitSearch = { callbacks.onUpdateSearch(queryDraft, state.searchTypeFilter) },
             onSelectType = { type ->
                 callbacks.onSetSearchTypeFilter(type)
@@ -303,44 +306,26 @@ internal fun SeerrSearchFilterBar(
     onSelectType: (SeerrSearchTypeFilter) -> Unit,
     onClearSearch: () -> Unit,
     isPopupMode: Boolean = true,
+    expanded: Boolean = true,
     focusRequestEpoch: Int = 0,
     onBarFocusChanged: ((Boolean) -> Unit)? = null,
+    externalSearchFocusRequester: FocusRequester? = null,
 ) {
     var barHasFocus by remember { mutableStateOf(false) }
-    var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
-    val searchFocusRequester = remember { FocusRequester() }
-    val inputModeManager = LocalInputModeManager.current
-    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
-
-    RequestInitialFocus(
-        focusRequester = searchFocusRequester,
-        key = "seerr_search_filter_bar",
-        enabled = isPopupMode && isActiveLayer,
-        restoreWithStageEpoch = false,
+    val internalSearchFocus = remember { FocusRequester() }
+    val searchFocusRequester = externalSearchFocusRequester ?: internalSearchFocus
+    SeerrSearchBarFocusEffects(
+        searchFocusRequester = searchFocusRequester,
+        isPopupMode = isPopupMode,
+        isActiveLayer = isActiveLayer,
+        focusRequestEpoch = focusRequestEpoch,
+        barHasFocus = barHasFocus,
     )
-    LaunchedEffect(focusRequestEpoch) {
-        if (!isPopupMode && focusRequestEpoch > 0) {
-            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
-        }
-    }
-    LaunchedEffect(isActiveLayer, isPopupMode) {
-        if (isPopupMode && isActiveLayer && !wasActiveLayer) {
-            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
-        }
-        wasActiveLayer = isActiveLayer
-    }
-    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer, isPopupMode) {
-        if (isPopupMode &&
-            shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)
-        ) {
-            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
-        }
-    }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ConsoleGlassTokens.surfaceColor(),
-        border = BorderStroke(1.dp, ConsoleGlassTokens.borderBrush()),
+        color = if (isPopupMode) ConsoleGlassTokens.popupSurfaceColor() else ConsoleGlassTokens.surfaceColor(),
+        border = BorderStroke(1.dp, if (isPopupMode) ConsoleGlassTokens.elevatedBorderBrush() else ConsoleGlassTokens.borderBrush()),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -348,7 +333,7 @@ internal fun SeerrSearchFilterBar(
                 .onFocusChanged {
                     barHasFocus = it.hasFocus
                     onBarFocusChanged?.invoke(it.hasFocus)
-                }.let { if (isPopupMode) it.topmostFocusClamp(isActiveLayer) else it },
+                },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -373,19 +358,70 @@ internal fun SeerrSearchFilterBar(
                     modifier = Modifier.weight(1f),
                 )
                 ConsoleTonalButton(onClick = onSubmitSearch) { Text("Search") }
-                if (queryDraft.isNotBlank()) {
+                if (!isPopupMode && queryDraft.isNotBlank()) {
                     ConsoleOutlinedButton(onClick = onClearSearch) { Text("Clear") }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeerrSearchTypeFilter.entries.forEach { option ->
-                    ConsoleFilterChip(
-                        selected = selectedType == option,
-                        onClick = { onSelectType(option) },
-                        label = { Text(option.label) },
-                    )
+            AnimatedVisibility(visible = isPopupMode || expanded || selectedType != SeerrSearchTypeFilter.ALL) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SeerrSearchTypeFilter.entries.forEach { option ->
+                        ConsoleFilterChip(
+                            selected = selectedType == option,
+                            onClick = { onSelectType(option) },
+                            label = { Text(option.label) },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+private fun resolveSeerrMatchCount(
+    state: SeerrUiState,
+    isSearchActive: Boolean,
+): Int =
+    if (isSearchActive) {
+        state.filteredSearchResults.size
+    } else {
+        (state.trending + state.popularMovies + state.popularTv + state.upcomingMovies + state.upcomingTv)
+            .distinctBy { it.stableKey }
+            .size
+    }
+
+@Composable
+private fun SeerrSearchBarFocusEffects(
+    searchFocusRequester: FocusRequester,
+    isPopupMode: Boolean,
+    isActiveLayer: Boolean,
+    focusRequestEpoch: Int,
+    barHasFocus: Boolean,
+) {
+    var wasActiveLayer by remember { mutableStateOf(isActiveLayer) }
+    val inputModeManager = LocalInputModeManager.current
+    val overlayRecoveryEpoch = LocalOverlayFocusRecoveryEpoch.current
+    RequestInitialFocus(
+        focusRequester = searchFocusRequester,
+        key = "seerr_search_filter_bar",
+        enabled = isPopupMode && isActiveLayer,
+        restoreWithStageEpoch = false,
+    )
+    LaunchedEffect(focusRequestEpoch) {
+        if (!isPopupMode && focusRequestEpoch > 0) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+    }
+    LaunchedEffect(isActiveLayer, isPopupMode) {
+        if (isPopupMode && isActiveLayer && !wasActiveLayer) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
+        }
+        wasActiveLayer = isActiveLayer
+    }
+    LaunchedEffect(overlayRecoveryEpoch, isActiveLayer, isPopupMode) {
+        if (isPopupMode &&
+            shouldRecoverOverlayFocus(isVisible = true, isActiveLayer = isActiveLayer, overlayRecoveryEpoch, barHasFocus)
+        ) {
+            acquireFocusWithRetry(searchFocusRequester, inputModeManager)
         }
     }
 }
@@ -393,6 +429,7 @@ internal fun SeerrSearchFilterBar(
 @Composable
 private fun SeerrBrowseShelvesContent(
     state: SeerrUiState,
+    gridColumns: Int,
     callbacks: SeerrHubCallbacks,
     headerContent: @Composable () -> Unit,
     headerFocusRequester: FocusRequester,
@@ -411,7 +448,17 @@ private fun SeerrBrowseShelvesContent(
             ).filter { it.second.isNotEmpty() }
         }
     val listState = rememberLazyListState()
-    val isHeaderVisible by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    LaunchedEffect(shelves.isNotEmpty()) {
+        withFrameNanos { }
+        withFrameNanos { }
+        if (listState.firstVisibleItemIndex <= 1 && listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+    val isHeaderVisible by
+        remember(listState) {
+            derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 24 }
+        }
     LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     val scope = rememberCoroutineScope()
     val scrollUpModifier =
@@ -435,7 +482,7 @@ private fun SeerrBrowseShelvesContent(
                 ConsoleEmptyStateCard(
                     icon = Icons.Rounded.Explore,
                     title = "No Discovery Items Loaded",
-                    message = "Tap Refresh or verify your Seerr connection in Settings → Media Discovery.",
+                    message = "Tap Refresh or verify your Seerr connection in Settings → Jellyfin Media.",
                     primaryActionLabel = "Refresh",
                     onPrimaryAction = { callbacks.onRefreshBrowse(true) },
                 )
@@ -446,6 +493,7 @@ private fun SeerrBrowseShelvesContent(
                     SeerrShelfRow(
                         title = title,
                         items = items,
+                        gridColumns = gridColumns,
                         firstItemFocus = if (shelfIndex == 0) firstItemFocusRequester else null,
                         upModifier = if (shelfIndex == 0) scrollUpModifier else Modifier,
                         onSelectCard = { card -> callbacks.onOpenDetail(card.mediaType, card.tmdbId, card) },
@@ -460,10 +508,12 @@ private fun SeerrBrowseShelvesContent(
 private fun SeerrShelfRow(
     title: String,
     items: List<SeerrMediaCardUi>,
+    gridColumns: Int,
     firstItemFocus: FocusRequester?,
     upModifier: Modifier,
     onSelectCard: (SeerrMediaCardUi) -> Unit,
 ) {
+    val isCompactPortrait = rememberIsCompactPortrait()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
@@ -471,17 +521,20 @@ private fun SeerrShelfRow(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            itemsIndexed(items, key = { _, item -> item.stableKey }) { index, card ->
-                val mod =
-                    Modifier
-                        .width(136.dp)
-                        .let { if (index == 0 && firstItemFocus != null) it.focusRequester(firstItemFocus) else it }
-                        .then(upModifier)
-                SeerrPosterCard(card = card, onClick = { onSelectCard(card) }, modifier = mod)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val cardWidth = resolveMediaPosterCardWidth(maxWidth, gridColumns, isCompactPortrait)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                itemsIndexed(items, key = { _, item -> item.stableKey }) { index, card ->
+                    val mod =
+                        Modifier
+                            .width(cardWidth)
+                            .let { if (index == 0 && firstItemFocus != null) it.focusRequester(firstItemFocus) else it }
+                            .then(upModifier)
+                    SeerrPosterCard(card = card, onClick = { onSelectCard(card) }, modifier = mod)
+                }
             }
         }
     }
@@ -499,9 +552,12 @@ private fun SeerrSearchGridContent(
     modifier: Modifier = Modifier,
 ) {
     val items = state.filteredSearchResults
-    val clampedCols = gridColumns.coerceIn(3, 7)
+    val clampedCols = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()).coerceIn(2, 7)
     val gridState = rememberLazyGridState()
-    val isHeaderVisible by remember(gridState) { derivedStateOf { gridState.firstVisibleItemIndex == 0 } }
+    val isHeaderVisible by
+        remember(gridState) {
+            derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset <= 24 }
+        }
     LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     val scope = rememberCoroutineScope()
     val scrollUpModifier =
@@ -588,8 +644,8 @@ internal fun SeerrPosterCard(
             buildList {
                 add(card.mediaType.label)
                 card.year?.let { add(it.toString()) }
-                card.voteAverage?.let { add(String.format(Locale.US, "★ %.1f", it)) }
-            }.joinToString(" • ")
+                card.voteAverage?.let { add(String.format(Locale.US, "★%.1f", it)) }
+            }.joinToString("·")
         }
     Column(
         modifier = modifier.consoleClickable(interactionSource = interactionSource, onClick = onClick),

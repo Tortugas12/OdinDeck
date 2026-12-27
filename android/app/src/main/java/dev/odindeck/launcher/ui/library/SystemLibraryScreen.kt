@@ -3,8 +3,10 @@ package dev.odindeck.launcher.ui.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,6 +26,8 @@ import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameCollection
@@ -57,7 +62,7 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
-import dev.odindeck.launcher.ui.systems.SystemIconBadge
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 
 @Composable
@@ -192,11 +197,16 @@ private fun LibraryBodyContent(
 ) {
     Box(modifier = Modifier.fillMaxSize().blockFocusEntry(showFilterBar)) {
         if (games.isEmpty()) {
+            val emptyScrollState = rememberScrollState()
+            LaunchedEffect(screenKey, games.isEmpty()) {
+                delay(180L)
+                if (emptyScrollState.value > 0) emptyScrollState.scrollTo(0)
+            }
             Column(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(emptyScrollState)
                         .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
             ) {
                 headerContent()
@@ -275,27 +285,53 @@ private fun LibraryHeaderBlock(
     val onFilterChange = callbacks.onFilterChange
     val onManageCollections = callbacks.onManageCollections
     val onFilterEditingFieldChange = callbacks.onFilterEditingFieldChange
-    Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
-        ConsoleTabHeader(
-            title = platform?.name ?: "All Games",
-            subtitle = subtitle,
-            onBack = if (showBackButton) onBack else null,
-            modifier = Modifier.blockFocusEntry(showFilterBar),
-            leadingBadge =
-                platform?.let { p ->
-                    { SystemIconBadge(slug = p.fsSlug.ifBlank { p.slug }, customIconPath = p.customIconPath, size = 40.dp) }
-                },
-            trailingContent = {
-                LibraryHeaderActions(
-                    platform = platform,
-                    onToggleFavoritePlatform = onToggleFavoritePlatform,
-                    onWakePc = onWakePc,
-                    onScrapeSystemArtwork = onScrapeSystemArtwork,
-                    onToggleFilterBar = onToggleFilterBar,
-                    onSyncNow = onSyncNow,
+    Column(modifier = Modifier.padding(top = if (platform != null) 4.dp else ConsoleScreenChrome.ScreenTopPadding)) {
+        if (platform != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().blockFocusEntry(showFilterBar),
+            ) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-            },
-        )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LibraryHeaderActions(
+                        platform = platform,
+                        onToggleFavoritePlatform = onToggleFavoritePlatform,
+                        onWakePc = onWakePc,
+                        onScrapeSystemArtwork = onScrapeSystemArtwork,
+                        onToggleFilterBar = onToggleFilterBar,
+                        onSyncNow = onSyncNow,
+                    )
+                }
+            }
+        } else {
+            ConsoleTabHeader(
+                title = "All Games",
+                subtitle = subtitle,
+                onBack = if (showBackButton) onBack else null,
+                modifier = Modifier.blockFocusEntry(showFilterBar),
+                trailingContent = {
+                    LibraryHeaderActions(
+                        platform = null,
+                        onToggleFavoritePlatform = onToggleFavoritePlatform,
+                        onWakePc = onWakePc,
+                        onScrapeSystemArtwork = onScrapeSystemArtwork,
+                        onToggleFilterBar = onToggleFilterBar,
+                        onSyncNow = onSyncNow,
+                    )
+                },
+            )
+        }
         Spacer(Modifier.height(8.dp))
         UnifiedFilterBar(
             filter = filter,
@@ -436,7 +472,10 @@ private fun LibraryGamesGrid(
             initialFirstVisibleItemIndex = saved?.firstVisibleItemIndex ?: 0,
             initialFirstVisibleItemScrollOffset = saved?.firstVisibleItemScrollOffset ?: 0,
         )
-    val isHeaderVisible by remember(gridState) { derivedStateOf { gridState.firstVisibleItemIndex == 0 } }
+    val isHeaderVisible by
+        remember(gridState) {
+            derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset <= 24 }
+        }
     LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     DisposableEffect(scrollKey, gridState) {
         onDispose {

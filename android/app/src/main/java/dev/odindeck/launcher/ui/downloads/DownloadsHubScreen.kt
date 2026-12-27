@@ -90,6 +90,8 @@ fun DownloadsHubScreen(
     isSeerrActive: Boolean = false,
     seerrState: SeerrUiState = SeerrUiState(),
     seerrCallbacks: SeerrDownloadsCallbacks = SeerrDownloadsCallbacks(),
+    isRommEnabled: Boolean = true,
+    isJellyfinEnabled: Boolean = true,
     jellyfinDownloadsState: JellyfinDownloadsUiState = JellyfinDownloadsUiState(),
     jellyfinCallbacks: JellyfinDownloadsCallbacks = JellyfinDownloadsCallbacks(),
     maxConcurrentRommDownloads: Int = DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS,
@@ -98,27 +100,39 @@ fun DownloadsHubScreen(
     subTabTransitionForward: Boolean = true,
 ) {
     val visibleTabs =
-        remember(isRedumpActive, isSeerrActive) {
-            resolveVisibleDownloadsSubTabs(isRedumpActive = isRedumpActive, isSeerrActive = isSeerrActive)
+        remember(isRedumpActive, isSeerrActive, isRommEnabled, isJellyfinEnabled) {
+            resolveVisibleDownloadsSubTabs(
+                isRedumpActive = isRedumpActive,
+                isSeerrActive = isSeerrActive,
+                isRommEnabled = isRommEnabled,
+                isJellyfinEnabled = isJellyfinEnabled,
+            )
+        }
+    val visibleTasks = remember(tasks, isRommEnabled) { if (isRommEnabled) tasks else emptyList() }
+    val visibleLiveProgress = remember(liveProgress, isRommEnabled) { if (isRommEnabled) liveProgress else emptyMap() }
+    val visibleTelemetry = remember(telemetry, isRommEnabled) { if (isRommEnabled) telemetry else DownloadTelemetrySnapshot() }
+    val visibleJellyfinDownloads =
+        remember(jellyfinDownloadsState.downloads, isJellyfinEnabled) {
+            if (isJellyfinEnabled) jellyfinDownloadsState.downloads else emptyList()
         }
     val deviceBundle =
         DeviceDownloadsBundle(
-            tasks = tasks,
-            liveProgress = liveProgress,
+            tasks = visibleTasks,
+            liveProgress = visibleLiveProgress,
             freeStorageBytes = freeStorageBytes,
-            telemetry = telemetry,
+            telemetry = visibleTelemetry,
             onPause = onPause,
             onResume = onResume,
             onPrioritize = onPrioritize,
             onCancel = onCancel,
             onClearFinished = onClearFinished,
             onRemove = onRemove,
-            jellyfinDownloads = jellyfinDownloadsState.downloads,
+            jellyfinDownloads = visibleJellyfinDownloads,
             jellyfinCallbacks = jellyfinCallbacks,
             maxConcurrentRommDownloads = maxConcurrentRommDownloads,
-            onMaxConcurrentRommDownloadsChange = onMaxConcurrentRommDownloadsChange,
+            onMaxConcurrentRommDownloadsChange = if (isRommEnabled) onMaxConcurrentRommDownloadsChange else null,
         )
-    if (visibleTabs.size <= 1) {
+    if (visibleTabs == listOf(DownloadsSubTab.DEVICE)) {
         DownloadQueueScreen(
             tasks = deviceBundle.tasks,
             liveProgress = deviceBundle.liveProgress,
