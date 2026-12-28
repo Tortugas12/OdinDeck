@@ -874,12 +874,40 @@ internal fun shouldClearLibrarySearchOnNav(
     return prevIsLibrary
 }
 
+internal fun clearMediaSearchQuery(
+    filter: dev.odindeck.launcher.ui.jellyfin.MediaFilterState,
+): dev.odindeck.launcher.ui.jellyfin.MediaFilterState = if (filter.query.isBlank()) filter else filter.copy(query = "")
+
 internal fun shouldResetMediaFilterOnNav(
     previous: ConsoleNavState,
     updated: ConsoleNavState,
 ): Boolean =
     (previous.activeTab == ConsoleTab.MEDIA && updated.activeTab != ConsoleTab.MEDIA) ||
         (previous.activeTab == ConsoleTab.MEDIA && updated.activeTab == ConsoleTab.MEDIA && previous.mediaSubTab != updated.mediaSubTab)
+
+internal fun shouldClearSeerrSearchOnNav(
+    previous: ConsoleNavState,
+    updated: ConsoleNavState,
+): Boolean =
+    (previous.activeTab == ConsoleTab.DISCOVER && updated.activeTab != ConsoleTab.DISCOVER) ||
+        (
+            previous.activeTab == ConsoleTab.DISCOVER &&
+                updated.activeTab == ConsoleTab.DISCOVER &&
+                previous.discoverSubTab != updated.discoverSubTab &&
+                updated.discoverSubTab != dev.odindeck.launcher.ui.discover.DiscoverSubTab.MOVIES_TV
+        )
+
+internal fun shouldClearRedumpSearchOnNav(
+    previous: ConsoleNavState,
+    updated: ConsoleNavState,
+): Boolean =
+    (previous.activeTab == ConsoleTab.DISCOVER && updated.activeTab != ConsoleTab.DISCOVER) ||
+        (
+            previous.activeTab == ConsoleTab.DISCOVER &&
+                updated.activeTab == ConsoleTab.DISCOVER &&
+                previous.discoverSubTab != updated.discoverSubTab &&
+                updated.discoverSubTab != dev.odindeck.launcher.ui.discover.DiscoverSubTab.ROMS
+        )
 
 internal fun LauncherViewModel.bindCommandHost(hostId: String) {
     commandHostId = hostId

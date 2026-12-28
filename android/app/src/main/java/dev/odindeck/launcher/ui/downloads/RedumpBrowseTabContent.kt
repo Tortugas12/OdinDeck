@@ -232,7 +232,10 @@ internal fun RedumpBrowseTabContent(
         RedumpBrowseFilterCallbacks(
             onQueryDraftChange = { queryDraft = it },
             onRequestEdit = handleEdit,
-            onSubmitSearch = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter) },
+            onSubmitSearch = {
+                handleEdit(null)
+                onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter)
+            },
             onOpenSystemPicker = { showSystemPicker = true },
             onSelectStatus = { onUpdateFilters(queryDraft, state.browseSystem, it, state.browseLetter) },
             onSelectLetter = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, it) },

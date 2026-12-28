@@ -223,7 +223,10 @@ private fun SeerrFilterPopupOverlay(
             onRequestEdit = handleEdit,
             isActiveLayer = isActiveLayer && visible,
             isPopupMode = true,
-            onSubmitSearch = { callbacks.onUpdateSearch(queryDraft, searchTypeFilter) },
+            onSubmitSearch = {
+                handleEdit(null)
+                callbacks.onUpdateSearch(queryDraft, searchTypeFilter)
+            },
             onSelectType = { type ->
                 callbacks.onSetSearchTypeFilter(type)
                 if (queryDraft.isNotBlank()) callbacks.onUpdateSearch(queryDraft, type)
@@ -265,7 +268,10 @@ private fun SeerrMoviesTvHeaderBlock(
             focusRequestEpoch = inlineFilter.focusRequestEpoch,
             onBarFocusChanged = inlineFilter.onFocusedChanged,
             externalSearchFocusRequester = headerFirstFocus,
-            onSubmitSearch = { callbacks.onUpdateSearch(queryDraft, state.searchTypeFilter) },
+            onSubmitSearch = {
+                onRequestEdit(null)
+                callbacks.onUpdateSearch(queryDraft, state.searchTypeFilter)
+            },
             onSelectType = { type ->
                 callbacks.onSetSearchTypeFilter(type)
                 if (queryDraft.isNotBlank()) callbacks.onUpdateSearch(queryDraft, type)

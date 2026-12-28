@@ -402,7 +402,7 @@ class UiNavUpdateTest {
     }
 
     @Test
-    fun mediaFilterResetsWhenLeavingMediaOrSwitchingSubTab() {
+    fun mediaAndDiscoverSearchClearWhenLeavingTabOrSwitchingSubTab() {
         val mediaDiscover = ConsoleNavState(activeTab = ConsoleTab.MEDIA, mediaSubTab = MediaSubTab.DISCOVER)
         val mediaMovies = ConsoleSubTabReducer.selectMediaSubTab(mediaDiscover, MediaSubTab.MOVIES)
         val home = ConsoleNavReducer.selectTab(mediaMovies, ConsoleTab.HOME)
@@ -410,6 +410,38 @@ class UiNavUpdateTest {
         assertTrue(shouldResetMediaFilterOnNav(mediaDiscover, mediaMovies))
         assertTrue(shouldResetMediaFilterOnNav(mediaMovies, home))
         assertFalse(shouldResetMediaFilterOnNav(mediaMovies, mediaMovies))
+
+        val mediaFilter =
+            dev.odindeck.launcher.ui.jellyfin.MediaFilterState(
+                query = "matrix",
+                watchFilter = dev.odindeck.launcher.ui.jellyfin.MediaWatchFilter.UNWATCHED,
+                sortMode = dev.odindeck.launcher.ui.jellyfin.MediaSortMode.YEAR_DESC,
+            )
+        val clearedMedia = clearMediaSearchQuery(mediaFilter)
+        assertEquals("", clearedMedia.query)
+        assertEquals(dev.odindeck.launcher.ui.jellyfin.MediaWatchFilter.UNWATCHED, clearedMedia.watchFilter)
+        assertEquals(dev.odindeck.launcher.ui.jellyfin.MediaSortMode.YEAR_DESC, clearedMedia.sortMode)
+
+        val discoverMovies =
+            ConsoleNavState(
+                activeTab = ConsoleTab.DISCOVER,
+                discoverSubTab = DiscoverSubTab.MOVIES_TV,
+            )
+        val discoverRoms = ConsoleSubTabReducer.selectDiscoverSubTab(discoverMovies, DiscoverSubTab.ROMS)
+        val discoverRequests = ConsoleSubTabReducer.selectDiscoverSubTab(discoverRoms, DiscoverSubTab.REQUESTS)
+
+        assertTrue(shouldClearSeerrSearchOnNav(discoverMovies, discoverRoms))
+        assertTrue(shouldClearSeerrSearchOnNav(discoverMovies, home))
+        assertFalse(shouldClearSeerrSearchOnNav(discoverMovies, discoverMovies))
+        assertTrue(shouldClearSeerrSearchOnNav(discoverRoms, discoverRequests))
+        assertFalse(shouldClearSeerrSearchOnNav(discoverRequests, discoverMovies))
+
+        assertTrue(shouldClearRedumpSearchOnNav(discoverRoms, discoverMovies))
+        assertTrue(shouldClearRedumpSearchOnNav(discoverRoms, discoverRequests))
+        assertTrue(shouldClearRedumpSearchOnNav(discoverRoms, home))
+        assertFalse(shouldClearRedumpSearchOnNav(discoverRoms, discoverRoms))
+        assertTrue(shouldClearRedumpSearchOnNav(discoverMovies, discoverRequests))
+        assertFalse(shouldClearRedumpSearchOnNav(discoverRequests, discoverRoms))
     }
 
     @Test

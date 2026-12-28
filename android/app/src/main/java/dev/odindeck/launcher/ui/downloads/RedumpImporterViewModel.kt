@@ -312,6 +312,17 @@ class RedumpImporterViewModel(
         refreshBrowse(page = 1)
     }
 
+    fun clearBrowseQuery() {
+        val cur = _uiState.value
+        if (cur.browseQuery.isBlank()) return
+        updateBrowseFilters(
+            query = "",
+            system = cur.browseSystem,
+            status = cur.browseStatus,
+            letter = cur.browseLetter,
+        )
+    }
+
     fun setBrowsePage(page: Int) {
         val clamped = page.coerceIn(1, _uiState.value.browseTotalPages.coerceAtLeast(1))
         _uiState.update { it.copy(browsePage = clamped) }

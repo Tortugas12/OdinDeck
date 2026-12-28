@@ -93,11 +93,20 @@ internal fun rememberHostCallbacks(
                     setters.onInlineFilterVisibleChanged(false)
                     setters.onInlineFilterFocusedChanged(false)
                 }
+                val subTabChanged =
+                    updated.mediaSubTab != cur.navState.mediaSubTab ||
+                        updated.discoverSubTab != cur.navState.discoverSubTab ||
+                        updated.downloadsSubTab != cur.navState.downloadsSubTab ||
+                        updated.xrHomeCategory != cur.navState.xrHomeCategory
                 val shouldClearFilterEdit =
                     updated.screenKey != cur.navState.screenKey ||
+                        subTabChanged ||
                         (cur.navState.showFilterBar && !updated.showFilterBar) ||
                         (cur.navState.inlineFilterExpanded && !updated.inlineFilterExpanded)
-                if (shouldClearFilterEdit) setters.onFilterEditingChanged(null)
+                if (shouldClearFilterEdit) {
+                    cur.consoleOskController?.close()
+                    setters.onFilterEditingChanged(null)
+                }
                 setters.onTransformSettingsFocus { currentFocus ->
                     HostNavCoordinator.syncSettingsFocus(cur.navState, updated, currentFocus)
                 }
@@ -160,6 +169,10 @@ private fun performHostBack(
     feedback: ConsoleFeedbackManager,
     rootView: android.view.View,
 ) {
+    if (cur.consoleOskController?.dismissActive() == true) {
+        feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
+        return
+    }
     if (cur.inTreeDialogController?.dismissTop() == true) {
         feedback.onBack(rootView, cur.prefs.hapticsEnabled, cur.prefs.sfxEnabled)
         return
@@ -211,6 +224,7 @@ private fun rememberGamepadActionDispatcher(
     return remember(deps, applyNav, onBack, recenterXrAnchor, feedback, rootView) {
         { action ->
             val cur = latest.value
+            if (cur.consoleOskController?.isOpen == true) return@remember
             val focus =
                 HostFocusState(
                     focusedGame = deps.launcherViewModel.focusedGame.value,
@@ -218,26 +232,7 @@ private fun rememberGamepadActionDispatcher(
                     focusedApp = cur.focusedApp,
                     focusedMedia = deps.jellyfinViewModel?.focusedMediaItem?.value,
                 )
-            val tabs =
-                PluginRegistry.visibleTabs(
-                    enabledPluginIds = cur.prefs.enabledPluginIds,
-                    hasLocalMedia =
-                        deps.jellyfinDownloadsViewModel
-                            ?.uiState
-                            ?.value
-                            ?.localVideos
-                            ?.isNotEmpty() == true,
-                    hasSeerrConfigured =
-                        deps.seerrViewModel
-                            ?.uiState
-                            ?.value
-                            ?.isConfigured == true,
-                    hasRedumpConfigured =
-                        deps.redumpImporterViewModel
-                            ?.uiState
-                            ?.value
-                            ?.isConfigured == true,
-                )
+            val tabs = resolveDispatcherVisibleTabs(cur, deps)
             val sections = PluginRegistry.visibleSettingsSections(cur.prefs.enabledPluginIds)
             val xr = deps.launcherViewModel.companionRuntime.sessionBus.state.value.xrState
             val isXrAnchorActive = xr?.isConnected == true && xr.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR
@@ -295,6 +290,30 @@ private fun rememberGamepadActionDispatcher(
     }
 }
 
+private fun resolveDispatcherVisibleTabs(
+    cur: HostCallbackInputs,
+    deps: HostDeps,
+): List<ConsoleTab> =
+    PluginRegistry.visibleTabs(
+        enabledPluginIds = cur.prefs.enabledPluginIds,
+        hasLocalMedia =
+            deps.jellyfinDownloadsViewModel
+                ?.uiState
+                ?.value
+                ?.localVideos
+                ?.isNotEmpty() == true,
+        hasSeerrConfigured =
+            deps.seerrViewModel
+                ?.uiState
+                ?.value
+                ?.isConfigured == true,
+        hasRedumpConfigured =
+            deps.redumpImporterViewModel
+                ?.uiState
+                ?.value
+                ?.isConfigured == true,
+    )
+
 @Composable
 internal fun collectShellUiState(
     navState: ConsoleNavState,
@@ -306,6 +325,7 @@ internal fun collectShellUiState(
     spatial3dActive: Boolean = false,
     isInlineFilterVisible: Boolean = false,
     isInlineFilterFocused: Boolean = false,
+    isOskOpen: Boolean = false,
 ): ShellUiState {
     val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
     val activeDownloadCount by deps.launcherViewModel.activeDownloadCount.collectAsStateWithLifecycle()
@@ -387,6 +407,7 @@ internal fun collectShellUiState(
         subTabContext = subTabContext,
         isInlineFilterVisible = if (spatial3dActive) false else isInlineFilterVisible,
         isInlineFilterFocused = if (spatial3dActive) false else isInlineFilterFocused,
+        isOskOpen = isOskOpen,
     )
 }
 
@@ -526,6 +547,7 @@ internal fun OdinDeckSideEffects(
                 .distinctUntilChanged()
                 .map { Unit }
         merge(streams.focusRecoveryEvents, tabChanges).collect {
+            if (latestShellState.isOskOpen) return@collect
             val inGameExternal = sessionBus.state.value.isInGameOnExternalDisplay
             val hasModal = latestShellState.modalState.hasAnyOpen
             val hasFilterBar = latestShellState.navState.showFilterBar

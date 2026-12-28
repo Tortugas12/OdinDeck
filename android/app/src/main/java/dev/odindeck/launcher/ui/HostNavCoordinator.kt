@@ -95,6 +95,7 @@ internal data class ShellUiState(
     val subTabContext: SubTabCycleContext = SubTabCycleContext(),
     val isInlineFilterVisible: Boolean = false,
     val isInlineFilterFocused: Boolean = false,
+    val isOskOpen: Boolean = false,
 )
 
 internal object HostNavCoordinator {

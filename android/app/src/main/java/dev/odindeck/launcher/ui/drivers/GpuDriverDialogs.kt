@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import dev.odindeck.launcher.data.drivers.GpuDriverRelease
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
+import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
@@ -174,6 +174,7 @@ fun GpuDriverFeedsDialog(
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     var customRepo by remember { mutableStateOf("") }
+    var editingFieldKey by remember { mutableStateOf<String?>(null) }
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
@@ -214,10 +215,13 @@ fun GpuDriverFeedsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedTextField(
+                    ConsoleTextField(
+                        fieldKey = "gpu_driver_custom_repo",
                         value = customRepo,
                         onValueChange = { customRepo = it },
-                        label = { Text("owner/repo") },
+                        activeEditingFieldKey = editingFieldKey,
+                        onRequestEdit = { editingFieldKey = it },
+                        label = "owner/repo",
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )

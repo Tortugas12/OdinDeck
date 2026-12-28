@@ -212,6 +212,7 @@ class InTreeDialogBackStack {
 }
 
 val LocalInTreeDialogController = staticCompositionLocalOf<InTreeDialogBackStack?> { null }
+val LocalInsideDialogWindow = staticCompositionLocalOf { false }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -249,15 +250,17 @@ private fun Frosted2dAlertDialog(
                         onExit = { cancelFocusChange() }
                     }.focusGroup(),
         ) {
-            ConsoleDialogContent(
-                title = title,
-                text = text,
-                confirmButton = confirmButton,
-                dismissButton = dismissButton,
-                titleContentColor = titleContentColor,
-                textContentColor = textContentColor,
-                stackButtons = stackButtons,
-            )
+            CompositionLocalProvider(LocalInsideDialogWindow provides true) {
+                ConsoleDialogContent(
+                    title = title,
+                    text = text,
+                    confirmButton = confirmButton,
+                    dismissButton = dismissButton,
+                    titleContentColor = titleContentColor,
+                    textContentColor = textContentColor,
+                    stackButtons = stackButtons,
+                )
+            }
         }
     }
 }

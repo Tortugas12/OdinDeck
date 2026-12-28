@@ -235,12 +235,15 @@ class SeerrViewModel(
         runSearch(trimmed, clamped, debounceMs = 0L)
     }
 
-    fun clearSearch() {
+    fun clearSearch(preserveTypeFilter: Boolean = false) {
+        val cur = _uiState.value
+        val alreadyEmpty = cur.searchQuery.isBlank() && cur.searchResults.isEmpty() && !cur.isSearchLoading
+        if (preserveTypeFilter && alreadyEmpty && cur.searchError == null) return
         searchJob?.cancel()
         _uiState.update {
             it.copy(
                 searchQuery = "",
-                searchTypeFilter = SeerrSearchTypeFilter.ALL,
+                searchTypeFilter = if (preserveTypeFilter) it.searchTypeFilter else SeerrSearchTypeFilter.ALL,
                 searchResults = emptyList(),
                 searchPage = 1,
                 searchTotalPages = 1,

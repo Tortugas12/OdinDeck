@@ -29,11 +29,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -320,10 +323,16 @@ fun ConsoleStepperRow(
     }
 }
 
+private enum class TextFieldEditMode {
+    NONE,
+    GAMEPAD_OSK,
+    SYSTEM_IME,
+}
+
 /**
  * Focus-first console text field that never pops up the IME or traps D-pad focus while browsing.
- * Uses a two-phase focus handoff so the currently focused node is never unmounted mid-frame when
- * entering or exiting IME edit mode.
+ * Opens the centered bottom-sheet Gamepad OSK in controller/SBS mode and uses a two-phase focus
+ * handoff for system IME mode, restoring focus to this field cleanly when editing finishes.
  */
 @Composable
 fun ConsoleTextField(
@@ -347,80 +356,162 @@ fun ConsoleTextField(
     val textFieldRequester = remember { FocusRequester() }
     val containerInteraction = remember { MutableInteractionSource() }
     val containerFocused by containerInteraction.collectIsFocusedAsState()
-    val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
     val sbsStereoActive = dev.odindeck.launcher.ui.companion.LocalSbsStereoActive.current
-    var preferGamepadOsk by remember(fieldKey) { mutableStateOf(false) }
-    var wasEditing by remember { mutableStateOf(false) }
-    var overlayMounted by remember { mutableStateOf(!isEditing) }
-    var textFieldCanFocus by remember { mutableStateOf(isEditing) }
-    var pendingExitFocusDirection by remember { mutableStateOf<FocusDirection?>(null) }
+    val oskController = LocalConsoleOskController.current
+    val insideDialogWindow = LocalInsideDialogWindow.current
+    var editMode by remember(fieldKey) { mutableStateOf(TextFieldEditMode.NONE) }
+    var wasSystemImeEditing by remember(fieldKey) { mutableStateOf(false) }
+    var overlayMounted by remember(fieldKey) { mutableStateOf(true) }
+    var textFieldCanFocus by remember(fieldKey) { mutableStateOf(false) }
+    var pendingExitFocusDirection by remember(fieldKey) { mutableStateOf<FocusDirection?>(null) }
 
     LaunchedEffect(isEditing) {
-        if (isEditing) {
-            val isTouch = inputModeManager.inputMode == androidx.compose.ui.input.InputMode.Touch
-            preferGamepadOsk = shouldAutoOpenGamepadOsk(sbsStereoActive = sbsStereoActive, isTouchMode = isTouch)
-        } else {
-            preferGamepadOsk = false
-        }
+        editMode =
+            if (!isEditing) {
+                TextFieldEditMode.NONE
+            } else if (editMode != TextFieldEditMode.NONE) {
+                editMode
+            } else {
+                val isTouch = inputModeManager.inputMode == androidx.compose.ui.input.InputMode.Touch
+                if (shouldAutoOpenGamepadOsk(sbsStereoActive, isTouch)) {
+                    TextFieldEditMode.GAMEPAD_OSK
+                } else {
+                    TextFieldEditMode.SYSTEM_IME
+                }
+            }
     }
 
-    val useSystemIme = isEditing && !preferGamepadOsk
+    val useSystemIme = isEditing && editMode == TextFieldEditMode.SYSTEM_IME
+    val useGamepadOsk = isEditing && editMode == TextFieldEditMode.GAMEPAD_OSK
+
     ConsoleTextFieldFocusEffect(
         isEditing = useSystemIme,
-        wasEditing = wasEditing,
+        wasEditing = wasSystemImeEditing,
         pendingExitFocusDirection = pendingExitFocusDirection,
         textFieldRequester = textFieldRequester,
         containerRequester = containerRequester,
         onStateChange = { newWasEditing, newOverlayMounted, newTextFieldCanFocus, newPendingDir ->
-            wasEditing = newWasEditing
+            wasSystemImeEditing = newWasEditing
             overlayMounted = newOverlayMounted
             textFieldCanFocus = newTextFieldCanFocus
             pendingExitFocusDirection = newPendingDir
         },
     )
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ConsoleTextFieldInputBox(
+    ConsoleTextFieldOskHostEffect(
+        fieldKey = fieldKey,
+        value = value,
+        label = label ?: placeholder,
+        useGamepadOsk = useGamepadOsk,
+        isExitingToNone = editMode == TextFieldEditMode.NONE,
+        insideDialogWindow = insideDialogWindow,
+        sbsStereoActive = sbsStereoActive,
+        oskController = oskController,
+        containerRequester = containerRequester,
+        onValueChange = onValueChange,
+        onImeAction = onImeAction,
+        onRequestEdit = onRequestEdit,
+        onEditModeChange = { editMode = it },
+    )
+
+    ConsoleTextFieldInputBox(
+        fieldKey = fieldKey,
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        singleLine = singleLine,
+        imeAction = imeAction,
+        onImeAction = onImeAction,
+        isEditing = isEditing,
+        useSystemIme = useSystemIme,
+        overlayMounted = overlayMounted,
+        textFieldCanFocus = textFieldCanFocus,
+        containerFocused = containerFocused,
+        containerInteraction = containerInteraction,
+        containerRequester = containerRequester,
+        textFieldRequester = textFieldRequester,
+        onRequestEdit = onRequestEdit,
+        onPendingExitDirection = { pendingExitFocusDirection = it },
+        modifier = modifier,
+    )
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun ConsoleTextFieldOskHostEffect(
+    fieldKey: String,
+    value: String,
+    label: String?,
+    useGamepadOsk: Boolean,
+    isExitingToNone: Boolean,
+    insideDialogWindow: Boolean,
+    sbsStereoActive: Boolean,
+    oskController: ConsoleOskController?,
+    containerRequester: FocusRequester,
+    onValueChange: (String) -> Unit,
+    onImeAction: (() -> Unit)?,
+    onRequestEdit: (String?) -> Unit,
+    onEditModeChange: (TextFieldEditMode) -> Unit,
+) {
+    val inputModeManager = LocalInputModeManager.current
+    var wasOskEditing by remember(fieldKey) { mutableStateOf(false) }
+    val latestValue by rememberUpdatedState(value)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnImeAction by rememberUpdatedState(onImeAction)
+    val latestOnRequestEdit by rememberUpdatedState(onRequestEdit)
+    val buildRequest: () -> ConsoleOskRequest = {
+        ConsoleOskRequest(
             fieldKey = fieldKey,
-            value = value,
-            onValueChange = onValueChange,
+            initialValue = latestValue,
             label = label,
-            placeholder = placeholder,
-            leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
-            singleLine = singleLine,
-            imeAction = imeAction,
-            onImeAction = onImeAction,
-            isEditing = isEditing,
-            useSystemIme = useSystemIme,
-            preferGamepadOsk = preferGamepadOsk,
-            overlayMounted = overlayMounted,
-            textFieldCanFocus = textFieldCanFocus,
-            containerFocused = containerFocused,
-            containerInteraction = containerInteraction,
-            containerRequester = containerRequester,
-            textFieldRequester = textFieldRequester,
-            onRequestEdit = onRequestEdit,
-            onPendingExitDirection = { pendingExitFocusDirection = it },
+            allowSystemImeSwitch = !sbsStereoActive,
+            onValueChange = { latestOnValueChange(it) },
+            onSubmit = {
+                onEditModeChange(TextFieldEditMode.NONE)
+                oskController?.close(fieldKey)
+                latestOnRequestEdit(null)
+                latestOnImeAction?.invoke()
+            },
+            onSwitchToSystemIme = {
+                oskController?.close(fieldKey)
+                onEditModeChange(TextFieldEditMode.SYSTEM_IME)
+            },
+            onCancel = {
+                onEditModeChange(TextFieldEditMode.NONE)
+                oskController?.close(fieldKey)
+                latestOnRequestEdit(null)
+            },
         )
-        if (isEditing && preferGamepadOsk) {
-            ConsoleVirtualKeyboardDialog(
-                initialValue = value,
-                label = label,
-                allowSystemImeSwitch = !sbsStereoActive,
-                onValueChange = onValueChange,
-                onSubmit = {
-                    preferGamepadOsk = false
-                    onImeAction?.invoke() ?: onRequestEdit(null)
-                },
-                onSwitchToSystemIme = { preferGamepadOsk = false },
-                onDismiss = {
-                    preferGamepadOsk = false
-                    onRequestEdit(null)
-                },
-            )
+    }
+
+    LaunchedEffect(useGamepadOsk) {
+        if (useGamepadOsk) {
+            wasOskEditing = true
+        } else if (wasOskEditing) {
+            wasOskEditing = false
+            if (isExitingToNone) {
+                withFrameNanos { }
+                acquireFocusWithRetry(containerRequester, inputModeManager)
+            }
         }
+    }
+    LaunchedEffect(useGamepadOsk, insideDialogWindow, oskController) {
+        if (useGamepadOsk && !insideDialogWindow && oskController != null) {
+            oskController.open(buildRequest())
+        } else {
+            oskController?.close(fieldKey)
+        }
+    }
+    DisposableEffect(fieldKey, oskController) {
+        onDispose { oskController?.close(fieldKey) }
+    }
+    if (useGamepadOsk && (insideDialogWindow || oskController == null)) {
+        val dialogRequest = remember(fieldKey) { buildRequest() }
+        ConsoleOskDialogHost(request = dialogRequest)
     }
 }
 
@@ -439,7 +530,6 @@ private fun ConsoleTextFieldInputBox(
     onImeAction: (() -> Unit)?,
     isEditing: Boolean,
     useSystemIme: Boolean,
-    preferGamepadOsk: Boolean,
     overlayMounted: Boolean,
     textFieldCanFocus: Boolean,
     containerFocused: Boolean,
@@ -448,11 +538,12 @@ private fun ConsoleTextFieldInputBox(
     textFieldRequester: FocusRequester,
     onRequestEdit: (String?) -> Unit,
     onPendingExitDirection: (FocusDirection) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     Box(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(RowCornerRadius))
                 .consoleFocusRing(
@@ -477,8 +568,14 @@ private fun ConsoleTextFieldInputBox(
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             keyboardActions =
                 KeyboardActions(
-                    onDone = { onImeAction?.invoke() ?: onRequestEdit(null) },
-                    onSearch = { onImeAction?.invoke() ?: onRequestEdit(null) },
+                    onDone = {
+                        onRequestEdit(null)
+                        onImeAction?.invoke()
+                    },
+                    onSearch = {
+                        onRequestEdit(null)
+                        onImeAction?.invoke()
+                    },
                 ),
             modifier =
                 Modifier
@@ -496,7 +593,7 @@ private fun ConsoleTextFieldInputBox(
                         )
                     },
         )
-        if (overlayMounted && !preferGamepadOsk) {
+        if (overlayMounted) {
             ConsoleTextFieldOverlay(
                 fieldKey = fieldKey,
                 value = value,
