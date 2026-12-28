@@ -32,7 +32,7 @@ shizuku = "13.1.5"
 
 junit5 = "5.11.4"
 junitPlatform = "1.11.4"
-mockk = "1.14.12"
+mockk = "1.14.13"
 turbine = "1.2.1"
 androidxTestExtJunit = "1.2.1"
 androidxTestRunner = "1.6.2"
