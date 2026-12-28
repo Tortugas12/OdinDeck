@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -61,10 +62,13 @@ import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+import kotlinx.coroutines.launch
 
 private const val STREAMING_SCREEN_KEY = "tab:STREAMING"
 private const val SERVICE_FOCUS_PREFIX = "svc:"
@@ -191,6 +195,12 @@ private fun StreamingHubGrid(
     modifier: Modifier = Modifier,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
+    val coroutineScope = rememberCoroutineScope()
+    val topRowScrollMod =
+        Modifier.scrollToTopOnFocus(
+            isScrolledPastTop = { shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
+            onScrollToTop = { coroutineScope.launch { gridState.animateScrollToItem(0) } },
+        )
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(gridColumns),
@@ -202,14 +212,14 @@ private fun StreamingHubGrid(
         item(key = "streaming_header", span = { GridItemSpan(maxLineSpan) }) {
             headerContent()
         }
-        items(streamingServices, key = { it.spec.id }) { service ->
+        itemsIndexed(streamingServices, key = { _, svc -> svc.spec.id }) { index, service ->
             val focusKey = "$SERVICE_FOCUS_PREFIX${service.spec.id}"
             StreamingServiceTile(
                 service = service,
                 onClick = { actions.onLaunchStreamingService(service) },
                 onFocused = { focusMemory.recordFocus(STREAMING_SCREEN_KEY, focusKey) },
                 focusRequester = if (initialFocusKey == focusKey) initialFocusRequester else null,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem().let { if (index < gridColumns) it.then(topRowScrollMod) else it },
             )
         }
 

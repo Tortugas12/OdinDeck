@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -49,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,9 +84,12 @@ import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.jellyfin.formatLocalFileSize
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
+import kotlinx.coroutines.launch
 import java.io.File
 
 enum class GamePrimaryAction {
@@ -207,8 +212,19 @@ fun GameDetailScreen(
             }
         }
 
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val topScrollMod =
+        Modifier.scrollToTopOnFocus(
+            isScrolledPastTop = {
+                shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            },
+            onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+        )
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -228,7 +244,9 @@ fun GameDetailScreen(
                 item(key = "detail_clear_logo") { GameDetailClearLogoHeader(game.clearLogoUrl, game.title) }
             }
             item(key = "detail_hero", contentType = "detail_hero") {
-                GameDetailHeroSection(game, is3dSbsCapable, isXrConnected, primaryFocus, { showEditMetadata = true }, actions)
+                Box(modifier = topScrollMod) {
+                    GameDetailHeroSection(game, is3dSbsCapable, isXrConnected, primaryFocus, { showEditMetadata = true }, actions)
+                }
             }
             if (game.screenshotUrls.isNotEmpty() || !game.videoPreviewUrl.isNullOrBlank()) {
                 item(key = "detail_gallery") { GameDetailScreenshotGallery(game.screenshotUrls, game.videoPreviewUrl) }

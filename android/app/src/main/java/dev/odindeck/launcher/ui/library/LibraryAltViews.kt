@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +46,10 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.consoleFocusGradientBrush
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
+import kotlinx.coroutines.launch
 
 internal fun resolveTileAspectRatioFloat(tileAspectRatio: String): Float =
     when (tileAspectRatio) {
@@ -115,6 +119,12 @@ internal fun LibraryListDetailSplitView(
     var selectedGame by remember(games) { mutableStateOf(games.firstOrNull()) }
     val initialFocus = remember(screenKey) { FocusRequester() }
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val firstRowScrollMod =
+        Modifier.scrollToTopOnFocus(
+            isScrolledPastTop = { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
+            onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+        )
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = "$screenKey:list_detail",
@@ -142,6 +152,7 @@ internal fun LibraryListDetailSplitView(
                         onFocusGame(game)
                     },
                     onClick = { onOpenGame(game) },
+                    modifier = if (index == 0) firstRowScrollMod else Modifier,
                 )
             }
         }
@@ -161,10 +172,11 @@ private fun ListDetailGameRow(
     focusRequester: FocusRequester?,
     onFocused: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     val installedColor = LocalOdinSemanticColors.current.statusCompleted
-    val mod = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
+    val mod = if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),

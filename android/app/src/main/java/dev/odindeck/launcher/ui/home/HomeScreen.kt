@@ -84,6 +84,8 @@ import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.jellyfin.MediaPosterCard
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
@@ -228,18 +230,28 @@ private fun HomeScreenList(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "hero_overview_row", contentType = "hero_overview") {
-            HomeHeroOverviewRow(
-                activeSpotlight = activeSpotlight,
-                combinedStats = combinedStats,
-                isSyncing = isSyncing,
-                restoredTargetId = restoredTargetId,
-                initialFocus = initialFocus,
-                actions = actions,
-                onRecordFocus = { id ->
-                    focusMemory.recordFocus(HOME_SCREEN_KEY, id)
-                    coroutineScope.launch { listState.animateScrollToItem(0, 0) }
-                },
-            )
+            Box(
+                modifier =
+                    Modifier.scrollToTopOnFocus(
+                        isScrolledPastTop = {
+                            shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                        },
+                        onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0, 0) } },
+                    ),
+            ) {
+                HomeHeroOverviewRow(
+                    activeSpotlight = activeSpotlight,
+                    combinedStats = combinedStats,
+                    isSyncing = isSyncing,
+                    restoredTargetId = restoredTargetId,
+                    initialFocus = initialFocus,
+                    actions = actions,
+                    onRecordFocus = { id ->
+                        focusMemory.recordFocus(HOME_SCREEN_KEY, id)
+                        coroutineScope.launch { listState.animateScrollToItem(0, 0) }
+                    },
+                )
+            }
         }
         item(key = "favorites_section", contentType = "favorites_section") {
             FavoritesHubSection(

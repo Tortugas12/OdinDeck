@@ -61,6 +61,7 @@ import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.rememberGridScrollToTopModifier
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
@@ -527,6 +528,7 @@ private fun LibraryGamesGrid(
             }
         }
     val initialFocus = remember(screenKey) { FocusRequester() }
+    val topRowScrollMod = rememberGridScrollToTopModifier(gridState)
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = screenKey,
@@ -555,7 +557,7 @@ private fun LibraryGamesGrid(
                 },
                 onLongClick = onOpenQuickActions?.let { cb -> { cb(game) } },
                 focusRequester = if (index == targetIndex) initialFocus else null,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem().let { if (index < gridColumns) it.then(topRowScrollMod) else it },
             )
         }
     }

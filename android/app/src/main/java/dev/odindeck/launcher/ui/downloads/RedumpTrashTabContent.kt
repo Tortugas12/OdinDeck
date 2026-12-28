@@ -2,6 +2,7 @@ package dev.odindeck.launcher.ui.downloads
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +42,9 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -81,7 +87,17 @@ internal fun RedumpTrashTabContent(
                 message = "Soft-deleted ROMs in /library/.trash appear here until restored or permanently purged.",
             )
         } else {
+            val listState = rememberLazyListState()
+            val coroutineScope = rememberCoroutineScope()
+            val topScrollMod =
+                Modifier.scrollToTopOnFocus(
+                    isScrolledPastTop = {
+                        shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                    },
+                    onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+                )
             LazyColumn(
+                state = listState,
                 contentPadding = ConsoleScreenChrome.ListContentPadding,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -90,13 +106,15 @@ internal fun RedumpTrashTabContent(
                     items = state.trashItems,
                     key = { index, item -> "${item.id}:$index" },
                 ) { index, item ->
-                    RedumpTrashItemCard(
-                        item = item,
-                        isBusy = state.busyActionKey != null,
-                        primaryFocus = if (index == 0) contentFirstFocus else null,
-                        upFocus = if (index == 0) headerFirstFocus else null,
-                        onRestore = { onRestoreItem(item.id) },
-                    )
+                    Box(modifier = if (index == 0) topScrollMod else Modifier) {
+                        RedumpTrashItemCard(
+                            item = item,
+                            isBusy = state.busyActionKey != null,
+                            primaryFocus = if (index == 0) contentFirstFocus else null,
+                            upFocus = if (index == 0) headerFirstFocus else null,
+                            onRestore = { onRestoreItem(item.id) },
+                        )
+                    }
                 }
             }
         }

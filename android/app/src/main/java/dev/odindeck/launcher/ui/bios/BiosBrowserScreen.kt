@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -60,9 +61,12 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+import kotlinx.coroutines.launch
 
 private const val BIOS_SCREEN_KEY = "tab:BIOS"
 
@@ -247,6 +251,14 @@ private fun BiosContentList(
             )
         }
         else -> {
+            val coroutineScope = rememberCoroutineScope()
+            val topScrollMod =
+                Modifier.scrollToTopOnFocus(
+                    isScrolledPastTop = {
+                        shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                    },
+                    onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+                )
             LazyColumn(
                 state = listState,
                 contentPadding = ConsoleScreenChrome.ListContentPadding,
@@ -254,15 +266,17 @@ private fun BiosContentList(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 itemsIndexed(filtered, key = { _, item -> item.id }, contentType = { _, _ -> "bios_row" }) { index, item ->
-                    BiosFileRow(
-                        item = item,
-                        isDownloading = item.id in downloadingIds,
-                        hasBiosFolder = hasBiosFolder,
-                        onDownload = { onDownload(item) },
-                        onDeleteLocal = { onDeleteLocal(item) },
-                        onFocused = { focusMemory.recordFocus(BIOS_SCREEN_KEY, item.id.toString()) },
-                        focusRequester = if (index == targetIndex) initialFocus else null,
-                    )
+                    Box(modifier = if (index == 0) topScrollMod else Modifier) {
+                        BiosFileRow(
+                            item = item,
+                            isDownloading = item.id in downloadingIds,
+                            hasBiosFolder = hasBiosFolder,
+                            onDownload = { onDownload(item) },
+                            onDeleteLocal = { onDeleteLocal(item) },
+                            onFocused = { focusMemory.recordFocus(BIOS_SCREEN_KEY, item.id.toString()) },
+                            focusRequester = if (index == targetIndex) initialFocus else null,
+                        )
+                    }
                 }
             }
         }

@@ -79,13 +79,14 @@ import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPosterCardWidth
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 
@@ -462,9 +463,10 @@ private fun SeerrBrowseShelvesContent(
     LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     val scope = rememberCoroutineScope()
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
+        Modifier.scrollToTopFromFirstRow(
             isScrolledPastTop = { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
-            onScrollToTop = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
+            onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
         )
     LazyColumn(
         state = listState,
@@ -576,9 +578,10 @@ private fun SeerrSearchGridContent(
     LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     val scope = rememberCoroutineScope()
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
+        Modifier.scrollToTopFromFirstRow(
             isScrolledPastTop = { shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
-            onScrollToTop = { scope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester) },
+            onScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = { scope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester) },
         )
     LazyVerticalGrid(
         state = gridState,

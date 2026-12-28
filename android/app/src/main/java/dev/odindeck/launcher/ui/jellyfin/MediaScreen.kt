@@ -73,9 +73,10 @@ import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 
 @Composable
@@ -575,9 +576,10 @@ private fun MediaDiscoverContent(
         shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
     }
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
+        Modifier.scrollToTopFromFirstRow(
             isScrolledPastTop = isScrolledPastTop,
-            onScrollToTop = {
+            onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = {
                 coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester)
             },
         )
@@ -690,9 +692,10 @@ private fun MediaPosterGrid(
         shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
     }
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
+        Modifier.scrollToTopFromFirstRow(
             isScrolledPastTop = isScrolledPastTop,
-            onScrollToTop = {
+            onScrollToTop = { coroutineScope.launch { gridState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = {
                 coroutineScope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester)
             },
         )

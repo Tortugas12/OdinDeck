@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,9 +71,12 @@ import dev.odindeck.launcher.ui.components.resolveDrawerStereoHorizontalPaddingD
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private const val SETTINGS_COMPACT_BREAKPOINT_DP = 720
@@ -316,6 +320,14 @@ private fun SettingsDrawerRailCard(
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        val railScope = rememberCoroutineScope()
+        val firstRailScrollMod =
+            Modifier.scrollToTopOnFocus(
+                isScrolledPastTop = {
+                    shouldScrollToHeaderOnUp(railListState.firstVisibleItemIndex, railListState.firstVisibleItemScrollOffset)
+                },
+                onScrollToTop = { railScope.launch { railListState.animateScrollToItem(0) } },
+            )
         LazyColumn(
             state = railListState,
             contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 32.dp),
@@ -343,7 +355,10 @@ private fun SettingsDrawerRailCard(
                             selected = cat == selectedCategory,
                             canReceiveFocus = canReceiveFocus,
                             statusDotActive = dotActive,
-                            modifier = Modifier.focusRequester(railFocusRequesters.getValue(cat)),
+                            modifier =
+                                Modifier
+                                    .focusRequester(railFocusRequesters.getValue(cat))
+                                    .let { if (entry.isFirst) it.then(firstRailScrollMod) else it },
                             onClick = { onSelectCategory(cat) },
                         )
                     }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -31,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,10 +55,13 @@ import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
 import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
+import kotlinx.coroutines.launch
 
 internal fun formatStatsDashboardSubtitle(
     totalGames: Int,
@@ -137,7 +142,17 @@ private fun StatsDashboardContentList(
         remember(snapshot.systemPlaytime) {
             snapshot.systemPlaytime.maxOfOrNull { it.playtimeSeconds }?.coerceAtLeast(1L) ?: 1L
         }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val topScrollMod =
+        Modifier.scrollToTopOnFocus(
+            isScrolledPastTop = {
+                shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            },
+            onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+        )
     LazyColumn(
+        state = listState,
         contentPadding = ConsoleScreenChrome.ListContentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
@@ -145,11 +160,13 @@ private fun StatsDashboardContentList(
         item(key = "stats_summary", contentType = "stats_summary") { StatsSummaryGrid(snapshot) }
         snapshot.nextAchievementTarget?.let { target ->
             item(key = "stats_next_ra", contentType = "stats_next_ra") {
-                NextAchievementChaseCard(
-                    target = target,
-                    focusRequester = primaryFocus,
-                    onOpenGame = { onOpenGame(target.game) },
-                )
+                Box(modifier = topScrollMod) {
+                    NextAchievementChaseCard(
+                        target = target,
+                        focusRequester = primaryFocus,
+                        onOpenGame = { onOpenGame(target.game) },
+                    )
+                }
             }
         }
         item(key = "stats_completion_pills", contentType = "stats_completion_pills") {
@@ -170,17 +187,15 @@ private fun StatsDashboardContentList(
             }
             val firstPlaytimeSlug = snapshot.systemPlaytime.firstOrNull()?.canonicalSlug
             items(snapshot.systemPlaytime, key = { it.canonicalSlug }, contentType = { "stat_row" }) { entry ->
-                SystemPlaytimeBarRow(
-                    entry = entry,
-                    maxSeconds = maxPlaytime,
-                    focusRequester =
-                        if (snapshot.nextAchievementTarget == null && entry.canonicalSlug == firstPlaytimeSlug) {
-                            primaryFocus
-                        } else {
-                            null
-                        },
-                    onClick = { onOpenSystem(entry.canonicalSlug) },
-                )
+                val isFirstFocusable = snapshot.nextAchievementTarget == null && entry.canonicalSlug == firstPlaytimeSlug
+                Box(modifier = if (isFirstFocusable) topScrollMod else Modifier) {
+                    SystemPlaytimeBarRow(
+                        entry = entry,
+                        maxSeconds = maxPlaytime,
+                        focusRequester = if (isFirstFocusable) primaryFocus else null,
+                        onClick = { onOpenSystem(entry.canonicalSlug) },
+                    )
+                }
             }
         }
         if (recentSessions.isNotEmpty()) {

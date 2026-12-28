@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,12 +95,14 @@ import dev.odindeck.launcher.ui.discover.SeerrUiState
 import dev.odindeck.launcher.ui.downloads.RedumpImporterUiState
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.jellyfin.JellyfinConnectionUiState
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.plugin.XrDeviceStateDto
 import dev.odindeck.plugin.XrLiveImuSample
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 internal enum class SettingsCategory(
@@ -798,6 +801,7 @@ private fun SettingsCategoryRail(
     modifier: Modifier = Modifier,
 ) {
     val railListState = rememberLazyListState()
+    val railScope = rememberCoroutineScope()
     val railEntries = remember(categories) { buildGroupedRailItems(categories) }
     val requesters = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
@@ -867,6 +871,14 @@ private fun SettingsCategoryRail(
                             if (isFocused) {
                                 focusedCategory = category
                                 onPreviewFocus(category)
+                                if (entry.isFirst &&
+                                    shouldScrollToHeaderOnUp(
+                                        railListState.firstVisibleItemIndex,
+                                        railListState.firstVisibleItemScrollOffset,
+                                    )
+                                ) {
+                                    railScope.launch { railListState.animateScrollToItem(0) }
+                                }
                             } else if (focusedCategory == category) {
                                 focusedCategory = null
                             }

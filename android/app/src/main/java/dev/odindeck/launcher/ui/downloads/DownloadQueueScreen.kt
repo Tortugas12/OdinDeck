@@ -48,10 +48,11 @@ import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+import kotlinx.coroutines.launch
 
 private const val DOWNLOADS_SCREEN_KEY = "tab:DOWNLOADS"
 
@@ -439,11 +440,21 @@ private fun rememberDownloadUpModifiers(
     val scrollTo: (FocusRequester?) -> Unit = { target ->
         coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, target)
     }
-    val clearMod = Modifier.scrollToTopOnUp(isScrolledPastTop) { scrollTo(headerFirstFocus) }
+    val scrollToTop: () -> Unit = { coroutineScope.launch { listState.animateScrollToItem(0) } }
+    val clearMod =
+        Modifier.scrollToTopFromFirstRow(
+            isScrolledPastTop = isScrolledPastTop,
+            onScrollToTop = scrollToTop,
+            onScrollToHeaderOnUp = { scrollTo(headerFirstFocus) },
+        )
     val firstCardMod =
-        Modifier.scrollToTopOnUp(isScrolledPastTop) {
-            scrollTo(if (hasFinishedTasks) clearCompletedFocus else headerFirstFocus)
-        }
+        Modifier.scrollToTopFromFirstRow(
+            isScrolledPastTop = isScrolledPastTop,
+            onScrollToTop = scrollToTop,
+            onScrollToHeaderOnUp = {
+                scrollTo(if (hasFinishedTasks) clearCompletedFocus else headerFirstFocus)
+            },
+        )
     return clearMod to firstCardMod
 }
 

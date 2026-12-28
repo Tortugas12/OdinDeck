@@ -42,8 +42,9 @@ import dev.odindeck.launcher.ui.discover.SeerrLiveDownloadUi
 import dev.odindeck.launcher.ui.discover.SeerrUiState
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -73,7 +74,11 @@ internal fun RedumpQueueTabContent(
         coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFirstFocus)
     }
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(isScrolledPastTop = isScrolledPastTop, onScrollToTop = scrollToHeader)
+        Modifier.scrollToTopFromFirstRow(
+            isScrolledPastTop = isScrolledPastTop,
+            onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = scrollToHeader,
+        )
 
     val redumpItems = if (isRedumpActive) state.liveItems else emptyList()
     val seerrItems = if (isSeerrActive) seerrState.liveDownloads else emptyList()

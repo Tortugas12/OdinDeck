@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,10 +85,13 @@ import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopOnFocus
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.motion.OdinDeckMotion
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val APPS_DRAWER_KEY = "drawer:APPS"
@@ -310,6 +314,15 @@ private fun AppsGrid(
         RequestInitialFocus(focusRequester = initialFocus, key = "drawer:APPS", enabled = apps.isNotEmpty(), restoreWithStageEpoch = false)
     }
 
+    val coroutineScope = rememberCoroutineScope()
+    val topRowScrollMod =
+        Modifier.scrollToTopOnFocus(
+            isScrolledPastTop = {
+                shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+            },
+            onScrollToTop = { coroutineScope.launch { gridState.animateScrollToItem(0) } },
+        )
+
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(gridColumns),
@@ -328,7 +341,7 @@ private fun AppsGrid(
                     onFocusApp(app)
                 },
                 focusRequester = if (index == targetIndex) initialFocus else null,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem().let { if (index < gridColumns) it.then(topRowScrollMod) else it },
             )
         }
     }

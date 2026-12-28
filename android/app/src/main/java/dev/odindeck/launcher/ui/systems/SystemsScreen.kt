@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,10 @@ import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
+import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.library.resolveLibraryLayoutScrollKey
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 
 private const val SYSTEMS_SCREEN_KEY = "tab:SYSTEMS"
@@ -250,6 +254,19 @@ private fun SystemsGrid(
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val targetIndex = remember(platformIds, stageRestoreEpoch) { focusMemory.resolveTargetIndex(SYSTEMS_SCREEN_KEY, platformIds) }
     val initialItemFocus = remember { FocusRequester() }
+    val coroutineScope = rememberCoroutineScope()
+    val isScrolledPastTop = {
+        shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+    }
+    val scrollToTop: () -> Unit = {
+        coroutineScope.launch { gridState.animateScrollToItem(0) }
+    }
+    val topRowScrollMod =
+        Modifier.scrollToTopFromFirstRow(
+            isScrolledPastTop = isScrolledPastTop,
+            onScrollToTop = scrollToTop,
+            onScrollToHeaderOnUp = scrollToTop,
+        )
     RequestInitialFocus(focusRequester = initialItemFocus, key = SYSTEMS_SCREEN_KEY, enabled = platforms.isNotEmpty())
 
     LazyVerticalGrid(
@@ -273,7 +290,7 @@ private fun SystemsGrid(
                 },
                 onEditIcon = { onEditPlatform(platform) },
                 focusRequester = if (index == targetIndex) initialItemFocus else null,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem().let { if (index < gridColumns) it.then(topRowScrollMod) else it },
             )
         }
     }

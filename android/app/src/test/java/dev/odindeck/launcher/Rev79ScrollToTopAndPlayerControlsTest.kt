@@ -5,6 +5,7 @@ import dev.odindeck.launcher.ui.downloads.PaginationButton
 import dev.odindeck.launcher.ui.downloads.PaginationFocusTarget
 import dev.odindeck.launcher.ui.downloads.resolvePaginationFocusTarget
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
+import dev.odindeck.launcher.ui.input.shouldScrollToTopOnFocus
 import dev.odindeck.launcher.ui.jellyfin.AnalogTriggerHysteresis
 import dev.odindeck.launcher.ui.jellyfin.DirectSeekKeyAction
 import dev.odindeck.launcher.ui.jellyfin.JellyfinPlayerLogic
@@ -104,6 +105,14 @@ class Rev79ScrollToTopAndPlayerControlsTest {
         assertTrue(shouldScrollToHeaderOnUp(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 1))
         assertTrue(shouldScrollToHeaderOnUp(firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 0))
         assertTrue(shouldScrollToHeaderOnUp(firstVisibleItemIndex = 4, firstVisibleItemScrollOffset = 120))
+    }
+
+    @Test
+    fun `shouldScrollToTopOnFocus triggers only when focused and scrolled past item 0 offset 0`() {
+        assertFalse(shouldScrollToTopOnFocus(hasFocus = false, firstVisibleItemIndex = 2, firstVisibleItemScrollOffset = 50))
+        assertFalse(shouldScrollToTopOnFocus(hasFocus = true, firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0))
+        assertTrue(shouldScrollToTopOnFocus(hasFocus = true, firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 1))
+        assertTrue(shouldScrollToTopOnFocus(hasFocus = true, firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 0))
     }
 
     @Test
