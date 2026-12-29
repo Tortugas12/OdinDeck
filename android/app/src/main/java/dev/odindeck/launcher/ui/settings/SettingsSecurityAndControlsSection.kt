@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -19,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -114,103 +112,8 @@ internal fun LazyListScope.oemSecurityAndFleetItems(
     prefs: LauncherPreferences,
     actions: SettingsActions,
 ) {
-    item(key = "sys_kiosk_card") {
-        KioskPinCard(prefs = prefs, actions = actions)
-    }
-    item(key = "sys_button_remap_card") {
-        ControllerRemapCard(prefs = prefs, actions = actions)
-    }
     item(key = "sys_fleet_tools_card") {
         FleetBackupAndDiagnosticsCard(prefs = prefs, actions = actions)
-    }
-}
-
-@Composable
-private fun KioskPinCard(
-    prefs: LauncherPreferences,
-    actions: SettingsActions,
-) {
-    val isLocked = !prefs.kioskPinHash.isNullOrBlank()
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Kiosk / Guest PIN Lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text(
-                text =
-                    if (isLocked) {
-                        "4-digit Kiosk PIN is active. Settings, Delete/Offload, and Apps Drawer are guarded."
-                    } else {
-                        "Protect Settings and destructive actions with a 4-digit gamepad PIN (default demo PIN: 0000)."
-                    },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isLocked) {
-                    ConsoleOutlinedButton(onClick = { actions.onUpdatePrefs { it.copy(kioskPinHash = null) } }) {
-                        Text("Disable Kiosk PIN")
-                    }
-                } else {
-                    ConsoleTonalButton(
-                        onClick = {
-                            val hash = KioskPinPolicy.hashPin("0000")
-                            actions.onUpdatePrefs { it.copy(kioskPinHash = hash) }
-                        },
-                    ) {
-                        Text("Enable 4-Digit Kiosk PIN")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ControllerRemapCard(
-    prefs: LauncherPreferences,
-    actions: SettingsActions,
-) {
-    val mapping = remember(prefs.buttonRemapJson) { ButtonRemapCodec.decode(prefs.buttonRemapJson) }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Controller Button Remapping", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                ConsoleOutlinedButton(onClick = { actions.onUpdatePrefs { it.copy(buttonRemapJson = null) } }) {
-                    Text("Reset")
-                }
-            }
-            RemappableButton.entries.forEach { button ->
-                val currentAction = mapping[button] ?: button.defaultAction
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(button.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    ConsoleTonalButton(
-                        onClick = {
-                            val updated = mapping.toMutableMap().apply { put(button, ButtonRemapCodec.nextAction(currentAction)) }
-                            actions.onUpdatePrefs { it.copy(buttonRemapJson = ButtonRemapCodec.encode(updated)) }
-                        },
-                    ) {
-                        Text(currentAction.label)
-                    }
-                }
-            }
-        }
     }
 }
 

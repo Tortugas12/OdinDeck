@@ -604,7 +604,6 @@ private fun LazyListScope.appearanceLayoutAndIconItems(
             }
         }
     }
-    appearanceTileAspectItems(prefs = prefs, actions = actions)
     item(key = "app_grid_columns") {
         val colStep = (LauncherPreferences.MAX_GRID_COLUMNS - LauncherPreferences.MIN_GRID_COLUMNS).toFloat()
         ConsoleStepperRow(
@@ -633,37 +632,6 @@ private fun LazyListScope.appearanceLayoutAndIconItems(
                 }
             },
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.appearanceTileAspectItems(
-    prefs: LauncherPreferences,
-    actions: SettingsActions,
-) {
-    item(key = "app_tile_aspect_label") {
-        Text(
-            text = "Game Tile Aspect Ratio",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-    item(key = "app_tile_aspect") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                LauncherPreferences.TILE_ASPECT_SQUARE to "1:1 Square",
-                LauncherPreferences.TILE_ASPECT_BOXART to "2:3 Boxart",
-                LauncherPreferences.TILE_ASPECT_WIDE to "16:9 Wide",
-            ).forEach { (ratio, label) ->
-                ConsoleSelectableButton(
-                    selected = prefs.tileAspectRatio == ratio,
-                    onClick = { actions.onUpdatePrefs { it.copy(tileAspectRatio = ratio) } },
-                ) { Text(label) }
-            }
-        }
     }
 }
 
