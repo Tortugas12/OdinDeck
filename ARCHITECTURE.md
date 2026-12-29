@@ -1,6 +1,6 @@
 # OdinDeck Architecture & Invariants
 
-Release baseline: `v2.0.0` (from `main` @ `2bb0a68` — `app` `v2.0.0` / `versionCode 30`, `viture-beast-plugin` `v1.5.0` / `versionCode 5`, `playnite-bridge` `v0.8.0`). Current `main` @ `a6b3f5b` includes PR #26 (Jellyfin offline downloads and player focus parity).
+Release baseline: `v2.1.0` (`app` `v2.1.0` / `versionCode 31`, `viture-beast-plugin` `v1.5.0` / `versionCode 5`, `playnite-bridge` `v1.0.0`).
 
 ## 1. Repository & Module Layout
 

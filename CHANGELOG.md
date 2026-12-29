@@ -6,11 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
+`:app` **`v2.1.0`** / `versionCode 31`. `:viture-beast-plugin` (**`v1.5.0`** / `versionCode 5`) and `playnite-bridge` (**`v1.0.0`**) are unchanged since `v2.0.0`.
+
 ### Changed
 - **License:** Relicensed `OdinDeck` going forward under the **GNU General Public License v3.0 (`GPL-3.0-only`)**; replaced `LICENSE` with the official GPLv3 text and updated `README.md` / `ARCHITECTURE.md`.
 - **Docs & CI hygiene:** Aligned remaining `OdinDeckPlayniteBridge` references to `v1.0.0` across `README.md`, `ARCHITECTURE.md`, and `CHANGELOG.md`; added weekly Dependabot updates (Gradle + GitHub Actions); added `concurrency` cancellation to `build-release-apk.yml`.
 
 ### Added
+- **Console setup & library (PR #50):**
+  - Rebuilt first-run onboarding as a 6-step wizard: controller layout, theme & density, default Home, ROM & BIOS storage, connected services, and a controls tour.
+  - Added a gamepad on-screen keyboard that slides up from the bottom of the screen.
+  - Added **List / Detail** and **Coverflow** library layouts.
+  - Added game metadata editing, richer game details (logo, screenshots, developer, publisher, genres, rating), and achievement badges.
+  - Added a per-game emulator override dialog with RetroArch core suggestions.
+  - Added weekly activity and recent sessions to the stats dashboard, backed by recorded play sessions.
+  - Added offline BIOS checksum verification and background music playback for custom theme packs that include a track, and extended artwork scraping to fetch game metadata.
+  - Added a performance HUD, audio output switcher, and refresh-rate control to **Quick Console**.
+  - Added settings export (secrets excluded), diagnostics export, and a manual **Check for Updates** action that reads GitHub Releases.
+- **Jellyfin player & offline storage (PR #50):** Added skip-segment prompts, an **Up Next** card, playback speed and aspect controls, external subtitle support, full-catalog paging, an offline storage cap, and optional deletion of watched episodes.
+- **Seerr & downloads (PR #50):** Added request-status notifications, 4K requests, and a Wi-Fi-only option for ROM downloads.
+- **Redump Importer (PR #25):** Added the optional `redump-importer` downloads hub.
+- **Jellyfin LAN / Tailscale routing:** Added separate LAN and Tailscale server URLs with automatic failover.
+- **Media & emulator controls (PR #27):** Added full-page media details with a live Companion Screen, unified `A` = Play / `X` = Details, **Delete Local File**, **Start Over**, and a default emulator selector per system.
 - **UI & Navigation Overhaul (`UI/Nav-Update`):**
   - Added unified floating **`DockedSubBar`** beneath `ConsoleHudBar` for sub-tabs (`L2`/`R2`, automatically hiding trigger keycaps when only a single sub-tab is visible) and simplified system catalog breadcrumbs (showing the selected system directly).
   - Added adaptive **`FilterPopupOverlay`** for Library, Media, and Discover: pressing `Y` focuses the inline filter bar when at the top of a screen or opens a focused popup overlay when scrolled (including XR 3D SBS stages).
@@ -28,6 +47,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Jellyfin offline downloads & Device Downloads hub** (`rev_75`–`rev_89`, merged in PR #26): background UIDT `JobService`, HTTP Range pause/resume, per-item speed/ETA telemetry, anchored stats banner, local media detail delete action, and dual-screen `ExternalMainActivity` fallback D-pad/trigger support.
 
 ### Fixed
+- **SD card & large downloads (PR #27):** Paced SD card writes, removed partial files after a cancelled or failed transfer, limited RomM and Jellyfin to one active download each, and kept transfers running through device sleep.
+- **Displays, focus & idle redraws (PR #27):** Fixed Companion Screen rendering and launch handling, 3-display and XR detection, dialog and drawer focus, and a continuous redraw on **All Games** while idle.
 - **UI/Nav Audit Fixes:** Fixed compact portrait `RedumpBrowseTabContent` layout crash, unlocked all JUnit 4 test suites via `junit-vintage-engine`, unified poster card sizing across `Media` (`Discover` / `Movies` / `TV Shows`), cleared library search text on `All Games` ↔ `Systems` / system-catalog navigation while preserving sort and quick filters, prevented empty `Media` filter bars from clipping beneath `DockedSubBar`, fixed `FilterPopupOverlay` scrim opacity and focus clamping, widened the HUD `TabStrip` so `Streaming` renders unclipped, and fixed `scripts/xr-sim.ps1 -Mode off`.
 - **Auto-clearing toast/snackbar banners:** All host toast notifications (Launcher, Settings, Redump Importer, Seerr) now auto-clear cleanly after 4 seconds and dismiss across all banner sources when **Dismiss** is pressed.
 - **Settings drawer bottom padding:** Added generous bottom padding to both the Settings category rail and submenu scroll containers so the last setting item never sits flush against the bottom edge.

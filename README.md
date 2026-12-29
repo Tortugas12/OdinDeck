@@ -4,7 +4,7 @@ A gamepad-first Android home launcher built for **AYN Odin 3 Pro**, **AYN Thor P
 
 OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Seerr** (Jellyseerr / Overseerr) and **Redump Importer** **Media Discovery** controls, **Playnite** PC games, remote-play apps, **Jellyfin** media, and everyday Android apps on one quiet, controller-friendly shelf—no desktop widgets or tiny touch targets required.
 
-> **Release `v2.0.0`:** First major public release — `:app` **`v2.0.0`** (`versionCode 30`), `:viture-beast-plugin` **`v1.5.0`** (`versionCode 5`), and `playnite-bridge` **`v1.0.0`**. Signed Android APKs and the Windows `.pext` package are distributed via GitHub Releases (or built from source); prebuilt APKs are not committed to Git.
+> **Release `v2.1.0`:** `:app` **`v2.1.0`** (`versionCode 31`), `:viture-beast-plugin` **`v1.5.0`** (`versionCode 5`), and `playnite-bridge` **`v1.0.0`**. Signed Android APKs and the Windows `.pext` package are distributed via GitHub Releases (or built from source); prebuilt APKs are not committed to Git.
 
 ## Key Features
 
@@ -56,7 +56,7 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Seerr** 
      # Optional, for VITURE Beast XR hardware integration:
      adb install -r plugins/viture-beast-plugin/build/outputs/apk/debug/viture-beast-plugin-debug.apk
      ```
-   - *(Windows Playnite Bridge only)* Download `OdinDeckPlayniteBridge-v0.8.0.pext` from the GitHub Release (or [`releases/OdinDeckPlayniteBridge-v0.8.0.pext`](releases/OdinDeckPlayniteBridge-v0.8.0.pext) once rebuilt).
+   - *(Windows Playnite Bridge only)* Download `OdinDeckPlayniteBridge-v1.0.0.pext` from the GitHub Release.
 2. **Complete Onboarding:** Follow the on-screen checklist to set OdinDeck as your **Default Home**, select your base ROM folder via Android SAF, and optionally connect **RomM** or **Playnite Bridge**.
 3. **Optional Permissions:**
    - Grant **Notification Access** from the **Media** tab or overlay for live media controls (on sideloaded Android 13+ builds, use the built-in **App Info** helper to allow restricted settings).
