@@ -34,14 +34,52 @@ jobs:
         run: |
           SDKMGR=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -n 1)
           yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
-          ./gradlew :app:assembleDebug --console=plain
+          mkdir -p audit-out
+          set -o pipefail
+          ./gradlew :app:assembleDebug --console=plain 2>&1 | tee audit-out/build.log
       - name: Boot emulator and run smoke
         env:
           API: "35"
-        run: bash audit/driver/boot.sh bash audit/driver/smoke.sh
+        run: |
+          set -o pipefail
+          bash audit/driver/boot.sh bash audit/driver/smoke.sh 2>&1 | tee audit-out/run.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: audit-smoke
           path: audit-out
           retention-days: 14
+
+  # Only this job can write, and only ever pushes the results branch (synthetic data only).
+  publish:
+    needs: [smoke]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: /tmp/results
+      - name: Push results branch
+        env:
+          BRANCH: claude/odindeck-audit-results
+        run: |
+          DEST="runs/${GITHUB_RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin "$BRANCH"; then
+            git checkout -f -B "$BRANCH" FETCH_HEAD
+          else
+            git checkout --orphan "$BRANCH"
+            git rm -rfq --cached .
+            git clean -fdxq
+          fi
+          mkdir -p "$DEST"
+          cp -r /tmp/results/. "$DEST/"
+          find "$DEST" -type f -size +20M -exec gzip -9 {} +
+          find "$DEST" -type f -size +90M -print -delete
+          git add -f "$DEST"
+          git commit -qm "audit results: run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})"
+          git push origin "HEAD:$BRANCH"
