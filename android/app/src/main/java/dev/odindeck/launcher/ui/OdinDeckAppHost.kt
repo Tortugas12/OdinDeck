@@ -54,6 +54,8 @@ import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
+import dev.odindeck.launcher.ui.components.FLOATING_DOCK_CLEARANCE_DP
+import dev.odindeck.launcher.ui.components.FloatingBottomDock
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.HeroBackdrop
 import dev.odindeck.launcher.ui.components.LocalCouchModeActive
@@ -61,16 +63,18 @@ import dev.odindeck.launcher.ui.components.LocalIsXrAnchorActive
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
 import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.components.XrRecenterToastOverlay
+import dev.odindeck.launcher.ui.components.shouldShowFloatingBottomDock
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
+import dev.odindeck.launcher.ui.input.InputModalityTracker
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalInputModality
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.input.blockFocusEntry
-import dev.odindeck.launcher.ui.input.edgeSwipeDrawerGestures
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
@@ -372,6 +376,7 @@ private fun HostCompositionLocals(
     content: @Composable () -> Unit,
 ) {
     val rootView = LocalView.current
+    val lastInputModality by InputModalityTracker.lastModality.collectAsStateWithLifecycle()
     val onFocusTick =
         remember(feedback, rootView, prefs.hapticsEnabled, prefs.sfxEnabled) {
             {
@@ -383,6 +388,7 @@ private fun HostCompositionLocals(
         LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
         LocalCouchModeActive provides couchModeActive,
         LocalFocusMemoryStore provides memoryStore,
+        LocalInputModality provides lastInputModality,
         dev.odindeck.launcher.ui.input.LocalConsoleFocusTick provides onFocusTick,
         LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
         LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
@@ -470,15 +476,7 @@ private fun OdinDeckShell(
         color = if (spatial3dActive) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        val edgeSwipeMod =
-            Modifier.fillMaxSize().edgeSwipeDrawerGestures(
-                enabled = prefs.edgeSwipeGesturesEnabled,
-                activeDrawer = state.modalState.activeDrawer,
-                hasBlockingOverlay = state.modalState.hasBlockingDialog,
-                onOpenDrawer = { setters.onModalChanged(HostNavCoordinator.openDrawer(state.modalState, it)) },
-                onDismissDrawer = { setters.onModalChanged(state.modalState.clearDrawers()) },
-            )
-        Box(modifier = edgeSwipeMod) {
+        Box(modifier = Modifier.fillMaxSize()) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             val (safeZoneHorizDp, safeZoneVertDp) = rememberShellSafeZonePaddingDp(deps)
             val ultraWideMaxDp = rememberUltraWideMaxWidthDp()
@@ -491,8 +489,25 @@ private fun OdinDeckShell(
                     }
                 ).displayCutoutPadding().padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
             val oskOpen = consoleOskController.isOpen
+            val showFloatingDock =
+                shouldShowFloatingBottomDock(
+                    showOnboarding = navState.showOnboarding,
+                    isSettingsOpen = navState.isSettingsOpen,
+                    isMediaPlayerActive = activePlaybackPlan != null,
+                    isOskOpen = oskOpen,
+                    hasBlockingDialog = state.modalState.hasBlockingDialog,
+                    spatial3dActive = spatial3dActive,
+                )
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
-            Column(modifier = Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
+            val dockBottomInset = if (showFloatingDock) FLOATING_DOCK_CLEARANCE_DP.dp else 0.dp
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(frameMod)
+                        .padding(bottom = dockBottomInset)
+                        .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged),
+            ) {
                 if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                     ShellHudBar(navState, state, deps, cb, spatial3dActive)
                     ShellDockedSubBar(navState, state, deps, cb, spatial3dActive)
@@ -525,6 +540,18 @@ private fun OdinDeckShell(
                 controller = consoleOskController,
                 gamepadActions = gamepadActions,
                 modifier = Modifier.fillMaxSize().then(frameMod),
+            )
+            FloatingBottomDock(
+                visible = showFloatingDock,
+                activeDrawer = state.modalState.activeDrawer,
+                onSelectDrawer = { drawer ->
+                    if (state.modalState.activeDrawer == drawer) {
+                        setters.onModalChanged(state.modalState.clearDrawers())
+                    } else {
+                        setters.onModalChanged(HostNavCoordinator.openDrawer(state.modalState, drawer))
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
             val hasDockedSubBar =
@@ -605,47 +632,81 @@ private fun ShellAnimatedStage(
     spatial3dActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedContent(
-        targetState = navState,
-        contentKey = { it.screenKey },
-        transitionSpec = {
-            if (spatial3dActive) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
-                if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
-                    OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
+    val isRootTabMode =
+        !spatial3dActive &&
+            !navState.showOnboarding &&
+            !navState.isSettingsOpen &&
+            navState.currentDestination is TabDestination.Root
+    if (isRootTabMode) {
+        TabCarouselPager(
+            navState = navState,
+            visibleTabs = state.visibleTabs,
+            hasModalOpen = state.modalState.hasAnyOpen,
+            spatial3dActive = spatial3dActive,
+            onSelectTab = { tab ->
+                cb.onTabFeedback()
+                cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+            },
+            modifier = modifier,
+        ) { pageTab ->
+            val pageNavState = if (pageTab == navState.activeTab) navState else ConsoleNavReducer.selectTab(navState, pageTab)
+            RenderStageForNavState(pageNavState, state, deps, cb, setters, spatial3dActive)
+        }
+    } else {
+        AnimatedContent(
+            targetState = navState,
+            contentKey = { it.screenKey },
+            transitionSpec = {
+                if (spatial3dActive) {
+                    EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
-                        OdinDeckMotion.tabExit(targetState.lastTransitionForward)
+                    val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
+                    if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
+                        OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
+                    } else {
+                        OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
+                            OdinDeckMotion.tabExit(targetState.lastTransitionForward)
+                    }
                 }
-            }
-        },
-        label = "console_screen_stage",
-        modifier = modifier,
-    ) { stageNavState ->
-        val inlineFilter =
-            InlineFilterCallbacks(
-                isExpanded = stageNavState.inlineFilterExpanded,
-                focusRequestEpoch = stageNavState.inlineFilterFocusEpoch,
-                onExpandedChange = { exp -> cb.onUpdateNav(stageNavState.copy(inlineFilterExpanded = exp)) },
-                onVisibleChanged = setters.onInlineFilterVisibleChanged,
-                onFocusedChanged = setters.onInlineFilterFocusedChanged,
-            )
-        ConsoleScreenStage(
-            state.copy(navState = stageNavState),
-            deps,
-            cb.onUpdateNav,
-            setters.onModalChanged,
-            setters.onSettingsFocusChanged,
-            setters.onFilterEditingChanged,
-            setters.onFocusPlatform,
-            cb.onBack,
-            cb.onExitSettings,
-            spatial3dActive,
-            inlineFilter,
-        )
+            },
+            label = "console_screen_stage",
+            modifier = modifier,
+        ) { stageNavState ->
+            RenderStageForNavState(stageNavState, state, deps, cb, setters, spatial3dActive)
+        }
     }
+}
+
+@Composable
+private fun RenderStageForNavState(
+    stageNavState: ConsoleNavState,
+    state: ShellUiState,
+    deps: HostDeps,
+    cb: HostSideEffectCallbacks,
+    setters: HostStateSetters,
+    spatial3dActive: Boolean,
+) {
+    val inlineFilter =
+        InlineFilterCallbacks(
+            isExpanded = stageNavState.inlineFilterExpanded,
+            focusRequestEpoch = stageNavState.inlineFilterFocusEpoch,
+            onExpandedChange = { exp -> cb.onUpdateNav(stageNavState.copy(inlineFilterExpanded = exp)) },
+            onVisibleChanged = setters.onInlineFilterVisibleChanged,
+            onFocusedChanged = setters.onInlineFilterFocusedChanged,
+        )
+    ConsoleScreenStage(
+        state.copy(navState = stageNavState),
+        deps,
+        cb.onUpdateNav,
+        setters.onModalChanged,
+        setters.onSettingsFocusChanged,
+        setters.onFilterEditingChanged,
+        setters.onFocusPlatform,
+        cb.onBack,
+        cb.onExitSettings,
+        spatial3dActive,
+        inlineFilter,
+    )
 }
 
 private fun dismissHostModal(
@@ -837,7 +898,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
     ConsoleHudBar(
         activeTab = navState.activeTab,
         isSyncing = state.isSyncing,
-        activeDownloadCount = state.activeDownloadCount,
+        activeDownloadCount =
+            if (
+                dev.odindeck.launcher.core.config.StreamingOnlyPolicy.shouldShowDownloadQueueBadge(
+                    activeDownloadCount = state.activeDownloadCount,
+                    streamingOnlyActive = state.streamingOnlyActive,
+                    hasJellyfinDownloads = state.hasJellyfinDownloads,
+                )
+            ) {
+                state.activeDownloadCount
+            } else {
+                0
+            },
         visibleTabs = state.visibleTabs,
         scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
         mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,

@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.BuildConfig
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -696,12 +697,50 @@ internal fun LazyListScope.systemSettingsItems(
         )
     }
     item(key = "sys_edge_swipe_gestures") {
-        ConsoleToggleRow(
-            label = "4-Way Edge Swipe Gestures",
-            subtitle = "Swipe from Top (Media), Bottom (Apps), Right (Quick Console), or Left (Settings) to open frosted overlays.",
-            checked = prefs.edgeSwipeGesturesEnabled,
-            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(edgeSwipeGesturesEnabled = v) } },
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Navigation Dock (Edge Swipes Removed)",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text =
+                    "Replaced across handhelds and tablets by the floating glass bottom dock " +
+                        "so Android Back/Home gestures never conflict.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    item(key = "sys_streaming_only_mode") {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val mode by dev.odindeck.launcher.core.config.StreamingOnlyModeStore.mode.collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(ctx) {
+            dev.odindeck.launcher.core.config.StreamingOnlyModeStore.ensureLoaded(ctx)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Streaming-Only Mode",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Auto-hides empty RomM/Emulator tabs and download badges when only streaming is configured.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                dev.odindeck.launcher.core.config.StreamingOnlyMode.entries.forEach { option ->
+                    ConsoleSelectableButton(
+                        selected = mode == option,
+                        onClick = { dev.odindeck.launcher.core.config.StreamingOnlyModeStore.setMode(ctx, option) },
+                    ) { Text(option.label) }
+                }
+            }
+        }
     }
     item(key = "sys_startup_label") {
         Text(

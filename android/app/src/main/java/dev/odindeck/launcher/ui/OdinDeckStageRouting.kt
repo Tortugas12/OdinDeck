@@ -255,6 +255,9 @@ private fun HomeStage(
                         .JellyfinLibraryUiState(),
                 )
             }
+    val pcStreamingState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
+    val lastArtemisHostLabel =
+        pcStreamingState.hostIp.ifBlank { pcStreamingState.tailscaleHost }.takeIf { it.isNotBlank() }
     val showMediaCw =
         dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds &&
             prefs.jellyfinShowContinueWatchingOnHome
@@ -271,6 +274,7 @@ private fun HomeStage(
         collections = collections,
         favoritePlatforms = favoritePlatforms,
         continueWatchingMedia = if (showMediaCw) jellyfinLibState.continueWatching else emptyList(),
+        lastArtemisHostLabel = lastArtemisHostLabel,
         actions =
             HomeActions(
                 onOpenPlatform = { p ->

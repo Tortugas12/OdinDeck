@@ -194,7 +194,7 @@ private fun PlayerTopBar(
                 Spacer(Modifier.size(6.dp))
                 Text("External Player")
             }
-            ConsoleOutlinedButton(onClick = onExit) {
+            ConsoleOutlinedButton(onClick = onExit, modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
                 Text("Exit")
@@ -250,10 +250,17 @@ private fun PlayerBottomBar(
                     Spacer(Modifier.size(4.dp))
                     Text("Start Over", maxLines = 1, softWrap = false)
                 }
-                ConsoleTonalButton(onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_BACKWARD_MS) }) {
+                ConsoleTonalButton(
+                    onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
+                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+                ) {
                     Icon(Icons.Rounded.Replay30, contentDescription = "Seek back 30s")
                 }
-                ConsoleButton(onClick = callbacks.onTogglePlayPause, focusRequester = playPauseFocus) {
+                ConsoleButton(
+                    onClick = callbacks.onTogglePlayPause,
+                    focusRequester = playPauseFocus,
+                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+                ) {
                     Icon(
                         imageVector = if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (displayIsPlaying) "Pause" else "Play",
@@ -261,7 +268,10 @@ private fun PlayerBottomBar(
                     Spacer(Modifier.size(6.dp))
                     Text(if (displayIsPlaying) "Pause" else "Play")
                 }
-                ConsoleTonalButton(onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS) }) {
+                ConsoleTonalButton(
+                    onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
+                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+                ) {
                     Icon(Icons.Rounded.Forward30, contentDescription = "Seek forward 30s")
                 }
                 if (hasNextEpisode) {
@@ -279,7 +289,11 @@ private fun PlayerBottomBar(
                     Spacer(Modifier.size(4.dp))
                     Text(uiState.aspectMode.label, maxLines = 1, softWrap = false)
                 }
-                ConsoleOutlinedButton(onClick = callbacks.onOpenTrackPicker, focusRequester = tracksFocus) {
+                ConsoleOutlinedButton(
+                    onClick = callbacks.onOpenTrackPicker,
+                    focusRequester = tracksFocus,
+                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+                ) {
                     Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
                     Text("Tracks")

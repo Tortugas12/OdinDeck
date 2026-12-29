@@ -120,6 +120,10 @@ internal fun isEdgeSwipePointerBlocked(
     isConsumed: Boolean,
 ): Boolean = !pressed || isConsumed
 
+/**
+ * Legacy edge-swipe drawer modifier kept as a pure helper reference only.
+ * No longer attached in OdinDeckAppHost; replaced on all devices by FloatingBottomDock.
+ */
 internal fun Modifier.edgeSwipeDrawerGestures(
     enabled: Boolean,
     activeDrawer: ActiveDrawer?,

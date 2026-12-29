@@ -60,6 +60,7 @@ import dev.odindeck.launcher.ui.input.DirectionalRepeatGate
 import dev.odindeck.launcher.ui.input.DualButtonChordTracker
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.GamepadTriggerRouter
+import dev.odindeck.launcher.ui.input.InputModalityTracker
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
@@ -571,7 +572,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            InputModalityTracker.onTouchInput()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDirectionalNavigationKey(event.keyCode)) {
+            InputModalityTracker.onGamepadInput()
+        } else if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+        ) {
+            InputModalityTracker.onGamepadInput()
+        }
         val snapshot = companionRuntime.sessionBus.state.value
         val forwarded =
             forwardKeyToExternalDisplay(
@@ -674,6 +689,7 @@ class MainActivity : ComponentActivity() {
                     hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
                 )
             if (analogDeflectionEdgeTracker.onDeflectionSample(deflected)) {
+                InputModalityTracker.onGamepadInput()
                 focusRecoveryEvents.tryEmit(Unit)
             }
         }

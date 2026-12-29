@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -133,6 +134,9 @@ private class PlayerInteractiveState {
     var frozenPlayingState by mutableStateOf<Boolean?>(null)
     var directSeekPillText by mutableStateOf<String?>(null)
     var directSeekPillToken by mutableIntStateOf(0)
+    var activeGestureZone by mutableStateOf<PlayerVerticalSwipeZone?>(null)
+    var activeGestureLevel by mutableStateOf(0.5f)
+    var gesturePillToken by mutableIntStateOf(0)
     var mediaSegments by mutableStateOf<List<JellyfinMediaSegment>>(emptyList())
     var dismissedUpNextItemId by mutableStateOf<String?>(null)
     val backToExitGuard = BackToExitGuard()
@@ -352,6 +356,12 @@ private fun JellyfinPlayerInteractiveLayer(
             state.directSeekPillText = null
         }
     }
+    LaunchedEffect(state.gesturePillToken) {
+        if (state.gesturePillToken > 0) {
+            delay(PLAYER_GESTURE_PILL_TIMEOUT_MS)
+            state.activeGestureZone = null
+        }
+    }
     PlayerTriggerScrubEffect(
         LocalPlayerTriggerEvents.current,
         triggerScrubState,
@@ -392,7 +402,23 @@ private fun JellyfinPlayerInteractiveLayer(
     val flags = state.toUiFlags(uiState, prevEpisode != null, nextEpisode != null, activeItemId, nextEpisode)
     val actions =
         buildOverlayActions(state, controller, uiState, flags, activeItemId, nextEpisode, onDirectSeek, handleBack, switchEpisode)
-    PlayerOverlayContent(controller, item, uiState, flags, rootFocus, hudCallbacks, actions, modifier)
+    PlayerOverlayContent(
+        controller = controller,
+        item = item,
+        uiState = uiState,
+        flags = flags,
+        rootFocus = rootFocus,
+        hudCallbacks = hudCallbacks,
+        actions = actions,
+        activeGestureZone = state.activeGestureZone,
+        activeGestureLevel = state.activeGestureLevel,
+        onGestureChange = { zone, level ->
+            state.activeGestureZone = zone
+            state.activeGestureLevel = level
+            state.gesturePillToken += 1
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -600,8 +626,13 @@ private fun PlayerOverlayContent(
     rootFocus: FocusRequester,
     hudCallbacks: JellyfinPlayerHudCallbacks,
     actions: PlayerOverlayActions,
+    activeGestureZone: PlayerVerticalSwipeZone? = null,
+    activeGestureLevel: Float = 0.5f,
+    onGestureChange: (PlayerVerticalSwipeZone, Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     Box(
         modifier =
             modifier
@@ -612,7 +643,60 @@ private fun PlayerOverlayContent(
                 .focusRequester(rootFocus)
                 .focusProperties { canFocus = !flags.showTrackPicker }
                 .focusable()
-                .pointerInput(Unit) { detectTapGestures { actions.onTapSurface() } }
+                .pointerInput(flags.showTrackPicker) {
+                    if (flags.showTrackPicker) return@pointerInput
+                    val edgeExclusionPx = PLAYER_EDGE_EXCLUSION_DP.dp.toPx()
+                    detectTapGestures(
+                        onTap = { actions.onTapSurface() },
+                        onDoubleTap = { offset ->
+                            when (classifyPlayerDoubleTapZone(offset.x, size.width.toFloat(), edgeExclusionPx)) {
+                                PlayerDoubleTapZone.LEFT_SEEK -> actions.onDirectSeek(-PLAYER_DOUBLE_TAP_SEEK_MS)
+                                PlayerDoubleTapZone.RIGHT_SEEK -> actions.onDirectSeek(PLAYER_DOUBLE_TAP_SEEK_MS)
+                                PlayerDoubleTapZone.CENTER_TOGGLE -> hudCallbacks.onTogglePlayPause()
+                                null -> Unit
+                            }
+                        },
+                    )
+                }
+                .pointerInput(flags.showTrackPicker) {
+                    if (flags.showTrackPicker) return@pointerInput
+                    val edgeExclusionPx = PLAYER_EDGE_EXCLUSION_DP.dp.toPx()
+                    var dragZone: PlayerVerticalSwipeZone? = null
+                    var startLevel = 0.5f
+                    var cumulativeY = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { start ->
+                            dragZone =
+                                classifyPlayerVerticalSwipeZone(
+                                    startX = start.x,
+                                    startY = start.y,
+                                    widthPx = size.width.toFloat(),
+                                    heightPx = size.height.toFloat(),
+                                    edgeExclusionPx = edgeExclusionPx,
+                                )
+                            cumulativeY = 0f
+                            startLevel =
+                                when (dragZone) {
+                                    PlayerVerticalSwipeZone.BRIGHTNESS -> readCurrentBrightnessLevel(activity)
+                                    PlayerVerticalSwipeZone.VOLUME -> readCurrentVolumeLevel(context)
+                                    null -> 0.5f
+                                }
+                        },
+                        onDragEnd = { dragZone = null },
+                        onDragCancel = { dragZone = null },
+                        onVerticalDrag = { change, dragAmount ->
+                            val zone = dragZone ?: return@detectVerticalDragGestures
+                            change.consume()
+                            cumulativeY += dragAmount
+                            val nextLevel = computeAdjustedNormalizedLevel(startLevel, cumulativeY, size.height.toFloat())
+                            when (zone) {
+                                PlayerVerticalSwipeZone.BRIGHTNESS -> applyBrightnessLevel(activity, nextLevel)
+                                PlayerVerticalSwipeZone.VOLUME -> applyVolumeLevel(context, nextLevel)
+                            }
+                            onGestureChange(zone, nextLevel)
+                        },
+                    )
+                }
                 .onPreviewKeyEvent { keyEvent ->
                     handlePlayerKeyEvent(
                         native = keyEvent.nativeKeyEvent,
@@ -666,6 +750,11 @@ private fun PlayerOverlayContent(
         ) {
             JellyfinDirectSeekPill(label = flags.directSeekPillText.orEmpty())
         }
+        PlayerGestureIndicatorPill(
+            zone = activeGestureZone,
+            level = activeGestureLevel,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp),
+        )
         PlayerCinemaOverlays(
             flags = flags,
             actions = actions,
