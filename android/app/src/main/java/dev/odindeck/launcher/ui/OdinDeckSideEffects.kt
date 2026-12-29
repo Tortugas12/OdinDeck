@@ -440,15 +440,16 @@ private fun rememberStreamingOnlyActive(
             .ensureLoaded(context)
     }
     val rommState by deps.settingsViewModel.rommConnectionState.collectAsStateWithLifecycle()
-    val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()
+    val hasRomSources by deps.launcherViewModel.hasRomSources.collectAsStateWithLifecycle()
     val hasRommConfigured = rommState.baseUrl.isNotBlank() || rommState.isConnected
-    val hasLocalRoms = !prefs.baseRomTreeUri.isNullOrBlank() || platforms.any { !it.slug.equals("pc_streaming", ignoreCase = true) }
+    val hasLocalRoms = !prefs.baseRomTreeUri.isNullOrBlank() || hasRomSources == true
     val hasEmulatorsConfigured = dev.odindeck.launcher.core.plugin.PluginId.ROMM in prefs.enabledPluginIds && hasRommConfigured
     return dev.odindeck.launcher.core.config.StreamingOnlyPolicy.isStreamingOnlyActive(
         mode = mode,
         hasRommConfigured = hasRommConfigured,
         hasLocalRoms = hasLocalRoms,
         hasEmulatorsConfigured = hasEmulatorsConfigured,
+        sourcesLoaded = hasRomSources != null,
     )
 }
 

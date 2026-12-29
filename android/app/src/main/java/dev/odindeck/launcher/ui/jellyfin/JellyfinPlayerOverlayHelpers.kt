@@ -8,7 +8,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
@@ -24,27 +27,47 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
 
+@Composable
 internal fun Modifier.playerTapAndSeekGestures(
     showTrackPicker: Boolean,
     onTapSurface: () -> Unit,
     onDirectSeek: (Long) -> Unit,
     onTogglePlayPause: () -> Unit,
-): Modifier =
-    pointerInput(showTrackPicker) {
+): Modifier {
+    // The gesture coroutine outlives recompositions, so it must read the current player's callbacks.
+    val latestOnTapSurface by rememberUpdatedState(onTapSurface)
+    val latestOnDirectSeek by rememberUpdatedState(onDirectSeek)
+    val latestOnTogglePlayPause by rememberUpdatedState(onTogglePlayPause)
+    return pointerInput(showTrackPicker) {
         if (showTrackPicker) return@pointerInput
         val edgeExclusionPx = PLAYER_EDGE_EXCLUSION_DP.dp.toPx()
         detectTapGestures(
-            onTap = { onTapSurface() },
+            onTap = { latestOnTapSurface() },
             onDoubleTap = { offset ->
                 when (classifyPlayerDoubleTapZone(offset.x, size.width.toFloat(), edgeExclusionPx)) {
-                    PlayerDoubleTapZone.LEFT_SEEK -> onDirectSeek(-PLAYER_DOUBLE_TAP_SEEK_MS)
-                    PlayerDoubleTapZone.RIGHT_SEEK -> onDirectSeek(PLAYER_DOUBLE_TAP_SEEK_MS)
-                    PlayerDoubleTapZone.CENTER_TOGGLE -> onTogglePlayPause()
+                    PlayerDoubleTapZone.LEFT_SEEK -> latestOnDirectSeek(-PLAYER_DOUBLE_TAP_SEEK_MS)
+                    PlayerDoubleTapZone.RIGHT_SEEK -> latestOnDirectSeek(PLAYER_DOUBLE_TAP_SEEK_MS)
+                    PlayerDoubleTapZone.CENTER_TOGGLE -> latestOnTogglePlayPause()
                     null -> Unit
                 }
             },
         )
     }
+}
+
+/** Puts back the window brightness that was in effect before the player opened, so a swipe never dims the launcher. */
+@Composable
+internal fun RestoreBrightnessOnExitEffect(activity: Activity?) {
+    DisposableEffect(activity) {
+        val original = activity?.window?.attributes?.screenBrightness
+        onDispose {
+            val window = activity?.window
+            if (window != null && original != null) {
+                window.attributes = window.attributes.apply { screenBrightness = original }
+            }
+        }
+    }
+}
 
 internal fun Modifier.playerVerticalSwipeGestures(
     showTrackPicker: Boolean,

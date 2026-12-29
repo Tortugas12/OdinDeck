@@ -23,6 +23,7 @@ enum class StreamingOnlyMode(
 
 /**
  * Pure policy helper for deciding whether empty RomM/Emulator chrome should auto-hide.
+ * `AUTO` stays off until `sourcesLoaded`, so tabs are not hidden (and the active tab not reset) during cold start.
  * Keeps Jellyfin/Artemis tabs (`HOME`, `MEDIA`, `STREAMING`) always accessible and never returns an empty list.
  */
 object StreamingOnlyPolicy {
@@ -33,11 +34,12 @@ object StreamingOnlyPolicy {
         hasRommConfigured: Boolean,
         hasLocalRoms: Boolean,
         hasEmulatorsConfigured: Boolean,
+        sourcesLoaded: Boolean = true,
     ): Boolean =
         when (mode) {
             StreamingOnlyMode.FORCE_STREAMING_ONLY -> true
             StreamingOnlyMode.FORCE_SHOW_ALL -> false
-            StreamingOnlyMode.AUTO -> !hasRommConfigured && !hasLocalRoms && !hasEmulatorsConfigured
+            StreamingOnlyMode.AUTO -> sourcesLoaded && !hasRommConfigured && !hasLocalRoms && !hasEmulatorsConfigured
         }
 
     fun filterTabs(

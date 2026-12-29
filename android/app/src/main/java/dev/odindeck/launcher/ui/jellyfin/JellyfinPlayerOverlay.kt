@@ -577,6 +577,7 @@ private fun PlayerOverlayContent(
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    RestoreBrightnessOnExitEffect(activity)
     Box(
         modifier =
             modifier

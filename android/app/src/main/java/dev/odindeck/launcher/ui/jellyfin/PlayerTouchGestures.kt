@@ -3,6 +3,7 @@ package dev.odindeck.launcher.ui.jellyfin
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -111,7 +112,10 @@ internal fun formatGesturePercentLabel(
 
 internal fun readCurrentBrightnessLevel(activity: Activity?): Float {
     val attr = activity?.window?.attributes?.screenBrightness ?: -1f
-    return if (attr in 0f..1f) attr else 0.5f
+    if (attr in 0f..1f) return attr
+    val resolver = activity?.contentResolver ?: return 0.5f
+    val systemLevel = runCatching { Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrNull()
+    return systemLevel?.let { (it / 255f).coerceIn(0.01f, 1f) } ?: 0.5f
 }
 
 internal fun applyBrightnessLevel(
