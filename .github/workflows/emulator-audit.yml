@@ -14,45 +14,87 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  smoke:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - name: Reuse APKs when app and stub sources are unchanged
+        id: apks
+        uses: actions/cache@v5
+        with:
+          path: apks
+          key: audit-apks-${{ hashFiles('android/**', 'plugins/**', 'gradle/**', '*.gradle.kts', 'gradle.properties', 'audit/stubs/**') }}
       - uses: actions/setup-java@v6
+        if: steps.apks.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: Enable KVM
+      - name: Build APKs
+        if: steps.apks.outputs.cache-hit != 'true'
+        run: |
+          set -eo pipefail
+          SDKMGR=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          (yes || true) | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --console=plain
+          mkdir -p apks/stubs
+          cp android/app/build/outputs/apk/debug/app-debug.apk apks/
+          cp android/app/build/outputs/apk/androidTest/debug/*.apk apks/app-androidTest.apk
+          python3 audit/stubs/build.py /tmp/stubs && cp /tmp/stubs/*.apk apks/stubs/
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # Throwaway key: this APK is only ever installed on the audit emulator.
+          "$BT/apksigner" sign --ks /tmp/stubs/stub.jks --ks-pass pass:android \
+            --out apks/app-release.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          ls -l apks
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apks
+          path: apks
+          retention-days: 3
+
+  emulate:
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: core}
+    env:
+      PROFILE: ${{ matrix.profile }}
+      API: ${{ matrix.api }}
+      WIDTH: ${{ matrix.w }}
+      HEIGHT: ${{ matrix.h }}
+      DPI: ${{ matrix.dpi }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: apks
+          path: apks
+      - name: Enable KVM and ffmpeg
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
-      - name: Build debug APK
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -qqy ffmpeg)
+      - name: Run suite
         run: |
-          SDKMGR=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -n 1)
-          yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          set -o pipefail
           mkdir -p audit-out
-          set -o pipefail
-          ./gradlew :app:assembleDebug --console=plain 2>&1 | tee audit-out/build.log
-      - name: Boot emulator and run smoke
-        env:
-          API: "35"
-        run: |
-          set -o pipefail
-          bash audit/driver/boot.sh bash audit/driver/smoke.sh 2>&1 | tee audit-out/run.log
+          bash audit/driver/boot.sh bash audit/driver/run.sh ${{ matrix.suite }} ${{ matrix.size }} 2>&1 | tee audit-out/run.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: audit-smoke
+          name: ${{ matrix.profile }}-${{ matrix.suite }}
           path: audit-out
           retention-days: 14
 
   # Only this job can write, and only ever pushes the results branch (synthetic data only).
   publish:
-    needs: [smoke]
+    needs: [emulate]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
@@ -62,6 +104,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: /tmp/results
+          pattern: '*-*'
       - name: Push results branch
         env:
           BRANCH: claude/odindeck-audit-results
