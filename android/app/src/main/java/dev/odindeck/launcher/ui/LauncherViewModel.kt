@@ -34,6 +34,7 @@ import dev.odindeck.launcher.data.download.RomDownloadEngine
 import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.ra.RetroAchievementsRepository
 import dev.odindeck.launcher.data.romm.LocalRomScanner
+import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.saves.ConflictResolution
 import dev.odindeck.launcher.data.saves.SaveConflict
@@ -83,6 +84,14 @@ internal fun countActiveDownloads(progressMap: Map<String, DownloadProgress>): I
             progress.status == DownloadStatus.DOWNLOADING ||
             progress.status == DownloadStatus.EXTRACTING
     }
+
+internal fun resolveHasRomSources(
+    platforms: List<PlatformItem>,
+    enabledPluginIds: Set<String>,
+    rommBaseUrl: String?,
+): Boolean =
+    !rommBaseUrl.isNullOrBlank() ||
+        platforms.any { !it.slug.equals("pc_streaming", ignoreCase = true) && PluginRegistry.isPlatformVisible(it, enabledPluginIds) }
 
 internal fun LauncherViewModel.observeGamePlatformSlug(gameId: String): Flow<String?> =
     observeGame(gameId).map { it?.platformSlug }.distinctUntilChanged()
@@ -222,6 +231,17 @@ class LauncherViewModel(
                 .filter { PluginRegistry.isPlatformVisible(it, enabledPlugins) }
         }.flowOn(defaultDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** `null` until the platform and RomM server rows have been read, so callers can tell "none" from "not loaded yet". */
+    val hasRomSources: StateFlow<Boolean?> =
+        combine(
+            platformDao.observeAll(),
+            enabledPluginIdsFlow,
+            db.serverConfigDao().observeByKey(RommAuthManager.CONFIG_KEY_ROMM),
+        ) { rawPlatforms, enabledPlugins, rommConfig ->
+            resolveHasRomSources(rawPlatforms.map { it.toDomain() }, enabledPlugins, rommConfig?.baseUrl)
+        }.flowOn(defaultDispatcher)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val hasLoadedInitialLibrary: StateFlow<Boolean> =
         gameDao

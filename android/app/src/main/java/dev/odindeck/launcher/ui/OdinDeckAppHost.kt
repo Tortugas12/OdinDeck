@@ -25,6 +25,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -660,32 +661,36 @@ private fun ShellAnimatedStage(
             !navState.isSettingsOpen &&
             navState.currentDestination is TabDestination.Root
     if (isRootTabMode) {
-        TabCarouselPager(
-            navState = navState,
-            visibleTabs = state.visibleTabs,
-            hasModalOpen = state.modalState.hasAnyOpen,
-            spatial3dActive = spatial3dActive,
-            onSelectTab = { tab, movedForward ->
-                cb.onTabFeedback()
-                cb.onUpdateNav(
-                    ConsoleNavReducer.selectTab(
-                        state = navState,
-                        target = tab,
-                        visibleTabs = state.visibleTabs,
-                        transitionForward = movedForward,
-                    ),
-                )
-            },
-            onCurrentPageTabChanged = onPagerCurrentTabChanged,
-            modifier = modifier,
-        ) { pageTab ->
-            val pageNavState =
-                if (pageTab == navState.activeTab) {
-                    navState
-                } else {
-                    ConsoleNavReducer.selectTab(navState, pageTab, visibleTabs = state.visibleTabs)
-                }
-            RenderStageForNavState(pageNavState, state, deps, cb, setters, spatial3dActive)
+        // Virtual page numbers only map to tabs for one tab count, so a changed tab list needs a fresh pager
+        // opened on the active tab. Reusing the old one would show, or even select, an unrelated tab.
+        key(state.visibleTabs) {
+            TabCarouselPager(
+                navState = navState,
+                visibleTabs = state.visibleTabs,
+                hasModalOpen = state.modalState.hasAnyOpen,
+                spatial3dActive = spatial3dActive,
+                onSelectTab = { tab, movedForward ->
+                    cb.onTabFeedback()
+                    cb.onUpdateNav(
+                        ConsoleNavReducer.selectTab(
+                            state = navState,
+                            target = tab,
+                            visibleTabs = state.visibleTabs,
+                            transitionForward = movedForward,
+                        ),
+                    )
+                },
+                onCurrentPageTabChanged = onPagerCurrentTabChanged,
+                modifier = modifier,
+            ) { pageTab ->
+                val pageNavState =
+                    if (pageTab == navState.activeTab) {
+                        navState
+                    } else {
+                        ConsoleNavReducer.selectTab(navState, pageTab, visibleTabs = state.visibleTabs)
+                    }
+                RenderStageForNavState(pageNavState, state, deps, cb, setters, spatial3dActive)
+            }
         }
     } else {
         AnimatedContent(

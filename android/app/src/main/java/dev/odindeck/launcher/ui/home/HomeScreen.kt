@@ -179,20 +179,22 @@ fun HomeScreen(
                 hasGamingSourcesEnabled,
             )
         }
-    val initialFocus = remember { FocusRequester() }
-    RequestInitialFocus(
-        focusRequester = initialFocus,
-        key = Triple(HOME_SCREEN_KEY, hasSpotlight, hasLoadedInitialLibrary),
-        enabled = restoredTargetId != null,
-    )
-
     val installedRemotePlayServices =
         remember(streamingServices) {
             dev.odindeck.launcher.data.pc.StreamingServicesRegistry
                 .filterInstalledRemotePlayServices(streamingServices)
         }
     val hasGames = recentGames.isNotEmpty() || favoriteGames.isNotEmpty()
-    if (shouldUseMediaStreamingHome(hasGames, continueWatchingMedia.size, installedRemotePlayServices.size)) {
+    val useMediaStreamingHome =
+        shouldUseMediaStreamingHome(hasGames, continueWatchingMedia.size, installedRemotePlayServices.size)
+    val initialFocus = remember { FocusRequester() }
+    RequestInitialFocus(
+        focusRequester = initialFocus,
+        key = Triple(HOME_SCREEN_KEY, hasSpotlight, hasLoadedInitialLibrary),
+        enabled = useMediaStreamingHome || restoredTargetId != null,
+    )
+
+    if (useMediaStreamingHome) {
         val listState = rememberRestoredHomeListState(focusMemory)
         HomeMediaStreamingList(
             listState = listState,
