@@ -17,8 +17,7 @@ enum class StreamingOnlyMode(
     ;
 
     companion object {
-        fun fromId(raw: String?): StreamingOnlyMode =
-            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: AUTO
+        fun fromId(raw: String?): StreamingOnlyMode = entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: AUTO
     }
 }
 

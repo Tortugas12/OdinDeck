@@ -762,9 +762,13 @@ private fun LazyListScope.streamingOnlyAndDockSettingsItems() {
     }
     item(key = "sys_streaming_only_mode") {
         val ctx = androidx.compose.ui.platform.LocalContext.current
-        val mode by dev.odindeck.launcher.core.config.StreamingOnlyModeStore.mode.collectAsStateWithLifecycle()
+        val mode by
+            dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+                .mode
+                .collectAsStateWithLifecycle()
         androidx.compose.runtime.LaunchedEffect(ctx) {
-            dev.odindeck.launcher.core.config.StreamingOnlyModeStore.ensureLoaded(ctx)
+            dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+                .ensureLoaded(ctx)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -784,7 +788,10 @@ private fun LazyListScope.streamingOnlyAndDockSettingsItems() {
                 dev.odindeck.launcher.core.config.StreamingOnlyMode.entries.forEach { option ->
                     ConsoleSelectableButton(
                         selected = mode == option,
-                        onClick = { dev.odindeck.launcher.core.config.StreamingOnlyModeStore.setMode(ctx, option) },
+                        onClick = {
+                            dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+                                .setMode(ctx, option)
+                        },
                     ) { Text(option.label) }
                 }
             }

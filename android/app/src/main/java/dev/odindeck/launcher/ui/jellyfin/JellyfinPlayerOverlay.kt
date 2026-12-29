@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaSegment
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
-import dev.odindeck.launcher.data.jellyfin.JellyfinResult
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch

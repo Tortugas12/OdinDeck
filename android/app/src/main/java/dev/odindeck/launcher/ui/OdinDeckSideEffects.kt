@@ -350,7 +350,9 @@ internal fun collectShellUiState(
     val activeDownloadCount by deps.launcherViewModel.activeDownloadCount.collectAsStateWithLifecycle()
     val hasDownloadTasks by
         remember(deps.launcherViewModel) {
-            deps.launcherViewModel.downloads.map { it.isNotEmpty() }.distinctUntilChanged()
+            deps.launcherViewModel.downloads
+                .map { it.isNotEmpty() }
+                .distinctUntilChanged()
         }.collectAsStateWithLifecycle(initialValue = false)
     val launcherBanner by deps.launcherViewModel.statusBanner.collectAsStateWithLifecycle()
     val settingsBanner by deps.settingsViewModel.statusBanner.collectAsStateWithLifecycle()
@@ -429,9 +431,13 @@ private fun rememberStreamingOnlyActive(
     deps: HostDeps,
 ): Boolean {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val mode by dev.odindeck.launcher.core.config.StreamingOnlyModeStore.mode.collectAsStateWithLifecycle()
+    val mode by
+        dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+            .mode
+            .collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(context) {
-        dev.odindeck.launcher.core.config.StreamingOnlyModeStore.ensureLoaded(context)
+        dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+            .ensureLoaded(context)
     }
     val rommState by deps.settingsViewModel.rommConnectionState.collectAsStateWithLifecycle()
     val platforms by deps.launcherViewModel.platforms.collectAsStateWithLifecycle()

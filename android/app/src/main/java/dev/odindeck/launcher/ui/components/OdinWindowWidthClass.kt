@@ -46,7 +46,13 @@ internal fun resolveAdaptiveGridColumns(
             if (isLandscape) {
                 if (isSystemsScreen) clampedPref.coerceIn(3, 5) else clampedPref.coerceIn(4, 6)
             } else {
-                if (isSystemsScreen) 2 else if (clampedPref >= LauncherPreferences.DEFAULT_GRID_COLUMNS) 3 else 2
+                if (isSystemsScreen) {
+                    2
+                } else if (clampedPref >= LauncherPreferences.DEFAULT_GRID_COLUMNS) {
+                    3
+                } else {
+                    2
+                }
             }
         OdinWindowWidthClass.MEDIUM ->
             if (isSystemsScreen) {
