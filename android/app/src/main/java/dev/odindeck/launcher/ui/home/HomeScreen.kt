@@ -31,8 +31,6 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -97,88 +95,6 @@ import kotlin.math.roundToInt
 
 internal const val COUCH_MODE_CAROUSEL_SCALE = 1.45f
 
-@Composable
-private fun QuickResumeStrip(
-    lastArtemisHostLabel: String?,
-    latestMediaItem: JellyfinMediaItem?,
-    onWakePc: () -> Unit,
-    onOpenMediaItem: (JellyfinMediaItem) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (!lastArtemisHostLabel.isNullOrBlank()) {
-            QuickResumeCard(
-                icon = Icons.Rounded.Computer,
-                label = "Artemis Host",
-                title = lastArtemisHostLabel,
-                onClick = onWakePc,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (latestMediaItem != null) {
-            val mediaTitle = latestMediaItem.seriesName?.takeIf { it.isNotBlank() }?.let { "$it · ${latestMediaItem.title}" }
-                ?: latestMediaItem.title
-            QuickResumeCard(
-                icon = Icons.Rounded.LiveTv,
-                label = "Continue Watching",
-                title = mediaTitle,
-                onClick = { onOpenMediaItem(latestMediaItem) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickResumeCard(
-    icon: ImageVector,
-    label: String,
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(16.dp)
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier =
-            modifier
-                .heightIn(min = 52.dp)
-                .consoleFocusRing(focused = focused, shape = shape)
-                .consoleClickable(interactionSource = interactionSource, shape = shape, onClick = onClick),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            Icon(imageVector = icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = "Resume", modifier = Modifier.size(20.dp))
-        }
-    }
-}
-
 internal fun resolveHomeCarouselTileWidthDp(
     baseWidthDp: Int,
     couchModeActive: Boolean,
@@ -227,7 +143,8 @@ fun HomeScreen(
     continueWatchingMedia: List<JellyfinMediaItem> = emptyList(),
     lastArtemisHostLabel: String? = null,
 ) {
-    if (!hasLoadedInitialLibrary && recentGames.isEmpty() && favoriteGames.isEmpty() && continueWatchingMedia.isEmpty()) {
+    val hasAnyHomeContent = recentGames.isNotEmpty() || favoriteGames.isNotEmpty() || continueWatchingMedia.isNotEmpty()
+    if (!hasLoadedInitialLibrary && !hasAnyHomeContent) {
         Box(modifier = modifier.fillMaxSize())
         return
     }
@@ -307,36 +224,21 @@ private fun HomeScreenList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                start = ConsoleScreenChrome.ScreenHorizontalPadding,
-                end = ConsoleScreenChrome.ScreenHorizontalPadding,
-                top = ConsoleScreenChrome.ScreenTopPadding,
-                bottom = ConsoleScreenChrome.ScreenBottomClearance,
-            ),
+        contentPadding = homeScreenContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val latestEpisode = continueWatchingMedia.firstOrNull()
         if (!lastArtemisHostLabel.isNullOrBlank() || latestEpisode != null) {
             item(key = "quick_resume_strip", contentType = "quick_resume_strip") {
-                QuickResumeStrip(
-                    lastArtemisHostLabel = lastArtemisHostLabel,
-                    latestMediaItem = latestEpisode,
-                    onWakePc = actions.onWakePc,
-                    onOpenMediaItem = actions.onOpenMediaItem,
-                )
+                QuickResumeStrip(lastArtemisHostLabel, latestEpisode, actions.onWakePc, actions.onOpenMediaItem)
             }
         }
         item(key = "hero_overview_row", contentType = "hero_overview") {
-            Box(
-                modifier =
-                    Modifier.scrollToTopOnFocus(
-                        isScrolledPastTop = {
-                            shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-                        },
-                        onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0, 0) } },
-                    ),
-            ) {
+            val scrollTop: () -> Unit = {
+                coroutineScope.launch { listState.animateScrollToItem(0, 0) }
+            }
+            val isPastTop = { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+            Box(modifier = Modifier.scrollToTopOnFocus(isScrolledPastTop = isPastTop, onScrollToTop = scrollTop)) {
                 HomeHeroOverviewRow(
                     activeSpotlight = activeSpotlight,
                     combinedStats = combinedStats,
@@ -346,7 +248,7 @@ private fun HomeScreenList(
                     actions = actions,
                     onRecordFocus = { id ->
                         focusMemory.recordFocus(HOME_SCREEN_KEY, id)
-                        coroutineScope.launch { listState.animateScrollToItem(0, 0) }
+                        scrollTop()
                     },
                 )
             }

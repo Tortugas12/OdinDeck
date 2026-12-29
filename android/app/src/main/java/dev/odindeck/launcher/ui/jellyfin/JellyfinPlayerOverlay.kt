@@ -6,17 +6,13 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.SystemClock
 import android.view.KeyEvent
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,17 +36,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.ui.PlayerView
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaSegment
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
@@ -63,7 +56,6 @@ import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -121,7 +113,7 @@ fun JellyfinPlayerOverlay(
     )
 }
 
-private class PlayerInteractiveState {
+internal class PlayerInteractiveState {
     var hudVisible by mutableStateOf(true)
     var hudInteractionToken by mutableIntStateOf(0)
     var hudWakeEpoch by mutableIntStateOf(0)
@@ -349,50 +341,19 @@ private fun JellyfinPlayerInteractiveLayer(
         )
     }
 
-    PlayerMediaSegmentsEffect(plan = plan, jellyfinViewModel = jellyfinViewModel) { state.mediaSegments = it }
-    LaunchedEffect(state.directSeekPillToken, state.isTriggerScrubbing) {
-        if (state.directSeekPillToken > 0 && !state.isTriggerScrubbing) {
-            delay(DIRECT_SEEK_PILL_DURATION_MS)
-            state.directSeekPillText = null
-        }
-    }
-    LaunchedEffect(state.gesturePillToken) {
-        if (state.gesturePillToken > 0) {
-            delay(PLAYER_GESTURE_PILL_TIMEOUT_MS)
-            state.activeGestureZone = null
-        }
-    }
-    PlayerTriggerScrubEffect(
-        LocalPlayerTriggerEvents.current,
+    PlayerInteractiveEffects(
+        plan,
+        jellyfinViewModel,
+        state,
+        controller,
+        uiState,
+        rootFocus,
         triggerScrubState,
-        state.showTrackPicker,
         triggerResetToken,
-        { state.startTriggerScrub(uiState.positionMs, uiState.isPlaying) },
-        { trigger ->
-            val delta = if (trigger == PlayerTrigger.R2) TRIGGER_SCRUB_STEP_MS else -TRIGGER_SCRUB_STEP_MS
-            controller?.seekTo(state.advanceTriggerScrub(uiState.durationMs, delta))
-        },
-        { state.endTriggerScrub()?.let { controller?.seekTo(it) } },
-    )
-    PlayerHudAutoHideEffect(
-        state.hudVisible,
-        state.hudInteractionToken,
-        uiState.isPlaying,
-        state.showTrackPicker,
-        state.isAnyScrubbing,
-        uiState.errorMessage,
-    ) { state.hudVisible = false }
-    PlayerFocusRecoveryEffect(state.hudVisible, state.showTrackPicker, state.playerHasFocus, rootFocus) { state.hudWakeEpoch += 1 }
-    BackHandler(enabled = true, onBack = handleBack)
-    PlayerGamepadEffect(
         gamepadActions,
-        state.showTrackPicker,
+        onDirectSeek,
         handleBack,
-        { onDirectSeek(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
-        { onDirectSeek(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
-        state::toggleTrackPicker,
     )
-    PlayerFallbackKeyEffect(LocalPlayerKeyFallbackEvents.current, state, controller, rootFocus)
     val hudCallbacks =
         buildHudCallbacks(controller, plan, item, jellyfinViewModel, prevEpisode, nextEpisode, state::bumpHud, {
             state.showTrackPicker = true
@@ -419,23 +380,6 @@ private fun JellyfinPlayerInteractiveLayer(
         },
         modifier = modifier,
     )
-}
-
-@Composable
-private fun PlayerMediaSegmentsEffect(
-    plan: JellyfinPlaybackPlan,
-    jellyfinViewModel: JellyfinViewModel,
-    onLoaded: (List<JellyfinMediaSegment>) -> Unit,
-) {
-    LaunchedEffect(plan.itemId) {
-        onLoaded(emptyList())
-        if (!JellyfinDownloadsViewModel.isLocalPlaybackPlan(plan)) {
-            val result = withContext(Dispatchers.IO) { jellyfinViewModel.mediaRepository.getMediaSegments(plan.itemId) }
-            if (result is JellyfinResult.Success) {
-                onLoaded(result.data)
-            }
-        }
-    }
 }
 
 private fun buildOverlayActions(
@@ -643,60 +587,8 @@ private fun PlayerOverlayContent(
                 .focusRequester(rootFocus)
                 .focusProperties { canFocus = !flags.showTrackPicker }
                 .focusable()
-                .pointerInput(flags.showTrackPicker) {
-                    if (flags.showTrackPicker) return@pointerInput
-                    val edgeExclusionPx = PLAYER_EDGE_EXCLUSION_DP.dp.toPx()
-                    detectTapGestures(
-                        onTap = { actions.onTapSurface() },
-                        onDoubleTap = { offset ->
-                            when (classifyPlayerDoubleTapZone(offset.x, size.width.toFloat(), edgeExclusionPx)) {
-                                PlayerDoubleTapZone.LEFT_SEEK -> actions.onDirectSeek(-PLAYER_DOUBLE_TAP_SEEK_MS)
-                                PlayerDoubleTapZone.RIGHT_SEEK -> actions.onDirectSeek(PLAYER_DOUBLE_TAP_SEEK_MS)
-                                PlayerDoubleTapZone.CENTER_TOGGLE -> hudCallbacks.onTogglePlayPause()
-                                null -> Unit
-                            }
-                        },
-                    )
-                }
-                .pointerInput(flags.showTrackPicker) {
-                    if (flags.showTrackPicker) return@pointerInput
-                    val edgeExclusionPx = PLAYER_EDGE_EXCLUSION_DP.dp.toPx()
-                    var dragZone: PlayerVerticalSwipeZone? = null
-                    var startLevel = 0.5f
-                    var cumulativeY = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { start ->
-                            dragZone =
-                                classifyPlayerVerticalSwipeZone(
-                                    startX = start.x,
-                                    startY = start.y,
-                                    widthPx = size.width.toFloat(),
-                                    heightPx = size.height.toFloat(),
-                                    edgeExclusionPx = edgeExclusionPx,
-                                )
-                            cumulativeY = 0f
-                            startLevel =
-                                when (dragZone) {
-                                    PlayerVerticalSwipeZone.BRIGHTNESS -> readCurrentBrightnessLevel(activity)
-                                    PlayerVerticalSwipeZone.VOLUME -> readCurrentVolumeLevel(context)
-                                    null -> 0.5f
-                                }
-                        },
-                        onDragEnd = { dragZone = null },
-                        onDragCancel = { dragZone = null },
-                        onVerticalDrag = { change, dragAmount ->
-                            val zone = dragZone ?: return@detectVerticalDragGestures
-                            change.consume()
-                            cumulativeY += dragAmount
-                            val nextLevel = computeAdjustedNormalizedLevel(startLevel, cumulativeY, size.height.toFloat())
-                            when (zone) {
-                                PlayerVerticalSwipeZone.BRIGHTNESS -> applyBrightnessLevel(activity, nextLevel)
-                                PlayerVerticalSwipeZone.VOLUME -> applyVolumeLevel(context, nextLevel)
-                            }
-                            onGestureChange(zone, nextLevel)
-                        },
-                    )
-                }
+                .playerTapAndSeekGestures(flags.showTrackPicker, actions.onTapSurface, actions.onDirectSeek, hudCallbacks.onTogglePlayPause)
+                .playerVerticalSwipeGestures(flags.showTrackPicker, context, activity, onGestureChange)
                 .onPreviewKeyEvent { keyEvent ->
                     handlePlayerKeyEvent(
                         native = keyEvent.nativeKeyEvent,
@@ -710,22 +602,7 @@ private fun PlayerOverlayContent(
                     )
                 },
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    keepScreenOn = false
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                }
-            },
-            update = { view ->
-                view.player = controller?.exoPlayer
-                view.resizeMode = uiState.aspectMode.resizeMode
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        PlayerVideoSurface(controller, uiState.aspectMode.resizeMode)
         AnimatedVisibility(visible = flags.hudVisible && !flags.showTrackPicker, enter = fadeIn(), exit = fadeOut()) {
             JellyfinPlayerHud(
                 item = item,
@@ -842,7 +719,7 @@ private fun PlayerLifecyclePauseEffect(
 }
 
 @Composable
-private fun PlayerHudAutoHideEffect(
+internal fun PlayerHudAutoHideEffect(
     hudVisible: Boolean,
     interactionToken: Int,
     isPlaying: Boolean,
@@ -933,7 +810,7 @@ internal fun resolvePlayerFallbackKeyAction(
 }
 
 @Composable
-private fun PlayerFocusRecoveryEffect(
+internal fun PlayerFocusRecoveryEffect(
     hudVisible: Boolean,
     showTrackPicker: Boolean,
     playerHasFocus: Boolean,
@@ -978,7 +855,7 @@ private const val PLAYER_INITIAL_HUD_SETTLE_MS = 120L
 private const val PLAYER_FOCUS_RETRY_ATTEMPTS = 12
 
 @Composable
-private fun PlayerTriggerScrubEffect(
+internal fun PlayerTriggerScrubEffect(
     triggerEvents: SharedFlow<PlayerTriggerEvent>?,
     triggerScrubState: TriggerScrubState,
     showTrackPicker: Boolean,
@@ -1033,7 +910,7 @@ private fun PlayerTriggerScrubEffect(
 }
 
 @Composable
-private fun PlayerFallbackKeyEffect(
+internal fun PlayerFallbackKeyEffect(
     fallbackKeys: SharedFlow<Int>?,
     state: PlayerInteractiveState,
     controller: JellyfinPlayerController?,
@@ -1067,7 +944,7 @@ private fun PlayerFallbackKeyEffect(
 }
 
 @Composable
-private fun PlayerGamepadEffect(
+internal fun PlayerGamepadEffect(
     gamepadActions: SharedFlow<GamepadAction>,
     showTrackPicker: Boolean,
     onBack: () -> Unit,

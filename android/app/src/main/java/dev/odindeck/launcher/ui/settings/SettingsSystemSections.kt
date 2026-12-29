@@ -696,6 +696,54 @@ internal fun LazyListScope.systemSettingsItems(
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
         )
     }
+    streamingOnlyAndDockSettingsItems()
+    item(key = "sys_startup_label") {
+        Text(
+            text = "Default Startup Tab",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    item(key = "sys_startup_tabs") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            dev.odindeck.launcher.core.plugin.PluginRegistry
+                .visibleTabs(
+                    enabledPluginIds = prefs.enabledPluginIds,
+                    hasLocalMedia = false,
+                    hasSeerrConfigured = dev.odindeck.launcher.core.plugin.PluginId.SEERR in prefs.enabledPluginIds,
+                    hasRedumpConfigured = dev.odindeck.launcher.core.plugin.PluginId.REDUMP_IMPORTER in prefs.enabledPluginIds,
+                ).forEach { tab ->
+                    ConsoleSelectableButton(
+                        selected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true),
+                        onClick = { actions.onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } },
+                    ) { Text(tab.label) }
+                }
+        }
+    }
+    item(key = "sys_device_actions") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ConsoleTonalButton(onClick = actions.onRequestHomeRole) { Text("Set ${BrandConfig.appName} as Default Home") }
+            ConsoleButton(onClick = actions.onOpenDeviceSettings) { Text("Open Android Device Settings") }
+        }
+    }
+    oemSecurityAndFleetItems(prefs = prefs, actions = actions)
+    item(key = "sys_version") {
+        Text(
+            text = "${BrandConfig.appName} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.streamingOnlyAndDockSettingsItems() {
     item(key = "sys_edge_swipe_gestures") {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -741,48 +789,5 @@ internal fun LazyListScope.systemSettingsItems(
                 }
             }
         }
-    }
-    item(key = "sys_startup_label") {
-        Text(
-            text = "Default Startup Tab",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-    item(key = "sys_startup_tabs") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            dev.odindeck.launcher.core.plugin.PluginRegistry
-                .visibleTabs(
-                    enabledPluginIds = prefs.enabledPluginIds,
-                    hasLocalMedia = false,
-                    hasSeerrConfigured = dev.odindeck.launcher.core.plugin.PluginId.SEERR in prefs.enabledPluginIds,
-                    hasRedumpConfigured = dev.odindeck.launcher.core.plugin.PluginId.REDUMP_IMPORTER in prefs.enabledPluginIds,
-                ).forEach { tab ->
-                    ConsoleSelectableButton(
-                        selected = prefs.defaultStartupTab.equals(tab.name, ignoreCase = true),
-                        onClick = { actions.onUpdatePrefs { it.copy(defaultStartupTab = tab.name) } },
-                    ) { Text(tab.label) }
-                }
-        }
-    }
-    item(key = "sys_device_actions") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ConsoleTonalButton(onClick = actions.onRequestHomeRole) { Text("Set ${BrandConfig.appName} as Default Home") }
-            ConsoleButton(onClick = actions.onOpenDeviceSettings) { Text("Open Android Device Settings") }
-        }
-    }
-    oemSecurityAndFleetItems(prefs = prefs, actions = actions)
-    item(key = "sys_version") {
-        Text(
-            text = "${BrandConfig.appName} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

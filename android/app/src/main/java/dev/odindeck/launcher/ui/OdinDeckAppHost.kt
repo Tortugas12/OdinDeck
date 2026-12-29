@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -32,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -43,9 +41,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.plugin.PluginId
-import dev.odindeck.launcher.core.storage.SecretStoreFallbackNotice
 import dev.odindeck.launcher.data.apps.InstalledAppItem
-import dev.odindeck.launcher.data.jellyfin.offline.JellyfinStorageFallbackNotice
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.resolveCouchModeScale
@@ -55,18 +51,15 @@ import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.FLOATING_DOCK_CLEARANCE_DP
-import dev.odindeck.launcher.ui.components.FloatingBottomDock
 import dev.odindeck.launcher.ui.components.GamepadHintBar
-import dev.odindeck.launcher.ui.components.HeroBackdrop
 import dev.odindeck.launcher.ui.components.LocalCouchModeActive
 import dev.odindeck.launcher.ui.components.LocalIsXrAnchorActive
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
 import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.components.XrRecenterToastOverlay
-import dev.odindeck.launcher.ui.components.shouldShowFloatingBottomDock
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
-import dev.odindeck.launcher.ui.input.InputModalityTracker
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.InputModalityTracker
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalInputModality
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
@@ -490,14 +483,7 @@ private fun OdinDeckShell(
                 ).displayCutoutPadding().padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
             val oskOpen = consoleOskController.isOpen
             val showFloatingDock =
-                shouldShowFloatingBottomDock(
-                    showOnboarding = navState.showOnboarding,
-                    isSettingsOpen = navState.isSettingsOpen,
-                    isMediaPlayerActive = activePlaybackPlan != null,
-                    isOskOpen = oskOpen,
-                    hasBlockingDialog = state.modalState.hasBlockingDialog,
-                    spatial3dActive = spatial3dActive,
-                )
+                shouldShowShellFloatingDock(navState, state.modalState, activePlaybackPlan != null, oskOpen, spatial3dActive)
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
             val dockBottomInset = if (showFloatingDock) FLOATING_DOCK_CLEARANCE_DP.dp else 0.dp
             Column(
@@ -541,18 +527,7 @@ private fun OdinDeckShell(
                 gamepadActions = gamepadActions,
                 modifier = Modifier.fillMaxSize().then(frameMod),
             )
-            FloatingBottomDock(
-                visible = showFloatingDock,
-                activeDrawer = state.modalState.activeDrawer,
-                onSelectDrawer = { drawer ->
-                    if (state.modalState.activeDrawer == drawer) {
-                        setters.onModalChanged(state.modalState.clearDrawers())
-                    } else {
-                        setters.onModalChanged(HostNavCoordinator.openDrawer(state.modalState, drawer))
-                    }
-                },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            ShellFloatingBottomDock(showFloatingDock, state.modalState, setters.onModalChanged)
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
             val hasDockedSubBar =
                 HostNavCoordinator.shouldShowShellHud(navState, state.modalState) &&
@@ -677,38 +652,6 @@ private fun ShellAnimatedStage(
     }
 }
 
-@Composable
-private fun RenderStageForNavState(
-    stageNavState: ConsoleNavState,
-    state: ShellUiState,
-    deps: HostDeps,
-    cb: HostSideEffectCallbacks,
-    setters: HostStateSetters,
-    spatial3dActive: Boolean,
-) {
-    val inlineFilter =
-        InlineFilterCallbacks(
-            isExpanded = stageNavState.inlineFilterExpanded,
-            focusRequestEpoch = stageNavState.inlineFilterFocusEpoch,
-            onExpandedChange = { exp -> cb.onUpdateNav(stageNavState.copy(inlineFilterExpanded = exp)) },
-            onVisibleChanged = setters.onInlineFilterVisibleChanged,
-            onFocusedChanged = setters.onInlineFilterFocusedChanged,
-        )
-    ConsoleScreenStage(
-        state.copy(navState = stageNavState),
-        deps,
-        cb.onUpdateNav,
-        setters.onModalChanged,
-        setters.onSettingsFocusChanged,
-        setters.onFilterEditingChanged,
-        setters.onFocusPlatform,
-        cb.onBack,
-        cb.onExitSettings,
-        spatial3dActive,
-        inlineFilter,
-    )
-}
-
 private fun dismissHostModal(
     deps: HostDeps,
     currentModal: HostModalState,
@@ -756,58 +699,6 @@ private fun HostJellyfinPlayerOverlay(
                 )
             }
         }
-    }
-}
-
-internal fun resolveFallbackNoticeMessages(
-    secretFallbackActive: Boolean,
-    safFallbackWarning: String?,
-): List<String> =
-    buildList {
-        if (secretFallbackActive) {
-            add("Secure credential storage unavailable; tokens are stored temporarily in memory for this session.")
-        }
-        if (!safFallbackWarning.isNullOrBlank()) {
-            add(safFallbackWarning)
-        }
-    }
-
-@Composable
-private fun NonFocusableFallbackNotices() {
-    val secretFallback by SecretStoreFallbackNotice.isActive.collectAsStateWithLifecycle()
-    val safWarning by JellyfinStorageFallbackNotice.warningMessage.collectAsStateWithLifecycle()
-    val notices = resolveFallbackNoticeMessages(secretFallback, safWarning)
-    if (notices.isEmpty()) return
-    Column(
-        modifier =
-            Modifier
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .focusProperties { canFocus = false },
-    ) {
-        notices.forEach { message ->
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.padding(vertical = 2.dp).focusProperties { canFocus = false },
-            ) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).focusProperties { canFocus = false },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShellBackdrop(
-    heroUrlFlow: kotlinx.coroutines.flow.StateFlow<String?>,
-    spatial3dActive: Boolean,
-) {
-    if (!spatial3dActive) {
-        HeroBackdrop(heroUrlFlow = heroUrlFlow)
     }
 }
 

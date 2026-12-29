@@ -234,72 +234,15 @@ private fun PlayerBottomBar(
             onSeekTo = callbacks.onSeekTo,
             onBumpHud = onBumpHud,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (hasPrevEpisode) {
-                    ConsoleTonalButton(onClick = callbacks.onPrevEpisode) {
-                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous Episode")
-                    }
-                }
-                ConsoleTonalButton(onClick = callbacks.onStartOver) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Start Over", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(4.dp))
-                    Text("Start Over", maxLines = 1, softWrap = false)
-                }
-                ConsoleTonalButton(
-                    onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
-                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Rounded.Replay30, contentDescription = "Seek back 30s")
-                }
-                ConsoleButton(
-                    onClick = callbacks.onTogglePlayPause,
-                    focusRequester = playPauseFocus,
-                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (displayIsPlaying) "Pause" else "Play",
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text(if (displayIsPlaying) "Pause" else "Play")
-                }
-                ConsoleTonalButton(
-                    onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
-                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Rounded.Forward30, contentDescription = "Seek forward 30s")
-                }
-                if (hasNextEpisode) {
-                    ConsoleTonalButton(onClick = callbacks.onNextEpisode) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next Episode")
-                    }
-                }
-                ConsoleOutlinedButton(onClick = callbacks.onCycleSpeed) {
-                    Icon(Icons.Rounded.Speed, contentDescription = "Playback speed", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(4.dp))
-                    Text(JellyfinCinemaLogic.formatPlaybackSpeed(uiState.playbackSpeed), maxLines = 1, softWrap = false)
-                }
-                ConsoleOutlinedButton(onClick = callbacks.onCycleAspectMode) {
-                    Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect ratio", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(4.dp))
-                    Text(uiState.aspectMode.label, maxLines = 1, softWrap = false)
-                }
-                ConsoleOutlinedButton(
-                    onClick = callbacks.onOpenTrackPicker,
-                    focusRequester = tracksFocus,
-                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("Tracks")
-                }
-            }
-        }
+        PlayerTransportButtons(
+            uiState = uiState,
+            displayIsPlaying = displayIsPlaying,
+            hasPrevEpisode = hasPrevEpisode,
+            hasNextEpisode = hasNextEpisode,
+            playPauseFocus = playPauseFocus,
+            tracksFocus = tracksFocus,
+            callbacks = callbacks,
+        )
         val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
         val confirmGlyph =
             dev.odindeck.launcher.ui.components
@@ -313,6 +256,84 @@ private fun PlayerBottomBar(
             color = Color.White.copy(alpha = 0.68f),
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
+    }
+}
+
+@Composable
+private fun PlayerTransportButtons(
+    uiState: JellyfinPlayerUiState,
+    displayIsPlaying: Boolean,
+    hasPrevEpisode: Boolean,
+    hasNextEpisode: Boolean,
+    playPauseFocus: FocusRequester,
+    tracksFocus: FocusRequester,
+    callbacks: JellyfinPlayerHudCallbacks,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (hasPrevEpisode) {
+                ConsoleTonalButton(onClick = callbacks.onPrevEpisode) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous Episode")
+                }
+            }
+            ConsoleTonalButton(onClick = callbacks.onStartOver) {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = "Start Over", modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("Start Over", maxLines = 1, softWrap = false)
+            }
+            ConsoleTonalButton(
+                onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
+                modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+            ) {
+                Icon(Icons.Rounded.Replay30, contentDescription = "Seek back 30s")
+            }
+            ConsoleButton(
+                onClick = callbacks.onTogglePlayPause,
+                focusRequester = playPauseFocus,
+                modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+            ) {
+                Icon(
+                    imageVector = if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (displayIsPlaying) "Pause" else "Play",
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(if (displayIsPlaying) "Pause" else "Play")
+            }
+            ConsoleTonalButton(
+                onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
+                modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+            ) {
+                Icon(Icons.Rounded.Forward30, contentDescription = "Seek forward 30s")
+            }
+            if (hasNextEpisode) {
+                ConsoleTonalButton(onClick = callbacks.onNextEpisode) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next Episode")
+                }
+            }
+            ConsoleOutlinedButton(onClick = callbacks.onCycleSpeed) {
+                Icon(Icons.Rounded.Speed, contentDescription = "Playback speed", modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text(JellyfinCinemaLogic.formatPlaybackSpeed(uiState.playbackSpeed), maxLines = 1, softWrap = false)
+            }
+            ConsoleOutlinedButton(onClick = callbacks.onCycleAspectMode) {
+                Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect ratio", modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text(uiState.aspectMode.label, maxLines = 1, softWrap = false)
+            }
+            ConsoleOutlinedButton(
+                onClick = callbacks.onOpenTrackPicker,
+                focusRequester = tracksFocus,
+                modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+            ) {
+                Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
+                Text("Tracks")
+            }
+        }
     }
 }
 

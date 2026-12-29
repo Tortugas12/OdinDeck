@@ -264,6 +264,7 @@ private fun HomeStage(
     DisposableEffect(deps.jellyfinViewModel) {
         onDispose { deps.jellyfinViewModel?.focusedMediaItem?.value = null }
     }
+    val actions = buildHomeActions(navState, prefs, deps, onUpdateNav, onUpdateModal)
     HomeScreen(
         recentGames = recentGames,
         favoriteGames = favoriteGames,
@@ -275,60 +276,68 @@ private fun HomeStage(
         favoritePlatforms = favoritePlatforms,
         continueWatchingMedia = if (showMediaCw) jellyfinLibState.continueWatching else emptyList(),
         lastArtemisHostLabel = lastArtemisHostLabel,
-        actions =
-            HomeActions(
-                onOpenPlatform = { p ->
-                    deps.launcherViewModel.selectPlatform(p.id)
-                    onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, p.id))
-                },
-                onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
-                onQuickResumeGame = { g ->
-                    if (dev.odindeck.launcher.ui.detail
-                            .resolveGamePrimaryAction(g) ==
-                        dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
-                    ) {
-                        deps.launchOrDownload(g)
-                    } else {
-                        onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id))
-                    }
-                },
-                onFocusGame = { g ->
-                    deps.jellyfinViewModel?.focusedMediaItem?.value = null
-                    deps.launcherViewModel.updateFocusedGame(g)
-                },
-                onFocusHero = { url ->
-                    deps.jellyfinViewModel?.focusedMediaItem?.value = null
-                    deps.launcherViewModel.updateFocusedGame(null, url)
-                },
-                onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
-                onOpenAppsCategory = { cat ->
-                    onUpdateModal(HostModalState(activeDrawer = ActiveDrawer.APPS, appDrawerCategory = cat))
-                },
-                onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.DOWNLOADS)) },
-                onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
-                onOpenStats = { onUpdateNav(ConsoleNavReducer.openStatsDashboard(navState)) },
-                onSelectCollection = { colId ->
-                    val current = deps.launcherViewModel.filterState.value
-                    deps.launcherViewModel.updateFilter(current.copy(collectionId = colId))
-                    onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.ALL_GAMES))
-                },
-                onOpenMediaItem = { mediaItem ->
-                    handleHomeMediaPrimaryAction(mediaItem, navState, deps, prefs.jellyfinUseExternalPlayer, onUpdateNav)
-                },
-                onOpenMediaDetails = { mediaItem ->
-                    openHomeMediaDetails(mediaItem, navState, deps, onUpdateNav)
-                },
-                onFocusMediaItem = { mediaItem ->
-                    if (mediaItem != null) {
-                        deps.launcherViewModel.updateFocusedGame(null)
-                    }
-                    deps.jellyfinViewModel?.focusedMediaItem?.value = mediaItem?.let { buildHomeUnifiedMediaItem(it, deps) }
-                },
-                onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
-                onWakePc = deps.launcherViewModel::wakePcHost,
-            ),
+        actions = actions,
     )
 }
+
+private fun buildHomeActions(
+    navState: ConsoleNavState,
+    prefs: dev.odindeck.launcher.data.theme.LauncherPreferences,
+    deps: HostDeps,
+    onUpdateNav: (ConsoleNavState) -> Unit,
+    onUpdateModal: (HostModalState) -> Unit,
+): HomeActions =
+    HomeActions(
+        onOpenPlatform = { p ->
+            deps.launcherViewModel.selectPlatform(p.id)
+            onUpdateNav(ConsoleNavReducer.openSystemCatalog(navState, p.id))
+        },
+        onOpenGame = { g -> onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id)) },
+        onQuickResumeGame = { g ->
+            if (dev.odindeck.launcher.ui.detail
+                    .resolveGamePrimaryAction(g) ==
+                dev.odindeck.launcher.ui.detail.GamePrimaryAction.LAUNCH
+            ) {
+                deps.launchOrDownload(g)
+            } else {
+                onUpdateNav(ConsoleNavReducer.openGameDetail(navState, g.id))
+            }
+        },
+        onFocusGame = { g ->
+            deps.jellyfinViewModel?.focusedMediaItem?.value = null
+            deps.launcherViewModel.updateFocusedGame(g)
+        },
+        onFocusHero = { url ->
+            deps.jellyfinViewModel?.focusedMediaItem?.value = null
+            deps.launcherViewModel.updateFocusedGame(null, url)
+        },
+        onLaunchApp = { pkg -> deps.settingsViewModel.buildAppLaunchIntent(pkg)?.let(deps.onLaunchIntent) },
+        onOpenAppsCategory = { cat ->
+            onUpdateModal(HostModalState(activeDrawer = ActiveDrawer.APPS, appDrawerCategory = cat))
+        },
+        onOpenDownloads = { onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.DOWNLOADS)) },
+        onOpenSettings = { onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
+        onOpenStats = { onUpdateNav(ConsoleNavReducer.openStatsDashboard(navState)) },
+        onSelectCollection = { colId ->
+            val current = deps.launcherViewModel.filterState.value
+            deps.launcherViewModel.updateFilter(current.copy(collectionId = colId))
+            onUpdateNav(ConsoleNavReducer.selectTab(navState, ConsoleTab.ALL_GAMES))
+        },
+        onOpenMediaItem = { mediaItem ->
+            handleHomeMediaPrimaryAction(mediaItem, navState, deps, prefs.jellyfinUseExternalPlayer, onUpdateNav)
+        },
+        onOpenMediaDetails = { mediaItem ->
+            openHomeMediaDetails(mediaItem, navState, deps, onUpdateNav)
+        },
+        onFocusMediaItem = { mediaItem ->
+            if (mediaItem != null) {
+                deps.launcherViewModel.updateFocusedGame(null)
+            }
+            deps.jellyfinViewModel?.focusedMediaItem?.value = mediaItem?.let { buildHomeUnifiedMediaItem(it, deps) }
+        },
+        onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+        onWakePc = deps.launcherViewModel::wakePcHost,
+    )
 
 private fun buildHomeUnifiedMediaItem(
     mediaItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem,
