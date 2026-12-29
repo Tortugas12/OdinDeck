@@ -72,6 +72,7 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.FilterPopupOverlay
+import dev.odindeck.launcher.ui.components.UserPullToRefreshBox
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
@@ -149,7 +150,11 @@ internal fun SeerrMoviesTvContent(
     val matchCount = resolveSeerrMatchCount(state, isSearchActive)
 
     Box(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize().blockFocusEntry(filterUi.showFilterBar)) {
+        UserPullToRefreshBox(
+            isLoading = if (isSearchActive) state.isSearchLoading else state.isBrowseLoading,
+            onRefresh = { refreshMoviesTv(state, isSearchActive, callbacks) },
+            modifier = Modifier.fillMaxSize().blockFocusEntry(filterUi.showFilterBar),
+        ) {
             if (isSearchActive) {
                 SeerrSearchGridContent(
                     state = state,
@@ -188,6 +193,14 @@ internal fun SeerrMoviesTvContent(
             callbacks = callbacks,
         )
     }
+}
+
+private fun refreshMoviesTv(
+    state: SeerrUiState,
+    isSearchActive: Boolean,
+    callbacks: SeerrHubCallbacks,
+) {
+    if (isSearchActive) callbacks.onSetSearchPage(state.searchPage) else callbacks.onRefreshBrowse(true)
 }
 
 @Composable

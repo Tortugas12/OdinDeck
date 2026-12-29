@@ -449,6 +449,7 @@ private fun AllGamesStage(
     val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val hiddenGamesCount by deps.launcherViewModel.hiddenGamesCount.collectAsStateWithLifecycle()
+    val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
     SystemLibraryScreen(
         platform = null,
         games = games,
@@ -480,6 +481,7 @@ private fun AllGamesStage(
         isActiveLayer = isActiveLayer,
         inlineFilter = inlineFilter,
         hiddenGamesCount = hiddenGamesCount,
+        isRefreshing = isSyncing,
     )
 }
 
@@ -544,6 +546,7 @@ private fun SystemCatalogStage(
     val filter by deps.launcherViewModel.filterState.collectAsStateWithLifecycle()
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val hiddenGamesCount by deps.launcherViewModel.hiddenGamesCount.collectAsStateWithLifecycle()
+    val isSyncing by deps.launcherViewModel.isSyncing.collectAsStateWithLifecycle()
     val activePlatform = platforms.firstOrNull { it.id == platformId }
     SystemLibraryScreen(
         platform = activePlatform,
@@ -590,6 +593,7 @@ private fun SystemCatalogStage(
         isActiveLayer = isActiveLayer,
         inlineFilter = inlineFilter,
         hiddenGamesCount = hiddenGamesCount,
+        isRefreshing = isSyncing,
     )
 }
 

@@ -240,9 +240,9 @@ class Rev51DrawerExclusionAndGestureTest {
 
         assertEquals(
             EdgeSwipeOutcome.DismissDrawer,
-            classifyEdgeSwipe(500f, 300f, 0f, -140f, w, h, band, threshold, ActiveDrawer.MEDIA),
+            classifyEdgeSwipe(500f, 300f, 0f, -140f, w, h, band, threshold, ActiveDrawer.QUICK_CONSOLE),
         )
-        assertNull(classifyEdgeSwipe(500f, 300f, 0f, 140f, w, h, band, threshold, ActiveDrawer.MEDIA))
+        assertNull(classifyEdgeSwipe(500f, 300f, 0f, 140f, w, h, band, threshold, ActiveDrawer.QUICK_CONSOLE))
 
         assertEquals(
             EdgeSwipeOutcome.DismissDrawer,
@@ -252,9 +252,9 @@ class Rev51DrawerExclusionAndGestureTest {
 
         assertEquals(
             EdgeSwipeOutcome.DismissDrawer,
-            classifyEdgeSwipe(1200f, 500f, 140f, 0f, w, h, band, threshold, ActiveDrawer.QUICK_CONSOLE),
+            classifyEdgeSwipe(1200f, 500f, 140f, 0f, w, h, band, threshold, ActiveDrawer.MEDIA),
         )
-        assertNull(classifyEdgeSwipe(1200f, 500f, -140f, 0f, w, h, band, threshold, ActiveDrawer.QUICK_CONSOLE))
+        assertNull(classifyEdgeSwipe(1200f, 500f, -140f, 0f, w, h, band, threshold, ActiveDrawer.MEDIA))
 
         assertEquals(
             EdgeSwipeOutcome.DismissDrawer,

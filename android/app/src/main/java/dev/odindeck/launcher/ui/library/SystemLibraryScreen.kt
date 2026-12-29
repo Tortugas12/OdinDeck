@@ -56,6 +56,7 @@ import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.FilterPopupOverlay
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
+import dev.odindeck.launcher.ui.components.UserPullToRefreshBox
 import dev.odindeck.launcher.ui.components.rememberGridContentPaddingWithDock
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
@@ -95,6 +96,7 @@ fun SystemLibraryScreen(
     isActiveLayer: Boolean = true,
     inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
     hiddenGamesCount: Int = 0,
+    isRefreshing: Boolean = false,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
     val filterCloseEpoch = rememberStageFocusRestoreEpoch(showFilterBar)
@@ -155,6 +157,7 @@ fun SystemLibraryScreen(
             onOpenQuickActions = onOpenQuickActions,
             onFilterChange = onFilterChange,
             onSyncNow = onSyncNow,
+            isRefreshing = isRefreshing,
             onHeaderVisibleChanged = inlineFilter.onVisibleChanged,
             headerContent = headerContent,
         )
@@ -198,10 +201,15 @@ private fun LibraryBodyContent(
     onOpenQuickActions: ((GameItem) -> Unit)?,
     onFilterChange: (FilterState) -> Unit,
     onSyncNow: () -> Unit,
+    isRefreshing: Boolean,
     onHeaderVisibleChanged: (Boolean) -> Unit,
     headerContent: @Composable () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize().blockFocusEntry(showFilterBar)) {
+    UserPullToRefreshBox(
+        isLoading = isRefreshing,
+        onRefresh = onSyncNow,
+        modifier = Modifier.fillMaxSize().blockFocusEntry(showFilterBar),
+    ) {
         if (games.isEmpty()) {
             val emptyScrollState = rememberScrollState()
             LaunchedEffect(screenKey, games.isEmpty()) {

@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.ui.ActiveDrawer
 import dev.odindeck.launcher.ui.input.InputModality
 
@@ -102,6 +104,13 @@ internal fun shouldShowDockOnMainDisplay(
     dockEnabled: Boolean,
     hasCompanionDisplay: Boolean,
 ): Boolean = baseVisible && dockEnabled && !hasCompanionDisplay
+
+/**
+ * The companion screen carries the dock only while OdinDeck itself is on a TV or glasses, which
+ * can't be touched. On a handheld with a second screen, the dock stays on the main screen.
+ */
+internal fun isCompanionHostingDock(state: CompanionDisplayState): Boolean =
+    state.isExternalMainActive && state.mode == CompanionMode.BROWSING
 
 internal fun resolveFloatingDockBottomOffsetDp(showHintBar: Boolean): Int = if (showHintBar) GAMEPAD_HINT_BAR_HEIGHT_DP else 0
 

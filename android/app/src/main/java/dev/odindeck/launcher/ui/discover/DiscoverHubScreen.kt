@@ -216,6 +216,7 @@ private fun DiscoverHubTabBody(
                 isActiveLayer = filterUi.isActiveLayer,
                 headerContent = subTabHeader,
                 inlineFilter = inlineFilter,
+                onRefresh = romsCallbacks.onRefreshBrowse,
                 modifier = modifier,
             )
         DiscoverSubTab.REQUESTS ->

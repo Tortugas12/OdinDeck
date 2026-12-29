@@ -68,6 +68,7 @@ import dev.odindeck.launcher.ui.components.ConsoleSelectableButton
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.FilterPopupOverlay
+import dev.odindeck.launcher.ui.components.UserPullToRefreshBox
 import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
@@ -204,6 +205,7 @@ internal fun RedumpBrowseTabContent(
     isActiveLayer: Boolean = true,
     headerContent: (@Composable () -> Unit)? = null,
     inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
+    onRefresh: () -> Unit = {},
 ) {
     var queryDraft by remember(state.browseQuery) { mutableStateOf(state.browseQuery) }
     var localEditingKey by remember { mutableStateOf<String?>(null) }
@@ -264,6 +266,7 @@ internal fun RedumpBrowseTabContent(
             scrollUpModifier = scrollUpModifier,
             onPageClick = onPageClick,
             onQueueGame = onQueueGame,
+            onRefresh = onRefresh,
             callbacks = filterCallbacks,
         )
         RedumpBrowsePopupHost(
@@ -334,59 +337,66 @@ private fun RedumpBrowseMainList(
     scrollUpModifier: Modifier,
     onPageClick: (PaginationRowSlot, PaginationButton) -> Unit,
     onQueueGame: (RedumpCatalogGameDto) -> Unit,
+    onRefresh: () -> Unit,
     callbacks: RedumpBrowseFilterCallbacks,
 ) {
-    LazyColumn(
-        state = listState,
-        contentPadding = ConsoleScreenChrome.ListContentPadding,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .blockFocusEntry(showFilterBar || showSystemPicker)
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+    UserPullToRefreshBox(
+        isLoading = state.isBrowseLoading,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
     ) {
-        if (headerContent != null) {
-            item(key = "browse_sub_tab_header") { headerContent() }
-        }
-        item(key = "browse_filter_bar") {
-            RedumpBrowseFilterBar(
-                queryDraft = queryDraft,
-                selectedSystemLabel = selectedSystemLabel,
-                selectedStatus = state.browseStatus,
-                selectedLetter = state.browseLetter,
-                hasActiveFilters = hasActiveFilters,
-                activeEditingFieldKey = resolvedEditingKey,
-                isActiveLayer = isActiveLayer && !showFilterBar && !showSystemPicker,
-                isPopupMode = false,
-                expanded = inlineFilter.isExpanded,
-                onExpandedChange = inlineFilter.onExpandedChange,
-                focusRequestEpoch = inlineFilter.focusRequestEpoch,
-                onBarFocusChanged = inlineFilter.onFocusedChanged,
-                externalSearchFocusRequester = if (state.browseItems.isEmpty()) contentFirstFocus else headerFirstFocus,
-                callbacks = callbacks,
-            )
-        }
-        state.browseError?.takeIf { it.isNotBlank() }?.let { err ->
-            item(key = "browse_error") {
-                Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        LazyColumn(
+            state = listState,
+            contentPadding = ConsoleScreenChrome.ListContentPadding,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .blockFocusEntry(showFilterBar || showSystemPicker)
+                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+        ) {
+            if (headerContent != null) {
+                item(key = "browse_sub_tab_header") { headerContent() }
             }
-        }
-        item(key = "browse_top_pagination") {
-            TopBrowsePaginationRow(
-                state,
-                pageFocus,
-                scrollUpModifier,
-                onPageClick,
+            item(key = "browse_filter_bar") {
+                RedumpBrowseFilterBar(
+                    queryDraft = queryDraft,
+                    selectedSystemLabel = selectedSystemLabel,
+                    selectedStatus = state.browseStatus,
+                    selectedLetter = state.browseLetter,
+                    hasActiveFilters = hasActiveFilters,
+                    activeEditingFieldKey = resolvedEditingKey,
+                    isActiveLayer = isActiveLayer && !showFilterBar && !showSystemPicker,
+                    isPopupMode = false,
+                    expanded = inlineFilter.isExpanded,
+                    onExpandedChange = inlineFilter.onExpandedChange,
+                    focusRequestEpoch = inlineFilter.focusRequestEpoch,
+                    onBarFocusChanged = inlineFilter.onFocusedChanged,
+                    externalSearchFocusRequester = if (state.browseItems.isEmpty()) contentFirstFocus else headerFirstFocus,
+                    callbacks = callbacks,
+                )
+            }
+            state.browseError?.takeIf { it.isNotBlank() }?.let { err ->
+                item(key = "browse_error") {
+                    Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            item(key = "browse_top_pagination") {
+                TopBrowsePaginationRow(
+                    state,
+                    pageFocus,
+                    scrollUpModifier,
+                    onPageClick,
+                )
+            }
+            browseResultsItems(
+                state = state,
+                firstResultFocus = contentFirstFocus,
+                pageFocus = pageFocus,
+                onPageClick = onPageClick,
+                onQueueGame = onQueueGame,
             )
         }
-        browseResultsItems(
-            state = state,
-            firstResultFocus = contentFirstFocus,
-            pageFocus = pageFocus,
-            onPageClick = onPageClick,
-            onQueueGame = onQueueGame,
-        )
     }
 }
 

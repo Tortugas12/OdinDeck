@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Pull down to refresh on **All Games**, system catalogs, **Discover → Movies/TV**, and **Discover → ROMs**.
+- Swipe an open drawer back toward its edge to close it.
+
+### Fixed
+- The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
+
 ## [2.1.0] - 2026-12-29
 
 `:app` **`v2.1.0`** / `versionCode 31`. `:viture-beast-plugin` (**`v1.5.0`** / `versionCode 5`) and `playnite-bridge` (**`v1.0.0`**) are unchanged since `v2.0.0`.

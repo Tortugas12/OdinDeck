@@ -2,11 +2,23 @@ package dev.odindeck.launcher.ui.input
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.ActiveDrawer
+import dev.odindeck.launcher.ui.components.DrawerSlideEdge
+import dev.odindeck.launcher.ui.components.resolveDrawerSlideEdge
 import kotlin.math.abs
 
 internal const val EDGE_SWIPE_BAND_DP = 44f
@@ -68,11 +80,11 @@ private fun classifyDismissSwipe(
     thresholdPx: Float,
 ): EdgeSwipeOutcome? {
     val isClosing =
-        when (activeDrawer) {
-            ActiveDrawer.MEDIA -> isDominantSwipe(-dy, dx, thresholdPx)
-            ActiveDrawer.APPS -> isDominantSwipe(dy, dx, thresholdPx)
-            ActiveDrawer.QUICK_CONSOLE -> isDominantSwipe(dx, dy, thresholdPx)
-            ActiveDrawer.SETTINGS -> isDominantSwipe(-dx, dy, thresholdPx)
+        when (resolveDrawerSlideEdge(activeDrawer)) {
+            DrawerSlideEdge.TOP -> isDominantSwipe(-dy, dx, thresholdPx)
+            DrawerSlideEdge.BOTTOM -> isDominantSwipe(dy, dx, thresholdPx)
+            DrawerSlideEdge.RIGHT -> isDominantSwipe(dx, dy, thresholdPx)
+            DrawerSlideEdge.LEFT -> isDominantSwipe(-dx, dy, thresholdPx)
         }
     return if (isClosing) EdgeSwipeOutcome.DismissDrawer else null
 }
@@ -121,62 +133,110 @@ internal fun isEdgeSwipePointerBlocked(
 ): Boolean = !pressed || isConsumed
 
 /**
- * Legacy edge-swipe drawer modifier kept as a pure helper reference only.
- * No longer attached in OdinDeckAppHost; replaced on all devices by FloatingBottomDock.
+ * Closes a top or bottom drawer when a drag inside its list pulls past the end of that list.
+ *
+ * A list consumes every vertical drag, so [drawerDismissSwipe] never sees those moves directly. Only
+ * leftover scroll from a finger that is down counts: gamepad focus also scrolls lists, and a drag
+ * that moved the list first must not close the drawer when it reaches the end.
  */
-internal fun Modifier.edgeSwipeDrawerGestures(
-    enabled: Boolean,
+internal class DrawerOverscrollTracker(
+    private val drawer: ActiveDrawer,
+    private val thresholdPx: Float,
+) {
+    private var isTracking = false
+    private var pulledPx = 0f
+
+    fun onPointerDown() {
+        isTracking = true
+        pulledPx = 0f
+    }
+
+    fun onPointerUp() {
+        isTracking = false
+    }
+
+    /** Returns true once, when the pull is long enough to close the drawer. */
+    fun onScroll(
+        consumedY: Float,
+        availableY: Float,
+    ): Boolean {
+        if (!isTracking) return false
+        if (consumedY != 0f) {
+            isTracking = false
+            return false
+        }
+        pulledPx +=
+            when (resolveDrawerSlideEdge(drawer)) {
+                DrawerSlideEdge.BOTTOM -> availableY
+                DrawerSlideEdge.TOP -> -availableY
+                DrawerSlideEdge.LEFT, DrawerSlideEdge.RIGHT -> 0f
+            }
+        val shouldDismiss = pulledPx >= thresholdPx
+        if (shouldDismiss) isTracking = false
+        return shouldDismiss
+    }
+}
+
+/**
+ * Closes the open drawer when the user swipes it back toward the edge it came from. Drawers are
+ * opened from FloatingBottomDock or the gamepad, never by swiping.
+ */
+@Composable
+internal fun Modifier.drawerDismissSwipe(
     activeDrawer: ActiveDrawer?,
     hasBlockingOverlay: Boolean,
-    onOpenDrawer: (ActiveDrawer) -> Unit,
     onDismissDrawer: () -> Unit,
-): Modifier =
-    if (!enabled || hasBlockingOverlay) {
-        this
-    } else {
-        pointerInput(enabled, activeDrawer, hasBlockingOverlay) {
-            val edgeBandPx = EDGE_SWIPE_BAND_DP.dp.toPx()
-            val thresholdPx = EDGE_SWIPE_THRESHOLD_DP.dp.toPx()
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                val startX = down.position.x
-                val startY = down.position.y
-                val widthPx = size.width.toFloat()
-                val heightPx = size.height.toFloat()
-                if (activeDrawer == null && !isInAnyEdgeBand(startX, startY, widthPx, heightPx, edgeBandPx)) {
-                    return@awaitEachGesture
-                }
-                val observePass = resolveEdgeSwipePass(activeDrawer, startY, heightPx, edgeBandPx)
-                var tracking = true
-                while (tracking) {
-                    val event = awaitPointerEvent(pass = observePass)
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                    val isBlocked = change == null || isEdgeSwipePointerBlocked(change.pressed, change.isConsumed)
-                    if (isBlocked) {
-                        tracking = false
-                    } else {
-                        val outcome =
-                            classifyEdgeSwipe(
-                                startX = startX,
-                                startY = startY,
-                                dx = change.position.x - startX,
-                                dy = change.position.y - startY,
-                                widthPx = widthPx,
-                                heightPx = heightPx,
-                                edgeBandPx = edgeBandPx,
-                                thresholdPx = thresholdPx,
-                                activeDrawer = activeDrawer,
-                            )
-                        if (outcome != null) {
-                            change.consume()
-                            tracking = false
-                            when (outcome) {
-                                is EdgeSwipeOutcome.OpenDrawer -> onOpenDrawer(outcome.drawer)
-                                EdgeSwipeOutcome.DismissDrawer -> onDismissDrawer()
-                            }
-                        }
-                    }
+): Modifier {
+    if (activeDrawer == null || hasBlockingOverlay) return this
+    val latestOnDismiss by rememberUpdatedState(onDismissDrawer)
+    val thresholdPx = with(LocalDensity.current) { EDGE_SWIPE_THRESHOLD_DP.dp.toPx() }
+    val tracker = remember(activeDrawer, thresholdPx) { DrawerOverscrollTracker(activeDrawer, thresholdPx) }
+    val scrollConnection =
+        remember(tracker) {
+            object : NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source == NestedScrollSource.UserInput && tracker.onScroll(consumed.y, available.y)) latestOnDismiss()
+                    return Offset.Zero
                 }
             }
         }
+    return nestedScroll(scrollConnection).pointerInput(tracker) {
+        val edgeBandPx = EDGE_SWIPE_BAND_DP.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            tracker.onPointerDown()
+            var isSwipeCandidate = true
+            var change: PointerInputChange? = down
+            while (change != null && change.pressed) {
+                change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                if (change == null || isEdgeSwipePointerBlocked(change.pressed, change.isConsumed)) {
+                    isSwipeCandidate = false
+                } else if (isSwipeCandidate) {
+                    val delta = change.position - down.position
+                    val outcome =
+                        classifyEdgeSwipe(
+                            startX = down.position.x,
+                            startY = down.position.y,
+                            dx = delta.x,
+                            dy = delta.y,
+                            widthPx = size.width.toFloat(),
+                            heightPx = size.height.toFloat(),
+                            edgeBandPx = edgeBandPx,
+                            thresholdPx = thresholdPx,
+                            activeDrawer = activeDrawer,
+                        )
+                    if (outcome == EdgeSwipeOutcome.DismissDrawer) {
+                        change.consume()
+                        isSwipeCandidate = false
+                        latestOnDismiss()
+                    }
+                }
+            }
+            tracker.onPointerUp()
+        }
     }
+}

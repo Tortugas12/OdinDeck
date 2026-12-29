@@ -44,6 +44,7 @@ import dev.odindeck.launcher.ui.components.Launch3dModeDialog
 import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.MediaOverlayCard
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
+import dev.odindeck.launcher.ui.input.drawerDismissSwipe
 import dev.odindeck.launcher.ui.search.GlobalSearchOverlay
 import dev.odindeck.launcher.ui.settings.SettingsCategory
 import dev.odindeck.launcher.ui.settings.SettingsDrawerOverlay
@@ -67,7 +68,13 @@ internal fun ShellOverlays(
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val perfHudTelemetry = rememberLiveQuickTelemetry(prefs.showPerformanceHud)
-    Box(modifier = Modifier.fillMaxSize()) {
+    val swipeMod =
+        Modifier.drawerDismissSwipe(
+            activeDrawer = state.modalState.activeDrawer,
+            hasBlockingOverlay = state.modalState.hasBlockingDialog || state.modalState.showEditMediaSources,
+            onDismissDrawer = onDismissDrawers,
+        )
+    Box(modifier = Modifier.fillMaxSize().then(swipeMod)) {
         if (prefs.showPerformanceHud && perfHudTelemetry != null) {
             dev.odindeck.launcher.ui.components.PerformanceHudPill(
                 snapshot = perfHudTelemetry,
