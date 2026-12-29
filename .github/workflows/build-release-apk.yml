@@ -2,7 +2,7 @@ name: Build & Sign OdinDeck APK
 
 on:
   push:
-    branches: ['main', 'feat/**', 'fix/**', 'audit/**', 'chore/**']
+    branches: ['main', 'feat/**', 'fix/**', 'audit/**', 'chore/**', 'UI/**']
     paths-ignore:
       - "**/*.md"
       - "docs/**"
