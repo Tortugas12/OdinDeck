@@ -11,6 +11,8 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "io.coil-kt.coil3:*"
+        versions: [">=3.7.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
