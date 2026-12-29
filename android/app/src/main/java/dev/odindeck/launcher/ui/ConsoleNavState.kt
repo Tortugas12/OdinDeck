@@ -190,7 +190,6 @@ data class ConsoleNavState(
                 SECTION_EMULATORS,
                 SECTION_SCRAPERS,
                 SECTION_ROMM,
-                SECTION_PC_STREAMING,
                 SECTION_STREAMING_SERVICES,
                 SECTION_JELLYFIN,
                 SECTION_TAILSCALE,
@@ -251,13 +250,42 @@ object ConsoleNavReducer {
         )
     }
 
+    fun resolveCircularTransitionForward(
+        current: ConsoleTab,
+        target: ConsoleTab,
+        visibleTabs: List<ConsoleTab> = ConsoleTab.entries,
+    ): Boolean {
+        if (target == current) return false
+        val tabs = visibleTabs.ifEmpty { ConsoleTab.entries }
+        val currentIdx = tabs.indexOf(current)
+        val targetIdx = tabs.indexOf(target)
+        if (currentIdx < 0 || targetIdx < 0 || tabs.size <= 1) {
+            return target.ordinal >= current.ordinal
+        }
+        if (tabs.size == 2) return true
+        val forwardDist = Math.floorMod(targetIdx - currentIdx, tabs.size)
+        val backwardDist = Math.floorMod(currentIdx - targetIdx, tabs.size)
+        return when {
+            forwardDist < backwardDist -> true
+            backwardDist < forwardDist -> false
+            else -> targetIdx >= currentIdx
+        }
+    }
+
     fun selectTab(
         state: ConsoleNavState,
         target: ConsoleTab,
+        visibleTabs: List<ConsoleTab> = ConsoleTab.entries,
+        transitionForward: Boolean? = null,
     ): ConsoleNavState {
         val resetOutgoing = resetTabState(state, state.activeTab)
         val resetIncoming = resetTabState(resetOutgoing, target)
-        val forward = if (target == state.activeTab) false else target.ordinal >= state.activeTab.ordinal
+        val forward =
+            if (target == state.activeTab) {
+                false
+            } else {
+                transitionForward ?: resolveCircularTransitionForward(state.activeTab, target, visibleTabs)
+            }
         return resetIncoming.copy(
             showOnboarding = false,
             activeTab = target,

@@ -5,8 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -184,21 +185,21 @@ fun BoxScope.MediaOverlayCard(
     modifier: Modifier = Modifier,
     isActiveDrawer: Boolean = visible,
 ) {
-    val horizontalPadding =
-        resolveDrawerStereoHorizontalPaddingDp(
-            dev.odindeck.launcher.ui.companion.LocalSbsStereoActive.current,
-            16,
-        ).dp
+    val sbsStereoActive = dev.odindeck.launcher.ui.companion.LocalSbsStereoActive.current
+    val horizontalPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 12).dp
+    val startPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 16).dp
+    val rightDrawerMaxWidth = if (sbsStereoActive) 304.dp else 360.dp
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(200)),
-        exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(160)),
+        enter = slideInHorizontally(tween(260)) { it } + fadeIn(tween(200)),
+        exit = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(160)),
         modifier =
             modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 66.dp, bottom = 16.dp, start = horizontalPadding, end = horizontalPadding)
-                .widthIn(max = 580.dp)
-                .fillMaxWidth(0.92f),
+                .align(Alignment.CenterEnd)
+                .padding(top = 12.dp, bottom = 12.dp, start = startPadding, end = horizontalPadding)
+                .fillMaxHeight()
+                .widthIn(max = rightDrawerMaxWidth)
+                .fillMaxWidth(if (sbsStereoActive) 0.78f else 0.88f),
     ) {
         MediaOverlayCardBody(
             visible = visible,
@@ -259,7 +260,7 @@ private fun MediaOverlayCardBody(
         sourcePills.firstOrNull { it.packageName == selectedPkg }?.label
             ?: activeSession?.appLabel
             ?: selectedPkg?.let(::defaultMediaAppLabel)
-            ?: "Media"
+            ?: "Audio"
     val skipSeconds = remember(selectedPkg, skipIntervalsByPackage) { resolveSkipSeconds(selectedPkg, skipIntervalsByPackage) }
 
     MediaOverlayFocusEffects(

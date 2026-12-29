@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,13 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -41,11 +41,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.plugin.PluginId
-import dev.odindeck.launcher.core.storage.SecretStoreFallbackNotice
 import dev.odindeck.launcher.data.apps.InstalledAppItem
-import dev.odindeck.launcher.data.jellyfin.offline.JellyfinStorageFallbackNotice
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.data.theme.resolveCouchModeScale
@@ -55,7 +54,6 @@ import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
 import dev.odindeck.launcher.ui.components.GamepadHintBar
-import dev.odindeck.launcher.ui.components.HeroBackdrop
 import dev.odindeck.launcher.ui.components.LocalCouchModeActive
 import dev.odindeck.launcher.ui.components.LocalIsXrAnchorActive
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
@@ -63,14 +61,15 @@ import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.components.XrRecenterToastOverlay
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
+import dev.odindeck.launcher.ui.input.InputModalityTracker
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
+import dev.odindeck.launcher.ui.input.LocalInputModality
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.LocalShowSystemBadgeOnTiles
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.input.blockFocusEntry
-import dev.odindeck.launcher.ui.input.edgeSwipeDrawerGestures
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
@@ -372,6 +371,7 @@ private fun HostCompositionLocals(
     content: @Composable () -> Unit,
 ) {
     val rootView = LocalView.current
+    val lastInputModality by InputModalityTracker.lastModality.collectAsStateWithLifecycle()
     val onFocusTick =
         remember(feedback, rootView, prefs.hapticsEnabled, prefs.sfxEnabled) {
             {
@@ -383,6 +383,7 @@ private fun HostCompositionLocals(
         LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
         LocalCouchModeActive provides couchModeActive,
         LocalFocusMemoryStore provides memoryStore,
+        LocalInputModality provides lastInputModality,
         dev.odindeck.launcher.ui.input.LocalConsoleFocusTick provides onFocusTick,
         LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
         LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
@@ -470,15 +471,7 @@ private fun OdinDeckShell(
         color = if (spatial3dActive) Color.Transparent else MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        val edgeSwipeMod =
-            Modifier.fillMaxSize().edgeSwipeDrawerGestures(
-                enabled = prefs.edgeSwipeGesturesEnabled,
-                activeDrawer = state.modalState.activeDrawer,
-                hasBlockingOverlay = state.modalState.hasBlockingDialog,
-                onOpenDrawer = { setters.onModalChanged(HostNavCoordinator.openDrawer(state.modalState, it)) },
-                onDismissDrawer = { setters.onModalChanged(state.modalState.clearDrawers()) },
-            )
-        Box(modifier = edgeSwipeMod) {
+        Box(modifier = Modifier.fillMaxSize()) {
             ShellBackdrop(heroUrlFlow = deps.launcherViewModel.heroUrl, spatial3dActive = spatial3dActive)
             val (safeZoneHorizDp, safeZoneVertDp) = rememberShellSafeZonePaddingDp(deps)
             val ultraWideMaxDp = rememberUltraWideMaxWidthDp()
@@ -491,42 +484,62 @@ private fun OdinDeckShell(
                     }
                 ).displayCutoutPadding().padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
             val oskOpen = consoleOskController.isOpen
-            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
-            Column(modifier = Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
-                if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
-                    ShellHudBar(navState, state, deps, cb, spatial3dActive)
-                    ShellDockedSubBar(navState, state, deps, cb, spatial3dActive)
-                }
-                NonFocusableFallbackNotices()
-                ShellAnimatedStage(navState, state, deps, cb, setters, spatial3dActive, Modifier.weight(1f))
-                ShellHintBar(
-                    navState = navState,
-                    state = state,
-                    prefs = prefs,
-                    spatial3dActive = spatial3dActive,
-                    mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
-                    focusedGameFlow = deps.launcherViewModel.focusedGame,
-                    onGamepadAction = cb.onGamepadAction,
-                )
-            }
-            Box(modifier = Modifier.fillMaxSize().then(frameMod).blockFocusEntry(activePlaybackPlan != null || oskOpen)) {
-                ShellOverlays(
-                    state = state,
-                    prefs = prefs,
+            val showHintBarOnMain =
+                shouldShowHintBar(navState, spatial3dActive) &&
+                    shouldShowGamepadHintBar(prefs.hideControlHintsWithGamepad, rememberHasPhysicalGamepad())
+            val dockMetrics =
+                rememberShellDockMetrics(
                     deps = deps,
-                    onUpdateNav = cb.onUpdateNav,
-                    onUpdateModal = setters.onModalChanged,
-                    onFocusApp = setters.onFocusApp,
-                    onDismissModal = { dismissHostModal(deps, state.modalState, setters.onModalChanged) },
-                    onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+                    navState = navState,
+                    modalState = state.modalState,
+                    isMediaPlayerActive = activePlaybackPlan != null,
+                    isOskOpen = oskOpen,
+                    spatial3dActive = spatial3dActive,
+                    showHintBarOnMain = showHintBarOnMain,
+                    onModalChanged = setters.onModalChanged,
                 )
+            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
+            val (hudDisplayState, onPagerTabChanged) = rememberHudDisplayTab(navState.activeTab, navState.lastTransitionForward)
+            CompositionLocalProvider(LocalBottomDockClearanceDp provides dockMetrics.clearanceDp) {
+                Column(Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
+                    if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
+                        ShellHudBar(
+                            navState = navState,
+                            state = state,
+                            deps = deps,
+                            cb = cb,
+                            spatial3dActive = spatial3dActive,
+                            hudActiveTab = hudDisplayState.tab,
+                            hudTransitionForward = hudDisplayState.transitionForward,
+                        )
+                        ShellDockedSubBar(navState, state, deps, cb, spatial3dActive)
+                    }
+                    NonFocusableFallbackNotices()
+                    ShellAnimatedStage(navState, state, deps, cb, setters, spatial3dActive, onPagerTabChanged, Modifier.weight(1f))
+                    ShellHintBar(
+                        navState = navState,
+                        state = state,
+                        prefs = prefs,
+                        spatial3dActive = spatial3dActive,
+                        mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
+                        focusedGameFlow = deps.launcherViewModel.focusedGame,
+                        onGamepadAction = cb.onGamepadAction,
+                    )
+                }
             }
-            dev.odindeck.launcher.ui.components.ConsoleOskOverlay(
-                controller = consoleOskController,
+            ShellOverlayAndToastLayer(
+                deps = deps,
+                state = state,
+                prefs = prefs,
+                cb = cb,
+                setters = setters,
+                frameMod = frameMod,
+                dockMetrics = dockMetrics,
+                activePlaybackPlan = activePlaybackPlan,
+                activePlaybackItem = activePlaybackItem,
                 gamepadActions = gamepadActions,
-                modifier = Modifier.fillMaxSize().then(frameMod),
+                consoleOskController = consoleOskController,
             )
-            HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
             val hasDockedSubBar =
                 HostNavCoordinator.shouldShowShellHud(navState, state.modalState) &&
                     hasShellDockedSubBar(navState, state, spatial3dActive)
@@ -536,6 +549,42 @@ private fun OdinDeckShell(
             )
         }
     }
+}
+
+@Composable
+private fun BoxScope.ShellOverlayAndToastLayer(
+    deps: HostDeps,
+    state: ShellUiState,
+    prefs: LauncherPreferences,
+    cb: HostSideEffectCallbacks,
+    setters: HostStateSetters,
+    frameMod: Modifier,
+    dockMetrics: ShellDockMetrics,
+    activePlaybackPlan: dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan?,
+    activePlaybackItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
+    gamepadActions: SharedFlow<GamepadAction>,
+    consoleOskController: dev.odindeck.launcher.ui.components.ConsoleOskController,
+) {
+    val oskOpen = consoleOskController.isOpen
+    Box(modifier = Modifier.fillMaxSize().then(frameMod).blockFocusEntry(activePlaybackPlan != null || oskOpen)) {
+        ShellOverlays(
+            state = state,
+            prefs = prefs,
+            deps = deps,
+            onUpdateNav = cb.onUpdateNav,
+            onUpdateModal = setters.onModalChanged,
+            onFocusApp = setters.onFocusApp,
+            onDismissModal = { dismissHostModal(deps, state.modalState, setters.onModalChanged) },
+            onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+        )
+    }
+    dev.odindeck.launcher.ui.components.ConsoleOskOverlay(
+        controller = consoleOskController,
+        gamepadActions = gamepadActions,
+        modifier = Modifier.fillMaxSize().then(frameMod),
+    )
+    ShellFloatingBottomDock(dockMetrics.showDock, state.modalState, setters.onModalChanged, dockMetrics.bottomOffsetDp)
+    HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
 }
 
 @Composable
@@ -603,48 +652,68 @@ private fun ShellAnimatedStage(
     cb: HostSideEffectCallbacks,
     setters: HostStateSetters,
     spatial3dActive: Boolean,
+    onPagerCurrentTabChanged: (ConsoleTab, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedContent(
-        targetState = navState,
-        contentKey = { it.screenKey },
-        transitionSpec = {
-            if (spatial3dActive) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
-                if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
-                    OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
-                } else {
-                    OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
-                        OdinDeckMotion.tabExit(targetState.lastTransitionForward)
-                }
+    val isRootTabMode =
+        !spatial3dActive &&
+            !navState.showOnboarding &&
+            !navState.isSettingsOpen &&
+            navState.currentDestination is TabDestination.Root
+    if (isRootTabMode) {
+        // Virtual page numbers only map to tabs for one tab count, so a changed tab list needs a fresh pager
+        // opened on the active tab. Reusing the old one would show, or even select, an unrelated tab.
+        key(state.visibleTabs) {
+            TabCarouselPager(
+                navState = navState,
+                visibleTabs = state.visibleTabs,
+                hasModalOpen = state.modalState.hasAnyOpen,
+                spatial3dActive = spatial3dActive,
+                onSelectTab = { tab, movedForward ->
+                    cb.onTabFeedback()
+                    cb.onUpdateNav(
+                        ConsoleNavReducer.selectTab(
+                            state = navState,
+                            target = tab,
+                            visibleTabs = state.visibleTabs,
+                            transitionForward = movedForward,
+                        ),
+                    )
+                },
+                onCurrentPageTabChanged = onPagerCurrentTabChanged,
+                modifier = modifier,
+            ) { pageTab ->
+                val pageNavState =
+                    if (pageTab == navState.activeTab) {
+                        navState
+                    } else {
+                        ConsoleNavReducer.selectTab(navState, pageTab, visibleTabs = state.visibleTabs)
+                    }
+                RenderStageForNavState(pageNavState, state, deps, cb, setters, spatial3dActive)
             }
-        },
-        label = "console_screen_stage",
-        modifier = modifier,
-    ) { stageNavState ->
-        val inlineFilter =
-            InlineFilterCallbacks(
-                isExpanded = stageNavState.inlineFilterExpanded,
-                focusRequestEpoch = stageNavState.inlineFilterFocusEpoch,
-                onExpandedChange = { exp -> cb.onUpdateNav(stageNavState.copy(inlineFilterExpanded = exp)) },
-                onVisibleChanged = setters.onInlineFilterVisibleChanged,
-                onFocusedChanged = setters.onInlineFilterFocusedChanged,
-            )
-        ConsoleScreenStage(
-            state.copy(navState = stageNavState),
-            deps,
-            cb.onUpdateNav,
-            setters.onModalChanged,
-            setters.onSettingsFocusChanged,
-            setters.onFilterEditingChanged,
-            setters.onFocusPlatform,
-            cb.onBack,
-            cb.onExitSettings,
-            spatial3dActive,
-            inlineFilter,
-        )
+        }
+    } else {
+        AnimatedContent(
+            targetState = navState,
+            contentKey = { it.screenKey },
+            transitionSpec = {
+                if (spatial3dActive) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    val isSub = { k: String -> k.startsWith("detail:") || k == "stats_dashboard" }
+                    if (isSub(targetState.screenKey) || isSub(initialState.screenKey)) {
+                        OdinDeckMotion.detailEnter() togetherWith OdinDeckMotion.detailExit()
+                    } else {
+                        OdinDeckMotion.tabEnter(targetState.lastTransitionForward) togetherWith
+                            OdinDeckMotion.tabExit(targetState.lastTransitionForward)
+                    }
+                }
+            },
+            label = "console_screen_stage",
+            modifier = modifier,
+        ) { stageNavState ->
+            RenderStageForNavState(stageNavState, state, deps, cb, setters, spatial3dActive)
+        }
     }
 }
 
@@ -695,58 +764,6 @@ private fun HostJellyfinPlayerOverlay(
                 )
             }
         }
-    }
-}
-
-internal fun resolveFallbackNoticeMessages(
-    secretFallbackActive: Boolean,
-    safFallbackWarning: String?,
-): List<String> =
-    buildList {
-        if (secretFallbackActive) {
-            add("Secure credential storage unavailable; tokens are stored temporarily in memory for this session.")
-        }
-        if (!safFallbackWarning.isNullOrBlank()) {
-            add(safFallbackWarning)
-        }
-    }
-
-@Composable
-private fun NonFocusableFallbackNotices() {
-    val secretFallback by SecretStoreFallbackNotice.isActive.collectAsStateWithLifecycle()
-    val safWarning by JellyfinStorageFallbackNotice.warningMessage.collectAsStateWithLifecycle()
-    val notices = resolveFallbackNoticeMessages(secretFallback, safWarning)
-    if (notices.isEmpty()) return
-    Column(
-        modifier =
-            Modifier
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .focusProperties { canFocus = false },
-    ) {
-        notices.forEach { message ->
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.padding(vertical = 2.dp).focusProperties { canFocus = false },
-            ) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).focusProperties { canFocus = false },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShellBackdrop(
-    heroUrlFlow: kotlinx.coroutines.flow.StateFlow<String?>,
-    spatial3dActive: Boolean,
-) {
-    if (!spatial3dActive) {
-        HeroBackdrop(heroUrlFlow = heroUrlFlow)
     }
 }
 
@@ -814,16 +831,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
     deps: HostDeps,
     cb: HostSideEffectCallbacks,
     spatial3dActive: Boolean,
+    hudActiveTab: ConsoleTab = navState.activeTab,
+    hudTransitionForward: Boolean = navState.lastTransitionForward,
 ) {
     if (spatial3dActive) {
         XrSpatialHudPill(
             tabs = state.visibleTabs,
-            activeTab = navState.activeTab,
+            activeTab = hudActiveTab,
             receded = isSpatialXmbDestination(navState.currentDestination),
-            transitionForward = navState.lastTransitionForward,
+            transitionForward = hudTransitionForward,
             onSelectTab = { tab ->
                 cb.onTabFeedback()
-                cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+                cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab, visibleTabs = state.visibleTabs))
             },
             onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
             onNextTab = { cb.onGamepadAction(GamepadAction.NEXT_TAB) },
@@ -835,18 +854,29 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
         return
     }
     ConsoleHudBar(
-        activeTab = navState.activeTab,
+        activeTab = hudActiveTab,
         isSyncing = state.isSyncing,
-        activeDownloadCount = state.activeDownloadCount,
+        activeDownloadCount =
+            if (
+                dev.odindeck.launcher.core.config.StreamingOnlyPolicy.shouldShowDownloadQueueBadge(
+                    activeDownloadCount = state.activeDownloadCount,
+                    streamingOnlyActive = state.streamingOnlyActive,
+                    hasJellyfinDownloads = state.hasJellyfinDownloads,
+                )
+            ) {
+                state.activeDownloadCount
+            } else {
+                0
+            },
         visibleTabs = state.visibleTabs,
         scrapeProgressFlow = deps.launcherViewModel.libraryScrapeProgress,
         mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
         tailscaleConnected = state.tailscaleConnected,
         showTailscaleBadge = state.showTailscaleBadge,
-        transitionForward = navState.lastTransitionForward,
+        transitionForward = hudTransitionForward,
         onSelectTab = { tab ->
             cb.onTabFeedback()
-            cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+            cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab, visibleTabs = state.visibleTabs))
         },
         onOpenSettings = { cb.onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
         onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
@@ -856,4 +886,24 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
         onOpenQuickDrawer = { cb.onGamepadAction(GamepadAction.QUICK_MENU) },
         onOpenMediaDrawer = { cb.onGamepadAction(GamepadAction.MEDIA_OVERLAY) },
     )
+}
+
+@Immutable
+private data class HudDisplayState(
+    val tab: ConsoleTab,
+    val transitionForward: Boolean,
+)
+
+@Composable
+private fun rememberHudDisplayTab(
+    activeTab: ConsoleTab,
+    navTransitionForward: Boolean,
+): Pair<HudDisplayState, (ConsoleTab, Boolean) -> Unit> {
+    var displayState by remember { mutableStateOf(HudDisplayState(activeTab, navTransitionForward)) }
+    LaunchedEffect(activeTab, navTransitionForward) {
+        displayState = HudDisplayState(activeTab, navTransitionForward)
+    }
+    return displayState to { tab, forward ->
+        displayState = HudDisplayState(tab, forward)
+    }
 }

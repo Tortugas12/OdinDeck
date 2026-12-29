@@ -293,26 +293,45 @@ private fun rememberGamepadActionDispatcher(
 private fun resolveDispatcherVisibleTabs(
     cur: HostCallbackInputs,
     deps: HostDeps,
-): List<ConsoleTab> =
-    PluginRegistry.visibleTabs(
-        enabledPluginIds = cur.prefs.enabledPluginIds,
-        hasLocalMedia =
-            deps.jellyfinDownloadsViewModel
-                ?.uiState
-                ?.value
-                ?.localVideos
-                ?.isNotEmpty() == true,
-        hasSeerrConfigured =
-            deps.seerrViewModel
-                ?.uiState
-                ?.value
-                ?.isConfigured == true,
-        hasRedumpConfigured =
-            deps.redumpImporterViewModel
-                ?.uiState
-                ?.value
-                ?.isConfigured == true,
+): List<ConsoleTab> {
+    val baseTabs =
+        PluginRegistry.visibleTabs(
+            enabledPluginIds = cur.prefs.enabledPluginIds,
+            hasLocalMedia =
+                deps.jellyfinDownloadsViewModel
+                    ?.uiState
+                    ?.value
+                    ?.localVideos
+                    ?.isNotEmpty() == true,
+            hasSeerrConfigured =
+                deps.seerrViewModel
+                    ?.uiState
+                    ?.value
+                    ?.isConfigured == true,
+            hasRedumpConfigured =
+                deps.redumpImporterViewModel
+                    ?.uiState
+                    ?.value
+                    ?.isConfigured == true,
+        )
+    val hasSeerr =
+        deps.seerrViewModel
+            ?.uiState
+            ?.value
+            ?.isConfigured == true
+    val hasRedump =
+        deps.redumpImporterViewModel
+            ?.uiState
+            ?.value
+            ?.isConfigured == true
+    return dev.odindeck.launcher.core.config.StreamingOnlyPolicy.filterTabs(
+        baseTabs = baseTabs,
+        streamingOnlyActive = cur.shellState.streamingOnlyActive,
+        hasJellyfinDownloads = cur.shellState.hasJellyfinDownloads,
+        hasSeerrActive = PluginRegistry.isSeerrActive(cur.prefs.enabledPluginIds, hasSeerr),
+        hasRedumpActive = PluginRegistry.isRedumpActive(cur.prefs.enabledPluginIds, hasRedump),
     )
+}
 
 @Composable
 internal fun collectShellUiState(
@@ -341,26 +360,7 @@ internal fun collectShellUiState(
     val (isSeerrConfigured, seerrBanner) = collectSeerrShellSignals(deps)
     ConnectionTestBannerEffects(deps)
     val localMediaPresence = collectLocalMediaPresence(deps)
-    val hasJellyfinDownloads by
-        remember(deps.jellyfinDownloadsViewModel) {
-            deps.jellyfinDownloadsViewModel
-                ?.uiState
-                ?.map { it.hasAnyDownloadsOrLocalFolder }
-                ?.distinctUntilChanged()
-        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
-    val isJellyfinConnected by
-        remember(deps.jellyfinViewModel) {
-            deps.jellyfinViewModel
-                ?.connectionState
-                ?.map { it.isConnected }
-                ?.distinctUntilChanged()
-        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
-    val isXrAnchorActive by
-        remember(deps.launcherViewModel) {
-            deps.launcherViewModel.companionRuntime.sessionBus.state
-                .map { it.xrState?.isConnected == true && it.xrState.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR }
-                .distinctUntilChanged()
-        }.collectAsStateWithLifecycle(initialValue = false)
+    val (hasJellyfinDownloads, isJellyfinConnected, isXrAnchorActive) = collectShellConnectivityFlags(deps)
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     val freeStorageBytes by deps.launcherViewModel.freeStorageBytes.collectAsStateWithLifecycle()
@@ -374,40 +374,115 @@ internal fun collectShellUiState(
             localMediaPresence = localMediaPresence,
             spatial3dActive = spatial3dActive,
         )
+    val streamingOnlyActive = rememberStreamingOnlyActive(prefs, deps)
+    val adaptiveGridColumns = rememberAdaptiveGridColumns(prefs.gridColumns)
+    val hasJellyfinDownloadsResolved =
+        dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds &&
+            (hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder())
     val isSeerrActive = PluginRegistry.isSeerrActive(prefs.enabledPluginIds, isSeerrConfigured)
     val isRedumpActive = PluginRegistry.isRedumpActive(prefs.enabledPluginIds, isRedumpConfigured)
+    val filteredVisibleTabs =
+        rememberFilteredVisibleTabs(
+            prefs = prefs,
+            hasLocalMedia = localMediaPresence.hasAny,
+            isSeerrConfigured = isSeerrConfigured,
+            isRedumpConfigured = isRedumpConfigured,
+            streamingOnlyActive = streamingOnlyActive,
+            hasJellyfinDownloads = hasJellyfinDownloadsResolved,
+            isSeerrActive = isSeerrActive,
+            isRedumpActive = isRedumpActive,
+        )
+    val activeBanner =
+        selectLatestBanner(selectLatestBanner(selectLatestBanner(launcherBanner, settingsBanner), redumpBanner), seerrBanner)
+    val showTailscaleBadge =
+        remember(prefs.enabledPluginIds) {
+            PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds)
+        }
     return ShellUiState(
         navState = navState,
         isSyncing = isSyncing,
         activeDownloadCount = activeDownloadCount,
         swapNintendoButtons = prefs.swapNintendoButtons,
-        activeBanner =
-            selectLatestBanner(
-                selectLatestBanner(selectLatestBanner(launcherBanner, settingsBanner), redumpBanner),
-                seerrBanner,
-            ),
+        activeBanner = activeBanner,
         activeConflict = activeConflict,
         modalState = modalState,
         settingsFocusState = settingsFocusState,
         filterEditingFieldKey = filterEditingFieldKey,
         tailscaleConnected = tailscaleStatus.isConnected,
-        visibleTabs = rememberVisibleTabsForShell(prefs, localMediaPresence.hasAny, isSeerrConfigured, isRedumpConfigured),
-        showTailscaleBadge =
-            remember(prefs.enabledPluginIds) {
-                PluginRegistry.isHudBadgeEnabled(PluginHudBadgeId.TAILSCALE_ACTIVE, prefs.enabledPluginIds)
-            },
+        visibleTabs = filteredVisibleTabs,
+        showTailscaleBadge = showTailscaleBadge,
         freeStorageBytes = freeStorageBytes,
-        effectiveGridColumns = prefs.gridColumns,
+        effectiveGridColumns = adaptiveGridColumns,
         hasDownloadTasks = hasDownloadTasks,
         isRedumpImporterConfigured = isRedumpActive || isSeerrActive,
-        hasJellyfinDownloads =
-            dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds &&
-                (hasJellyfinDownloads || prefs.hasAnyJellyfinLocalFolder()),
+        hasJellyfinDownloads = hasJellyfinDownloadsResolved,
         isXrAnchorActive = isXrAnchorActive,
         subTabContext = subTabContext,
         isInlineFilterVisible = if (spatial3dActive) false else isInlineFilterVisible,
         isInlineFilterFocused = if (spatial3dActive) false else isInlineFilterFocused,
         isOskOpen = isOskOpen,
+        streamingOnlyActive = streamingOnlyActive,
+    )
+}
+
+@Composable
+private fun rememberStreamingOnlyActive(
+    prefs: LauncherPreferences,
+    deps: HostDeps,
+): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mode by
+        dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+            .mode
+            .collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(context) {
+        dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+            .ensureLoaded(context)
+    }
+    val rommState by deps.settingsViewModel.rommConnectionState.collectAsStateWithLifecycle()
+    val hasRomSources by deps.launcherViewModel.hasRomSources.collectAsStateWithLifecycle()
+    val hasRommConfigured = rommState.baseUrl.isNotBlank() || rommState.isConnected
+    val hasLocalRoms = !prefs.baseRomTreeUri.isNullOrBlank() || hasRomSources == true
+    val hasEmulatorsConfigured = dev.odindeck.launcher.core.plugin.PluginId.ROMM in prefs.enabledPluginIds && hasRommConfigured
+    return dev.odindeck.launcher.core.config.StreamingOnlyPolicy.isStreamingOnlyActive(
+        mode = mode,
+        hasRommConfigured = hasRommConfigured,
+        hasLocalRoms = hasLocalRoms,
+        hasEmulatorsConfigured = hasEmulatorsConfigured,
+        sourcesLoaded = hasRomSources != null,
+    )
+}
+
+@Composable
+private fun rememberFilteredVisibleTabs(
+    prefs: LauncherPreferences,
+    hasLocalMedia: Boolean,
+    isSeerrConfigured: Boolean,
+    isRedumpConfigured: Boolean,
+    streamingOnlyActive: Boolean,
+    hasJellyfinDownloads: Boolean,
+    isSeerrActive: Boolean,
+    isRedumpActive: Boolean,
+): List<ConsoleTab> {
+    val baseTabs = rememberVisibleTabsForShell(prefs, hasLocalMedia, isSeerrConfigured, isRedumpConfigured)
+    return remember(baseTabs, streamingOnlyActive, hasJellyfinDownloads, isSeerrActive, isRedumpActive) {
+        dev.odindeck.launcher.core.config.StreamingOnlyPolicy.filterTabs(
+            baseTabs = baseTabs,
+            streamingOnlyActive = streamingOnlyActive,
+            hasJellyfinDownloads = hasJellyfinDownloads,
+            hasSeerrActive = isSeerrActive,
+            hasRedumpActive = isRedumpActive,
+        )
+    }
+}
+
+@Composable
+private fun rememberAdaptiveGridColumns(preferredColumns: Int): Int {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return dev.odindeck.launcher.ui.components.resolveAdaptiveGridColumns(
+        screenWidthDp = config.screenWidthDp,
+        isLandscape = config.screenWidthDp >= config.screenHeightDp,
+        preferredColumns = preferredColumns,
     )
 }
 
@@ -762,4 +837,29 @@ private fun JellyfinConnectionBannerEffect(deps: HostDeps) {
             }
         }
     }
+}
+
+@Composable
+private fun collectShellConnectivityFlags(deps: HostDeps): Triple<Boolean, Boolean, Boolean> {
+    val hasJellyfinDownloads by
+        remember(deps.jellyfinDownloadsViewModel) {
+            deps.jellyfinDownloadsViewModel
+                ?.uiState
+                ?.map { it.hasAnyDownloadsOrLocalFolder }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+    val isJellyfinConnected by
+        remember(deps.jellyfinViewModel) {
+            deps.jellyfinViewModel
+                ?.connectionState
+                ?.map { it.isConnected }
+                ?.distinctUntilChanged()
+        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+    val isXrAnchorActive by
+        remember(deps.launcherViewModel) {
+            deps.launcherViewModel.companionRuntime.sessionBus.state
+                .map { it.xrState?.isConnected == true && it.xrState.threeDofMode == dev.odindeck.plugin.Xr3DofMode.ANCHOR }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = false)
+    return Triple(hasJellyfinDownloads, isJellyfinConnected, isXrAnchorActive)
 }

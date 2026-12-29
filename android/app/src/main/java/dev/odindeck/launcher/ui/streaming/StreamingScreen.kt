@@ -29,10 +29,12 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -57,6 +60,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTabHeader
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.rememberGridContentPaddingWithDock
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
@@ -89,6 +93,7 @@ private fun resolveStreamingInitialFocusKey(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StreamingScreen(
     isPcConfigured: Boolean,
@@ -97,9 +102,15 @@ fun StreamingScreen(
     actions: StreamingActions,
     modifier: Modifier = Modifier,
     gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
+    isRefreshing: Boolean = false,
 ) {
+    val installedServices =
+        remember(streamingServices) {
+            dev.odindeck.launcher.data.pc.StreamingServicesRegistry
+                .filterInstalledRemotePlayServices(streamingServices)
+        }
     val routeBadge = if (tailscaleConnected) "Tailscale Active" else "LAN"
-    val appCountLabel = if (streamingServices.size == 1) "1 streaming app" else "${streamingServices.size} streaming apps"
+    val appCountLabel = if (installedServices.size == 1) "1 remote play app" else "${installedServices.size} remote play apps"
     val subtitle = "$routeBadge • $appCountLabel"
 
     val focusMemory = LocalFocusMemoryStore.current
@@ -121,63 +132,87 @@ fun StreamingScreen(
 
     val stageRestoreEpoch = LocalStageFocusRestoreEpoch.current
     val initialFocusKey =
-        remember(streamingServices, isPcConfigured, stageRestoreEpoch) {
+        remember(installedServices, isPcConfigured, stageRestoreEpoch) {
             resolveStreamingInitialFocusKey(
                 savedId = focusMemory.lastFocusedId(STREAMING_SCREEN_KEY),
-                streamingServices = streamingServices,
+                streamingServices = installedServices,
                 isPcConfigured = isPcConfigured,
             )
         }
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
-        key = STREAMING_SCREEN_KEY to streamingServices.isNotEmpty(),
-        enabled = streamingServices.isNotEmpty() && initialFocusKey != null,
+        key = STREAMING_SCREEN_KEY to installedServices.isNotEmpty(),
+        enabled = installedServices.isNotEmpty() && initialFocusKey != null,
     )
 
     val headerContent: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
             ConsoleTabHeader(
-                title = "Streaming",
+                title = "Remote Play",
                 subtitle = subtitle,
             )
             Spacer(Modifier.height(10.dp))
         }
     }
 
-    if (streamingServices.isEmpty()) {
-        Column(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
-        ) {
-            headerContent()
-            ConsoleEmptyStateCard(
-                icon = Icons.Rounded.Cloud,
-                title = "No Streaming Apps Enabled",
-                message =
-                    "Install or enable Artemis, PXPlay, XBXPlay, Xbox Cloud, or Steam Link in Streaming Services Settings. " +
-                        "Synced PC games live under Systems → PC Streaming.",
-                primaryActionLabel = "Streaming Services Settings",
-                onPrimaryAction = actions.onOpenStreamingSettings,
-                secondaryActionLabel = if (isPcConfigured) "Wake PC" else "PC Streaming Settings",
-                onSecondaryAction = if (isPcConfigured) actions.onWakePc else actions.onOpenPcSettings,
-                autoFocusPrimary = true,
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = actions.onRefresh,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        if (installedServices.isEmpty()) {
+            StreamingEmptyStateBody(
+                isPcConfigured = isPcConfigured,
+                actions = actions,
+                headerContent = headerContent,
+            )
+        } else {
+            StreamingHubGrid(
+                gridState = gridState,
+                gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
+                streamingServices = installedServices,
+                isPcConfigured = isPcConfigured,
+                initialFocusKey = initialFocusKey,
+                initialFocusRequester = initialFocus,
+                actions = actions,
+                headerContent = headerContent,
+                modifier = Modifier.fillMaxSize().padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
             )
         }
-    } else {
-        StreamingHubGrid(
-            gridState = gridState,
-            gridColumns = resolveEffectiveGridColumns(gridColumns, isCompactPortrait = rememberIsCompactPortrait()),
-            streamingServices = streamingServices,
-            isPcConfigured = isPcConfigured,
-            initialFocusKey = initialFocusKey,
-            initialFocusRequester = initialFocus,
-            actions = actions,
-            headerContent = headerContent,
-            modifier = modifier.fillMaxSize().padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+    }
+}
+
+@Composable
+private fun StreamingEmptyStateBody(
+    isPcConfigured: Boolean,
+    actions: StreamingActions,
+    headerContent: @Composable () -> Unit,
+) {
+    val dockClearanceDp = LocalBottomDockClearanceDp.current
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                    end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                    bottom = dockClearanceDp.dp,
+                ),
+    ) {
+        headerContent()
+        ConsoleEmptyStateCard(
+            icon = Icons.Rounded.Cloud,
+            title = "No Remote Play Apps Installed",
+            message =
+                "Install Artemis, PXPlay, XBXPlay, Xbox Cloud, or Steam Link and enable them in Remote Play Settings. " +
+                    "Synced PC games live under Systems → PC Streaming.",
+            primaryActionLabel = "Remote Play Settings",
+            onPrimaryAction = actions.onOpenStreamingSettings,
+            secondaryActionLabel = if (isPcConfigured) "Wake PC" else "PC Streaming Settings",
+            onSecondaryAction = if (isPcConfigured) actions.onWakePc else actions.onOpenPcSettings,
+            autoFocusPrimary = true,
         )
     }
 }
@@ -201,10 +236,11 @@ private fun StreamingHubGrid(
             isScrolledPastTop = { shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
             onScrollToTop = { coroutineScope.launch { gridState.animateScrollToItem(0) } },
         )
+    val adaptiveMinCellDp = if (gridColumns >= 5) 148.dp else 172.dp
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(gridColumns),
-        contentPadding = ConsoleScreenChrome.GridContentPadding,
+        columns = GridCells.Adaptive(minSize = adaptiveMinCellDp),
+        contentPadding = rememberGridContentPaddingWithDock(),
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         modifier = modifier,
@@ -265,7 +301,7 @@ private fun StreamingHubActionsRow(
         ConsoleOutlinedButton(onClick = onOpenStreamingSettings) {
             Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text("Manage Streaming Apps")
+            Text("Manage Remote Play Apps")
         }
         ConsoleOutlinedButton(onClick = onOpenPcSettings) {
             Icon(Icons.Rounded.Computer, contentDescription = null, modifier = Modifier.size(18.dp))

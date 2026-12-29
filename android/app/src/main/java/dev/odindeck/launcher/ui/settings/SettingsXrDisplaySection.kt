@@ -253,7 +253,7 @@ internal fun formatGlanceStatusText(
         xrState?.isConnected == true ->
             "Active in Anchor mode • Waiting for Beast IMU sensor..."
         else ->
-            "Active only in Anchor (3DoF) mode. Recenter with L3 + R3 or Quick Console."
+            "Active only in Anchor (3DoF) mode. Recenter with L3 + R3 or Menu."
     }
 
 private fun formatAxis(value: Float): String = String.format(Locale.US, "%.2f", value)

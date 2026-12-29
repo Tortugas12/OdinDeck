@@ -105,9 +105,9 @@ internal object HintBarAnchors {
         listOf(
             globalSearch,
             GamepadHint("L3", "Apps", GamepadAction.APP_DRAWER),
-            GamepadHint("R3", "Media", GamepadAction.MEDIA_OVERLAY),
+            GamepadHint("R3", "Audio", GamepadAction.MEDIA_OVERLAY),
             GamepadHint("Select", "Settings", GamepadAction.SETTINGS_DRAWER),
-            GamepadHint("Start", "Quick", GamepadAction.QUICK_MENU),
+            GamepadHint("Start", "Menu", GamepadAction.QUICK_MENU),
             GamepadHint("Home", "Dashboard", GamepadAction.GO_HOME),
         )
 

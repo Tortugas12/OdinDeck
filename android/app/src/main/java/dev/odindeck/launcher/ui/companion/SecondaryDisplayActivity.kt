@@ -183,6 +183,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     isActivityHost = true,
                     onDisconnectFinish = { finish() },
                 )
+                CompanionFloatingDock(sessionBus = sessionBus, modifier = Modifier.align(Alignment.BottomCenter))
             }
         }
         window.decorView.post {
@@ -631,4 +632,28 @@ internal fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun CompanionFloatingDock(
+    sessionBus: CompanionSessionBus,
+    modifier: Modifier = Modifier,
+) {
+    val dockCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(dockCtx) {
+        dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+            .ensureLoaded(dockCtx)
+    }
+    val companionDockEnabled by
+        dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+            .enabled
+            .collectAsStateWithLifecycle()
+    dev.odindeck.launcher.ui.components.FloatingBottomDock(
+        visible = companionDockEnabled,
+        activeDrawer = null,
+        onSelectDrawer = { drawer ->
+            sessionBus.dispatchCommand(CompanionCommand.OpenDockDrawer(drawer.name))
+        },
+        modifier = modifier,
+    )
 }

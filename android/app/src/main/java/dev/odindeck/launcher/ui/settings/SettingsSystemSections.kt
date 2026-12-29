@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.BuildConfig
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -512,11 +513,12 @@ internal fun LazyListScope.appearanceSettingsItems(
     }
     item(key = "app_quick_console_media_strip") {
         ConsoleToggleRow(
-            label = "Show Media Strip in Quick Console",
+            label = "Show Audio Strip in Menu",
             checked = prefs.showQuickConsoleMediaStrip,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(showQuickConsoleMediaStrip = v) } },
         )
     }
+    appearanceDockAndHintsItems(prefs = prefs, actions = actions)
     appearanceLayoutAndIconItems(prefs = prefs, actions = actions)
     item(key = "app_blur") {
         ConsoleStepperRow(
@@ -655,22 +657,7 @@ internal fun LazyListScope.systemSettingsItems(
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(swapNintendoButtons = v) } },
         )
     }
-    item(key = "sys_hide_control_hints") {
-        ConsoleToggleRow(
-            label = "Hide Bottom Control Hints When Gamepad Connected",
-            subtitle = "Hides the bottom button bar automatically while a physical controller is active; reappears for touch-only use.",
-            checked = prefs.hideControlHintsWithGamepad,
-            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
-        )
-    }
-    item(key = "sys_edge_swipe_gestures") {
-        ConsoleToggleRow(
-            label = "4-Way Edge Swipe Gestures",
-            subtitle = "Swipe from Top (Media), Bottom (Apps), Right (Quick Console), or Left (Settings) to open frosted overlays.",
-            checked = prefs.edgeSwipeGesturesEnabled,
-            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(edgeSwipeGesturesEnabled = v) } },
-        )
-    }
+    streamingOnlyModeSettingsItem()
     item(key = "sys_startup_label") {
         Text(
             text = "Default Startup Tab",
@@ -713,5 +700,96 @@ internal fun LazyListScope.systemSettingsItems(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+private fun LazyListScope.appearanceDockAndHintsItems(
+    prefs: LauncherPreferences,
+    actions: SettingsActions,
+) {
+    item(key = "sys_floating_bottom_dock") {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val dockEnabled by
+            dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+                .enabled
+                .collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(ctx) {
+            dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+                .ensureLoaded(ctx)
+        }
+        ConsoleToggleRow(
+            label = "Floating Bottom Dock",
+            subtitle = "Shows the touch-only Settings / Apps / Menu / Audio glass dock (moves to companion screen when active).",
+            checked = dockEnabled,
+            onCheckedChange = { v ->
+                dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+                    .setEnabled(ctx, v)
+            },
+        )
+    }
+    item(key = "sys_edge_swipe_gestures") {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Navigation Dock (Edge Swipes Removed)",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text =
+                    "Replaced across handhelds and tablets by the floating glass bottom dock " +
+                        "so Android Back/Home gestures never conflict.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    item(key = "sys_hide_control_hints") {
+        ConsoleToggleRow(
+            label = "Hide Bottom Control Hints When Gamepad Connected",
+            subtitle = "Hides the bottom button bar automatically while a physical controller is active.",
+            checked = prefs.hideControlHintsWithGamepad,
+            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.streamingOnlyModeSettingsItem() {
+    item(key = "sys_streaming_only_mode") {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val mode by
+            dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+                .mode
+                .collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(ctx) {
+            dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+                .ensureLoaded(ctx)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Streaming-Only Mode",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "Auto-hides empty RomM/Emulator tabs and download badges when only streaming is configured.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                dev.odindeck.launcher.core.config.StreamingOnlyMode.entries.forEach { option ->
+                    ConsoleSelectableButton(
+                        selected = mode == option,
+                        onClick = {
+                            dev.odindeck.launcher.core.config.StreamingOnlyModeStore
+                                .setMode(ctx, option)
+                        },
+                    ) { Text(option.label) }
+                }
+            }
+        }
     }
 }

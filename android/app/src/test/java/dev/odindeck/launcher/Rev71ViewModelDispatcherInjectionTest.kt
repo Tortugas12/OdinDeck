@@ -95,6 +95,7 @@ class Rev71ViewModelDispatcherInjectionTest {
                     every { gameDao() } returns gameDao
                     every { downloadTaskDao() } returns downloadTaskDao
                     every { collectionDao() } returns collectionDao
+                    every { serverConfigDao() } returns mockk<ServerConfigDao>(relaxed = true)
                 }
             val downloadEngine =
                 mockk<RomDownloadEngine>(relaxed = true) {

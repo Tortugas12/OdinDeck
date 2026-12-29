@@ -96,6 +96,7 @@ internal data class ShellUiState(
     val isInlineFilterVisible: Boolean = false,
     val isInlineFilterFocused: Boolean = false,
     val isOskOpen: Boolean = false,
+    val streamingOnlyActive: Boolean = false,
 )
 
 internal object HostNavCoordinator {

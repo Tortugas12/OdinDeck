@@ -395,7 +395,7 @@ private fun resolveResultPresentation(item: GlobalSearchResult): Pair<ImageVecto
         is GlobalSearchResult.GameResult -> Icons.Rounded.SportsEsports to "GAME"
         is GlobalSearchResult.AppResult -> Icons.Rounded.Apps to "APP"
         is GlobalSearchResult.StreamingResult -> Icons.Rounded.CloudQueue to "STREAM"
-        is GlobalSearchResult.MediaResult -> Icons.Rounded.Movie to "MEDIA"
+        is GlobalSearchResult.MediaResult -> Icons.Rounded.Movie to "VIDEOS"
         is GlobalSearchResult.SettingsResult -> Icons.Rounded.Settings to "SETTINGS"
     }
 

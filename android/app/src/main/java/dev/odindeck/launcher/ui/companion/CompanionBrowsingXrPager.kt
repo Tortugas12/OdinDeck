@@ -181,8 +181,8 @@ private fun BrowsingMediaQuickSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Media Controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TouchCircleIconButton(Icons.Rounded.Close, "Close Media", highlighted = false, onClick = onDismiss)
+                Text("Audio Controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TouchCircleIconButton(Icons.Rounded.Close, "Close Audio", highlighted = false, onClick = onDismiss)
             }
             CompanionMediaTab(
                 snapshot = mediaSnapshot,

@@ -37,7 +37,7 @@ internal fun LazyListScope.pcStreamingSettingsItems(
     form: PcStreamingFormState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
-    firstControlFocus: FocusRequester,
+    firstControlFocus: FocusRequester? = null,
     actions: SettingsActions,
 ) {
     val isEnabled = prefs.isPluginEnabled(PluginId.PC_STREAMING)
@@ -307,15 +307,15 @@ internal fun LazyListScope.streamingServicesSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.STREAMING_HUB)
     item(key = "svc_header") {
         SettingsSectionHeader(
-            title = "Streaming Services",
+            title = "Remote Play",
             subtitle =
-                "Choose which services appear on the Streaming tab. " +
-                    "Apps only appear once installed, while Xbox Cloud also works on the web when enabled.",
+                "Choose which installed apps appear on the Remote Play tab and Home. " +
+                    "USBAnywhere stays in the Menu drawer.",
         )
     }
     item(key = "svc_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Streaming Services",
+            label = "Enable Remote Play",
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.STREAMING_HUB, enabled) },
@@ -324,7 +324,7 @@ internal fun LazyListScope.streamingServicesSettingsItems(
     if (!isEnabled) {
         item(key = "svc_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "Streaming Services is disabled. The Streaming tab is hidden while your service selections are preserved.",
+                description = "Remote Play is disabled. The Remote Play tab is hidden while your app selections are preserved.",
             )
         }
         return

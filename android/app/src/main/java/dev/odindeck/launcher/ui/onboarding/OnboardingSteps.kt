@@ -379,11 +379,11 @@ internal fun OnboardingControlsTourStep(
     val back = resolveHintButtonLabel("BACK", swapNintendoButtons)
     val shortcuts =
         listOf(
-            "L1 / R1" to "Switch main tabs (Home, Systems, All Games, Media, Discover, Downloads)",
-            "L2 / R2" to "Switch sub-tabs inside Media, Discover, and Downloads",
+            "L1 / R1" to "Switch main tabs (Home, Systems, All Games, Videos, Discover, Downloads)",
+            "L2 / R2" to "Switch sub-tabs inside Videos, Discover, and Downloads",
             "X" to "Quick Actions menu on any game, system, or app tile",
             "Y" to "Global Search across games, systems, movies, and shows",
-            "Start / Select" to "Open Quick Console drawer or Settings drawer",
+            "Start / Select" to "Open Menu drawer or Settings drawer",
             "$confirm / $back" to "Confirm selection or navigate back",
         )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

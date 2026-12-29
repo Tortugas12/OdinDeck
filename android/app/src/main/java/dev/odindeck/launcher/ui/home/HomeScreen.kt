@@ -141,8 +141,12 @@ fun HomeScreen(
     collections: List<GameCollection> = emptyList(),
     favoritePlatforms: List<PlatformItem> = emptyList(),
     continueWatchingMedia: List<JellyfinMediaItem> = emptyList(),
+    lastArtemisHostLabel: String? = null,
+    streamingServices: List<dev.odindeck.launcher.data.pc.ResolvedStreamingService> = emptyList(),
+    hasGamingSourcesEnabled: Boolean = true,
 ) {
-    if (!hasLoadedInitialLibrary && recentGames.isEmpty() && favoriteGames.isEmpty()) {
+    val hasAnyHomeContent = recentGames.isNotEmpty() || favoriteGames.isNotEmpty() || continueWatchingMedia.isNotEmpty()
+    if (!hasLoadedInitialLibrary && !hasAnyHomeContent) {
         Box(modifier = modifier.fillMaxSize())
         return
     }
@@ -164,16 +168,46 @@ fun HomeScreen(
     val savedFocusId = remember(stageRestoreEpoch) { focusMemory.lastFocusedId(HOME_SCREEN_KEY) }
     val hasSpotlight = activeSpotlight != null
     val restoredTargetId =
-        remember(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
-            resolveHomeFocusTarget(savedFocusId, hasSpotlight, favoriteGames, favoritePlatforms, pinnedApps, recentGames)
+        remember(savedFocusId, hasSpotlight, hasGamingSourcesEnabled, favoriteGames, favoritePlatforms, pinnedApps, recentGames) {
+            resolveHomeFocusTarget(
+                savedFocusId,
+                hasSpotlight,
+                favoriteGames,
+                favoritePlatforms,
+                pinnedApps,
+                recentGames,
+                hasGamingSourcesEnabled,
+            )
         }
+    val installedRemotePlayServices =
+        remember(streamingServices) {
+            dev.odindeck.launcher.data.pc.StreamingServicesRegistry
+                .filterInstalledRemotePlayServices(streamingServices)
+        }
+    val hasGames = recentGames.isNotEmpty() || favoriteGames.isNotEmpty()
+    val useMediaStreamingHome =
+        shouldUseMediaStreamingHome(hasGames, continueWatchingMedia.size, installedRemotePlayServices.size)
     val initialFocus = remember { FocusRequester() }
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = Triple(HOME_SCREEN_KEY, hasSpotlight, hasLoadedInitialLibrary),
-        enabled = restoredTargetId != null,
+        enabled = useMediaStreamingHome || restoredTargetId != null,
     )
 
+    if (useMediaStreamingHome) {
+        val listState = rememberRestoredHomeListState(focusMemory)
+        HomeMediaStreamingList(
+            listState = listState,
+            continueWatchingMedia = continueWatchingMedia,
+            streamingServices = installedRemotePlayServices,
+            pinnedApps = pinnedApps,
+            lastArtemisHostLabel = lastArtemisHostLabel,
+            initialFocus = initialFocus,
+            actions = actions,
+            modifier = modifier,
+        )
+        return
+    }
     HomeScreenList(
         activeSpotlight = activeSpotlight,
         combinedStats = combinedStats,
@@ -193,6 +227,8 @@ fun HomeScreen(
         collections = collections,
         favoritePlatforms = favoritePlatforms,
         continueWatchingMedia = continueWatchingMedia,
+        lastArtemisHostLabel = lastArtemisHostLabel,
+        hasGamingSourcesEnabled = hasGamingSourcesEnabled,
     )
 }
 
@@ -212,92 +248,84 @@ private fun HomeScreenList(
     collections: List<GameCollection> = emptyList(),
     favoritePlatforms: List<PlatformItem> = emptyList(),
     continueWatchingMedia: List<JellyfinMediaItem> = emptyList(),
+    lastArtemisHostLabel: String? = null,
+    hasGamingSourcesEnabled: Boolean = true,
 ) {
     val focusMemory = LocalFocusMemoryStore.current
     val listState = rememberRestoredHomeListState(focusMemory)
     val coroutineScope = rememberCoroutineScope()
+    val showFavorites = shouldShowHomeFavoritesSection(favoriteGames.size, favoritePlatforms.size, pinnedApps.size)
+    val showCollections = shouldShowHomeCollectionsSection(hasGamingSourcesEnabled, combinedStats.totalGamesCount)
+    val hasQuickResumeStrip = !lastArtemisHostLabel.isNullOrBlank() || continueWatchingMedia.isNotEmpty()
+    val isCompletelyEmpty = !hasGamingSourcesEnabled && !showFavorites && !hasQuickResumeStrip
+
+    val scrollTop: () -> Unit = { coroutineScope.launch { listState.animateScrollToItem(0, 0) } }
+    val scrollBottom: () -> Unit = {
+        coroutineScope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), 200) }
+    }
 
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                start = ConsoleScreenChrome.ScreenHorizontalPadding,
-                end = ConsoleScreenChrome.ScreenHorizontalPadding,
-                top = ConsoleScreenChrome.ScreenTopPadding,
-                bottom = ConsoleScreenChrome.ScreenBottomClearance,
-            ),
+        contentPadding = homeScreenContentPadding(dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp.current),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "hero_overview_row", contentType = "hero_overview") {
-            Box(
-                modifier =
-                    Modifier.scrollToTopOnFocus(
-                        isScrolledPastTop = {
-                            shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-                        },
-                        onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0, 0) } },
-                    ),
-            ) {
-                HomeHeroOverviewRow(
-                    activeSpotlight = activeSpotlight,
-                    combinedStats = combinedStats,
-                    isSyncing = isSyncing,
-                    restoredTargetId = restoredTargetId,
-                    initialFocus = initialFocus,
-                    actions = actions,
-                    onRecordFocus = { id ->
+        if (hasQuickResumeStrip) {
+            item(key = "quick_resume_strip", contentType = "quick_resume_strip") {
+                QuickResumeStrip(lastArtemisHostLabel, continueWatchingMedia.firstOrNull(), actions.onWakePc, actions.onOpenMediaItem)
+            }
+        }
+        if (hasGamingSourcesEnabled) {
+            item(key = "hero_overview_row", contentType = "hero_overview") {
+                val isPastTop = { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+                Box(modifier = Modifier.scrollToTopOnFocus(isScrolledPastTop = isPastTop, onScrollToTop = scrollTop)) {
+                    HomeHeroOverviewRow(activeSpotlight, combinedStats, isSyncing, restoredTargetId, initialFocus, actions) { id ->
                         focusMemory.recordFocus(HOME_SCREEN_KEY, id)
-                        coroutineScope.launch { listState.animateScrollToItem(0, 0) }
-                    },
+                        scrollTop()
+                    }
+                }
+            }
+        } else if (isCompletelyEmpty) {
+            item(key = "home_generic_empty", contentType = "home_generic_empty") {
+                HomeGenericEmptyStateCard(onOpenSettings = actions.onOpenSettings)
+            }
+        }
+        if (showFavorites) {
+            item(key = "favorites_section", contentType = "favorites_section") {
+                FavoritesHubSection(
+                    favoriteGames,
+                    favoritePlatforms,
+                    pinnedApps,
+                    restoredTargetId,
+                    initialFocus,
+                    actions,
+                    onFocusGame = { g -> onFocusGame("fav:${g.id}", g) },
+                    onFocusPlatform = { p -> focusMemory.recordFocus(HOME_SCREEN_KEY, "fav_sys:${p.id}") },
+                    onFocusApp = { app -> focusMemory.recordFocus(HOME_SCREEN_KEY, "app:${app.packageName}") },
                 )
             }
         }
-        item(key = "favorites_section", contentType = "favorites_section") {
-            FavoritesHubSection(
-                favoriteGames = favoriteGames,
-                favoritePlatforms = favoritePlatforms,
-                pinnedApps = pinnedApps,
-                restoredFocusId = restoredTargetId,
-                initialFocusRequester = initialFocus,
-                actions = actions,
-                onFocusGame = { g -> onFocusGame("fav:${g.id}", g) },
-                onFocusPlatform = { p -> focusMemory.recordFocus(HOME_SCREEN_KEY, "fav_sys:${p.id}") },
-                onFocusApp = { app -> focusMemory.recordFocus(HOME_SCREEN_KEY, "app:${app.packageName}") },
-            )
-        }
         if (recentGames.size > 1) {
             item(key = "continue_playing", contentType = "continue_playing") {
-                ContinuePlayingSection(
-                    recentGames = recentGames,
-                    restoredFocusId = restoredTargetId,
-                    initialFocus = initialFocus,
-                    onOpenGame = actions.onQuickResumeGame,
-                    onOpenQuickActions = actions.onOpenGame,
-                    onFocusGame = { game -> onFocusGame("recent:${game.id}", game) },
-                )
+                ContinuePlayingSection(recentGames, restoredTargetId, initialFocus, actions.onQuickResumeGame, actions.onOpenGame) { game ->
+                    onFocusGame("recent:${game.id}", game)
+                }
             }
         }
         if (continueWatchingMedia.isNotEmpty()) {
             item(key = "continue_watching_media", contentType = "continue_watching_media") {
                 ContinueWatchingMediaSection(
-                    items = continueWatchingMedia,
-                    onOpenMediaItem = actions.onOpenMediaItem,
-                    onOpenMediaDetails = actions.onOpenMediaDetails,
-                    onFocusMediaItem = actions.onFocusMediaItem,
+                    continueWatchingMedia,
+                    actions.onOpenMediaItem,
+                    actions.onOpenMediaDetails,
+                    actions.onFocusMediaItem,
                 )
             }
         }
-        item(key = "collections_shelf", contentType = "collections_shelf") {
-            HomeCollectionsShelf(
-                collections = collections,
-                onSelectCollection = actions.onSelectCollection,
-                onChipFocused = {
-                    coroutineScope.launch {
-                        listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), 200)
-                    }
-                },
-            )
+        if (showCollections) {
+            item(key = "collections_shelf", contentType = "collections_shelf") {
+                HomeCollectionsShelf(collections, actions.onSelectCollection, scrollBottom)
+            }
         }
     }
 }
@@ -470,6 +498,7 @@ internal fun resolveHomeFocusTarget(
     favoritePlatforms: List<PlatformItem>,
     pinnedApps: List<InstalledAppItem>,
     recentGames: List<GameItem>,
+    hasGamingSourcesEnabled: Boolean = true,
 ): String? {
     val validIds =
         buildSet {
@@ -477,8 +506,10 @@ internal fun resolveHomeFocusTarget(
                 add(FOCUS_SPOTLIGHT_PRIMARY)
                 add(FOCUS_SPOTLIGHT_DETAILS)
             }
-            add(FOCUS_SYNC_LIBRARIES)
-            add(FOCUS_OVERVIEW_STATS)
+            if (hasGamingSourcesEnabled) {
+                add(FOCUS_SYNC_LIBRARIES)
+                add(FOCUS_OVERVIEW_STATS)
+            }
             favoriteGames.forEach { add("fav:${it.id}") }
             favoritePlatforms.forEach { add("fav_sys:${it.id}") }
             pinnedApps.forEach { add("app:${it.packageName}") }
@@ -487,7 +518,11 @@ internal fun resolveHomeFocusTarget(
             }
         }
     if (savedId != null && savedId in validIds) return savedId
-    return if (hasSpotlight) FOCUS_SPOTLIGHT_PRIMARY else FOCUS_SYNC_LIBRARIES
+    return when {
+        hasSpotlight -> FOCUS_SPOTLIGHT_PRIMARY
+        hasGamingSourcesEnabled -> FOCUS_SYNC_LIBRARIES
+        else -> validIds.firstOrNull()
+    }
 }
 
 @Composable
@@ -772,67 +807,51 @@ private fun FavoritesHubSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("Favorites")
-        if (favoriteGames.isEmpty() && favoritePlatforms.isEmpty() && pinnedApps.isEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+        if (favoriteGames.isNotEmpty()) {
+            val couchModeActive = LocalCouchModeActive.current
+            LazyRow(
+                contentPadding = HomeCarouselRowPadding,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = "Favorite any game or system (X → Details → Favorite) or pin any app in Apps to keep it here.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                )
-            }
-        } else {
-            if (favoriteGames.isNotEmpty()) {
-                val couchModeActive = LocalCouchModeActive.current
-                LazyRow(
-                    contentPadding = HomeCarouselRowPadding,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(favoriteGames, key = { it.id }, contentType = { "game_tile" }) { game ->
-                        SquareGameTile(
-                            game = game,
-                            onClick = { actions.onQuickResumeGame(game) },
-                            onLongClick = { actions.onOpenGame(game) },
-                            onFocused = { onFocusGame(game) },
-                            focusRequester = if (restoredFocusId == "fav:${game.id}") initialFocusRequester else null,
-                            modifier = Modifier.width(resolveHomeCarouselTileWidthDp(142, couchModeActive).dp),
-                        )
-                    }
+                items(favoriteGames, key = { it.id }, contentType = { "game_tile" }) { game ->
+                    SquareGameTile(
+                        game = game,
+                        onClick = { actions.onQuickResumeGame(game) },
+                        onLongClick = { actions.onOpenGame(game) },
+                        onFocused = { onFocusGame(game) },
+                        focusRequester = if (restoredFocusId == "fav:${game.id}") initialFocusRequester else null,
+                        modifier = Modifier.width(resolveHomeCarouselTileWidthDp(142, couchModeActive).dp),
+                    )
                 }
             }
-            if (favoritePlatforms.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = ConsoleScreenChrome.RowContentPadding,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(favoritePlatforms, key = { it.id }, contentType = { "system_chip" }) { platform ->
-                        FavoriteSystemChip(
-                            platform = platform,
-                            onClick = { actions.onOpenPlatform(platform) },
-                            onFocused = { onFocusPlatform(platform) },
-                            focusRequester = if (restoredFocusId == "fav_sys:${platform.id}") initialFocusRequester else null,
-                        )
-                    }
+        }
+        if (favoritePlatforms.isNotEmpty()) {
+            LazyRow(
+                contentPadding = ConsoleScreenChrome.RowContentPadding,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(favoritePlatforms, key = { it.id }, contentType = { "system_chip" }) { platform ->
+                    FavoriteSystemChip(
+                        platform = platform,
+                        onClick = { actions.onOpenPlatform(platform) },
+                        onFocused = { onFocusPlatform(platform) },
+                        focusRequester = if (restoredFocusId == "fav_sys:${platform.id}") initialFocusRequester else null,
+                    )
                 }
             }
-            if (pinnedApps.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = ConsoleScreenChrome.RowContentPadding,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(pinnedApps, key = { it.packageName }, contentType = { "pinned_app_chip" }) { app ->
-                        PinnedAppChip(
-                            app = app,
-                            onClick = { actions.onLaunchApp(app.packageName) },
-                            onFocused = { onFocusApp(app) },
-                            focusRequester = if (restoredFocusId == "app:${app.packageName}") initialFocusRequester else null,
-                        )
-                    }
+        }
+        if (pinnedApps.isNotEmpty()) {
+            LazyRow(
+                contentPadding = ConsoleScreenChrome.RowContentPadding,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(pinnedApps, key = { it.packageName }, contentType = { "pinned_app_chip" }) { app ->
+                    PinnedAppChip(
+                        app = app,
+                        onClick = { actions.onLaunchApp(app.packageName) },
+                        onFocused = { onFocusApp(app) },
+                        focusRequester = if (restoredFocusId == "app:${app.packageName}") initialFocusRequester else null,
+                    )
                 }
             }
         }

@@ -92,9 +92,9 @@ class ConsoleNavReducerTest {
         assertFalse(filterRes.state.showFilterBar)
         assertEquals(ConsoleTab.ALL_GAMES, filterRes.state.activeTab)
 
-        // 3. Settings returns directly to activeTab (ALL_GAMES)
+        // 3. Settings returns directly to activeTab (ALL_GAMES); legacy PC_STREAMING normalizes to STREAMING_SERVICES
         val withSettings = ConsoleNavReducer.openSettings(filterRes.state, ConsoleNavState.SECTION_PC_STREAMING)
-        assertEquals(ConsoleNavState.SECTION_PC_STREAMING, withSettings.settingsSection)
+        assertEquals(ConsoleNavState.SECTION_STREAMING_SERVICES, withSettings.settingsSection)
         assertFalse(withSettings.isHudVisible)
 
         val settingsRes = ConsoleNavReducer.onBack(withSettings, hasModalOpen = false)
@@ -110,8 +110,9 @@ class ConsoleNavReducerTest {
     }
 
     @Test
-    fun `L1 and R1 cycle all 15 settings categories cleanly with wrap-around and legacy alias support`() {
-        assertEquals(15, ConsoleNavState.SETTINGS_SECTIONS.size)
+    fun `L1 and R1 cycle all 14 settings categories cleanly with wrap-around and legacy alias support`() {
+        assertEquals(14, ConsoleNavState.SETTINGS_SECTIONS.size)
+        assertFalse(ConsoleNavState.SECTION_PC_STREAMING in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_JELLYFIN in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_DUAL_SCREEN in ConsoleNavState.SETTINGS_SECTIONS)
         assertTrue(ConsoleNavState.SECTION_XR_DISPLAY in ConsoleNavState.SETTINGS_SECTIONS)

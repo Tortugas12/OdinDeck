@@ -60,6 +60,7 @@ import dev.odindeck.launcher.ui.input.DirectionalRepeatGate
 import dev.odindeck.launcher.ui.input.DualButtonChordTracker
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.GamepadTriggerRouter
+import dev.odindeck.launcher.ui.input.InputModalityTracker
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
@@ -571,46 +572,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val snapshot = companionRuntime.sessionBus.state.value
-        val forwarded =
-            forwardKeyToExternalDisplay(
-                snapshot = snapshot,
-                event = event,
-                orchestrator = companionRuntime.orchestrator,
-                maybeRefocus = { maybeRefocusExternalDisplay(repeatCount = event.repeatCount) },
-            )
-        if (forwarded) return true
-        val handledChord =
-            dev.odindeck.launcher.ui.input.routeChordOrShellTriggerKey(
-                keyCode = event.keyCode,
-                action = event.action,
-                repeatCount = event.repeatCount,
-                thumbstickChordTracker = thumbstickChordTracker,
-                bumperChordTracker = bumperChordTracker,
-                shellTriggerRouter = shellTriggerRouter,
-                isXrAnchorActive = isXrAnchorActive(),
-                isMediaPlayerOpen = isMediaPlayerOpen,
-                emitAction = gamepadActions::tryEmit,
-            )
-        if (handledChord) return true
-        if (tryHandleMediaPlayerTriggerKey(event)) return true
-        if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
-            return true
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            InputModalityTracker.onTouchInput()
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDirectionalNavigationKey(event.keyCode)) {
-            focusRecoveryEvents.tryEmit(Unit)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun recordGamepadModalityIfNeeded(event: KeyEvent) {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return
+        val isGamepadSource = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+        if (isDirectionalNavigationKey(event.keyCode) || isGamepadSource) {
+            InputModalityTracker.onGamepadInput()
         }
-        val decision =
-            KeyDispatchHelper.decide(
-                keyCode = event.keyCode,
-                action = event.action,
-                repeatCount = event.repeatCount,
-                swapNintendoButtons = swapNintendoButtons,
-                isCtrlPressed = event.isCtrlPressed,
-            )
-        emitMediaPlayerFallbackKeyIfNeeded(event, decision)
-        return when (decision) {
+    }
+
+    private fun dispatchKeyDecision(
+        event: KeyEvent,
+        decision: KeyDispatchDecision,
+    ): Boolean =
+        when (decision) {
             is KeyDispatchDecision.RemapToDpadCenter -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     focusRecoveryEvents.tryEmit(Unit)
@@ -632,6 +613,46 @@ class MainActivity : ComponentActivity() {
                     super.dispatchKeyEvent(event)
                 }
         }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        recordGamepadModalityIfNeeded(event)
+        val forwarded =
+            forwardKeyToExternalDisplay(
+                snapshot = companionRuntime.sessionBus.state.value,
+                event = event,
+                orchestrator = companionRuntime.orchestrator,
+                maybeRefocus = { maybeRefocusExternalDisplay(repeatCount = event.repeatCount) },
+            )
+        if (forwarded) return true
+        val handledChord =
+            dev.odindeck.launcher.ui.input.routeChordOrShellTriggerKey(
+                keyCode = event.keyCode,
+                action = event.action,
+                repeatCount = event.repeatCount,
+                thumbstickChordTracker = thumbstickChordTracker,
+                bumperChordTracker = bumperChordTracker,
+                shellTriggerRouter = shellTriggerRouter,
+                isXrAnchorActive = isXrAnchorActive(),
+                isMediaPlayerOpen = isMediaPlayerOpen,
+                emitAction = gamepadActions::tryEmit,
+            )
+        if (handledChord || tryHandleMediaPlayerTriggerKey(event)) return true
+        if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDirectionalNavigationKey(event.keyCode)) {
+            focusRecoveryEvents.tryEmit(Unit)
+        }
+        val decision =
+            KeyDispatchHelper.decide(
+                keyCode = event.keyCode,
+                action = event.action,
+                repeatCount = event.repeatCount,
+                swapNintendoButtons = swapNintendoButtons,
+                isCtrlPressed = event.isCtrlPressed,
+            )
+        emitMediaPlayerFallbackKeyIfNeeded(event, decision)
+        return dispatchKeyDecision(event, decision)
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
@@ -674,6 +695,7 @@ class MainActivity : ComponentActivity() {
                     hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
                 )
             if (analogDeflectionEdgeTracker.onDeflectionSample(deflected)) {
+                InputModalityTracker.onGamepadInput()
                 focusRecoveryEvents.tryEmit(Unit)
             }
         }

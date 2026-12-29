@@ -50,10 +50,11 @@ class Rev75RedumpDownloadsIntegrationTest {
     }
 
     @Test
-    fun `settings category count includes ROMM and JELLYFIN without standalone Media Discovery`() {
-        assertEquals(15, SettingsCategory.entries.size)
+    fun `settings category count includes ROMM and JELLYFIN without standalone Media Discovery or PC Streaming`() {
+        assertEquals(14, SettingsCategory.entries.size)
         assertTrue(SettingsCategory.entries.contains(SettingsCategory.ROMM))
         assertTrue(SettingsCategory.entries.contains(SettingsCategory.JELLYFIN))
+        assertTrue(SettingsCategory.entries.contains(SettingsCategory.STREAMING_SERVICES))
     }
 
     @Test

@@ -57,10 +57,10 @@ enum class RemappableAction(
 ) {
     QUICK_ACTIONS("Quick Actions"),
     GLOBAL_SEARCH("Global Search"),
-    OPEN_QUICK_CONSOLE("Quick Console"),
+    OPEN_QUICK_CONSOLE("Menu"),
     OPEN_SETTINGS("Settings Drawer"),
     OPEN_APPS_DRAWER("Apps Drawer"),
-    OPEN_MEDIA_DRAWER("Media Drawer"),
+    OPEN_MEDIA_DRAWER("Audio Drawer"),
     TOGGLE_PERF_HUD("Toggle Perf HUD"),
     DISABLED("Disabled"),
 }

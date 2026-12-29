@@ -95,7 +95,7 @@ private fun PermissionQuickMediaRow(
         ) {
             Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Text(
-                text = "Media Controls",
+                text = "Audio Controls",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

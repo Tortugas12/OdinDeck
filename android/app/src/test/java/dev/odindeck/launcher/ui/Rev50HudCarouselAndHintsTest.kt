@@ -94,9 +94,9 @@ class Rev50HudCarouselAndHintsTest {
 
     @Test
     fun `shouldShowGamepadHintBar obeys truth table`() {
-        assertTrue(shouldShowGamepadHintBar(hideWithGamepad = false, hasPhysicalGamepad = false))
+        assertFalse(shouldShowGamepadHintBar(hideWithGamepad = false, hasPhysicalGamepad = false))
         assertTrue(shouldShowGamepadHintBar(hideWithGamepad = false, hasPhysicalGamepad = true))
-        assertTrue(shouldShowGamepadHintBar(hideWithGamepad = true, hasPhysicalGamepad = false))
+        assertFalse(shouldShowGamepadHintBar(hideWithGamepad = true, hasPhysicalGamepad = false))
         assertFalse(shouldShowGamepadHintBar(hideWithGamepad = true, hasPhysicalGamepad = true))
     }
 }

@@ -105,15 +105,17 @@ internal fun StreamingStage(
     val isPcConfigured by deps.settingsViewModel.pcStreamingConfigured.collectAsStateWithLifecycle()
     val tailscaleStatus by deps.settingsViewModel.tailscaleStatus.collectAsStateWithLifecycle()
     val allStreamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val isRefreshing by deps.streamingServicesViewModel.isRefreshing.collectAsStateWithLifecycle()
     val visibleServices =
         remember(allStreamingServices, prefs.enabledStreamingServiceIds) {
-            StreamingServicesRegistry.filterVisibleForStreamingTab(allStreamingServices, prefs.enabledStreamingServiceIds)
+            StreamingServicesRegistry.filterInstalledRemotePlayServices(allStreamingServices, prefs.enabledStreamingServiceIds)
         }
     StreamingScreen(
         isPcConfigured = isPcConfigured,
         streamingServices = visibleServices,
         tailscaleConnected = tailscaleStatus.isConnected,
         gridColumns = gridColumns,
+        isRefreshing = isRefreshing,
         actions =
             StreamingActions(
                 onWakePc = deps.launcherViewModel::wakePcHost,
@@ -136,6 +138,7 @@ internal fun StreamingStage(
                         onBanner = deps.settingsViewModel::emitBanner,
                     )
                 },
+                onRefresh = deps.streamingServicesViewModel::refresh,
             ),
     )
 }
