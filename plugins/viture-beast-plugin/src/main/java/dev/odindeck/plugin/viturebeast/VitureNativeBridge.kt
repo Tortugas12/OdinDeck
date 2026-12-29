@@ -2,7 +2,7 @@ package dev.odindeck.plugin.viturebeast
 
 /**
  * Optional JNI bridge to VITURE XR Glasses SDK v2.4.x (`libviture_beast_jni.so`).
- * When the plugin is built without `vitureSdkDir` (CI / MIT builds), [isAvailable] is false
+ * When the plugin is built without `vitureSdkDir` (CI / open-source builds), [isAvailable] is false
  * and the plugin runs cleanly in `ADAPTER_FALLBACK` mode.
  */
 object VitureNativeBridge {

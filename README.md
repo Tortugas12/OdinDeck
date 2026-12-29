@@ -96,7 +96,7 @@ Requirements: **JDK 21**, Android SDK (`local.properties`, `compileSdk 37.1` / `
 
 ## Plugin & Licensing Boundary
 
-OdinDeck is organized into three Gradle modules—`:app`, `:plugin-api`, and `:viture-beast-plugin`—keeping the main launcher and IPC contract 100% MIT-licensed:
+OdinDeck is organized into three Gradle modules—`:app`, `:plugin-api`, and `:viture-beast-plugin`—keeping the main launcher and IPC contract 100% GPLv3-licensed (`GPL-3.0-only`):
 
 - `:plugin-api` defines the AIDL/JSON contract (`dev.odindeck.PLUGIN`) secured by the signature-level permission `dev.odindeck.launcher.permission.BIND_PLUGIN_HOST` and runtime `checkSignatures` verification.
 - `:viture-beast-plugin` compiles cleanly without proprietary binaries (`ADAPTER_FALLBACK` mode). To enable live VITURE hardware control locally, point `vitureSdkDir` in gitignored `local.properties` at the official VITURE XR Glasses C SDK (`v2.4.3+`); proprietary SDK files are never committed to this repo.
@@ -105,4 +105,4 @@ OdinDeck is organized into three Gradle modules—`:app`, `:plugin-api`, and `:v
 
 Pull requests and issues are welcome—keep changes formatted and passing `ktlint`, `detekt`, and unit tests before opening a PR against `main`.
 
-Licensed under the **MIT License** — Copyright (c) 2026 Tortugas12. See [`LICENSE`](LICENSE).
+Licensed under the **GNU General Public License v3.0 (`GPL-3.0-only`)** — Copyright (c) 2026 Tortugas12. See [`LICENSE`](LICENSE).

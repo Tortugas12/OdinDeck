@@ -54,7 +54,7 @@ odindeck_icon_packs_part*.zip
 *.log
 *.tmp
 
-# Optional proprietary third-party XR SDK binaries (never commit to MIT repo)
+# Optional proprietary third-party XR SDK binaries (never commit to GPLv3 repo)
 plugins/*/libs/*.aar
 plugins/*/libs/*.jar
 plugins/*/libs/*.so
