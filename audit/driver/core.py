@@ -291,4 +291,5 @@ def main():
     json.dump(mock_log(), open(OUT / "mock-log.json", "w"))
 
 
-main()
+if __name__ == "__main__":
+    main()

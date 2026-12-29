@@ -53,6 +53,45 @@ jobs:
           path: apks
           retention-days: 3
 
+  # Unit tests, lint and audit probes. Failures are results to read, so the job itself stays green.
+  static-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - name: Run checks
+        run: |
+          mkdir -p out
+          SDKMGR=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          (yes || true) | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          G="./gradlew --console=plain --continue"
+          run() { n=$1; shift; "$@" > "out/$n.log" 2>&1; echo "$n exit=$?" | tee -a out/summary.txt; }
+          set +e
+          run style $G :app:ktlintCheck :app:detekt :plugin-api:ktlintCheck :plugin-api:detekt :viture-beast-plugin:ktlintCheck :viture-beast-plugin:detekt
+          run unit $G :app:testDebugUnitTest :plugin-api:testDebugUnitTest :viture-beast-plugin:testDebugUnitTest
+          mkdir -p out/unit && cp -r android/app/build/test-results/testDebugUnitTest out/unit/app
+          run lint $G :app:lintDebug
+          cp android/app/build/reports/lint-results-debug.* out/
+          run deps ./gradlew --console=plain :app:dependencies --configuration releaseRuntimeClasspath
+          # Audit probes sit outside the app source and are copied in only here.
+          for f in audit/unit/*.kt; do
+            d=android/app/src/test/java/$(sed -n 's/^package //p' "$f" | tr . /); mkdir -p "$d"; cp "$f" "$d/"
+          done
+          run probes $G :app:testDebugUnitTest --tests '*Audit*'
+          mkdir -p out/probes && cp android/app/build/test-results/testDebugUnitTest/*Audit*.xml out/probes/
+          exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: static-checks
+          path: out
+          retention-days: 14
+
   emulate:
     needs: [build]
     runs-on: ubuntu-latest
@@ -94,7 +133,7 @@ jobs:
 
   # Only this job can write, and only ever pushes the results branch (synthetic data only).
   publish:
-    needs: [emulate]
+    needs: [emulate, static-checks]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
