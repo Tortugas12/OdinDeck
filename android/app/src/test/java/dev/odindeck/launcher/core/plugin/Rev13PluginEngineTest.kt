@@ -101,11 +101,11 @@ class Rev13PluginEngineTest {
     }
 
     @Test
-    fun `visibleSettingsSections keeps all 15 sections permanent and cycles cleanly`() {
+    fun `visibleSettingsSections keeps all 14 sections permanent and cycles cleanly`() {
         val allDisabled = emptySet<String>()
         val visible = PluginRegistry.visibleSettingsSections(allDisabled)
         assertEquals(ConsoleNavState.SETTINGS_SECTIONS, visible)
-        assertEquals(15, visible.size)
+        assertEquals(14, visible.size)
 
         assertEquals(
             ConsoleNavState.SECTION_ROMM,

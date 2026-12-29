@@ -21,7 +21,7 @@ class SettingsFocusReducerTest {
 
         val customState = SettingsFocusReducer.initial("PC_STREAMING")
         assertEquals(SettingsFocusZone.CATEGORY_RAIL, customState.zone)
-        assertEquals("PC_STREAMING", customState.selectedCategoryName)
+        assertEquals("STREAMING_SERVICES", customState.selectedCategoryName)
         assertFalse(customState.focusFirstDetailControl)
     }
 

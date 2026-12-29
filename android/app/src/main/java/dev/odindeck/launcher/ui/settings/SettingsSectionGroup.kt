@@ -19,7 +19,6 @@ internal enum class SettingsSectionGroup(
         categories =
             listOf(
                 SettingsCategory.ROMM,
-                SettingsCategory.PC_STREAMING,
                 SettingsCategory.STREAMING_SERVICES,
                 SettingsCategory.JELLYFIN,
                 SettingsCategory.TAILSCALE,

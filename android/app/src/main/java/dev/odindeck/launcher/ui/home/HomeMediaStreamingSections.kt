@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
 import dev.odindeck.launcher.ui.HomeActions
 import dev.odindeck.launcher.ui.apps.AppIconBadge
 import dev.odindeck.launcher.ui.components.ConsoleButton
+import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.OdinWindowWidthClass
@@ -63,6 +65,43 @@ import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.streaming.StreamingServiceIconBadge
 import kotlinx.coroutines.launch
+
+internal fun hasEnabledGamingSources(
+    enabledPluginIds: Set<String>,
+    baseRomTreeUri: String?,
+    totalGamesCount: Int,
+): Boolean {
+    val rommEnabled = dev.odindeck.launcher.core.plugin.PluginId.ROMM in enabledPluginIds
+    val pcStreamingEnabled =
+        dev.odindeck.launcher.core.plugin.PluginId.STREAMING_HUB in enabledPluginIds &&
+            dev.odindeck.launcher.core.plugin.PluginId.PC_STREAMING in enabledPluginIds
+    val hasRomFolder = !baseRomTreeUri.isNullOrBlank()
+    return rommEnabled || pcStreamingEnabled || hasRomFolder || totalGamesCount > 0
+}
+
+internal fun shouldShowHomeFavoritesSection(
+    favoriteGamesCount: Int,
+    favoritePlatformsCount: Int,
+    pinnedAppsCount: Int,
+): Boolean = favoriteGamesCount > 0 || favoritePlatformsCount > 0 || pinnedAppsCount > 0
+
+internal fun shouldShowHomeCollectionsSection(
+    hasGamingSourcesEnabled: Boolean,
+    totalGamesCount: Int,
+): Boolean = hasGamingSourcesEnabled && totalGamesCount > 0
+
+@Composable
+internal fun HomeGenericEmptyStateCard(onOpenSettings: () -> Unit) {
+    ConsoleEmptyStateCard(
+        icon = Icons.Rounded.Home,
+        title = "Your Home is empty",
+        message = "Connect a service or pin your favorite apps in Settings to personalize your Home screen.",
+        primaryActionLabel = "Open Settings",
+        onPrimaryAction = onOpenSettings,
+        scrollable = false,
+        fillViewport = false,
+    )
+}
 
 internal fun shouldUseMediaStreamingHome(
     hasGames: Boolean,

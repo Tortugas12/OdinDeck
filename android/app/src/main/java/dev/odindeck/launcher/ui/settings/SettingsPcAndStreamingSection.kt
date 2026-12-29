@@ -37,7 +37,7 @@ internal fun LazyListScope.pcStreamingSettingsItems(
     form: PcStreamingFormState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
-    firstControlFocus: FocusRequester,
+    firstControlFocus: FocusRequester? = null,
     actions: SettingsActions,
 ) {
     val isEnabled = prefs.isPluginEnabled(PluginId.PC_STREAMING)

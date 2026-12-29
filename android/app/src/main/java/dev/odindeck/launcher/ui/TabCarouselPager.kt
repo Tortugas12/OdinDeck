@@ -11,8 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import dev.odindeck.launcher.ui.input.LocalPagerPageActive
@@ -140,9 +142,9 @@ internal fun TabCarouselPager(
     visibleTabs: List<ConsoleTab>,
     hasModalOpen: Boolean,
     spatial3dActive: Boolean,
-    onSelectTab: (ConsoleTab) -> Unit,
+    onSelectTab: (ConsoleTab, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onCurrentPageTabChanged: (ConsoleTab) -> Unit = {},
+    onCurrentPageTabChanged: (ConsoleTab, Boolean) -> Unit = { _, _ -> },
     pageContent: @Composable (ConsoleTab) -> Unit,
 ) {
     val safeTabs = remember(visibleTabs) { visibleTabs.ifEmpty { listOf(ConsoleTab.HOME) } }
@@ -161,49 +163,15 @@ internal fun TabCarouselPager(
         )
 
     val isUserDragged by pagerState.interactionSource.collectIsDraggedAsState()
-
-    LaunchedEffect(navState.activeTab, navState.lastTransitionForward, safeTabs) {
-        if (isUserDragged) return@LaunchedEffect
-        val currentTabIdx = mapVirtualPageToTabIndex(pagerState.currentPage, safeTabs.size)
-        val targetTabIdx = resolveSafePagerPage(navState.activeTab, safeTabs, currentTabIdx)
-        val targetVirtualPage =
-            resolveCircularTargetVirtualPage(
-                currentVirtualPage = pagerState.currentPage,
-                targetTabIndex = targetTabIdx,
-                visibleTabCount = safeTabs.size,
-                preferForward = navState.lastTransitionForward,
-            )
-        if (shouldAnimatePagerToTarget(targetVirtualPage, pagerState.currentPage, isUserDragged)) {
-            if (spatial3dActive) {
-                pagerState.scrollToPage(targetVirtualPage)
-            } else {
-                pagerState.animateScrollToPage(targetVirtualPage)
-            }
-        }
-    }
-
-    LaunchedEffect(pagerState, safeTabs) {
-        snapshotFlow { pagerState.currentPage }
-            .distinctUntilChanged()
-            .collect { virtualPage ->
-                val tabIdx = mapVirtualPageToTabIndex(virtualPage, safeTabs.size)
-                val tab = safeTabs.getOrNull(tabIdx) ?: return@collect
-                latestOnCurrentPageTabChanged(tab)
-            }
-    }
-
-    LaunchedEffect(pagerState, safeTabs) {
-        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
-            .distinctUntilChanged()
-            .collect { (settled, scrolling) ->
-                if (scrolling) return@collect
-                val tabIdx = mapVirtualPageToTabIndex(settled, safeTabs.size)
-                val tab = safeTabs.getOrNull(tabIdx) ?: return@collect
-                if (tab != latestNavState.activeTab) {
-                    latestOnSelectTab(tab)
-                }
-            }
-    }
+    SyncPagerWithNavStateEffect(pagerState, navState, safeTabs, isUserDragged, spatial3dActive)
+    ObservePagerTabTransitionsEffect(
+        pagerState = pagerState,
+        initialVirtualPage = initialVirtualPage,
+        safeTabs = safeTabs,
+        latestNavState = latestNavState,
+        latestOnSelectTab = latestOnSelectTab,
+        latestOnCurrentPageTabChanged = latestOnCurrentPageTabChanged,
+    )
 
     val swipeEnabled = shouldEnableTabPagerSwipe(safeTabs.size, navState, hasModalOpen, spatial3dActive)
     val flingBehavior =
@@ -235,5 +203,85 @@ internal fun TabCarouselPager(
                 pageContent(pageTab)
             }
         }
+    }
+}
+
+@Composable
+private fun SyncPagerWithNavStateEffect(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    navState: ConsoleNavState,
+    safeTabs: List<ConsoleTab>,
+    isUserDragged: Boolean,
+    spatial3dActive: Boolean,
+) {
+    LaunchedEffect(navState.activeTab, navState.lastTransitionForward, safeTabs) {
+        if (isUserDragged) return@LaunchedEffect
+        val currentTabIdx = mapVirtualPageToTabIndex(pagerState.currentPage, safeTabs.size)
+        val targetTabIdx = resolveSafePagerPage(navState.activeTab, safeTabs, currentTabIdx)
+        val targetVirtualPage =
+            resolveCircularTargetVirtualPage(
+                currentVirtualPage = pagerState.currentPage,
+                targetTabIndex = targetTabIdx,
+                visibleTabCount = safeTabs.size,
+                preferForward = navState.lastTransitionForward,
+            )
+        if (shouldAnimatePagerToTarget(targetVirtualPage, pagerState.currentPage, isUserDragged)) {
+            if (spatial3dActive) {
+                pagerState.scrollToPage(targetVirtualPage)
+            } else {
+                pagerState.animateScrollToPage(targetVirtualPage)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ObservePagerTabTransitionsEffect(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    initialVirtualPage: Int,
+    safeTabs: List<ConsoleTab>,
+    latestNavState: ConsoleNavState,
+    latestOnSelectTab: (ConsoleTab, Boolean) -> Unit,
+    latestOnCurrentPageTabChanged: (ConsoleTab, Boolean) -> Unit,
+) {
+    var lastCurrentVirtualPage by remember(pagerState) { mutableIntStateOf(initialVirtualPage) }
+    var lastSettledVirtualPage by remember(pagerState) { mutableIntStateOf(initialVirtualPage) }
+    val currentNavState by rememberUpdatedState(latestNavState)
+
+    LaunchedEffect(pagerState, safeTabs) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { virtualPage ->
+                val movedForward =
+                    if (virtualPage == lastCurrentVirtualPage) {
+                        currentNavState.lastTransitionForward
+                    } else {
+                        virtualPage > lastCurrentVirtualPage
+                    }
+                lastCurrentVirtualPage = virtualPage
+                val tabIdx = mapVirtualPageToTabIndex(virtualPage, safeTabs.size)
+                val tab = safeTabs.getOrNull(tabIdx) ?: return@collect
+                latestOnCurrentPageTabChanged(tab, movedForward)
+            }
+    }
+
+    LaunchedEffect(pagerState, safeTabs) {
+        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { (settled, scrolling) ->
+                if (scrolling) return@collect
+                val movedForward =
+                    if (settled == lastSettledVirtualPage) {
+                        currentNavState.lastTransitionForward
+                    } else {
+                        settled > lastSettledVirtualPage
+                    }
+                lastSettledVirtualPage = settled
+                val tabIdx = mapVirtualPageToTabIndex(settled, safeTabs.size)
+                val tab = safeTabs.getOrNull(tabIdx) ?: return@collect
+                if (tab != currentNavState.activeTab) {
+                    latestOnSelectTab(tab, movedForward)
+                }
+            }
     }
 }

@@ -19,9 +19,9 @@ class Rev72OnboardingAndStringsTest {
             ?: File("android/app/$relativePath")
 
     @Test
-    fun `all 15 SettingsCategory entries expose unique non-zero titleRes IDs`() {
+    fun `all 14 SettingsCategory entries expose unique non-zero titleRes IDs`() {
         val entries = SettingsCategory.entries
-        assertEquals(15, entries.size)
+        assertEquals(14, entries.size)
         val titleResIds = entries.map { it.titleRes }
         assertTrue(titleResIds.all { it != 0 })
         assertEquals(entries.size, titleResIds.toSet().size)

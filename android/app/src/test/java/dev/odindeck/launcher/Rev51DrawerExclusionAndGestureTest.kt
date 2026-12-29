@@ -267,7 +267,10 @@ class Rev51DrawerExclusionAndGestureTest {
     fun `resolveSettingsCategoryForSection maps deep-link section keys to SettingsCategory`() {
         assertEquals(SettingsCategory.JELLYFIN, resolveSettingsCategoryForSection(ConsoleNavState.SECTION_JELLYFIN))
         assertEquals(SettingsCategory.ROMM, resolveSettingsCategoryForSection(ConsoleNavState.SECTION_ROMM))
-        assertEquals(SettingsCategory.PC_STREAMING, resolveSettingsCategoryForSection(ConsoleNavState.SECTION_PC_STREAMING))
+        assertEquals(
+            SettingsCategory.STREAMING_SERVICES,
+            resolveSettingsCategoryForSection(ConsoleNavState.SECTION_PC_STREAMING),
+        )
         assertEquals(
             SettingsCategory.STREAMING_SERVICES,
             resolveSettingsCategoryForSection(ConsoleNavState.SECTION_STREAMING_SERVICES),

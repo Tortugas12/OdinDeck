@@ -43,6 +43,7 @@ object SettingsFocusReducer {
         when (val normalized = raw?.trim()?.uppercase()) {
             null, "" -> SettingsFocusState.DEFAULT_CATEGORY
             "ROMM_BIOS", "ROMM" -> ConsoleNavState.SECTION_ROMM
+            "PC_STREAMING" -> ConsoleNavState.SECTION_STREAMING_SERVICES
             "SCRAPERS_RA", "SCRAPERS" -> ConsoleNavState.SECTION_SCRAPERS
             "PLUGINS", "EXTERNAL_PLUGINS" -> ConsoleNavState.SECTION_EXTERNAL_PLUGINS
             else -> normalized

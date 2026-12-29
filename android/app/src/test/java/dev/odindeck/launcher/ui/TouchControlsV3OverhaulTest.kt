@@ -266,4 +266,103 @@ class TouchControlsV3OverhaulTest {
             ),
         )
     }
+
+    @Test
+    fun `circular transition direction matches shortest wrap path for 2, 3, 4, and 5+ tabs`() {
+        // 4 tabs: [HOME, MEDIA, DISCOVER, DOWNLOADS]
+        val fourTabs = listOf(ConsoleTab.HOME, ConsoleTab.MEDIA, ConsoleTab.DISCOVER, ConsoleTab.DOWNLOADS)
+        assertTrue(ConsoleNavReducer.resolveCircularTransitionForward(ConsoleTab.DOWNLOADS, ConsoleTab.HOME, fourTabs))
+        assertFalse(ConsoleNavReducer.resolveCircularTransitionForward(ConsoleTab.HOME, ConsoleTab.DOWNLOADS, fourTabs))
+        assertTrue(ConsoleNavReducer.resolveCircularTransitionForward(ConsoleTab.HOME, ConsoleTab.MEDIA, fourTabs))
+        assertFalse(ConsoleNavReducer.resolveCircularTransitionForward(ConsoleTab.MEDIA, ConsoleTab.HOME, fourTabs))
+
+        // 3 tabs: [HOME, MEDIA, DOWNLOADS]
+        val threeTabs = listOf(ConsoleTab.HOME, ConsoleTab.MEDIA, ConsoleTab.DOWNLOADS)
+        assertTrue(ConsoleNavReducer.resolveCircularTransitionForward(ConsoleTab.DOWNLOADS, ConsoleTab.HOME, threeTabs))
+        assertFalse(ConsoleNavReducer.resolveCircularTransitionForward(ConsoleTab.HOME, ConsoleTab.DOWNLOADS, threeTabs))
+
+        // 2 tabs: [HOME, MEDIA] — explicit swipe direction override is respected
+        val twoTabs = listOf(ConsoleTab.HOME, ConsoleTab.MEDIA)
+        val start = ConsoleNavState(activeTab = ConsoleTab.MEDIA)
+        assertTrue(ConsoleNavReducer.selectTab(start, ConsoleTab.HOME, twoTabs, transitionForward = true).lastTransitionForward)
+        assertFalse(ConsoleNavReducer.selectTab(start, ConsoleTab.HOME, twoTabs, transitionForward = false).lastTransitionForward)
+    }
+
+    @Test
+    fun `home gaming sections, favorites, and collections hide cleanly when disabled or empty`() {
+        // All gaming sources disabled, no ROM folder, 0 games -> hide gaming sections
+        assertFalse(
+            dev.odindeck.launcher.ui.home.hasEnabledGamingSources(
+                enabledPluginIds = setOf(dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN),
+                baseRomTreeUri = null,
+                totalGamesCount = 0,
+            ),
+        )
+        // PC_STREAMING without STREAMING_HUB (Remote Play off) does NOT enable gaming sources
+        assertFalse(
+            dev.odindeck.launcher.ui.home.hasEnabledGamingSources(
+                enabledPluginIds = setOf(dev.odindeck.launcher.core.plugin.PluginId.PC_STREAMING),
+                baseRomTreeUri = "",
+                totalGamesCount = 0,
+            ),
+        )
+        // Enabling RomM, Remote Play + PC Streaming, or setting a ROM folder enables gaming sources
+        assertTrue(
+            dev.odindeck.launcher.ui.home.hasEnabledGamingSources(
+                enabledPluginIds = setOf(dev.odindeck.launcher.core.plugin.PluginId.ROMM),
+                baseRomTreeUri = null,
+                totalGamesCount = 0,
+            ),
+        )
+        assertTrue(
+            dev.odindeck.launcher.ui.home.hasEnabledGamingSources(
+                enabledPluginIds =
+                    setOf(
+                        dev.odindeck.launcher.core.plugin.PluginId.STREAMING_HUB,
+                        dev.odindeck.launcher.core.plugin.PluginId.PC_STREAMING,
+                    ),
+                baseRomTreeUri = null,
+                totalGamesCount = 0,
+            ),
+        )
+        assertTrue(
+            dev.odindeck.launcher.ui.home.hasEnabledGamingSources(
+                enabledPluginIds = emptySet(),
+                baseRomTreeUri = "content://com.android.externalstorage.documents/tree/primary%3AROMs",
+                totalGamesCount = 0,
+            ),
+        )
+
+        // Favorites hides when empty and shows when any favorite/pin exists
+        assertFalse(
+            dev.odindeck.launcher.ui.home
+                .shouldShowHomeFavoritesSection(0, 0, 0),
+        )
+        assertTrue(
+            dev.odindeck.launcher.ui.home
+                .shouldShowHomeFavoritesSection(1, 0, 0),
+        )
+        assertTrue(
+            dev.odindeck.launcher.ui.home
+                .shouldShowHomeFavoritesSection(0, 1, 0),
+        )
+        assertTrue(
+            dev.odindeck.launcher.ui.home
+                .shouldShowHomeFavoritesSection(0, 0, 1),
+        )
+
+        // Collections hides when gaming sources are off OR totalGamesCount == 0
+        assertFalse(
+            dev.odindeck.launcher.ui.home
+                .shouldShowHomeCollectionsSection(hasGamingSourcesEnabled = false, totalGamesCount = 0),
+        )
+        assertFalse(
+            dev.odindeck.launcher.ui.home
+                .shouldShowHomeCollectionsSection(hasGamingSourcesEnabled = true, totalGamesCount = 0),
+        )
+        assertTrue(
+            dev.odindeck.launcher.ui.home
+                .shouldShowHomeCollectionsSection(hasGamingSourcesEnabled = true, totalGamesCount = 5),
+        )
+    }
 }

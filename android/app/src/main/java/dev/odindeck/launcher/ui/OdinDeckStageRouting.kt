@@ -257,13 +257,31 @@ private fun HomeStage(
             }
     val pcStreamingState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
     val allStreamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val remotePlayEnabled =
+        dev.odindeck.launcher.core.plugin.PluginId.STREAMING_HUB in prefs.enabledPluginIds
+    val pcStreamingEnabled =
+        remotePlayEnabled && dev.odindeck.launcher.core.plugin.PluginId.PC_STREAMING in prefs.enabledPluginIds
     val streamingServices =
-        remember(allStreamingServices, prefs.enabledStreamingServiceIds) {
-            dev.odindeck.launcher.data.pc.StreamingServicesRegistry
-                .filterInstalledRemotePlayServices(allStreamingServices, prefs.enabledStreamingServiceIds)
+        remember(allStreamingServices, prefs.enabledStreamingServiceIds, remotePlayEnabled) {
+            if (!remotePlayEnabled) {
+                emptyList()
+            } else {
+                dev.odindeck.launcher.data.pc.StreamingServicesRegistry
+                    .filterInstalledRemotePlayServices(allStreamingServices, prefs.enabledStreamingServiceIds)
+            }
         }
     val lastArtemisHostLabel =
-        pcStreamingState.hostIp.ifBlank { pcStreamingState.tailscaleHost }.takeIf { it.isNotBlank() }
+        if (pcStreamingEnabled) {
+            pcStreamingState.hostIp.ifBlank { pcStreamingState.tailscaleHost }.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+    val hasGamingSourcesEnabled =
+        dev.odindeck.launcher.ui.home.hasEnabledGamingSources(
+            enabledPluginIds = prefs.enabledPluginIds,
+            baseRomTreeUri = prefs.baseRomTreeUri,
+            totalGamesCount = homeStats.totalGamesCount,
+        )
     val showMediaCw =
         dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds &&
             prefs.jellyfinShowContinueWatchingOnHome
@@ -283,6 +301,7 @@ private fun HomeStage(
         continueWatchingMedia = if (showMediaCw) jellyfinLibState.continueWatching else emptyList(),
         lastArtemisHostLabel = lastArtemisHostLabel,
         streamingServices = streamingServices,
+        hasGamingSourcesEnabled = hasGamingSourcesEnabled,
         actions = actions,
     )
 }

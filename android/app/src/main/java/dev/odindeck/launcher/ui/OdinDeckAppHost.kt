@@ -498,11 +498,19 @@ private fun OdinDeckShell(
                     onModalChanged = setters.onModalChanged,
                 )
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
-            val (hudActiveTab, onPagerTabChanged) = rememberHudDisplayTab(navState.activeTab)
+            val (hudDisplayState, onPagerTabChanged) = rememberHudDisplayTab(navState.activeTab, navState.lastTransitionForward)
             CompositionLocalProvider(LocalBottomDockClearanceDp provides dockMetrics.clearanceDp) {
                 Column(Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
                     if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
-                        ShellHudBar(navState, state, deps, cb, spatial3dActive, hudActiveTab = hudActiveTab)
+                        ShellHudBar(
+                            navState = navState,
+                            state = state,
+                            deps = deps,
+                            cb = cb,
+                            spatial3dActive = spatial3dActive,
+                            hudActiveTab = hudDisplayState.tab,
+                            hudTransitionForward = hudDisplayState.transitionForward,
+                        )
                         ShellDockedSubBar(navState, state, deps, cb, spatial3dActive)
                     }
                     NonFocusableFallbackNotices()
@@ -643,7 +651,7 @@ private fun ShellAnimatedStage(
     cb: HostSideEffectCallbacks,
     setters: HostStateSetters,
     spatial3dActive: Boolean,
-    onPagerCurrentTabChanged: (ConsoleTab) -> Unit,
+    onPagerCurrentTabChanged: (ConsoleTab, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isRootTabMode =
@@ -657,14 +665,26 @@ private fun ShellAnimatedStage(
             visibleTabs = state.visibleTabs,
             hasModalOpen = state.modalState.hasAnyOpen,
             spatial3dActive = spatial3dActive,
-            onSelectTab = { tab ->
+            onSelectTab = { tab, movedForward ->
                 cb.onTabFeedback()
-                cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+                cb.onUpdateNav(
+                    ConsoleNavReducer.selectTab(
+                        state = navState,
+                        target = tab,
+                        visibleTabs = state.visibleTabs,
+                        transitionForward = movedForward,
+                    ),
+                )
             },
             onCurrentPageTabChanged = onPagerCurrentTabChanged,
             modifier = modifier,
         ) { pageTab ->
-            val pageNavState = if (pageTab == navState.activeTab) navState else ConsoleNavReducer.selectTab(navState, pageTab)
+            val pageNavState =
+                if (pageTab == navState.activeTab) {
+                    navState
+                } else {
+                    ConsoleNavReducer.selectTab(navState, pageTab, visibleTabs = state.visibleTabs)
+                }
             RenderStageForNavState(pageNavState, state, deps, cb, setters, spatial3dActive)
         }
     } else {
@@ -807,16 +827,17 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
     cb: HostSideEffectCallbacks,
     spatial3dActive: Boolean,
     hudActiveTab: ConsoleTab = navState.activeTab,
+    hudTransitionForward: Boolean = navState.lastTransitionForward,
 ) {
     if (spatial3dActive) {
         XrSpatialHudPill(
             tabs = state.visibleTabs,
             activeTab = hudActiveTab,
             receded = isSpatialXmbDestination(navState.currentDestination),
-            transitionForward = navState.lastTransitionForward,
+            transitionForward = hudTransitionForward,
             onSelectTab = { tab ->
                 cb.onTabFeedback()
-                cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+                cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab, visibleTabs = state.visibleTabs))
             },
             onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
             onNextTab = { cb.onGamepadAction(GamepadAction.NEXT_TAB) },
@@ -847,10 +868,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
         mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
         tailscaleConnected = state.tailscaleConnected,
         showTailscaleBadge = state.showTailscaleBadge,
-        transitionForward = navState.lastTransitionForward,
+        transitionForward = hudTransitionForward,
         onSelectTab = { tab ->
             cb.onTabFeedback()
-            cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab))
+            cb.onUpdateNav(ConsoleNavReducer.selectTab(navState, tab, visibleTabs = state.visibleTabs))
         },
         onOpenSettings = { cb.onUpdateNav(ConsoleNavReducer.openSettings(navState)) },
         onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
@@ -862,9 +883,22 @@ private fun androidx.compose.foundation.layout.ColumnScope.ShellHudBar(
     )
 }
 
+@Immutable
+private data class HudDisplayState(
+    val tab: ConsoleTab,
+    val transitionForward: Boolean,
+)
+
 @Composable
-private fun rememberHudDisplayTab(activeTab: ConsoleTab): Pair<ConsoleTab, (ConsoleTab) -> Unit> {
-    var pagerDisplayTab by remember { mutableStateOf<ConsoleTab?>(null) }
-    LaunchedEffect(activeTab) { pagerDisplayTab = activeTab }
-    return (pagerDisplayTab ?: activeTab) to { pagerDisplayTab = it }
+private fun rememberHudDisplayTab(
+    activeTab: ConsoleTab,
+    navTransitionForward: Boolean,
+): Pair<HudDisplayState, (ConsoleTab, Boolean) -> Unit> {
+    var displayState by remember { mutableStateOf(HudDisplayState(activeTab, navTransitionForward)) }
+    LaunchedEffect(activeTab, navTransitionForward) {
+        displayState = HudDisplayState(activeTab, navTransitionForward)
+    }
+    return displayState to { tab, forward ->
+        displayState = HudDisplayState(tab, forward)
+    }
 }

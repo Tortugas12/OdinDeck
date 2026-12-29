@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gamepad
@@ -115,12 +114,6 @@ internal enum class SettingsCategory(
     EMULATORS("Emulators", R.string.settings_category_emulators, Icons.Rounded.Memory),
     SCRAPERS("Artwork Scrapers", R.string.settings_category_scrapers, Icons.Rounded.Image),
     ROMM("RomM Server", R.string.settings_category_romm, Icons.Rounded.Cloud, PluginId.ROMM),
-    PC_STREAMING(
-        "PC Streaming",
-        R.string.settings_category_pc_streaming,
-        Icons.Rounded.Computer,
-        PluginId.PC_STREAMING,
-    ),
     STREAMING_SERVICES(
         "Remote Play",
         R.string.settings_category_streaming_services,
@@ -626,18 +619,15 @@ internal fun LazyListScope.settingsDetailItems(
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
-        SettingsCategory.PC_STREAMING ->
-            pcStreamingSettingsItems(
-                prefs = data.prefs,
-                pcState = data.pcStreamingState,
-                form = forms.pcStreaming,
+        SettingsCategory.STREAMING_SERVICES ->
+            remotePlayWithPcStreamingSettingsItems(
+                data = data,
+                forms = forms,
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
                 firstControlFocus = detailFirstFocus,
                 actions = actions,
             )
-        SettingsCategory.STREAMING_SERVICES ->
-            streamingServicesSettingsItems(data.prefs, data.streamingServices, detailFirstFocus, actions)
         SettingsCategory.JELLYFIN ->
             jellyfinWithSeerrSettingsItems(
                 data = data,
@@ -668,6 +658,29 @@ internal fun LazyListScope.settingsDetailItems(
                 detailFirstFocus = detailFirstFocus,
                 actions = actions,
             )
+    }
+}
+
+private fun LazyListScope.remotePlayWithPcStreamingSettingsItems(
+    data: SettingsScreenData,
+    forms: SettingsFormStates,
+    activeEditingFieldKey: String?,
+    onRequestTextEdit: (String?) -> Unit,
+    firstControlFocus: FocusRequester,
+    actions: SettingsActions,
+) {
+    streamingServicesSettingsItems(data.prefs, data.streamingServices, firstControlFocus, actions)
+    if (data.prefs.isPluginEnabled(PluginId.STREAMING_HUB)) {
+        item(key = "remote_play_pc_divider") { Spacer(Modifier.height(10.dp)) }
+        pcStreamingSettingsItems(
+            prefs = data.prefs,
+            pcState = data.pcStreamingState,
+            form = forms.pcStreaming,
+            activeEditingFieldKey = activeEditingFieldKey,
+            onRequestTextEdit = onRequestTextEdit,
+            firstControlFocus = null,
+            actions = actions,
+        )
     }
 }
 
@@ -917,8 +930,6 @@ internal fun resolveRailStatusDot(
     }
     return when (category) {
         SettingsCategory.ROMM -> data.rommState.isConnected
-        SettingsCategory.PC_STREAMING ->
-            data.pcStreamingState.hostIp.isNotBlank() || data.pcStreamingState.tailscaleHost.isNotBlank()
         SettingsCategory.STREAMING_SERVICES -> true
         SettingsCategory.JELLYFIN -> data.jellyfinState.isConnected
         SettingsCategory.TAILSCALE -> data.tailscaleStatus.isConnected
