@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Create and boot an AVD, then run the given command against it.
+# Env: API, WIDTH, HEIGHT, DPI, RAM
+set -euo pipefail
+API=${API:-35} WIDTH=${WIDTH:-1920} HEIGHT=${HEIGHT:-1080} DPI=${DPI:-320} RAM=${RAM:-4096}
+OUT=${OUT:-audit-out}; mkdir -p "$OUT"
+BIN=$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)")
+IMG="system-images;android-$API;google_apis;x86_64"
+(yes || true) | "$BIN/sdkmanager" --install "$IMG" emulator platform-tools >"$OUT/sdkmanager.log" 2>&1
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+echo no | "$BIN/avdmanager" create avd --force -n audit -k "$IMG" >/dev/null
+cat >> "$ANDROID_AVD_HOME/audit.avd/config.ini" <<CFG
+hw.lcd.width=$WIDTH
+hw.lcd.height=$HEIGHT
+hw.lcd.density=$DPI
+hw.ramSize=$RAM
+hw.cpu.ncore=4
+hw.keyboard=yes
+hw.mainKeys=no
+disk.dataPartition.size=6G
+CFG
+emulator -accel-check
+emulator -avd audit -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$OUT/emulator.log" 2>&1 &
+EMU=$!
+trap 'adb emu kill >/dev/null 2>&1 || kill $EMU || true' EXIT
+timeout 300 adb wait-for-device
+timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+adb root >/dev/null; adb wait-for-device
+adb shell settings put global hide_error_dialogs 0
+adb shell input keyevent 82
+"$@"
