@@ -1,6 +1,5 @@
 package dev.odindeck.launcher.data.download
 
-import android.app.Notification
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -13,17 +12,15 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PersistableBundle
 import android.os.PowerManager
-import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.odindeck.launcher.R
-import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskDao
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.db.GameEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.romm.RommAuthManager
+import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,33 +92,21 @@ class RomDownloadJobService : JobService() {
                         jobFinished(params, false)
                         return@launch
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        setNotification(
-                            params,
-                            NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
-                            buildProgressNotification(task.gameTitle, 0, true),
-                            JOB_END_NOTIFICATION_POLICY_DETACH,
-                        )
-                    }
+                    postProgress(params, taskId, task.gameTitle, 0, indeterminate = true)
                     val token = authManager.getStoredToken()
                     val authHeader = token?.let { authManager.buildBearerHeader(it) }
                     val result =
                         downloadEngine.executeTask(task, authHeader) { progress ->
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                val pct = (progress.fraction * 100).toInt()
-                                setNotification(
-                                    params,
-                                    NOTIFICATION_ID_BASE + (taskId.hashCode() and 0x0FFF),
-                                    buildProgressNotification(task.gameTitle, pct, false),
-                                    JOB_END_NOTIFICATION_POLICY_DETACH,
-                                )
-                            }
+                            val pct = (progress.fraction * 100).toInt()
+                            postProgress(params, taskId, task.gameTitle, pct, indeterminate = false)
                         }
+                    val updatedTask = downloadTaskDao.getById(taskId)
                     val shouldReschedule =
                         shouldRescheduleDownloadJob(
                             isFailure = result.isFailure,
-                            currentStatus = downloadTaskDao.getById(taskId)?.status,
+                            currentStatus = updatedTask?.status,
                         )
+                    postTerminalIfFinished(taskId, task.gameTitle, updatedTask)
                     shouldCallFinished = !shouldReschedule
                     jobFinished(params, shouldReschedule)
                 } finally {
@@ -162,24 +147,64 @@ class RomDownloadJobService : JobService() {
         super.onDestroy()
     }
 
-    private fun buildProgressNotification(
+    private fun postProgress(
+        params: JobParameters,
+        taskId: String,
         title: String,
         percent: Int,
         indeterminate: Boolean,
-    ): Notification =
-        NotificationCompat
-            .Builder(this, BrandConfig.downloadNotificationChannelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("${BrandConfig.appName} — Downloading")
-            .setContentText(title)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setProgress(100, percent, indeterminate)
-            .build()
+    ) {
+        val notification = buildRomDownloadProgressNotification(this, taskId, title, percent, indeterminate)
+        val notificationId = romDownloadNotificationIdFor(taskId)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            setNotification(params, notificationId, notification, JOB_END_NOTIFICATION_POLICY_DETACH)
+        } else {
+            notifyRomDownloadSafely(this, notificationId, notification)
+        }
+    }
+
+    private fun postTerminalIfFinished(
+        taskId: String,
+        title: String,
+        updatedTask: DownloadTaskEntity?,
+    ) {
+        when (updatedTask?.status) {
+            DownloadStatus.COMPLETED.name -> {
+                notifyRomDownloadSafely(
+                    this,
+                    romDownloadNotificationIdFor(taskId),
+                    buildRomDownloadTerminalNotification(this, title, succeeded = true),
+                )
+            }
+            DownloadStatus.FAILED.name -> {
+                notifyRomDownloadSafely(
+                    this,
+                    romDownloadNotificationIdFor(taskId),
+                    buildRomDownloadTerminalNotification(this, title, succeeded = false, errorMessage = updatedTask.errorMessage),
+                )
+            }
+            DownloadStatus.PAUSED.name -> {
+                val pct =
+                    if (updatedTask.totalBytes > 0L) {
+                        ((updatedTask.bytesDownloaded * 100L) / updatedTask.totalBytes).toInt()
+                    } else {
+                        0
+                    }
+                notifyRomDownloadSafely(
+                    this,
+                    romDownloadNotificationIdFor(taskId),
+                    buildRomDownloadProgressNotification(this, taskId, title, pct, indeterminate = false, isPaused = true),
+                )
+            }
+            DownloadStatus.CANCELLED.name -> cancelRomDownloadNotification(this, taskId)
+        }
+    }
 
     companion object {
         const val EXTRA_TASK_ID = "extra_task_id"
-        private const val NOTIFICATION_ID_BASE = 4100
+        const val ACTION_PAUSE = "dev.odindeck.launcher.action.ROM_PAUSE"
+        const val ACTION_RESUME = "dev.odindeck.launcher.action.ROM_RESUME"
+        const val ACTION_CANCEL = "dev.odindeck.launcher.action.ROM_CANCEL"
     }
 }
 
@@ -193,6 +218,7 @@ class DownloadQueueManager
         private val authManager: RommAuthManager,
         private val safHelper: dev.odindeck.launcher.core.storage.SafDirectoryHelper,
         private val downloadEngine: RomDownloadEngine,
+        private val themeRepository: ThemePackRepository,
     ) {
         private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val activeFallbackJobs = ConcurrentHashMap<String, Job>()
@@ -255,9 +281,10 @@ class DownloadQueueManager
                         backoffTaskIds = backoffPendingTaskIds,
                         prioritizedTaskId = prioritizedTaskId,
                     )
+                val wifiOnly = themeRepository.observePreferences().first().romDownloadWifiOnly
                 for (nextTask in toStart) {
                     scheduledOrRunningTaskIds.add(nextTask.taskId)
-                    scheduleUidtJob(nextTask)
+                    scheduleUidtJob(nextTask, wifiOnly)
                 }
             }
         }
@@ -389,6 +416,7 @@ class DownloadQueueManager
                 prioritizedTaskId = null
             }
             downloadEngine.cancelAndCleanup(taskId)
+            cancelRomDownloadNotification(context, taskId)
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
@@ -397,23 +425,28 @@ class DownloadQueueManager
             pumpQueue()
         }
 
-        private fun scheduleUidtJob(task: DownloadTaskEntity) {
+        private fun scheduleUidtJob(
+            task: DownloadTaskEntity,
+            wifiOnly: Boolean,
+        ) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             val component = ComponentName(context, RomDownloadJobService::class.java)
             val extras =
                 PersistableBundle().apply {
                     putString(RomDownloadJobService.EXTRA_TASK_ID, task.taskId)
                 }
-            val networkRequest =
+            val networkRequestBuilder =
                 NetworkRequest
                     .Builder()
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    .build()
+            if (wifiOnly) {
+                networkRequestBuilder.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            }
             val builder =
                 JobInfo
                     .Builder(jobIdFor(task.taskId), component)
-                    .setRequiredNetwork(networkRequest)
+                    .setRequiredNetwork(networkRequestBuilder.build())
                     .setExtras(extras)
                     .setEstimatedNetworkBytes(
                         task.totalBytes.coerceAtLeast(1024L * 1024L),
@@ -424,11 +457,14 @@ class DownloadQueueManager
             }
             val scheduled = runCatching { scheduler?.schedule(builder.build()) }.getOrNull() ?: JobScheduler.RESULT_FAILURE
             if (scheduled != JobScheduler.RESULT_SUCCESS) {
-                launchFallbackDownload(task.taskId)
+                launchFallbackDownload(task.taskId, wifiOnly)
             }
         }
 
-        private fun launchFallbackDownload(taskId: String) {
+        private fun launchFallbackDownload(
+            taskId: String,
+            wifiOnly: Boolean,
+        ) {
             if (activeFallbackJobs[taskId]?.isActive == true) return
             val job =
                 fallbackScope.launch {
@@ -436,9 +472,56 @@ class DownloadQueueManager
                     try {
                         val task = downloadTaskDao.getById(taskId) ?: return@launch
                         if (!isRommTaskRunnableStatus(task.status)) return@launch
+                        if (!isNetworkEligibleForRomDownload(context, wifiOnly)) {
+                            downloadTaskDao.updateStatus(
+                                taskId = taskId,
+                                status = DownloadStatus.QUEUED.name,
+                                errorMessage = "Waiting for Wi-Fi connection.",
+                                updatedAt = System.currentTimeMillis(),
+                            )
+                            return@launch
+                        }
+                        notifyRomDownloadSafely(
+                            context,
+                            romDownloadNotificationIdFor(taskId),
+                            buildRomDownloadProgressNotification(context, taskId, task.gameTitle, 0, indeterminate = true),
+                        )
                         val token = authManager.getStoredToken()
                         val authHeader = token?.let { authManager.buildBearerHeader(it) }
-                        downloadEngine.executeTask(task, authHeader)
+                        downloadEngine.executeTask(task, authHeader) { progress ->
+                            notifyRomDownloadSafely(
+                                context,
+                                romDownloadNotificationIdFor(taskId),
+                                buildRomDownloadProgressNotification(
+                                    context,
+                                    taskId,
+                                    task.gameTitle,
+                                    (progress.fraction * 100).toInt(),
+                                    indeterminate = false,
+                                ),
+                            )
+                        }
+                        val finalTask = downloadTaskDao.getById(taskId)
+                        when (finalTask?.status) {
+                            DownloadStatus.COMPLETED.name ->
+                                notifyRomDownloadSafely(
+                                    context,
+                                    romDownloadNotificationIdFor(taskId),
+                                    buildRomDownloadTerminalNotification(context, task.gameTitle, succeeded = true),
+                                )
+                            DownloadStatus.FAILED.name ->
+                                notifyRomDownloadSafely(
+                                    context,
+                                    romDownloadNotificationIdFor(taskId),
+                                    buildRomDownloadTerminalNotification(
+                                        context,
+                                        task.gameTitle,
+                                        succeeded = false,
+                                        errorMessage = finalTask.errorMessage,
+                                    ),
+                                )
+                            DownloadStatus.CANCELLED.name -> cancelRomDownloadNotification(context, taskId)
+                        }
                     } finally {
                         transferLocks.release()
                         activeFallbackJobs.remove(taskId)

@@ -61,6 +61,7 @@ import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.rememberGridScrollToTopModifier
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
@@ -91,6 +92,7 @@ fun SystemLibraryScreen(
     onFilterEditingFieldChange: ((String?) -> Unit)? = null,
     isActiveLayer: Boolean = true,
     inlineFilter: InlineFilterCallbacks = InlineFilterCallbacks(),
+    hiddenGamesCount: Int = 0,
 ) {
     val screenKey = platform?.let { "system:${it.id}" } ?: "tab:ALL_GAMES"
     val filterCloseEpoch = rememberStageFocusRestoreEpoch(showFilterBar)
@@ -119,6 +121,7 @@ fun SystemLibraryScreen(
             activeFilterEditingFieldKey = activeFilterEditingFieldKey,
             isActiveLayer = isActiveLayer && !showFilterBar,
             inlineFilter = inlineFilter,
+            hiddenGamesCount = hiddenGamesCount,
             callbacks =
                 LibraryHeaderCallbacks(
                     onBack = onBack,
@@ -170,6 +173,7 @@ fun SystemLibraryScreen(
                 onRequestEditField = onFilterEditingFieldChange,
                 isActiveLayer = isActiveLayer && showFilterBar,
                 isPopupMode = true,
+                hiddenGamesCount = hiddenGamesCount,
             )
         }
     }
@@ -212,6 +216,21 @@ private fun LibraryBodyContent(
                 headerContent()
                 LibraryEmptyState(platform, filter, showFilterBar, onFilterChange, onSyncNow)
             }
+        } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_LIST_DETAIL ||
+            libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_COVERFLOW
+        ) {
+            LibraryAltLayoutBody(
+                libraryLayoutMode = libraryLayoutMode,
+                screenKey = screenKey,
+                games = games,
+                showFilterBar = showFilterBar,
+                isActiveLayer = isActiveLayer,
+                filterCloseEpoch = filterCloseEpoch,
+                onOpenGame = onOpenGame,
+                onFocusGame = onFocusGame,
+                onOpenQuickActions = onOpenQuickActions,
+                headerContent = headerContent,
+            )
         } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
             Column(
                 modifier =
@@ -274,6 +293,7 @@ private fun LibraryHeaderBlock(
     activeFilterEditingFieldKey: String?,
     isActiveLayer: Boolean,
     inlineFilter: InlineFilterCallbacks,
+    hiddenGamesCount: Int,
     callbacks: LibraryHeaderCallbacks,
 ) {
     val onBack = callbacks.onBack
@@ -346,6 +366,7 @@ private fun LibraryHeaderBlock(
             onExpandedChange = inlineFilter.onExpandedChange,
             focusRequestEpoch = inlineFilter.focusRequestEpoch,
             onBarFocusChanged = inlineFilter.onFocusedChanged,
+            hiddenGamesCount = hiddenGamesCount,
         )
         Spacer(Modifier.height(8.dp))
     }
@@ -507,6 +528,7 @@ private fun LibraryGamesGrid(
             }
         }
     val initialFocus = remember(screenKey) { FocusRequester() }
+    val topRowScrollMod = rememberGridScrollToTopModifier(gridState)
     RequestInitialFocus(
         focusRequester = initialFocus,
         key = screenKey,
@@ -535,7 +557,7 @@ private fun LibraryGamesGrid(
                 },
                 onLongClick = onOpenQuickActions?.let { cb -> { cb(game) } },
                 focusRequester = if (index == targetIndex) initialFocus else null,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem().let { if (index < gridColumns) it.then(topRowScrollMod) else it },
             )
         }
     }

@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -405,11 +404,12 @@ private fun ConsoleCategoryHeaderRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val installedAccent = dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current.statusCompleted
                     Text(
                         text = "$installedCount / ${group.emulators.size} installed",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (installedCount > 0) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (installedCount > 0) installedAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -469,11 +469,12 @@ private fun EmulatorStatusRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(item.spec.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                val installedAccent = dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current.statusCompleted
                 Text(
                     text = if (item.isInstalled) "Installed" else "Not Installed",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (item.isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (item.isInstalled) installedAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -543,6 +544,14 @@ internal fun LazyListScope.appearanceSettingsItems(
             actions.onUpdatePrefs { it.copy(sfxEnabled = v) }
         }
     }
+    item(key = "app_bgm") {
+        ConsoleToggleRow(
+            label = "Ambient Console BGM",
+            subtitle = "Plays looping theme music from custom theme packs (auto-pauses on game or video launch).",
+            checked = prefs.bgmEnabled,
+            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(bgmEnabled = v) } },
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -582,18 +591,20 @@ private fun LazyListScope.appearanceLayoutAndIconItems(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ConsoleSelectableButton(
-                selected = prefs.libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_GRID,
-                onClick = { actions.onUpdatePrefs { it.copy(libraryLayoutMode = LauncherPreferences.LIBRARY_LAYOUT_GRID) } },
-            ) { Text("Grid") }
-            ConsoleSelectableButton(
-                selected = prefs.libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW,
-                onClick = {
-                    actions.onUpdatePrefs { it.copy(libraryLayoutMode = LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) }
-                },
-            ) { Text("Single Row") }
+            listOf(
+                LauncherPreferences.LIBRARY_LAYOUT_GRID to "Grid",
+                LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW to "Single Row",
+                LauncherPreferences.LIBRARY_LAYOUT_LIST_DETAIL to "List / Detail",
+                LauncherPreferences.LIBRARY_LAYOUT_COVERFLOW to "Coverflow",
+            ).forEach { (mode, label) ->
+                ConsoleSelectableButton(
+                    selected = prefs.libraryLayoutMode == mode,
+                    onClick = { actions.onUpdatePrefs { it.copy(libraryLayoutMode = mode) } },
+                ) { Text(label) }
+            }
         }
     }
+    appearanceTileAspectItems(prefs = prefs, actions = actions)
     item(key = "app_grid_columns") {
         val colStep = (LauncherPreferences.MAX_GRID_COLUMNS - LauncherPreferences.MIN_GRID_COLUMNS).toFloat()
         ConsoleStepperRow(
@@ -622,6 +633,37 @@ private fun LazyListScope.appearanceLayoutAndIconItems(
                 }
             },
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.appearanceTileAspectItems(
+    prefs: LauncherPreferences,
+    actions: SettingsActions,
+) {
+    item(key = "app_tile_aspect_label") {
+        Text(
+            text = "Game Tile Aspect Ratio",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    item(key = "app_tile_aspect") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                LauncherPreferences.TILE_ASPECT_SQUARE to "1:1 Square",
+                LauncherPreferences.TILE_ASPECT_BOXART to "2:3 Boxart",
+                LauncherPreferences.TILE_ASPECT_WIDE to "16:9 Wide",
+            ).forEach { (ratio, label) ->
+                ConsoleSelectableButton(
+                    selected = prefs.tileAspectRatio == ratio,
+                    onClick = { actions.onUpdatePrefs { it.copy(tileAspectRatio = ratio) } },
+                ) { Text(label) }
+            }
+        }
     }
 }
 
@@ -696,6 +738,7 @@ internal fun LazyListScope.systemSettingsItems(
             ConsoleButton(onClick = actions.onOpenDeviceSettings) { Text("Open Android Device Settings") }
         }
     }
+    oemSecurityAndFleetItems(prefs = prefs, actions = actions)
     item(key = "sys_version") {
         Text(
             text = "${BrandConfig.appName} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",

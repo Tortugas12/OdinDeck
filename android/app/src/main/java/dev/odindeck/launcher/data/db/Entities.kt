@@ -98,6 +98,14 @@ data class GameEntity(
     val completionStatus: String = CompletionStatus.NONE.name,
     val discGroupKey: String? = null,
     val discCount: Int = 1,
+    val developer: String? = null,
+    val publisher: String? = null,
+    val releaseYear: Int? = null,
+    val genres: String? = null,
+    val rating: Float? = null,
+    val clearLogoUrl: String? = null,
+    val screenshotUrlsJson: String? = null,
+    val videoPreviewUrl: String? = null,
     val updatedAt: Long = 0L,
 ) {
     fun toDomain(): GameItem =
@@ -139,7 +147,31 @@ data class GameEntity(
             completionStatus = CompletionStatus.fromName(completionStatus),
             discGroupKey = discGroupKey,
             discCount = discCount,
+            developer = developer,
+            publisher = publisher,
+            releaseYear = releaseYear,
+            genres = genres,
+            rating = rating,
+            clearLogoUrl = clearLogoUrl,
+            screenshotUrls = parseScreenshotUrls(screenshotUrlsJson),
+            videoPreviewUrl = videoPreviewUrl,
         )
+}
+
+internal fun parseScreenshotUrls(rawJson: String?): List<String> {
+    if (rawJson.isNullOrBlank()) return emptyList()
+    val trimmed = rawJson.trim()
+    if (trimmed.startsWith("[")) {
+        return runCatching {
+            kotlinx.serialization.json.Json
+                .decodeFromString<List<String>>(trimmed)
+                .filter { it.isNotBlank() }
+        }.getOrDefault(emptyList())
+    }
+    return trimmed
+        .split('|', ',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
 }
 
 @Entity(
@@ -263,4 +295,32 @@ data class CollectionGameCrossRef(
     val collectionId: String,
     val gameId: String,
     val addedAt: Long = 0L,
+)
+
+@Entity(
+    tableName = "play_sessions",
+    indices = [
+        Index(value = ["gameId"]),
+        Index(value = ["startedAtMs"]),
+    ],
+)
+data class PlaySessionEntity(
+    @PrimaryKey val id: String,
+    val gameId: String,
+    val startedAtMs: Long,
+    val endedAtMs: Long,
+    val activeDurationMs: Long,
+    val source: String = "LOCAL",
+)
+
+@Entity(
+    tableName = "rom_roots",
+    indices = [Index(value = ["treeUri"], unique = true)],
+)
+data class RomRootEntity(
+    @PrimaryKey val id: String,
+    val treeUri: String,
+    val label: String,
+    val isPrimary: Boolean = false,
+    val lastScannedAtMs: Long = 0L,
 )

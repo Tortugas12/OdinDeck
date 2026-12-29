@@ -36,6 +36,7 @@ object DatabaseModule {
             ).addMigrations(
                 OdinDeckDatabase.MIGRATION_1_2,
                 OdinDeckDatabase.MIGRATION_2_3,
+                OdinDeckDatabase.MIGRATION_3_4,
             ).build()
 
     @Provides
@@ -61,4 +62,10 @@ object DatabaseModule {
 
     @Provides
     fun provideCollectionDao(db: OdinDeckDatabase): CollectionDao = db.collectionDao()
+
+    @Provides
+    fun providePlaySessionDao(db: OdinDeckDatabase): PlaySessionDao = db.playSessionDao()
+
+    @Provides
+    fun provideRomRootDao(db: OdinDeckDatabase): RomRootDao = db.romRootDao()
 }

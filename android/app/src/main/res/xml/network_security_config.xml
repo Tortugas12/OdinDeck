@@ -30,6 +30,7 @@
         <domain includeSubdomains="false">images.igdb.com</domain>
         <domain includeSubdomains="false">id.twitch.tv</domain>
         <domain includeSubdomains="false">thumbnails.libretro.com</domain>
+        <domain includeSubdomains="false">image.tmdb.org</domain>
         <domain includeSubdomains="false">www.xbox.com</domain>
         <trust-anchors>
             <certificates src="system" />

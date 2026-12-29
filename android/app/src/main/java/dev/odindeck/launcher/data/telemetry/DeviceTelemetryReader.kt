@@ -110,28 +110,7 @@ class DeviceTelemetryReader
                 )
             }
 
-        private fun readBatteryInfo(): BatteryInfo {
-            val bm = context.getSystemService(BatteryManager::class.java)
-            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val percent =
-                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
-                    ?: intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
-            val status =
-                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
-                    ?: intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-            val isCharging =
-                status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    status == BatteryManager.BATTERY_STATUS_FULL
-            val rawCurrent = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
-            val voltageMv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
-            val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
-            return BatteryInfo(
-                percent = percent,
-                isCharging = isCharging,
-                watts = TelemetryMath.computeWatts(rawCurrent, voltageMv),
-                tempC = tempTenths / 10f,
-            )
-        }
+        private fun readBatteryInfo(): BatteryInfo = readBatteryInfoForContext(context)
 
         private fun readMemoryMb(): Pair<Long, Long> {
             val am = context.getSystemService(ActivityManager::class.java) ?: return 0L to 0L
@@ -216,5 +195,38 @@ class DeviceTelemetryReader
         companion object {
             private const val BYTES_PER_MB = 1024L * 1024L
             private const val MAX_CPU_CORES = 8
+
+            fun readQuickBatterySnapshot(context: Context): DeviceTelemetrySnapshot {
+                val info = readBatteryInfoForContext(context)
+                return DeviceTelemetrySnapshot(
+                    batteryPercent = info.percent,
+                    isCharging = info.isCharging,
+                    watts = info.watts,
+                    batteryTempC = info.tempC,
+                )
+            }
+
+            private fun readBatteryInfoForContext(context: Context): BatteryInfo {
+                val bm = context.getSystemService(BatteryManager::class.java)
+                val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val percent =
+                    bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+                        ?: intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+                val status =
+                    bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
+                        ?: intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                val isCharging =
+                    status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == BatteryManager.BATTERY_STATUS_FULL
+                val rawCurrent = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+                val voltageMv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+                val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+                return BatteryInfo(
+                    percent = percent,
+                    isCharging = isCharging,
+                    watts = TelemetryMath.computeWatts(rawCurrent, voltageMv),
+                    tempC = tempTenths / 10f,
+                )
+            }
         }
     }

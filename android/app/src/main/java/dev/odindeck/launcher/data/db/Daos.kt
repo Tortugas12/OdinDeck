@@ -80,6 +80,9 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE isHidden = 0 ORDER BY sortTitle ASC")
     fun observeAllVisible(): Flow<List<GameEntity>>
 
+    @Query("SELECT * FROM games ORDER BY sortTitle ASC")
+    fun observeAllIncludingHidden(): Flow<List<GameEntity>>
+
     @Query("SELECT * FROM games WHERE isHidden = 0 AND isFavorite = 1 ORDER BY sortTitle ASC")
     fun observeFavorites(): Flow<List<GameEntity>>
 
@@ -157,6 +160,39 @@ interface GameDao {
     suspend fun updateCustomHero(
         gameId: String,
         heroPath: String?,
+    )
+
+    @Query(
+        "UPDATE games SET developer = COALESCE(:developer, developer), " +
+            "publisher = COALESCE(:publisher, publisher), " +
+            "releaseYear = COALESCE(:releaseYear, releaseYear), " +
+            "genres = COALESCE(:genres, genres), " +
+            "rating = COALESCE(:rating, rating), " +
+            "clearLogoUrl = COALESCE(:clearLogoUrl, clearLogoUrl), " +
+            "screenshotUrlsJson = COALESCE(:screenshotUrlsJson, screenshotUrlsJson), " +
+            "videoPreviewUrl = COALESCE(:videoPreviewUrl, videoPreviewUrl), " +
+            "summary = COALESCE(summary, :summary), updatedAt = :updatedAt WHERE id = :gameId",
+    )
+    suspend fun mergeScrapedMetadata(
+        gameId: String,
+        developer: String?,
+        publisher: String?,
+        releaseYear: Int?,
+        genres: String?,
+        rating: Float?,
+        clearLogoUrl: String?,
+        screenshotUrlsJson: String?,
+        videoPreviewUrl: String?,
+        summary: String?,
+        updatedAt: Long,
+    )
+
+    @Query("UPDATE games SET raGameId = :raGameId, raHash = :raHash, raHashMatched = :raHashMatched WHERE id = :gameId")
+    suspend fun updateRaMatch(
+        gameId: String,
+        raGameId: Int,
+        raHash: String?,
+        raHashMatched: Boolean,
     )
 
     @Query(
@@ -342,4 +378,43 @@ interface CollectionDao {
         collectionId: String,
         gameId: String,
     ): Int
+}
+
+@Dao
+interface PlaySessionDao {
+    @Query("SELECT * FROM play_sessions ORDER BY startedAtMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 50): Flow<List<PlaySessionEntity>>
+
+    @Query("SELECT * FROM play_sessions WHERE startedAtMs >= :sinceMs ORDER BY startedAtMs DESC")
+    fun observeSince(sinceMs: Long): Flow<List<PlaySessionEntity>>
+
+    @Query("SELECT * FROM play_sessions WHERE gameId = :gameId ORDER BY startedAtMs DESC")
+    suspend fun getForGame(gameId: String): List<PlaySessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(session: PlaySessionEntity)
+
+    @Query("DELETE FROM play_sessions WHERE gameId = :gameId")
+    suspend fun deleteForGame(gameId: String)
+}
+
+@Dao
+interface RomRootDao {
+    @Query("SELECT * FROM rom_roots ORDER BY isPrimary DESC, label ASC")
+    fun observeAll(): Flow<List<RomRootEntity>>
+
+    @Query("SELECT * FROM rom_roots ORDER BY isPrimary DESC, label ASC")
+    suspend fun getAll(): List<RomRootEntity>
+
+    @Upsert
+    suspend fun upsert(root: RomRootEntity)
+
+    @Query("UPDATE rom_roots SET lastScannedAtMs = :scannedAtMs WHERE id = :id")
+    suspend fun updateLastScanned(
+        id: String,
+        scannedAtMs: Long,
+    )
+
+    @Query("DELETE FROM rom_roots WHERE id = :id")
+    suspend fun deleteById(id: String)
 }

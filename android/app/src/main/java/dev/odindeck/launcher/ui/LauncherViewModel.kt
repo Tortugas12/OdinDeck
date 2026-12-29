@@ -38,6 +38,8 @@ import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.saves.ConflictResolution
 import dev.odindeck.launcher.data.saves.SaveConflict
 import dev.odindeck.launcher.data.saves.SaveSyncEngine
+import dev.odindeck.launcher.data.saves.SaveSyncOutcome
+import dev.odindeck.launcher.data.saves.SyncDirection
 import dev.odindeck.launcher.data.scraper.ArtworkCandidate
 import dev.odindeck.launcher.data.scraper.ArtworkScraperRepository
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
@@ -226,6 +228,23 @@ class LauncherViewModel(
             .map { true }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    private val allGamesIncludingHidden: StateFlow<List<GameItem>> =
+        combine(
+            gameDao.observeAllIncludingHidden(),
+            enabledPluginIdsFlow,
+        ) { rawGames, enabledPlugins ->
+            rawGames
+                .map { it.toDomain() }
+                .filter { PluginRegistry.isGameVisible(it, enabledPlugins) }
+        }.flowOn(defaultDispatcher)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val hiddenGamesCount: StateFlow<Int> =
+        allGamesIncludingHidden
+            .map { games -> games.count { it.isHidden } }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val allGames: StateFlow<List<GameItem>> =
         combine(
             gameDao.observeAllVisible(),
@@ -335,7 +354,7 @@ class LauncherViewModel(
         combine(
             _selectedPlatformId,
             visibleRawPlatformsFlow,
-            allGames,
+            allGamesIncludingHidden,
             _filterState,
             collections,
         ) { selectedId, domainPlatforms, domainGames, filter, cols ->
@@ -360,7 +379,7 @@ class LauncherViewModel(
 
     val allFilteredGames: StateFlow<List<GameItem>> =
         combine(
-            allGames,
+            allGamesIncludingHidden,
             _filterState,
             collections,
         ) { domainGames, filter, cols ->
@@ -495,7 +514,17 @@ class LauncherViewModel(
                     else -> launchIn3dSbs == true
                 }
             val ultraWideUuid = if (use3d) null else xr.ultraWideAppUuidOrNull()
-            when (val result = launchCoordinator.launchGame(game, ultraWideUuid)) {
+            val prefs = themeRepository.observePreferences().first()
+            when (
+                val result =
+                    launchCoordinator.launchGame(
+                        game = game,
+                        ultraWideConfiguredUuid = ultraWideUuid,
+                        allowRootSaves = prefs.allowRootSaves,
+                        allowShizukuSaves = prefs.allowShizukuSaves,
+                        isRaHardcoreActive = prefs.raHardcoreGuard,
+                    )
+            ) {
                 is LaunchActionResult.LaunchIntent -> {
                     playSessionTracker.startSession(game)
                     val targetPackage = result.intent.component?.packageName ?: result.intent.`package`
@@ -571,10 +600,32 @@ class LauncherViewModel(
         game: GameItem,
         toggleFavorite: Boolean = false,
         toggleHidden: Boolean = false,
+        metadata: dev.odindeck.launcher.ui.detail.EditableGameMetadata? = null,
     ) {
         viewModelScope.launch(ioDispatcher) {
             if (toggleFavorite) gameDao.setFavorite(game.id, !game.isFavorite)
             if (toggleHidden) gameDao.setHidden(game.id, !game.isHidden)
+            if (metadata != null) {
+                val existing = gameDao.getById(game.id) ?: return@launch
+                gameDao.upsert(
+                    existing.copy(
+                        title = metadata.title,
+                        sortTitle = metadata.sortTitle,
+                        summary = metadata.summary,
+                        completionStatus = metadata.completionStatus.name,
+                        developer = metadata.developer,
+                        publisher = metadata.publisher,
+                        releaseYear = metadata.releaseYear,
+                        genres = metadata.genres,
+                        rating = metadata.rating,
+                        clearLogoUrl = metadata.clearLogoUrl,
+                        customCoverPath = metadata.customCoverPath,
+                        customHeroPath = metadata.customHeroPath,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                postBanner("Saved metadata for ${metadata.title}")
+            }
         }
     }
 
@@ -692,14 +743,28 @@ class LauncherViewModel(
         allowShizuku: Boolean,
         conflict: SaveConflict? = null,
         resolution: ConflictResolution? = null,
+        game: GameItem? = null,
     ) {
         viewModelScope.launch(ioDispatcher) {
             if (conflict != null && resolution != null) {
                 saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
                 postBanner("Save conflict resolved ($resolution).")
-            } else {
+                return@launch
+            }
+            if (game != null) {
+                val outcome =
+                    saveSyncEngine.bootstrapAndSyncGame(
+                        game = game,
+                        direction = SyncDirection.BIDIRECTIONAL,
+                        allowRoot = allowRoot,
+                        allowShizuku = allowShizuku,
+                    )
+                val (msg, isError) = formatSaveSyncBanner(game.title, outcome)
+                postBanner(msg, isError = isError)
                 saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
-                postBanner("Synced pending cloud saves.")
+            } else {
+                val count = saveSyncEngine.flushPendingUploads(allowRoot, allowShizuku)
+                postBanner(if (count > 0) "Synced $count pending cloud save(s)." else "Cloud saves are up to date.")
             }
         }
     }
@@ -780,6 +845,20 @@ class LauncherViewModel(
     }
 }
 
+internal fun formatSaveSyncBanner(
+    gameTitle: String,
+    outcome: SaveSyncOutcome,
+): Pair<String, Boolean> =
+    when (outcome) {
+        SaveSyncOutcome.UpToDate -> "$gameTitle saves are up to date." to false
+        is SaveSyncOutcome.Uploaded -> "Uploaded cloud save for $gameTitle." to false
+        is SaveSyncOutcome.Downloaded -> "Downloaded latest cloud save for $gameTitle." to false
+        is SaveSyncOutcome.ConflictDetected -> "Save conflict detected for $gameTitle." to true
+        is SaveSyncOutcome.QueuedOffline -> "Queued $gameTitle save offline (${outcome.reason})." to false
+        is SaveSyncOutcome.BlockedByHardcore -> outcome.reason to true
+        is SaveSyncOutcome.Failed -> outcome.message to true
+    }
+
 internal fun clearLibrarySearchQuery(filter: FilterState): FilterState = if (filter.query.isBlank()) filter else filter.copy(query = "")
 
 internal fun shouldClearLibrarySearchOnNav(
@@ -795,12 +874,40 @@ internal fun shouldClearLibrarySearchOnNav(
     return prevIsLibrary
 }
 
+internal fun clearMediaSearchQuery(
+    filter: dev.odindeck.launcher.ui.jellyfin.MediaFilterState,
+): dev.odindeck.launcher.ui.jellyfin.MediaFilterState = if (filter.query.isBlank()) filter else filter.copy(query = "")
+
 internal fun shouldResetMediaFilterOnNav(
     previous: ConsoleNavState,
     updated: ConsoleNavState,
 ): Boolean =
     (previous.activeTab == ConsoleTab.MEDIA && updated.activeTab != ConsoleTab.MEDIA) ||
         (previous.activeTab == ConsoleTab.MEDIA && updated.activeTab == ConsoleTab.MEDIA && previous.mediaSubTab != updated.mediaSubTab)
+
+internal fun shouldClearSeerrSearchOnNav(
+    previous: ConsoleNavState,
+    updated: ConsoleNavState,
+): Boolean =
+    (previous.activeTab == ConsoleTab.DISCOVER && updated.activeTab != ConsoleTab.DISCOVER) ||
+        (
+            previous.activeTab == ConsoleTab.DISCOVER &&
+                updated.activeTab == ConsoleTab.DISCOVER &&
+                previous.discoverSubTab != updated.discoverSubTab &&
+                updated.discoverSubTab != dev.odindeck.launcher.ui.discover.DiscoverSubTab.MOVIES_TV
+        )
+
+internal fun shouldClearRedumpSearchOnNav(
+    previous: ConsoleNavState,
+    updated: ConsoleNavState,
+): Boolean =
+    (previous.activeTab == ConsoleTab.DISCOVER && updated.activeTab != ConsoleTab.DISCOVER) ||
+        (
+            previous.activeTab == ConsoleTab.DISCOVER &&
+                updated.activeTab == ConsoleTab.DISCOVER &&
+                previous.discoverSubTab != updated.discoverSubTab &&
+                updated.discoverSubTab != dev.odindeck.launcher.ui.discover.DiscoverSubTab.ROMS
+        )
 
 internal fun LauncherViewModel.bindCommandHost(hostId: String) {
     commandHostId = hostId

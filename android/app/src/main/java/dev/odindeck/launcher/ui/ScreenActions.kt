@@ -96,7 +96,9 @@ data class GameDetailActions(
     val onScrapeSystem: () -> Unit = {},
     val onRefreshRa: () -> Unit,
     val onSelectEmulator: (ResolvedEmulator) -> Unit = {},
+    val onSaveEmulatorOverride: (dev.odindeck.launcher.data.db.EmulatorOverrideEntity) -> Unit = {},
     val onResetEmulatorToDefault: () -> Unit = {},
+    val onSaveMetadata: (dev.odindeck.launcher.ui.detail.EditableGameMetadata) -> Unit = {},
     val onToggle3dSbsCapable: () -> Unit = {},
     val onLaunchIn3dSbs: () -> Unit = {},
     val onBack: () -> Unit,
@@ -242,6 +244,7 @@ data class QuickConsoleDrawerCallbacks(
     val onOpenStats: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenDeviceSettings: () -> Unit,
+    val onTogglePerformanceHud: () -> Unit = {},
     val onStatusBanner: (String) -> Unit = {},
     val onDismiss: () -> Unit,
 )

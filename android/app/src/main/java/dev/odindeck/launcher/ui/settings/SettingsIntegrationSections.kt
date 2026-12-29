@@ -112,6 +112,13 @@ internal fun LazyListScope.rommSettingsItems(
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.ROMM, enabled) },
         )
     }
+    item(key = "romm_download_wifi_only") {
+        ConsoleToggleRow(
+            label = "Download ROMs on Wi-Fi Only",
+            checked = prefs.romDownloadWifiOnly,
+            onCheckedChange = { checked -> actions.onUpdatePrefs { it.copy(romDownloadWifiOnly = checked) } },
+        )
+    }
     if (!isEnabled) {
         item(key = "romm_disabled_notice") {
             PluginDisabledNoticeCard(

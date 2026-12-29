@@ -65,7 +65,19 @@ interface RetroAchievementsApiService {
         @Query("z") authUser: String,
         @Query("y") apiKey: String,
     ): Response<RaGameProgressDto>
+
+    @GET("dorequest.php")
+    suspend fun resolveGameIdByHash(
+        @Query("r") request: String = "gameid",
+        @Query("m") md5Hash: String,
+    ): Response<RaGameIdLookupDto>
 }
+
+@Serializable
+data class RaGameIdLookupDto(
+    @SerialName("Success") val success: Boolean = false,
+    @SerialName("GameID") val gameId: Int = 0,
+)
 
 @Singleton
 class RetroAchievementsRepository
@@ -187,6 +199,41 @@ class RetroAchievementsRepository
                 } else {
                     error("RetroAchievements profile API returned HTTP ${resp.code()}")
                 }
+            }
+        }
+
+        suspend fun resolveLocalGameByHash(
+            gameId: String,
+            md5Hash: String,
+            baseUrlOverride: String? = null,
+        ): Result<Int?> {
+            val cleanHash = md5Hash.trim().lowercase()
+            if (cleanHash.length != 32) {
+                return Result.failure(IllegalArgumentException("Invalid MD5 hash length: ${cleanHash.length}"))
+            }
+            val config = serverConfigDao.getByKey(CONFIG_KEY_RA)
+            val baseUrl = baseUrlOverride ?: config?.baseUrl?.takeIf { it.isNotBlank() } ?: DEFAULT_RA_BASE_URL
+            val service =
+                NetworkModule
+                    .createRetrofit(baseUrl, okHttpClient, json)
+                    .create(RetroAchievementsApiService::class.java)
+
+            return runCatching {
+                val resp = service.resolveGameIdByHash(md5Hash = cleanHash)
+                if (!resp.isSuccessful || resp.body() == null) {
+                    error("RetroAchievements hash lookup returned HTTP ${resp.code()}")
+                }
+                val dto = resp.body()!!
+                val raId = dto.gameId.takeIf { dto.success && it > 0 }
+                if (raId != null) {
+                    gameDao.updateRaMatch(
+                        gameId = gameId,
+                        raGameId = raId,
+                        raHash = cleanHash,
+                        raHashMatched = true,
+                    )
+                }
+                raId
             }
         }
 

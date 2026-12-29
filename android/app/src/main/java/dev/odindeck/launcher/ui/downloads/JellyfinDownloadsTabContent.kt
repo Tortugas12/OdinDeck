@@ -37,9 +37,10 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsUiState
+import kotlinx.coroutines.launch
 
 internal fun JellyfinOfflineDownloadRecord.isFinishedStatus(): Boolean =
     status == JellyfinOfflineDownloadStatus.COMPLETED ||
@@ -107,7 +108,11 @@ fun JellyfinDownloadsTabContent(
         coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFirstFocus)
     }
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(isScrolledPastTop = isScrolledPastTop, onScrollToTop = scrollToHeader)
+        Modifier.scrollToTopFromFirstRow(
+            isScrolledPastTop = isScrolledPastTop,
+            onScrollToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = scrollToHeader,
+        )
     LazyColumn(
         state = listState,
         contentPadding =

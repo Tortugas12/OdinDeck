@@ -91,6 +91,7 @@ internal data class HostCallbackInputs(
     val focusedPlatform: dev.odindeck.launcher.core.model.PlatformItem?,
     val focusedApp: InstalledAppItem?,
     val inTreeDialogController: dev.odindeck.launcher.ui.components.InTreeDialogBackStack? = null,
+    val consoleOskController: dev.odindeck.launcher.ui.components.ConsoleOskController? = null,
 )
 
 @Composable
@@ -302,9 +303,11 @@ private fun rememberDiscoverSeerrCallbacks(
         SeerrHubCallbacks(
             onRefreshSession = { seerrVm?.refreshSession() },
             onRefreshBrowse = { force -> seerrVm?.refreshBrowseShelves(force) },
+            onLoadMoreBrowse = { nextPage -> seerrVm?.refreshBrowseShelves(force = true, page = nextPage) },
             onSetViewMode = { seerrVm?.setViewMode(it) },
             onSetRequestFilter = { seerrVm?.setRequestFilter(it) },
             onRefreshRequests = { seerrVm?.refreshRequests() },
+            onLoadMoreRequests = { nextPage -> seerrVm?.refreshRequests(page = nextPage) },
             onUpdateSearch = { q, type -> seerrVm?.updateSearch(q, type) },
             onSetSearchTypeFilter = { seerrVm?.setSearchTypeFilter(it) },
             onSetSearchPage = { seerrVm?.setSearchPage(it) },
@@ -363,8 +366,8 @@ internal fun DiscoverSeerrDetailOverlay(
         dismissDialogEpoch = dismissDialogEpoch,
         actions =
             SeerrDetailActions(
-                onRequestMovie = { id, title -> seerrVm?.requestMovie(id, title) },
-                onRequestTvSeasons = { id, title, seasons -> seerrVm?.requestTvSeasons(id, title, seasons) },
+                onRequestMovie = { id, title, is4k -> seerrVm?.requestMovie(id, title, is4k) },
+                onRequestTvSeasons = { id, title, seasons, is4k -> seerrVm?.requestTvSeasons(id, title, seasons, is4k) },
                 onCancelRequest = { id, title -> seerrVm?.cancelRequest(id, title) },
                 onApproveRequest = { id, title -> seerrVm?.approveRequest(id, title) },
                 onDeclineRequest = { id, title -> seerrVm?.declineRequest(id, title) },
@@ -516,7 +519,13 @@ internal fun GameDetailStage(
                     onLaunchViaArtemis = { deps.launchOrDownload(current) },
                     onSetCompletionStatus = { status -> deps.launcherViewModel.setCompletionStatus(current.id, status) },
                     onOpenCollections = { onUpdateModal(HostModalState(assignCollectionsGame = current)) },
-                    onSyncSavesNow = { deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves) },
+                    onSyncSavesNow = {
+                        deps.launcherViewModel.syncSaves(
+                            allowRoot = prefs.allowRootSaves,
+                            allowShizuku = prefs.allowShizukuSaves,
+                            game = current,
+                        )
+                    },
                     onDeleteLocalRom = { deps.launcherViewModel.offloadLocalRom(current.id) },
                     onToggle3dSbsCapable = {
                         deps.launcherViewModel.companionRuntime.xrSession
@@ -544,7 +553,11 @@ internal fun GameDetailStage(
                     },
                     onRefreshRa = { deps.launcherViewModel.refreshRaForGame(current) },
                     onSelectEmulator = { emu -> deps.settingsViewModel.updateGameEmulatorOverride(current, emu) },
+                    onSaveEmulatorOverride = { entity ->
+                        deps.settingsViewModel.updateGameEmulatorOverride(current, null, customOverride = entity)
+                    },
                     onResetEmulatorToDefault = { deps.settingsViewModel.updateGameEmulatorOverride(current, null) },
+                    onSaveMetadata = { meta -> deps.launcherViewModel.updateGameFlag(current, metadata = meta) },
                     onBack = onBack,
                 ),
         )
@@ -823,13 +836,24 @@ internal fun OnboardingStage(
             rommState.baseUrl.isNotBlank() || pcState.hostIp.isNotBlank() -> "Server configured"
             else -> ""
         }
+    val themes by deps.settingsViewModel.availableThemes.collectAsStateWithLifecycle()
+    val jellyfinConnected =
+        deps.jellyfinViewModel
+            ?.connectionState
+            ?.collectAsStateWithLifecycle()
+            ?.value
+            ?.isConnected == true
     val checklist =
         OnboardingChecklistStatus(
             isDefaultHome = isDefaultHome,
             hasRomFolder = !prefs.baseRomTreeUri.isNullOrBlank(),
             selectedRomFolder = prefs.baseRomDisplayName,
+            hasBiosFolder = !prefs.baseBiosTreeUri.isNullOrBlank(),
+            selectedBiosFolder = prefs.baseBiosDisplayName,
             isServerPaired = isServerPaired,
             serverSummary = serverSummary,
+            isJellyfinPaired = jellyfinConnected,
+            isPcPaired = pcState.playniteConnected || pcState.hostIp.isNotBlank(),
             isScanningLocalRoms = isSyncing,
             localGamesCount = homeStats.installedCount,
         )
@@ -837,12 +861,22 @@ internal fun OnboardingStage(
     OnboardingWizard(
         detectedEmulatorCount = emulators.count { it.isInstalled },
         checklist = checklist,
+        prefs = prefs,
+        availableThemes = themes,
+        onSelectTheme = deps.settingsViewModel::selectTheme,
+        onUpdatePrefs = deps.settingsViewModel::updatePreferences,
         onRequestHomeRole = deps.onRequestHomeRole,
         onPickRomFolder = deps.onPickRomFolder,
+        onPickBiosFolder = deps.onPickBiosFolder,
         onOpenSettings = {
             deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
             val finished = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs)
             onUpdateNav(ConsoleNavReducer.openSettings(finished, ConsoleNavState.SECTION_ROMM))
+        },
+        onOpenSettingsSection = { section ->
+            deps.settingsViewModel.updatePreferences { it.copy(onboardingCompleted = true) }
+            val finished = ConsoleNavReducer.finishOnboarding(navState, prefs.defaultStartupTab, visibleTabs)
+            onUpdateNav(ConsoleNavReducer.openSettings(finished, section))
         },
         onScanLocalRoms = { deps.launcherViewModel.syncAllLibraries(localOnly = true) },
         onFinish = {

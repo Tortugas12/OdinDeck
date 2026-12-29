@@ -199,6 +199,7 @@ fun SquareGameTile(
     titleMaxLines: Int = 1,
 ) {
     val pack = LocalThemePack.current
+    val onFocusTick = dev.odindeck.launcher.ui.input.LocalConsoleFocusTick.current
     val visual = remember(game.isInstalled) { resolveTileVisualState(game.isInstalled) }
     val interactionSource = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
@@ -235,7 +236,10 @@ fun SquareGameTile(
                     val focused = focusState.isFocused
                     if (focused != isFocused) {
                         isFocused = focused
-                        if (focused) onFocused()
+                        if (focused) {
+                            onFocusTick()
+                            onFocused()
+                        }
                     }
                 }.consoleClickable(
                     interactionSource = interactionSource,
@@ -669,7 +673,8 @@ private fun SystemIconTileArt(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
                 if (platform.sourceType == SourceType.PLAYNITE_PC) {
-                    val statusColor = if (platform.isPcHostOnline) Color(0xFF34D399) else Color(0xFFF59E0B)
+                    val semantics = dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current
+                    val statusColor = if (platform.isPcHostOnline) semantics.statusOnline else semantics.statusBacklog
                     Box(
                         modifier =
                             Modifier

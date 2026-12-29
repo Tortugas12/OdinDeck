@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.compose.runtime.Immutable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SaveStorageAdapter
@@ -36,6 +38,12 @@ enum class ConflictResolution {
     KEEP_LOCAL,
     USE_SERVER,
     BACKUP_BOTH_KEEP_LOCAL,
+}
+
+enum class SyncDirection {
+    BIDIRECTIONAL,
+    PULL_PRE_LAUNCH,
+    PUSH_POST_EXIT,
 }
 
 @Immutable
@@ -87,6 +95,7 @@ class SaveSyncEngine
         private val saveSyncDao: SaveSyncDao,
         private val storageRouter: SaveStorageRouter,
         private val backupManager: SaveBackupManager,
+        private val discoveryService: SaveDiscoveryService,
     ) {
         private data class SyncContext(
             val service: RommApiService,
@@ -106,6 +115,46 @@ class SaveSyncEngine
         val activeConflict: StateFlow<SaveConflict?> = _activeConflict.asStateFlow()
 
         fun backupsRootDir(): File = File(context.filesDir, "save_backups")
+
+        suspend fun bootstrapAndSyncGame(
+            game: GameItem,
+            direction: SyncDirection = SyncDirection.BIDIRECTIONAL,
+            allowRoot: Boolean = false,
+            allowShizuku: Boolean = false,
+            isRaHardcoreActive: Boolean = false,
+            playSession: PlaySessionReport? = null,
+        ): SaveSyncOutcome {
+            if (game.sourceType != SourceType.ROMM) {
+                return SaveSyncOutcome.Failed("Cloud save sync is only available for RomM games.")
+            }
+            val romId =
+                game.remoteId.toLongOrNull()
+                    ?: return SaveSyncOutcome.Failed("Invalid RomM ID for ${game.title}.")
+            val discovered =
+                discoveryService.discoverSaveForGame(game, allowRoot, allowShizuku)
+                    ?: saveSyncDao.getForGameSlot(game.id, DEFAULT_SLOT)?.takeIf { it.localFilePath.isNotBlank() }?.let {
+                        DiscoveredSave(
+                            emulatorId = it.emulatorId,
+                            localFilePath = it.localFilePath,
+                            slot = it.slot,
+                            isNewlyDiscovered = false,
+                        )
+                    }
+                    ?: return SaveSyncOutcome.Failed(
+                        "No save path discovered for ${game.title}. Launch once or set a custom save folder.",
+                    )
+            return syncGameSave(
+                gameId = game.id,
+                romId = romId,
+                emulatorId = discovered.emulatorId,
+                localFilePath = discovered.localFilePath,
+                slot = discovered.slot,
+                allowRoot = allowRoot,
+                allowShizuku = allowShizuku,
+                isRaHardcoreActive = isRaHardcoreActive,
+                playSession = if (direction == SyncDirection.PULL_PRE_LAUNCH) null else playSession,
+            )
+        }
 
         suspend fun syncGameSave(
             gameId: String,

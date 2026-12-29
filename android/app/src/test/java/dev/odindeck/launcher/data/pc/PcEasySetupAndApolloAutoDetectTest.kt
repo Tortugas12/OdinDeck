@@ -251,6 +251,7 @@ class PcEasySetupAndApolloAutoDetectTest {
                     wolSender = mockk(relaxed = true),
                     emulatorRegistry = mockk(relaxed = true),
                     emulatorIntentBuilder = mockk(relaxed = true),
+                    saveSyncEngine = mockk(relaxed = true),
                 )
 
             val summary = coordinator.syncPcLibrary().getOrThrow()

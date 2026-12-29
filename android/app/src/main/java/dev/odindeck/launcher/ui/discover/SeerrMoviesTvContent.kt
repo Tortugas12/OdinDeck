@@ -79,13 +79,14 @@ import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPosterCardWidth
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.LocalThemePack
+import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 
@@ -222,7 +223,10 @@ private fun SeerrFilterPopupOverlay(
             onRequestEdit = handleEdit,
             isActiveLayer = isActiveLayer && visible,
             isPopupMode = true,
-            onSubmitSearch = { callbacks.onUpdateSearch(queryDraft, searchTypeFilter) },
+            onSubmitSearch = {
+                handleEdit(null)
+                callbacks.onUpdateSearch(queryDraft, searchTypeFilter)
+            },
             onSelectType = { type ->
                 callbacks.onSetSearchTypeFilter(type)
                 if (queryDraft.isNotBlank()) callbacks.onUpdateSearch(queryDraft, type)
@@ -264,7 +268,10 @@ private fun SeerrMoviesTvHeaderBlock(
             focusRequestEpoch = inlineFilter.focusRequestEpoch,
             onBarFocusChanged = inlineFilter.onFocusedChanged,
             externalSearchFocusRequester = headerFirstFocus,
-            onSubmitSearch = { callbacks.onUpdateSearch(queryDraft, state.searchTypeFilter) },
+            onSubmitSearch = {
+                onRequestEdit(null)
+                callbacks.onUpdateSearch(queryDraft, state.searchTypeFilter)
+            },
             onSelectType = { type ->
                 callbacks.onSetSearchTypeFilter(type)
                 if (queryDraft.isNotBlank()) callbacks.onUpdateSearch(queryDraft, type)
@@ -462,9 +469,10 @@ private fun SeerrBrowseShelvesContent(
     LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     val scope = rememberCoroutineScope()
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
+        Modifier.scrollToTopFromFirstRow(
             isScrolledPastTop = { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
-            onScrollToTop = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
+            onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
         )
     LazyColumn(
         state = listState,
@@ -498,6 +506,21 @@ private fun SeerrBrowseShelvesContent(
                         upModifier = if (shelfIndex == 0) scrollUpModifier else Modifier,
                         onSelectCard = { card -> callbacks.onOpenDetail(card.mediaType, card.tmdbId, card) },
                     )
+                }
+            }
+            if (state.browseHasMore) {
+                item(key = "seerr_browse_load_more") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        ConsoleTonalButton(
+                            onClick = { callbacks.onLoadMoreBrowse(state.browsePage + 1) },
+                            enabled = !state.isBrowseLoading,
+                        ) {
+                            Text("Load More Titles (Page ${state.browsePage + 1})")
+                        }
+                    }
                 }
             }
         }
@@ -561,9 +584,10 @@ private fun SeerrSearchGridContent(
     LaunchedEffect(isHeaderVisible) { onHeaderVisibleChanged(isHeaderVisible) }
     val scope = rememberCoroutineScope()
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
+        Modifier.scrollToTopFromFirstRow(
             isScrolledPastTop = { shouldScrollToHeaderOnUp(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) },
-            onScrollToTop = { scope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester) },
+            onScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = { scope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester) },
         )
     LazyVerticalGrid(
         state = gridState,

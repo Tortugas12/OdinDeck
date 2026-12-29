@@ -4,6 +4,9 @@ import android.net.Uri
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.bios.BiosVerificationStatus
+import dev.odindeck.launcher.data.bios.OfflineBiosCheckResult
+import dev.odindeck.launcher.data.bios.OfflineBiosManifest
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.theme.ThemePackRepository
@@ -44,15 +47,11 @@ class BiosRepository
         private val themeRepository: ThemePackRepository,
     ) {
         suspend fun fetchBiosFiles(platformId: Long? = null): Result<List<BiosFileItem>> {
-            val config =
-                serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
-                    ?: return Result.failure(IllegalStateException("Connect a RomM server in Settings to browse BIOS files."))
-            val token =
-                authManager.getStoredToken()
-                    ?: return Result.failure(IllegalStateException("RomM API token is missing."))
-            val candidates = authManager.resolveCandidateBaseUrls(config)
-            if (candidates.isEmpty()) {
-                return Result.failure(IllegalStateException("RomM server URL is blank."))
+            val config = serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
+            val token = authManager.getStoredToken()
+            val candidates = config?.let { authManager.resolveCandidateBaseUrls(it) }.orEmpty()
+            if (config == null || token.isNullOrBlank() || candidates.isEmpty()) {
+                return verifyOfflineBiosFolder()
             }
 
             return runCatchingCancellable {
@@ -190,6 +189,37 @@ class BiosRepository
             val uri = item.localDocumentUri ?: return false
             return safHelper.deleteDocument(uri)
         }
+
+        suspend fun verifyOfflineBiosFolder(): Result<List<BiosFileItem>> =
+            runCatchingCancellable {
+                val prefs = themeRepository.observePreferences().first()
+                val localIndex = indexLocalBiosFiles(prefs.baseBiosTreeUri, prefs.biosFlatLayout)
+                OfflineBiosManifest.STANDARD_SPECS.mapIndexed { idx, spec ->
+                    val nestedKey = "${spec.platformSlug.lowercase()}/${spec.fileName.lowercase()}"
+                    val localUri = localIndex[nestedKey] ?: localIndex[spec.fileName.lowercase()]
+                    val actualMd5 =
+                        if (!localUri.isNullOrBlank() && !spec.expectedMd5.isNullOrBlank()) {
+                            runCatching {
+                                safHelper.openInputStream(Uri.parse(localUri))?.use { OfflineBiosManifest.computeMd5(it) }
+                            }.getOrNull()
+                        } else {
+                            null
+                        }
+                    val result: OfflineBiosCheckResult = OfflineBiosManifest.evaluateFile(spec, localUri, actualMd5)
+                    BiosFileItem(
+                        id = -(idx + 1).toLong(),
+                        fileName = spec.fileName,
+                        fileSizeBytes = 0L,
+                        platformId = null,
+                        platformSlug = spec.platformSlug,
+                        platformName = spec.platformName,
+                        isVerified = result.status == BiosVerificationStatus.VERIFIED,
+                        md5Hash = spec.expectedMd5,
+                        missingOnServer = true,
+                        localDocumentUri = result.localDocumentUri,
+                    )
+                }
+            }
 
         private fun indexLocalBiosFiles(
             baseBiosTreeUri: String?,

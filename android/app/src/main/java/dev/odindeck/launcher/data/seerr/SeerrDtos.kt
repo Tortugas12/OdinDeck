@@ -279,6 +279,9 @@ object SeerrPermission {
     const val ADMIN = 2L
     const val MANAGE_REQUESTS = 4L
     const val REQUEST = 32L
+    const val REQUEST_4K = 1_024L
+    const val REQUEST_4K_MOVIE = 2_048L
+    const val REQUEST_4K_TV = 4_096L
     const val REQUEST_MOVIE = 262_144L
     const val REQUEST_TV = 524_288L
 
@@ -292,6 +295,10 @@ object SeerrPermission {
     fun canRequestMovie(mask: Long): Boolean = has(mask, REQUEST) || has(mask, REQUEST_MOVIE)
 
     fun canRequestTv(mask: Long): Boolean = has(mask, REQUEST) || has(mask, REQUEST_TV)
+
+    fun canRequest4kMovie(mask: Long): Boolean = has(mask, REQUEST_4K) || has(mask, REQUEST_4K_MOVIE)
+
+    fun canRequest4kTv(mask: Long): Boolean = has(mask, REQUEST_4K) || has(mask, REQUEST_4K_TV)
 }
 
 object SeerrImageUrls {

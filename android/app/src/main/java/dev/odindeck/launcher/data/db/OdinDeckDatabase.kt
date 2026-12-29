@@ -16,8 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RetroAchievementEntity::class,
         CollectionEntity::class,
         CollectionGameCrossRef::class,
+        PlaySessionEntity::class,
+        RomRootEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class OdinDeckDatabase : RoomDatabase() {
@@ -36,6 +38,10 @@ abstract class OdinDeckDatabase : RoomDatabase() {
     abstract fun retroAchievementDao(): RetroAchievementDao
 
     abstract fun collectionDao(): CollectionDao
+
+    abstract fun playSessionDao(): PlaySessionDao
+
+    abstract fun romRootDao(): RomRootDao
 
     companion object {
         val MIGRATION_1_2: Migration =
@@ -90,6 +96,54 @@ abstract class OdinDeckDatabase : RoomDatabase() {
                     )
                     db.execSQL(
                         "CREATE INDEX IF NOT EXISTS `index_games_raGameId` ON `games` (`raGameId`)",
+                    )
+                }
+            }
+
+        val MIGRATION_3_4: Migration =
+            object : Migration(3, 4) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE games ADD COLUMN developer TEXT")
+                    db.execSQL("ALTER TABLE games ADD COLUMN publisher TEXT")
+                    db.execSQL("ALTER TABLE games ADD COLUMN releaseYear INTEGER")
+                    db.execSQL("ALTER TABLE games ADD COLUMN genres TEXT")
+                    db.execSQL("ALTER TABLE games ADD COLUMN rating REAL")
+                    db.execSQL("ALTER TABLE games ADD COLUMN clearLogoUrl TEXT")
+                    db.execSQL("ALTER TABLE games ADD COLUMN screenshotUrlsJson TEXT")
+                    db.execSQL("ALTER TABLE games ADD COLUMN videoPreviewUrl TEXT")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `play_sessions` (
+                            `id` TEXT NOT NULL,
+                            `gameId` TEXT NOT NULL,
+                            `startedAtMs` INTEGER NOT NULL,
+                            `endedAtMs` INTEGER NOT NULL,
+                            `activeDurationMs` INTEGER NOT NULL,
+                            `source` TEXT NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_play_sessions_gameId` ON `play_sessions` (`gameId`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_play_sessions_startedAtMs` ON `play_sessions` (`startedAtMs`)",
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `rom_roots` (
+                            `id` TEXT NOT NULL,
+                            `treeUri` TEXT NOT NULL,
+                            `label` TEXT NOT NULL,
+                            `isPrimary` INTEGER NOT NULL,
+                            `lastScannedAtMs` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS `index_rom_roots_treeUri` ON `rom_roots` (`treeUri`)",
                     )
                 }
             }

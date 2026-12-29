@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.core.device.AynHardwareController
 import dev.odindeck.launcher.core.device.AynHardwareState
+import dev.odindeck.launcher.core.device.DeviceCapabilities
+import dev.odindeck.launcher.core.device.DeviceCapabilityDetector
 import dev.odindeck.launcher.core.device.DeviceQuickControlHelper
 import dev.odindeck.launcher.core.device.DeviceQuickControlState
 import dev.odindeck.launcher.core.device.openCastSettings
@@ -129,7 +132,14 @@ fun BoxScope.QuickConsoleDrawer(
     handheldExternalMode: HandheldExternalMode = HandheldExternalMode.COMPANION_DECK,
     xrUiState: QuickConsoleXrUiState? = null,
     allowRootHardware: Boolean = false,
+    allowShizuku: Boolean = false,
+    perfHudEnabled: Boolean = false,
     telemetry: DeviceTelemetrySnapshot? = null,
+    showMediaStrip: Boolean = false,
+    mediaSnapshot: dev.odindeck.launcher.core.media.MediaSessionSnapshot =
+        dev.odindeck.launcher.core.media
+            .MediaSessionSnapshot(),
+    mediaController: dev.odindeck.launcher.core.media.CompanionMediaController? = null,
 ) {
     val sbsStereoActive = LocalSbsStereoActive.current
     val endPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 12).dp
@@ -199,7 +209,12 @@ fun BoxScope.QuickConsoleDrawer(
                         handheldExternalMode = handheldExternalMode,
                         xrUiState = xrUiState,
                         allowRootHardware = allowRootHardware,
+                        allowShizuku = allowShizuku,
+                        perfHudEnabled = perfHudEnabled,
                         telemetry = telemetry,
+                        showMediaStrip = showMediaStrip,
+                        mediaSnapshot = mediaSnapshot,
+                        mediaController = mediaController,
                     ),
                 firstFocus = firstFocus,
                 onDrawerFocusChanged = { drawerHasFocus = it },
@@ -223,7 +238,14 @@ internal data class QuickDrawerShellInputs(
     val handheldExternalMode: HandheldExternalMode,
     val xrUiState: QuickConsoleXrUiState? = null,
     val allowRootHardware: Boolean,
+    val allowShizuku: Boolean = false,
+    val perfHudEnabled: Boolean = false,
     val telemetry: DeviceTelemetrySnapshot?,
+    val showMediaStrip: Boolean = false,
+    val mediaSnapshot: dev.odindeck.launcher.core.media.MediaSessionSnapshot =
+        dev.odindeck.launcher.core.media
+            .MediaSessionSnapshot(),
+    val mediaController: dev.odindeck.launcher.core.media.CompanionMediaController? = null,
 )
 
 @Composable
@@ -236,20 +258,41 @@ private fun QuickDrawerShellContent(
     val context = LocalContext.current
     var deviceState by remember { mutableStateOf(DeviceQuickControlState()) }
     var aynState by remember { mutableStateOf(AynHardwareState()) }
-    LaunchedEffect(ui.allowRootHardware) {
+    var capabilities by remember { mutableStateOf(DeviceCapabilities()) }
+    var showPowerMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(ui.allowRootHardware, ui.allowShizuku) {
         deviceState = withContext(Dispatchers.IO) { DeviceQuickControlHelper.readState(context) }
         aynState = withContext(Dispatchers.IO) { AynHardwareController.readState(ui.allowRootHardware) }
+        capabilities = withContext(Dispatchers.IO) { DeviceCapabilityDetector.detect(context, ui.allowRootHardware, ui.allowShizuku) }
     }
 
     val deviceActions =
         rememberDevicePaneActions(
             context = context,
             allowRootHardware = ui.allowRootHardware,
+            capabilitiesProvider = { capabilities },
             aynStateProvider = { aynState },
             onDeviceState = { deviceState = it },
             onAynState = { aynState = it },
+            onCapabilities = { capabilities = it },
+            onTogglePerfHud = callbacks.onTogglePerformanceHud,
             onStatusBanner = callbacks.onStatusBanner,
         )
+
+    if (showPowerMenu) {
+        PowerMenuDialog(
+            capabilities = capabilities,
+            onExecuteAction = { action ->
+                showPowerMenu = false
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { DeviceCapabilityDetector.executePowerAction(action, capabilities) }
+                    callbacks.onStatusBanner(result.getOrElse { it.message ?: "Power action failed" })
+                }
+            },
+            onDismiss = { showPowerMenu = false },
+        )
+    }
 
     Column(
         modifier =
@@ -272,13 +315,18 @@ private fun QuickDrawerShellContent(
             ui = ui,
             deviceState = deviceState,
             aynState = aynState,
+            capabilities = capabilities,
             firstFocus = firstFocus,
             deviceActions = deviceActions,
             callbacks = callbacks,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        QuickDrawerIconFooter(activeDownloadCount = ui.activeDownloadCount, callbacks = callbacks)
+        QuickDrawerIconFooter(
+            activeDownloadCount = ui.activeDownloadCount,
+            onOpenPowerMenu = { showPowerMenu = true },
+            callbacks = callbacks,
+        )
     }
 }
 
@@ -287,6 +335,7 @@ private fun QuickDrawerSinglePane(
     ui: QuickDrawerShellInputs,
     deviceState: DeviceQuickControlState,
     aynState: AynHardwareState,
+    capabilities: DeviceCapabilities,
     firstFocus: FocusRequester,
     deviceActions: DevicePaneActions,
     callbacks: QuickConsoleDrawerCallbacks,
@@ -303,6 +352,7 @@ private fun QuickDrawerSinglePane(
         resolveQuickConsoleSections(
             isScraping = effectiveScrape.isRunning,
             showXrControls = ui.xrUiState != null,
+            showMedia = ui.showMediaStrip,
             showPcStreaming = showPcStreaming,
             showDisplays = showDisplays,
         )
@@ -330,6 +380,7 @@ private fun QuickDrawerSinglePane(
                 effectiveScrape = effectiveScrape,
                 deviceState = deviceState,
                 aynState = aynState,
+                capabilities = capabilities,
                 firstFocus = firstFocus,
                 onFirstFocused = onFirstFocused,
                 onLastFocused = onLastFocused,
@@ -347,6 +398,7 @@ private fun QuickDrawerSectionItem(
     effectiveScrape: LibraryScrapeProgress,
     deviceState: DeviceQuickControlState,
     aynState: AynHardwareState,
+    capabilities: DeviceCapabilities,
     firstFocus: FocusRequester,
     onFirstFocused: () -> Unit,
     onLastFocused: () -> Unit,
@@ -405,8 +457,16 @@ private fun QuickDrawerSectionItem(
                 deviceState = deviceState,
                 actions = deviceActions,
                 onLastFocused = onLastFocused,
+                capabilities = capabilities,
+                perfHudEnabled = ui.perfHudEnabled,
             )
-        QuickConsoleSection.MEDIA_NOW_PLAYING -> Unit
+        QuickConsoleSection.MEDIA_NOW_PLAYING ->
+            if (ui.showMediaStrip) {
+                QuickConsoleMediaStrip(
+                    snapshot = ui.mediaSnapshot,
+                    mediaController = ui.mediaController,
+                )
+            }
     }
 }
 
@@ -414,9 +474,12 @@ private fun QuickDrawerSectionItem(
 private fun rememberDevicePaneActions(
     context: Context,
     allowRootHardware: Boolean,
+    capabilitiesProvider: () -> DeviceCapabilities,
     aynStateProvider: () -> AynHardwareState,
     onDeviceState: (DeviceQuickControlState) -> Unit,
     onAynState: (AynHardwareState) -> Unit,
+    onCapabilities: (DeviceCapabilities) -> Unit,
+    onTogglePerfHud: () -> Unit,
     onStatusBanner: (String) -> Unit,
 ): DevicePaneActions {
     val scope = rememberCoroutineScope()
@@ -424,6 +487,16 @@ private fun rememberDevicePaneActions(
         onStepBrightness = { onDeviceState(DeviceQuickControlHelper.setBrightness(context, it)) },
         onRequestWriteSettings = { DeviceQuickControlHelper.openWriteSettingsGrant(context) },
         onStepVolume = { onDeviceState(DeviceQuickControlHelper.setMediaVolume(context, it)) },
+        onOpenAudioOutput = { DeviceCapabilityDetector.openAudioOutputSwitcher(context) },
+        onCycleRefreshRate = {
+            val caps = capabilitiesProvider()
+            val nextHz = DeviceCapabilityDetector.resolveNextRefreshRateHz(caps.supportedRefreshRatesHz, caps.activeRefreshRateHz)
+            if (nextHz != null && DeviceCapabilityDetector.setPreferredRefreshRate(context, nextHz)) {
+                onCapabilities(caps.copy(activeRefreshRateHz = nextHz))
+                onStatusBanner("Display refresh rate set to $nextHz Hz")
+            }
+        },
+        onTogglePerfHud = onTogglePerfHud,
         onOpenWifi = { DeviceQuickControlHelper.openWifiPanel(context) },
         onOpenBluetooth = { DeviceQuickControlHelper.openBluetoothSettings(context) },
         onToggleDnd = { onDeviceState(DeviceQuickControlHelper.toggleDnd(context)) },
@@ -520,6 +593,7 @@ private fun QuickDrawerHeaderBar(
 @Composable
 private fun QuickDrawerIconFooter(
     activeDownloadCount: Int,
+    onOpenPowerMenu: () -> Unit,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
     Row(
@@ -543,6 +617,11 @@ private fun QuickDrawerIconFooter(
                 callbacks.onDismiss()
                 callbacks.onOpenStats()
             },
+        )
+        FooterIconButton(
+            icon = Icons.Rounded.PowerSettingsNew,
+            label = "Power Menu",
+            onClick = onOpenPowerMenu,
         )
         FooterIconButton(
             icon = Icons.Rounded.Android,

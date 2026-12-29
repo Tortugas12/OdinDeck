@@ -49,9 +49,18 @@ internal fun applyHostNavigationSideEffects(
         if (cleared != current) deps.launcherViewModel.updateFilter(cleared)
     }
     if (shouldResetMediaFilterOnNav(previous, updated)) {
-        deps.jellyfinViewModel?.mediaFilterState?.value =
-            dev.odindeck.launcher.ui.jellyfin
-                .MediaFilterState()
+        val jfVm = deps.jellyfinViewModel
+        if (jfVm != null) {
+            val current = jfVm.mediaFilterState.value
+            val cleared = clearMediaSearchQuery(current)
+            if (cleared != current) jfVm.mediaFilterState.value = cleared
+        }
+    }
+    if (shouldClearSeerrSearchOnNav(previous, updated)) {
+        deps.seerrViewModel?.clearSearch(preserveTypeFilter = true)
+    }
+    if (shouldClearRedumpSearchOnNav(previous, updated)) {
+        deps.redumpImporterViewModel?.clearBrowseQuery()
     }
 }
 

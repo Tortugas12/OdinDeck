@@ -122,6 +122,8 @@ data class JellyfinMediaStreamDto(
     @SerialName("DisplayTitle") val displayTitle: String? = null,
     @SerialName("Codec") val codec: String? = null,
     @SerialName("IsDefault") val isDefault: Boolean = false,
+    @SerialName("IsExternal") val isExternal: Boolean = false,
+    @SerialName("DeliveryUrl") val deliveryUrl: String? = null,
 )
 
 @Serializable
@@ -170,6 +172,54 @@ data class JellyfinPlaybackStopDto(
     @SerialName("MediaSourceId") val mediaSourceId: String,
     @SerialName("PlaySessionId") val playSessionId: String,
     @SerialName("PositionTicks") val positionTicks: Long,
+)
+
+@Serializable
+data class JellyfinMediaSegmentDto(
+    @SerialName("Id") val id: String = "",
+    @SerialName("ItemId") val itemId: String = "",
+    @SerialName("Type") val type: String = "",
+    @SerialName("StartTicks") val startTicks: Long = 0L,
+    @SerialName("EndTicks") val endTicks: Long = 0L,
+)
+
+@Serializable
+data class JellyfinMediaSegmentsResponseDto(
+    @SerialName("Items") val items: List<JellyfinMediaSegmentDto> = emptyList(),
+)
+
+enum class JellyfinMediaSegmentType(
+    val skipButtonLabel: String,
+) {
+    INTRO("Skip Intro"),
+    OUTRO("Skip Credits"),
+    RECAP("Skip Recap"),
+    PREVIEW("Skip Preview"),
+    COMMERCIAL("Skip Ad"),
+    UNKNOWN("Skip"),
+    ;
+
+    val isSkippable: Boolean
+        get() = this == INTRO || this == OUTRO || this == RECAP || this == COMMERCIAL
+
+    companion object {
+        fun fromApiType(raw: String): JellyfinMediaSegmentType =
+            when (raw.trim().lowercase()) {
+                "intro" -> INTRO
+                "outro", "credits" -> OUTRO
+                "recap" -> RECAP
+                "preview" -> PREVIEW
+                "commercial" -> COMMERCIAL
+                else -> UNKNOWN
+            }
+    }
+}
+
+data class JellyfinMediaSegment(
+    val id: String,
+    val type: JellyfinMediaSegmentType,
+    val startMs: Long,
+    val endMs: Long,
 )
 
 @Serializable
@@ -247,6 +297,8 @@ data class JellyfinTrackOption(
     val language: String? = null,
     val codec: String? = null,
     val isDefault: Boolean = false,
+    val isExternal: Boolean = false,
+    val deliveryUrl: String? = null,
 )
 
 data class JellyfinPlaybackPlan(

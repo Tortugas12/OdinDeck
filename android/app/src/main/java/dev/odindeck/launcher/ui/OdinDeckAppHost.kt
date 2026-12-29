@@ -241,6 +241,7 @@ private fun OdinDeckLoadedHost(
             spatial3dActive = spatial3dActive,
             isInlineFilterVisible = ui.isInlineFilterVisible,
             isInlineFilterFocused = ui.isInlineFilterFocused,
+            isOskOpen = ui.consoleOskController.isOpen,
         )
     LaunchedEffect(shellState.visibleTabs) {
         ConsoleNavReducer.sanitizeActiveTab(navState, shellState.visibleTabs).let { if (it != navState) applyNav(it) }
@@ -248,17 +249,7 @@ private fun OdinDeckLoadedHost(
     LaunchedEffect(openGpuDriverEvents) {
         openGpuDriverEvents.collect { applyNav(ConsoleNavReducer.openGpuDriverManager(navState)) }
     }
-    val callbackInputs =
-        HostCallbackInputs(
-            prefs,
-            navState,
-            ui.modalState,
-            ui.settingsFocusState,
-            shellState,
-            ui.focusedPlatform,
-            ui.focusedApp,
-            ui.inTreeDialogController,
-        )
+    val callbackInputs = ui.buildCallbackInputs(prefs, navState, shellState)
     val cb = rememberHostCallbacks(trackedDeps, callbackInputs, ui.setters)
     val streams =
         remember(gamepadActions, resumeEvents, focusRecoveryEvents) { HostEventStreams(gamepadActions, resumeEvents, focusRecoveryEvents) }
@@ -273,9 +264,11 @@ private fun OdinDeckLoadedHost(
             memoryStore = memoryStore,
             stageFocusRestoreEpoch = stageFocusRestoreEpoch,
             overlayRecoveryCount = ui.overlayRecoveryCount,
+            feedback = feedback,
             onRecenterXrAnchor = cb.onRecenterXrAnchor,
             isXrAnchorActive = shellState.isXrAnchorActive,
             inTreeDialogController = ui.inTreeDialogController,
+            consoleOskController = ui.consoleOskController,
         ) {
             OdinDeckShell(
                 deps = trackedDeps,
@@ -286,6 +279,7 @@ private fun OdinDeckLoadedHost(
                 activePlaybackPlan = activePlaybackPlan,
                 activePlaybackItem = activePlaybackItem,
                 gamepadActions = gamepadActions,
+                consoleOskController = ui.consoleOskController,
                 recenterToastEpoch = ui.recenterToastEpoch,
             )
         }
@@ -311,6 +305,27 @@ private class LoadedHostUiHolders(
     val inTreeDialogController =
         dev.odindeck.launcher.ui.components
             .InTreeDialogBackStack()
+    val consoleOskController =
+        dev.odindeck.launcher.ui.components
+            .ConsoleOskController()
+
+    fun buildCallbackInputs(
+        prefs: LauncherPreferences,
+        navState: ConsoleNavState,
+        shellState: ShellUiState,
+    ): HostCallbackInputs =
+        HostCallbackInputs(
+            prefs,
+            navState,
+            modalState,
+            settingsFocusState,
+            shellState,
+            focusedPlatform,
+            focusedApp,
+            inTreeDialogController,
+            consoleOskController,
+        )
+
     val setters =
         HostStateSetters(
             onClearPcStreamLaunch = { fromPcStream = false },
@@ -349,15 +364,26 @@ private fun HostCompositionLocals(
     memoryStore: FocusMemoryStore,
     stageFocusRestoreEpoch: Int,
     overlayRecoveryCount: Int,
+    feedback: dev.odindeck.launcher.ui.input.ConsoleFeedbackManager? = null,
     onRecenterXrAnchor: () -> Unit,
     isXrAnchorActive: Boolean,
     inTreeDialogController: dev.odindeck.launcher.ui.components.InTreeDialogBackStack,
+    consoleOskController: dev.odindeck.launcher.ui.components.ConsoleOskController,
     content: @Composable () -> Unit,
 ) {
+    val rootView = LocalView.current
+    val onFocusTick =
+        remember(feedback, rootView, prefs.hapticsEnabled, prefs.sfxEnabled) {
+            {
+                feedback?.onFocusMovedDebounced(rootView, prefs.hapticsEnabled, prefs.sfxEnabled)
+                Unit
+            }
+        }
     CompositionLocalProvider(
         LocalSwapNintendoButtons provides prefs.swapNintendoButtons,
         LocalCouchModeActive provides couchModeActive,
         LocalFocusMemoryStore provides memoryStore,
+        dev.odindeck.launcher.ui.input.LocalConsoleFocusTick provides onFocusTick,
         LocalShowSystemBadgeOnTiles provides prefs.showSystemBadgeOnTiles,
         LocalSystemIconPack provides SystemIconPack.fromId(prefs.systemIconPack),
         LocalShowRetroAchievements provides prefs.isPluginEnabled(PluginId.RETROACHIEVEMENTS),
@@ -366,6 +392,7 @@ private fun HostCompositionLocals(
         LocalXrAnchorRecenter provides onRecenterXrAnchor,
         LocalIsXrAnchorActive provides isXrAnchorActive,
         dev.odindeck.launcher.ui.components.LocalInTreeDialogController provides inTreeDialogController,
+        dev.odindeck.launcher.ui.components.LocalConsoleOskController provides consoleOskController,
         content = content,
     )
 }
@@ -432,6 +459,7 @@ private fun OdinDeckShell(
     activePlaybackPlan: dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan?,
     activePlaybackItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
     gamepadActions: SharedFlow<GamepadAction>,
+    consoleOskController: dev.odindeck.launcher.ui.components.ConsoleOskController,
     recenterToastEpoch: Int = 0,
 ) {
     val navState = state.navState
@@ -462,7 +490,8 @@ private fun OdinDeckShell(
                         Modifier
                     }
                 ).displayCutoutPadding().padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
-            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null
+            val oskOpen = consoleOskController.isOpen
+            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
             Column(modifier = Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
                 if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                     ShellHudBar(navState, state, deps, cb, spatial3dActive)
@@ -480,7 +509,7 @@ private fun OdinDeckShell(
                     onGamepadAction = cb.onGamepadAction,
                 )
             }
-            Box(modifier = Modifier.fillMaxSize().then(frameMod).blockFocusEntry(activePlaybackPlan != null)) {
+            Box(modifier = Modifier.fillMaxSize().then(frameMod).blockFocusEntry(activePlaybackPlan != null || oskOpen)) {
                 ShellOverlays(
                     state = state,
                     prefs = prefs,
@@ -492,6 +521,11 @@ private fun OdinDeckShell(
                     onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
                 )
             }
+            dev.odindeck.launcher.ui.components.ConsoleOskOverlay(
+                controller = consoleOskController,
+                gamepadActions = gamepadActions,
+                modifier = Modifier.fillMaxSize().then(frameMod),
+            )
             HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
             val hasDockedSubBar =
                 HostNavCoordinator.shouldShowShellHud(navState, state.modalState) &&

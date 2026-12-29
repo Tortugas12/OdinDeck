@@ -89,6 +89,8 @@ class JellyfinViewModel(
 
     val activePlaybackItem: StateFlow<JellyfinMediaItem?> = playbackStore.activePlaybackItem
 
+    internal val mediaRepository: JellyfinRepository get() = repository
+
     private val _selectedMediaItem = MutableStateFlow<JellyfinMediaItem?>(null)
     val selectedMediaItem: StateFlow<JellyfinMediaItem?> = _selectedMediaItem.asStateFlow()
     val focusedMediaItem = MutableStateFlow<UnifiedMediaItem?>(null)

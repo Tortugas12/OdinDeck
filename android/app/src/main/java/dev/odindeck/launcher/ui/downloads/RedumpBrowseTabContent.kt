@@ -41,7 +41,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -77,10 +76,8 @@ import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
-import dev.odindeck.launcher.ui.input.launchScrollToHeader
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.rememberListScrollToTopModifier
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
-import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import java.util.Locale
 
 private val BROWSE_LETTERS = listOf("", "#") + ('A'..'Z').map { it.toString() }
@@ -223,11 +220,7 @@ internal fun RedumpBrowseTabContent(
     val hasActiveFilters = remember(state) { hasActiveBrowseFilters(state) }
     val listState = rememberLazyListState()
     BrowseInlineVisibilityEffect(listState, inlineFilter)
-    val coroutineScope = rememberCoroutineScope()
-    val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
-            { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
-        ) { coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFirstFocus) }
+    val scrollUpModifier = rememberListScrollToTopModifier(listState, headerFirstFocus)
     val pageFocus = rememberBrowsePaginationFocusState(headerFirstFocus)
     BrowsePaginationFocusEffect(state = state, pageFocus = pageFocus)
     val onPageClick: (PaginationRowSlot, PaginationButton) -> Unit = { row, button ->
@@ -239,7 +232,10 @@ internal fun RedumpBrowseTabContent(
         RedumpBrowseFilterCallbacks(
             onQueryDraftChange = { queryDraft = it },
             onRequestEdit = handleEdit,
-            onSubmitSearch = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter) },
+            onSubmitSearch = {
+                handleEdit(null)
+                onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, state.browseLetter)
+            },
             onOpenSystemPicker = { showSystemPicker = true },
             onSelectStatus = { onUpdateFilters(queryDraft, state.browseSystem, it, state.browseLetter) },
             onSelectLetter = { onUpdateFilters(queryDraft, state.browseSystem, state.browseStatus, it) },

@@ -13,6 +13,10 @@ import dev.odindeck.launcher.data.pc.ApolloAdminClient
 import dev.odindeck.launcher.data.pc.ArtemisLauncher
 import dev.odindeck.launcher.data.pc.PlayniteBridgeClient
 import dev.odindeck.launcher.data.pc.WakeOnLanSender
+import dev.odindeck.launcher.data.saves.SaveSyncEngine
+import dev.odindeck.launcher.data.saves.SaveSyncOutcome
+import dev.odindeck.launcher.data.saves.SyncDirection
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -54,15 +58,19 @@ class GameLaunchCoordinator
         private val wolSender: WakeOnLanSender,
         private val emulatorRegistry: EmulatorRegistryRepository,
         private val emulatorIntentBuilder: EmulatorIntentBuilder,
+        private val saveSyncEngine: SaveSyncEngine,
     ) {
         suspend fun launchGame(
             game: GameItem,
             ultraWideConfiguredUuid: String? = null,
+            allowRootSaves: Boolean = false,
+            allowShizukuSaves: Boolean = false,
+            isRaHardcoreActive: Boolean = false,
         ): LaunchActionResult =
             if (game.sourceType == SourceType.PLAYNITE_PC) {
                 launchPcGame(game, ultraWideConfiguredUuid)
             } else {
-                launchOrDownloadRom(game)
+                launchOrDownloadRom(game, allowRootSaves, allowShizukuSaves, isRaHardcoreActive)
             }
 
         suspend fun launchOrDownload(game: GameItem): LaunchActionResult = launchGame(game)
@@ -145,7 +153,12 @@ class GameLaunchCoordinator
                 is ArtemisLauncher.PcLaunchResult.Error -> LaunchActionResult.Error(result.message)
             }
 
-        private suspend fun launchOrDownloadRom(game: GameItem): LaunchActionResult {
+        private suspend fun launchOrDownloadRom(
+            game: GameItem,
+            allowRootSaves: Boolean = false,
+            allowShizukuSaves: Boolean = false,
+            isRaHardcoreActive: Boolean = false,
+        ): LaunchActionResult {
             if (!game.isInstalled || game.localPath.isNullOrBlank()) {
                 val entity = gameDao.getById(game.id) ?: return LaunchActionResult.Error("Game not found.")
                 return downloadQueueManager
@@ -161,9 +174,56 @@ class GameLaunchCoordinator
                     "No installed emulator found for ${game.platformSlug}. Configure in Settings.",
                 )
             }
+            val preLaunchBanner =
+                runPreLaunchSaveSync(game, allowRootSaves, allowShizukuSaves, isRaHardcoreActive)
+            val titleId = extractTitleId(game)
             val intent =
-                emulatorIntentBuilder.buildLaunchIntent(resolved, game.localPath, game.platformSlug)
+                emulatorIntentBuilder.buildLaunchIntent(
+                    resolved = resolved,
+                    romPathOrUri = game.localPath,
+                    platformSlug = game.platformSlug,
+                    titleId = titleId,
+                )
                     ?: return LaunchActionResult.Error("Could not build launch intent for ${resolved.spec.displayName}.")
-            return LaunchActionResult.LaunchIntent(intent, null)
+            return LaunchActionResult.LaunchIntent(intent, preLaunchBanner)
+        }
+
+        private suspend fun runPreLaunchSaveSync(
+            game: GameItem,
+            allowRoot: Boolean,
+            allowShizuku: Boolean,
+            isRaHardcoreActive: Boolean,
+        ): String? {
+            if (game.sourceType != SourceType.ROMM) return null
+            val outcome =
+                withTimeoutOrNull(PRE_LAUNCH_SYNC_TIMEOUT_MS) {
+                    saveSyncEngine.bootstrapAndSyncGame(
+                        game = game,
+                        direction = SyncDirection.PULL_PRE_LAUNCH,
+                        allowRoot = allowRoot,
+                        allowShizuku = allowShizuku,
+                        isRaHardcoreActive = isRaHardcoreActive,
+                    )
+                }
+            return when (outcome) {
+                is SaveSyncOutcome.Downloaded -> "Pulled latest cloud save"
+                is SaveSyncOutcome.ConflictDetected -> "Save conflict detected — resolve after session"
+                else -> null
+            }
+        }
+
+        companion object {
+            private const val PRE_LAUNCH_SYNC_TIMEOUT_MS = 2_500L
+            private val TITLE_ID_REGEX =
+                Regex("""\b((?:PCS[A-H]|VLJ[MS]|B[LC][UEJA][SM]|NP[UEJ][BA])\d{5})\b""", RegexOption.IGNORE_CASE)
+
+            fun extractTitleId(game: GameItem): String? {
+                val candidates = listOfNotNull(game.localPath, game.title, game.remoteId)
+                for (text in candidates) {
+                    val match = TITLE_ID_REGEX.find(text)
+                    if (match != null) return match.groupValues[1].uppercase()
+                }
+                return null
+            }
         }
     }

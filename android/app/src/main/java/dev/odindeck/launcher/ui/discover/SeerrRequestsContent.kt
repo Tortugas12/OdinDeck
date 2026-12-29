@@ -63,8 +63,9 @@ import dev.odindeck.launcher.ui.downloads.formatRedumpSpeed
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.launchScrollToHeader
-import dev.odindeck.launcher.ui.input.scrollToTopOnUp
+import dev.odindeck.launcher.ui.input.scrollToTopFromFirstRow
 import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 internal data class DiscoverRequestsUiInputs(
@@ -111,9 +112,10 @@ internal fun DiscoverRequestsContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val scrollUpModifier =
-        Modifier.scrollToTopOnUp(
+        Modifier.scrollToTopFromFirstRow(
             isScrolledPastTop = { shouldScrollToHeaderOnUp(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
-            onScrollToTop = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
+            onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
+            onScrollToHeaderOnUp = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
         )
     val isLoading =
         (inputs.isSeerrActive && inputs.seerrState.isRequestsLoading) ||
@@ -289,6 +291,21 @@ private fun LazyListScope.seerrRequestedMediaItems(
             onDecline = { callbacks.onDeclineRequest(item.requestId, item.title) },
             onCancel = { callbacks.onCancelRequest(item.requestId, item.title) },
         )
+    }
+    if (state.requestsHasMore) {
+        item(key = "seerr_requests_load_more") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                ConsoleTonalButton(
+                    onClick = { callbacks.onLoadMoreRequests(state.requestsPage + 1) },
+                    enabled = !state.isRequestsLoading,
+                ) {
+                    Text("Load More Requests (Page ${state.requestsPage + 1})")
+                }
+            }
+        }
     }
 }
 

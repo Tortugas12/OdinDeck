@@ -34,9 +34,11 @@ import kotlinx.coroutines.delay
 data class SeerrHubCallbacks(
     val onRefreshSession: () -> Unit = {},
     val onRefreshBrowse: (Boolean) -> Unit = {},
+    val onLoadMoreBrowse: (Int) -> Unit = {},
     val onSetViewMode: (SeerrMoviesTvViewMode) -> Unit = {},
     val onSetRequestFilter: (SeerrRequestFilter) -> Unit = {},
     val onRefreshRequests: () -> Unit = {},
+    val onLoadMoreRequests: (Int) -> Unit = {},
     val onUpdateSearch: (String, SeerrSearchTypeFilter) -> Unit = { _, _ -> },
     val onSetSearchTypeFilter: (SeerrSearchTypeFilter) -> Unit = {},
     val onSetSearchPage: (Int) -> Unit = {},

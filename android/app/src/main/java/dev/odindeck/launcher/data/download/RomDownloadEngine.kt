@@ -1,7 +1,10 @@
 package dev.odindeck.launcher.data.download
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.DiskSpaceGuard
@@ -128,6 +131,51 @@ internal class DownloadTelemetryTracker(
     }
 }
 
+internal interface RomRetryCountStore {
+    fun get(taskId: String): Int
+
+    fun put(
+        taskId: String,
+        count: Int,
+    )
+
+    fun remove(taskId: String)
+}
+
+internal class InMemoryRomRetryCountStore : RomRetryCountStore {
+    private val map = ConcurrentHashMap<String, Int>()
+
+    override fun get(taskId: String): Int = map[taskId] ?: 0
+
+    override fun put(
+        taskId: String,
+        count: Int,
+    ) {
+        map[taskId] = count
+    }
+
+    override fun remove(taskId: String) {
+        map.remove(taskId)
+    }
+}
+
+internal class SharedPrefsRomRetryCountStore(
+    private val prefs: SharedPreferences,
+) : RomRetryCountStore {
+    override fun get(taskId: String): Int = prefs.getInt(taskId, 0)
+
+    override fun put(
+        taskId: String,
+        count: Int,
+    ) {
+        prefs.edit().putInt(taskId, count).apply()
+    }
+
+    override fun remove(taskId: String) {
+        prefs.edit().remove(taskId).apply()
+    }
+}
+
 @Singleton
 class RomDownloadEngine {
     private val standardHttpClient: OkHttpClient
@@ -142,9 +190,11 @@ class RomDownloadEngine {
     private val themeRepository: ThemePackRepository
     private val authManager: RommAuthManager?
     private val serverConfigDao: ServerConfigDao?
+    private val retryCountStore: RomRetryCountStore
 
     @Inject
     constructor(
+        @ApplicationContext context: Context,
         standardHttpClient: OkHttpClient,
         @Named("lan") lanHttpClient: OkHttpClient,
         downloadTaskDao: DownloadTaskDao,
@@ -170,6 +220,8 @@ class RomDownloadEngine {
         this.themeRepository = themeRepository
         this.authManager = authManager
         this.serverConfigDao = serverConfigDao
+        this.retryCountStore =
+            SharedPrefsRomRetryCountStore(context.getSharedPreferences(PREFS_ROM_RETRIES, Context.MODE_PRIVATE))
     }
 
     constructor(
@@ -195,6 +247,7 @@ class RomDownloadEngine {
         this.themeRepository = themeRepository
         this.authManager = null
         this.serverConfigDao = null
+        this.retryCountStore = InMemoryRomRetryCountStore()
     }
 
     private data class StagedOutcome(
@@ -208,7 +261,6 @@ class RomDownloadEngine {
 
     private val telemetryTracker = DownloadTelemetryTracker()
     val telemetry: StateFlow<DownloadTelemetrySnapshot> = telemetryTracker.snapshot
-    private val consecutiveRetryCounts = ConcurrentHashMap<String, Int>()
     private val activeSafDocumentUris = ConcurrentHashMap<String, String>()
 
     suspend fun executeTask(
@@ -243,7 +295,7 @@ class RomDownloadEngine {
     }
 
     suspend fun cancelAndCleanup(taskId: String) {
-        consecutiveRetryCounts.remove(taskId)
+        retryCountStore.remove(taskId)
         val activeSafUri = activeSafDocumentUris.remove(taskId)
         val task = downloadTaskDao.getById(taskId) ?: return
         cleanupRomStaging(File(task.partFilePath))
@@ -287,7 +339,7 @@ class RomDownloadEngine {
     }
 
     suspend fun removeFinishedTask(taskId: String) {
-        consecutiveRetryCounts.remove(taskId)
+        retryCountStore.remove(taskId)
         val task = downloadTaskDao.getById(taskId) ?: return
         val isFinished =
             task.status == DownloadStatus.COMPLETED.name ||
@@ -299,7 +351,7 @@ class RomDownloadEngine {
     }
 
     fun resetRetryCount(taskId: String) {
-        consecutiveRetryCounts.remove(taskId)
+        retryCountStore.remove(taskId)
     }
 
     fun markPausedInLiveProgress(taskId: String) {
@@ -446,12 +498,12 @@ class RomDownloadEngine {
         err: Exception,
     ): DownloadStatus {
         val friendly = ErrorUnwrapper.unwrap(err)
-        val attempts = consecutiveRetryCounts.getOrDefault(taskId, 0)
+        val attempts = retryCountStore.get(taskId)
         val nextStatus = resolveRommFailureStatus(friendly.isRetryable, attempts)
         if (nextStatus == DownloadStatus.QUEUED) {
-            consecutiveRetryCounts[taskId] = attempts + 1
+            retryCountStore.put(taskId, attempts + 1)
         } else {
-            consecutiveRetryCounts.remove(taskId)
+            retryCountStore.remove(taskId)
         }
         downloadTaskDao.updateStatus(
             taskId = taskId,
@@ -540,7 +592,7 @@ class RomDownloadEngine {
         onProgressNotification: (DownloadProgress) -> Unit,
     ) {
         val now = System.currentTimeMillis()
-        consecutiveRetryCounts.remove(task.taskId)
+        retryCountStore.remove(task.taskId)
         downloadTaskDao.updateProgress(
             taskId = task.taskId,
             bytesDownloaded = finalSize,
@@ -681,7 +733,7 @@ class RomDownloadEngine {
         onProgressNotification: (DownloadProgress) -> Unit,
     ) {
         if (bytesWritten > 0L) {
-            consecutiveRetryCounts.remove(task.taskId)
+            retryCountStore.remove(task.taskId)
         }
         downloadTaskDao.updateProgress(
             taskId = task.taskId,
@@ -734,5 +786,9 @@ class RomDownloadEngine {
     ) {
         _liveProgress.update { it + (progress.taskId to progress) }
         callback(progress)
+    }
+
+    companion object {
+        private const val PREFS_ROM_RETRIES = "rom_download_retries"
     }
 }

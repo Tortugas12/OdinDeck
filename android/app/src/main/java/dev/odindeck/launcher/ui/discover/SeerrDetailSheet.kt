@@ -81,6 +81,7 @@ fun SeerrDetailSheet(
 ) {
     val initialFocus = remember(detail.tmdbId, detail.mediaType) { FocusRequester() }
     var showSeasonPicker by remember(detail.tmdbId, detail.mediaType) { mutableStateOf(false) }
+    var request4k by remember(detail.tmdbId, detail.mediaType) { mutableStateOf(false) }
 
     LaunchedEffect(showSeasonPicker) { actions.onDialogOpenChanged(showSeasonPicker) }
     LaunchedEffect(dismissDialogEpoch) { if (dismissDialogEpoch > 0) showSeasonPicker = false }
@@ -100,6 +101,8 @@ fun SeerrDetailSheet(
                 isBusy = isBusy,
                 matchedJellyfinItem = matchedJellyfinItem,
                 initialFocus = initialFocus,
+                request4k = request4k,
+                onToggle4k = { request4k = it },
                 onOpenSeasonPicker = { showSeasonPicker = true },
                 actions = actions,
             )
@@ -113,7 +116,7 @@ fun SeerrDetailSheet(
             onDismiss = { showSeasonPicker = false },
             onConfirm = { selected ->
                 showSeasonPicker = false
-                actions.onRequestTvSeasons(detail.tmdbId, detail.title, selected)
+                actions.onRequestTvSeasons(detail.tmdbId, detail.title, selected, request4k)
             },
         )
     }
@@ -154,6 +157,8 @@ private fun SeerrDetailBody(
     isBusy: Boolean,
     matchedJellyfinItem: JellyfinMediaItem?,
     initialFocus: FocusRequester,
+    request4k: Boolean,
+    onToggle4k: (Boolean) -> Unit,
     onOpenSeasonPicker: () -> Unit,
     actions: SeerrDetailActions,
 ) {
@@ -178,7 +183,17 @@ private fun SeerrDetailBody(
             }
         }
         item(key = "seerr_detail_hero") {
-            SeerrDetailHeroRow(detail, permissions, isBusy, matchedJellyfinItem, initialFocus, onOpenSeasonPicker, actions)
+            SeerrDetailHeroRow(
+                detail = detail,
+                permissions = permissions,
+                isBusy = isBusy,
+                matchedJellyfinItem = matchedJellyfinItem,
+                initialFocus = initialFocus,
+                request4k = request4k,
+                onToggle4k = onToggle4k,
+                onOpenSeasonPicker = onOpenSeasonPicker,
+                actions = actions,
+            )
         }
         if (detail.seasons.isNotEmpty()) {
             item(key = "seerr_detail_seasons_title") {
@@ -216,6 +231,8 @@ private fun SeerrDetailHeroRow(
     isBusy: Boolean,
     matchedJellyfinItem: JellyfinMediaItem?,
     initialFocus: FocusRequester,
+    request4k: Boolean,
+    onToggle4k: (Boolean) -> Unit,
     onOpenSeasonPicker: () -> Unit,
     actions: SeerrDetailActions,
 ) {
@@ -275,6 +292,8 @@ private fun SeerrDetailHeroRow(
                 isBusy = isBusy,
                 matchedJellyfinItem = matchedJellyfinItem,
                 initialFocus = initialFocus,
+                request4k = request4k,
+                onToggle4k = onToggle4k,
                 onOpenSeasonPicker = onOpenSeasonPicker,
                 actions = actions,
             )
@@ -290,12 +309,17 @@ private fun SeerrDetailActionButtons(
     isBusy: Boolean,
     matchedJellyfinItem: JellyfinMediaItem?,
     initialFocus: FocusRequester,
+    request4k: Boolean,
+    onToggle4k: (Boolean) -> Unit,
     onOpenSeasonPicker: () -> Unit,
     actions: SeerrDetailActions,
 ) {
     val canOpenInJellyfin =
         detail.mediaStatus.isAvailableOrPartial && matchedJellyfinItem != null && actions.onOpenInJellyfin != null
     val canRequest = canRequestSeerrDetail(detail, permissions)
+    val canChoose4k =
+        canRequest &&
+            if (detail.mediaType == SeerrMediaType.MOVIE) permissions.canRequest4kMovie else permissions.canRequest4kTv
     var assignedFocus = false
 
     fun nextRequester(): FocusRequester? =
@@ -321,12 +345,21 @@ private fun SeerrDetailActionButtons(
         }
         if (canRequest) {
             ConsoleButton(
-                onClick = { if (!isBusy) dispatchSeerrRequestAction(detail, onOpenSeasonPicker, actions) },
+                onClick = { if (!isBusy) dispatchSeerrRequestAction(detail, request4k, onOpenSeasonPicker, actions) },
                 focusRequester = nextRequester(),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(if (detail.mediaType == SeerrMediaType.MOVIE) "Request Movie" else "Request Seasons…")
+                val qualityTag = if (request4k) " (4K)" else ""
+                Text(if (detail.mediaType == SeerrMediaType.MOVIE) "Request Movie$qualityTag" else "Request Seasons$qualityTag…")
+            }
+        }
+        if (canChoose4k) {
+            ConsoleSelectableButton(
+                selected = request4k,
+                onClick = { onToggle4k(!request4k) },
+            ) {
+                Text(if (request4k) "Quality: 4K UHD" else "Quality: 1080p")
             }
         }
         if (!canOpenInJellyfin && !canRequest) {
@@ -351,13 +384,14 @@ private fun canRequestSeerrDetail(
 
 private fun dispatchSeerrRequestAction(
     detail: SeerrDetailUi,
+    request4k: Boolean,
     onOpenSeasonPicker: () -> Unit,
     actions: SeerrDetailActions,
 ) {
     when {
-        detail.mediaType == SeerrMediaType.MOVIE -> actions.onRequestMovie(detail.tmdbId, detail.title)
+        detail.mediaType == SeerrMediaType.MOVIE -> actions.onRequestMovie(detail.tmdbId, detail.title, request4k)
         detail.seasons.isNotEmpty() -> onOpenSeasonPicker()
-        else -> actions.onRequestTvSeasons(detail.tmdbId, detail.title, listOf(1))
+        else -> actions.onRequestTvSeasons(detail.tmdbId, detail.title, listOf(1), request4k)
     }
 }
 

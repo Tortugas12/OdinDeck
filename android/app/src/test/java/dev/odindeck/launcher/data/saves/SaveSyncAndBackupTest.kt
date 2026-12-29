@@ -97,7 +97,16 @@ class SaveSyncAndBackupTest {
             val client = OkHttpClient()
             val authManager = RommAuthManager(client, client, json, secretStore, serverConfigDao)
             val backupManager = SaveBackupManager()
-            val engine = SaveSyncEngine(context, authManager, serverConfigDao, saveSyncDao, router, backupManager)
+            val engine =
+                SaveSyncEngine(
+                    context,
+                    authManager,
+                    serverConfigDao,
+                    saveSyncDao,
+                    router,
+                    backupManager,
+                    mockk(relaxed = true),
+                )
 
             // 1. Negotiate says upload
             server.enqueue(
@@ -164,7 +173,16 @@ class SaveSyncAndBackupTest {
             val router = SaveStorageRouter(DirectFileAdapter(), rootAdapter, shizukuAdapter)
             val client = OkHttpClient()
             val authManager = RommAuthManager(client, client, json, secretStore, serverConfigDao)
-            val engine = SaveSyncEngine(context, authManager, serverConfigDao, saveSyncDao, router, SaveBackupManager())
+            val engine =
+                SaveSyncEngine(
+                    context,
+                    authManager,
+                    serverConfigDao,
+                    saveSyncDao,
+                    router,
+                    SaveBackupManager(),
+                    mockk(relaxed = true),
+                )
 
             server.enqueue(
                 MockResponse().setResponseCode(200).setBody(

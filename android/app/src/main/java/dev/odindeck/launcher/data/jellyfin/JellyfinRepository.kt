@@ -47,10 +47,48 @@ class JellyfinRepository
             executeMappedItems { session, api -> api.getNextUp(userId = session.userId, limit = limit) }
 
         suspend fun getMovies(limit: Int = 100): JellyfinResult<List<JellyfinMediaItem>> =
-            executeMappedItems { session, api -> api.getItems(userId = session.userId, includeItemTypes = "Movie", limit = limit) }
+            fetchAllPagedItems(includeItemTypes = "Movie", pageSize = limit.coerceIn(1, 200))
 
         suspend fun getTvShows(limit: Int = 100): JellyfinResult<List<JellyfinMediaItem>> =
-            executeMappedItems { session, api -> api.getItems(userId = session.userId, includeItemTypes = "Series", limit = limit) }
+            fetchAllPagedItems(includeItemTypes = "Series", pageSize = limit.coerceIn(1, 200))
+
+        private suspend fun fetchAllPagedItems(
+            includeItemTypes: String,
+            pageSize: Int,
+        ): JellyfinResult<List<JellyfinMediaItem>> =
+            withSession { session, api ->
+                val collected = mutableListOf<JellyfinMediaItem>()
+                var startIndex = 0
+                var pagesFetched = 0
+                while (pagesFetched < MAX_CATALOG_PAGES) {
+                    val response =
+                        api.getItems(
+                            userId = session.userId,
+                            includeItemTypes = includeItemTypes,
+                            startIndex = startIndex,
+                            limit = pageSize,
+                        )
+                    when {
+                        response.code() == 401 -> return@withSession JellyfinResult.Unauthorized(ErrorUnwrapper.mapHttpCode(401).message)
+                        !response.isSuccessful -> return@withSession JellyfinResult.Error(ErrorUnwrapper.mapHttpCode(response.code()))
+                        response.body() == null ->
+                            return@withSession JellyfinResult.Error(
+                                ErrorUnwrapper.FriendlyError(ErrorUnwrapper.ErrorCategory.SERIALIZATION, "Empty response from Jellyfin."),
+                            )
+                    }
+                    val body = response.body()!!
+                    val mapped = body.items.map { it.toDomain(session.baseUrl) }
+                    collected.addAll(mapped)
+                    startIndex += mapped.size
+                    pagesFetched++
+                    val reachedEnd =
+                        mapped.isEmpty() ||
+                            mapped.size < pageSize ||
+                            (body.totalRecordCount > 0 && startIndex >= body.totalRecordCount)
+                    if (reachedEnd) break
+                }
+                JellyfinResult.Success(collected)
+            }
 
         suspend fun getSeasons(seriesId: String): JellyfinResult<List<JellyfinMediaItem>> =
             executeMappedItems { session, api -> api.getSeasons(seriesId = seriesId, userId = session.userId) }
@@ -87,6 +125,23 @@ class JellyfinRepository
                     api.getPlaybackInfo(itemId, session.userId, JellyfinPlaybackInfoRequestDto(userId = session.userId))
                 },
                 mapper = { session, response -> buildPlaybackPlan(session, itemId, response, resumePositionMs) },
+            )
+
+        suspend fun getMediaSegments(itemId: String): JellyfinResult<List<JellyfinMediaSegment>> =
+            executeCall(
+                call = { _, api -> api.getMediaSegments(itemId) },
+                mapper = { _, response ->
+                    response.items
+                        .map { dto ->
+                            JellyfinMediaSegment(
+                                id = dto.id.ifBlank { "${dto.type}:${dto.startTicks}" },
+                                type = JellyfinMediaSegmentType.fromApiType(dto.type),
+                                startMs = JellyfinAuthHeaderBuilder.ticksToMs(dto.startTicks),
+                                endMs = JellyfinAuthHeaderBuilder.ticksToMs(dto.endTicks),
+                            )
+                        }.filter { it.endMs > it.startMs }
+                        .sortedBy { it.startMs }
+                },
             )
 
         suspend fun reportPlaybackStart(
@@ -251,8 +306,8 @@ class JellyfinRepository
                 isDirectPlay = !isHls,
                 isHls = isHls,
                 resumePositionMs = resumePositionMs.coerceAtLeast(0L),
-                audioTracks = extractTracks(source.mediaStreams, "Audio", JellyfinTrackType.AUDIO),
-                subtitleTracks = extractTracks(source.mediaStreams, "Subtitle", JellyfinTrackType.SUBTITLE),
+                audioTracks = extractTracks(source.mediaStreams, "Audio", JellyfinTrackType.AUDIO, base, itemId, encodedSourceId),
+                subtitleTracks = extractTracks(source.mediaStreams, "Subtitle", JellyfinTrackType.SUBTITLE, base, itemId, encodedSourceId),
                 hlsFallbackUrl = if (isHls) null else resolvedHlsUrl,
             )
         }
@@ -271,6 +326,9 @@ class JellyfinRepository
             streams: List<JellyfinMediaStreamDto>,
             apiType: String,
             trackType: JellyfinTrackType,
+            baseUrl: String,
+            itemId: String,
+            encodedSourceId: String,
         ): List<JellyfinTrackOption> =
             streams
                 .filter { it.type.equals(apiType, ignoreCase = true) }
@@ -281,8 +339,29 @@ class JellyfinRepository
                             ?: listOfNotNull(stream.language, stream.codec)
                                 .joinToString(" · ")
                                 .ifBlank { "$fallbackPrefix #${stream.index}" }
-                    JellyfinTrackOption(stream.index, trackType, label, stream.language, stream.codec, stream.isDefault)
+                    val resolvedDeliveryUrl =
+                        if (trackType == JellyfinTrackType.SUBTITLE && stream.isExternal) {
+                            val ext = subtitleExtForCodec(stream.codec)
+                            stream.deliveryUrl?.takeIf { it.isNotBlank() }?.let { resolveTranscodeUrl(baseUrl, it) }
+                                ?: "$baseUrl/Videos/$itemId/$encodedSourceId/Subtitles/${stream.index}/Stream.$ext"
+                        } else {
+                            null
+                        }
+                    JellyfinTrackOption(
+                        index = stream.index,
+                        type = trackType,
+                        label = label,
+                        language = stream.language,
+                        codec = stream.codec,
+                        isDefault = stream.isDefault,
+                        isExternal = stream.isExternal,
+                        deliveryUrl = resolvedDeliveryUrl,
+                    )
                 }
+
+        companion object {
+            private const val MAX_CATALOG_PAGES = 20
+        }
 
         private fun JellyfinItemDto.toDomain(baseUrl: String): JellyfinMediaItem {
             val runtimeMs = JellyfinAuthHeaderBuilder.ticksToMs(runTimeTicks)
@@ -325,4 +404,12 @@ class JellyfinRepository
                         ?.toIntOrNull(),
             )
         }
+    }
+
+private fun subtitleExtForCodec(codec: String?): String =
+    when (codec?.trim()?.lowercase()) {
+        "vtt", "webvtt" -> "vtt"
+        "ass", "ssa" -> "ass"
+        "ttml" -> "ttml"
+        else -> "srt"
     }

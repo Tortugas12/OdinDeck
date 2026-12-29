@@ -473,7 +473,7 @@ private fun SystemStatusCluster(
                     contentDescription = "Battery",
                     tint =
                         when {
-                            status.isCharging -> Color(0xFF34D399)
+                            status.isCharging -> dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current.statusCompleted
                             status.batteryPercent in 1..20 -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurface
                         },
@@ -620,9 +620,10 @@ private fun HudTouchIconButton(
 
 @Composable
 private fun TailscaleHudBadge(compact: Boolean = false) {
+    val onlineAccent = dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current.statusCompleted
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = Color(0xFF34D399).copy(alpha = 0.16f),
+        color = onlineAccent.copy(alpha = 0.16f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
@@ -632,7 +633,7 @@ private fun TailscaleHudBadge(compact: Boolean = false) {
             Icon(
                 imageVector = Icons.Rounded.VpnKey,
                 contentDescription = "Tailscale Connected",
-                tint = Color(0xFF34D399),
+                tint = onlineAccent,
                 modifier = Modifier.size(12.dp),
             )
             if (!compact) {
@@ -640,7 +641,7 @@ private fun TailscaleHudBadge(compact: Boolean = false) {
                     text = "TS",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF34D399),
+                    color = onlineAccent,
                     maxLines = 1,
                     softWrap = false,
                 )
