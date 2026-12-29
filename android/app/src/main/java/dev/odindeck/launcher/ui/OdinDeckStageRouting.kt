@@ -260,7 +260,8 @@ private fun HomeStage(
     val remotePlayEnabled =
         dev.odindeck.launcher.core.plugin.PluginId.STREAMING_HUB in prefs.enabledPluginIds
     val pcStreamingEnabled =
-        remotePlayEnabled && dev.odindeck.launcher.core.plugin.PluginId.PC_STREAMING in prefs.enabledPluginIds
+        dev.odindeck.launcher.core.plugin.PluginRegistry
+            .isPcStreamingActive(prefs.enabledPluginIds)
     val streamingServices =
         remember(allStreamingServices, prefs.enabledStreamingServiceIds, remotePlayEnabled) {
             if (!remotePlayEnabled) {

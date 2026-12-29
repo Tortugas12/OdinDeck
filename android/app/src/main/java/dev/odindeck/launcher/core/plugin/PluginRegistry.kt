@@ -187,6 +187,10 @@ object PluginRegistry {
         return defaults
     }
 
+    /** PC Streaming is part of Remote Play. Its own toggle is kept, so turning Remote Play back on restores it. */
+    fun isPcStreamingActive(enabledPluginIds: Set<String>): Boolean =
+        PluginId.STREAMING_HUB in enabledPluginIds && PluginId.PC_STREAMING in enabledPluginIds
+
     fun isSeerrActive(
         enabledPluginIds: Set<String>,
         hasSeerrConfigured: Boolean,
@@ -251,10 +255,11 @@ object PluginRegistry {
             if (PluginId.TAILSCALE in enabledPluginIds) {
                 add(PluginQuickActionId.TAILSCALE_TOGGLE)
             }
-            if (PluginId.PC_STREAMING in enabledPluginIds) {
+            val pcStreamingActive = isPcStreamingActive(enabledPluginIds)
+            if (pcStreamingActive) {
                 add(PluginQuickActionId.WAKE_PC)
             }
-            if (PluginId.USB_ANYWHERE in enabledPluginIds) {
+            if (pcStreamingActive && PluginId.USB_ANYWHERE in enabledPluginIds) {
                 add(PluginQuickActionId.OPEN_USB_ANYWHERE)
             }
             if (PluginId.DUAL_SCREEN_COMPANION in enabledPluginIds) {
@@ -277,7 +282,7 @@ object PluginRegistry {
     ): Boolean =
         when (game.sourceType) {
             SourceType.ROMM -> PluginId.ROMM in enabledPluginIds
-            SourceType.PLAYNITE_PC -> PluginId.PC_STREAMING in enabledPluginIds
+            SourceType.PLAYNITE_PC -> isPcStreamingActive(enabledPluginIds)
             SourceType.LOCAL,
             SourceType.LOCAL_ROM,
             SourceType.ANDROID_APP,
@@ -292,7 +297,7 @@ object PluginRegistry {
             platform.sourceType == SourceType.PLAYNITE_PC ||
                 platform.slug.equals("pc_streaming", ignoreCase = true) ||
                 platform.id.equals("pc_artemis", ignoreCase = true) ->
-                PluginId.PC_STREAMING in enabledPluginIds
+                isPcStreamingActive(enabledPluginIds)
             platform.sourceType == SourceType.ROMM ->
                 PluginId.ROMM in enabledPluginIds
             else -> true

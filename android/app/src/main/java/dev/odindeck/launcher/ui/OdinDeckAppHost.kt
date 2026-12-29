@@ -70,6 +70,7 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.horizontalTabSwipeGesture
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
@@ -693,6 +694,13 @@ private fun ShellAnimatedStage(
             }
         }
     } else {
+        val catalogSwipeMod =
+            Modifier.horizontalTabSwipeGesture(
+                enabled =
+                    shouldEnableCatalogTabSwipe(state.visibleTabs.size, navState, state.modalState.hasAnyOpen, spatial3dActive),
+                onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
+                onNextTab = { cb.onGamepadAction(GamepadAction.NEXT_TAB) },
+            )
         AnimatedContent(
             targetState = navState,
             contentKey = { it.screenKey },
@@ -710,7 +718,7 @@ private fun ShellAnimatedStage(
                 }
             },
             label = "console_screen_stage",
-            modifier = modifier,
+            modifier = modifier.then(catalogSwipeMod),
         ) { stageNavState ->
             RenderStageForNavState(stageNavState, state, deps, cb, setters, spatial3dActive)
         }

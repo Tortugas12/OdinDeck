@@ -73,8 +73,8 @@ internal fun hasEnabledGamingSources(
 ): Boolean {
     val rommEnabled = dev.odindeck.launcher.core.plugin.PluginId.ROMM in enabledPluginIds
     val pcStreamingEnabled =
-        dev.odindeck.launcher.core.plugin.PluginId.STREAMING_HUB in enabledPluginIds &&
-            dev.odindeck.launcher.core.plugin.PluginId.PC_STREAMING in enabledPluginIds
+        dev.odindeck.launcher.core.plugin.PluginRegistry
+            .isPcStreamingActive(enabledPluginIds)
     val hasRomFolder = !baseRomTreeUri.isNullOrBlank()
     return rommEnabled || pcStreamingEnabled || hasRomFolder || totalGamesCount > 0
 }

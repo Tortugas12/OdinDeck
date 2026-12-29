@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
+- Turning off **Remote Play** now also turns off **PC Streaming**: its games, system folder, sync, and Menu drawer controls.
+- Swiping left or right inside a console folder now switches tabs.
 
 ## [2.1.0] - 2026-12-29
 

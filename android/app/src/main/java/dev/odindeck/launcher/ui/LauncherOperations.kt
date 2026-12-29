@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.viewModelScope
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.romm.LocalRomScanner
 import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.saves.SaveSyncEngine
@@ -72,7 +73,7 @@ internal suspend fun runSyncWork(
         )
     }
     val rommEnabled = PluginId.ROMM in enabledPluginIds
-    val pcEnabled = PluginId.PC_STREAMING in enabledPluginIds
+    val pcEnabled = PluginRegistry.isPcStreamingActive(enabledPluginIds)
     if (pcOnly) {
         if (!pcEnabled) {
             return "PC Streaming is disabled in Plugins." to false

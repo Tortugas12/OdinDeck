@@ -324,7 +324,7 @@ internal fun LazyListScope.streamingServicesSettingsItems(
     if (!isEnabled) {
         item(key = "svc_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "Remote Play is disabled. The Remote Play tab is hidden while your app selections are preserved.",
+                description = "Remote Play and PC Streaming are disabled. Your app selections and PC settings are preserved.",
             )
         }
         return

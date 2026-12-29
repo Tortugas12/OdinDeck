@@ -58,6 +58,17 @@ class DrawerSwipeAndCompanionDockTest {
     }
 
     @Test
+    fun `tab swipe works inside a console folder but not in game details or behind a drawer`() {
+        val catalog = ConsoleNavReducer.openSystemCatalog(ConsoleNavState(showOnboarding = false), "snes")
+        assertTrue(shouldEnableCatalogTabSwipe(3, catalog, hasModalOpen = false, spatial3dActive = false))
+        assertFalse(shouldEnableCatalogTabSwipe(1, catalog, hasModalOpen = false, spatial3dActive = false))
+        assertFalse(shouldEnableCatalogTabSwipe(3, catalog, hasModalOpen = true, spatial3dActive = false))
+        assertFalse(shouldEnableCatalogTabSwipe(3, catalog, hasModalOpen = false, spatial3dActive = true))
+        val detail = ConsoleNavReducer.openGameDetail(catalog, "game")
+        assertFalse(shouldEnableCatalogTabSwipe(3, detail, hasModalOpen = false, spatial3dActive = false))
+    }
+
+    @Test
     fun `dock selection opens, switches, and closes drawers`() {
         val opened = resolveDockSelection(HostModalState(), ActiveDrawer.APPS)
         assertEquals(ActiveDrawer.APPS, opened.activeDrawer)

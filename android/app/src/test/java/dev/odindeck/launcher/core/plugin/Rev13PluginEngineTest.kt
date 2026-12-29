@@ -239,11 +239,25 @@ class Rev13PluginEngineTest {
         assertTrue(PluginRegistry.isPlatformVisible(localPlatform, onlyLocal))
 
         // Re-enabling restores visibility immediately
-        val restored = setOf(PluginId.ROMM, PluginId.PC_STREAMING)
+        val restored = setOf(PluginId.ROMM, PluginId.STREAMING_HUB, PluginId.PC_STREAMING)
         assertTrue(PluginRegistry.isGameVisible(rommGame, restored))
         assertTrue(PluginRegistry.isGameVisible(pcGame, restored))
         assertTrue(PluginRegistry.isPlatformVisible(rommPlatform, restored))
         assertTrue(PluginRegistry.isPlatformVisible(pcPlatform, restored))
+    }
+
+    @Test
+    fun `turning off Remote Play turns off PC Streaming everywhere and keeps its own toggle`() {
+        val on = setOf(PluginId.STREAMING_HUB, PluginId.PC_STREAMING, PluginId.USB_ANYWHERE)
+        val off = on - PluginId.STREAMING_HUB
+        assertTrue(PluginRegistry.isPcStreamingActive(on))
+        assertFalse(PluginRegistry.isPcStreamingActive(off))
+        assertFalse(PluginRegistry.isPcStreamingActive(on - PluginId.PC_STREAMING))
+        assertEquals(
+            setOf(PluginQuickActionId.WAKE_PC, PluginQuickActionId.OPEN_USB_ANYWHERE),
+            PluginRegistry.resolveQuickActions(on),
+        )
+        assertEquals(emptySet<PluginQuickActionId>(), PluginRegistry.resolveQuickActions(off))
     }
 
     @Test
