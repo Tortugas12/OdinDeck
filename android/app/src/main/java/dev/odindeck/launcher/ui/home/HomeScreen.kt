@@ -143,7 +143,6 @@ fun HomeScreen(
     continueWatchingMedia: List<JellyfinMediaItem> = emptyList(),
     lastArtemisHostLabel: String? = null,
     streamingServices: List<dev.odindeck.launcher.data.pc.ResolvedStreamingService> = emptyList(),
-    isPcConfigured: Boolean = false,
 ) {
     val hasAnyHomeContent = recentGames.isNotEmpty() || favoriteGames.isNotEmpty() || continueWatchingMedia.isNotEmpty()
     if (!hasLoadedInitialLibrary && !hasAnyHomeContent) {
@@ -178,14 +177,18 @@ fun HomeScreen(
         enabled = restoredTargetId != null,
     )
 
+    val installedRemotePlayServices =
+        remember(streamingServices) {
+            dev.odindeck.launcher.data.pc.StreamingServicesRegistry
+                .filterInstalledRemotePlayServices(streamingServices)
+        }
     val hasGames = recentGames.isNotEmpty() || favoriteGames.isNotEmpty()
-    if (shouldUseMediaStreamingHome(hasGames, continueWatchingMedia.size, streamingServices.size)) {
+    if (shouldUseMediaStreamingHome(hasGames, continueWatchingMedia.size, installedRemotePlayServices.size)) {
         val listState = rememberRestoredHomeListState(focusMemory)
         HomeMediaStreamingList(
             listState = listState,
             continueWatchingMedia = continueWatchingMedia,
-            streamingServices = streamingServices,
-            isPcConfigured = isPcConfigured || !lastArtemisHostLabel.isNullOrBlank(),
+            streamingServices = installedRemotePlayServices,
             pinnedApps = pinnedApps,
             lastArtemisHostLabel = lastArtemisHostLabel,
             initialFocus = initialFocus,

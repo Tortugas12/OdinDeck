@@ -122,7 +122,7 @@ internal enum class SettingsCategory(
         PluginId.PC_STREAMING,
     ),
     STREAMING_SERVICES(
-        "Streaming Services",
+        "Remote Play",
         R.string.settings_category_streaming_services,
         Icons.Rounded.LiveTv,
         PluginId.STREAMING_HUB,

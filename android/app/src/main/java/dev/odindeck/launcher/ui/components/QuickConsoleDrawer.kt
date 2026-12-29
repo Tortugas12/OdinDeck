@@ -7,8 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -145,17 +145,18 @@ fun BoxScope.QuickConsoleDrawer(
     val endPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 12).dp
     val startPadding = resolveDrawerStereoHorizontalPaddingDp(sbsStereoActive, 16).dp
     val maxDrawerWidth = resolveQuickDrawerMaxWidthDp(sbsStereoActive).dp
+    val topDrawerMaxWidth = if (sbsStereoActive) maxDrawerWidth else 580.dp
     AnimatedVisibility(
         visible = visible,
-        enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
-        exit = slideOutHorizontally(tween(180)) { it } + fadeOut(tween(150)),
+        enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(180)),
+        exit = slideOutVertically(tween(180)) { -it } + fadeOut(tween(150)),
         modifier =
             modifier
-                .align(Alignment.CenterEnd)
-                .padding(top = 12.dp, bottom = 12.dp, start = startPadding, end = endPadding)
-                .fillMaxHeight()
-                .fillMaxWidth(if (sbsStereoActive) 0.78f else 0.88f)
-                .widthIn(max = maxDrawerWidth),
+                .align(Alignment.TopCenter)
+                .padding(top = 66.dp, bottom = 16.dp, start = startPadding, end = endPadding)
+                .heightIn(max = 520.dp)
+                .fillMaxWidth(if (sbsStereoActive) 0.82f else 0.92f)
+                .widthIn(max = topDrawerMaxWidth),
     ) {
         val firstFocus = remember { FocusRequester() }
         val inputModeManager = LocalInputModeManager.current
@@ -562,7 +563,7 @@ private fun QuickDrawerHeaderBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Quick Console", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Menu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 text = "$clock · ${batteryPct?.let { "$it%" } ?: "--%"}$extraMeta",
                 style = MaterialTheme.typography.labelSmall,
@@ -584,7 +585,7 @@ private fun QuickDrawerHeaderBar(
                 Text("Settings", style = MaterialTheme.typography.labelSmall)
             }
             ConsoleTextButton(onClick = onDismiss) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close Quick Drawer", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, contentDescription = "Close Menu", modifier = Modifier.size(18.dp))
             }
         }
     }

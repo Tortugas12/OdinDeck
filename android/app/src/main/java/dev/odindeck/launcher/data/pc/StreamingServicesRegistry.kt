@@ -219,6 +219,21 @@ class StreamingServicesRegistry
                 }
 
             /**
+             * Filters Remote Play / streaming apps for Home and the Remote Play tab:
+             * keeps only locally installed apps and strictly excludes USBAnywhere
+             * (which lives inside the Menu drawer).
+             */
+            fun filterInstalledRemotePlayServices(
+                services: List<ResolvedStreamingService>,
+                enabledIds: Set<String>? = null,
+            ): List<ResolvedStreamingService> =
+                services.filter { svc ->
+                    svc.isInstalled &&
+                        svc.spec.id != SERVICE_USBANYWHERE &&
+                        (enabledIds == null || svc.spec.id in enabledIds)
+                }
+
+            /**
              * Returns the launch target identifier: installed package name, web fallback URL, or null.
              */
             fun resolveLaunchTarget(service: ResolvedStreamingService): String? = service.installedPackage ?: service.spec.webFallbackUrl

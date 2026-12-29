@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -102,6 +103,7 @@ internal fun shouldShowShellFloatingDock(
                 isOskOpen = isOskOpen,
                 hasBlockingDialog = modalState.hasBlockingDialog,
                 spatial3dActive = spatial3dActive,
+                hasActiveDrawer = modalState.activeDrawer != null,
             ),
         dockEnabled = dockEnabled,
         hasCompanionDisplay = hasCompanionDisplay,
@@ -185,11 +187,13 @@ internal fun rememberShellDockMetrics(
                 .map { it.activeExternalDisplayId != null }
                 .distinctUntilChanged()
         }.collectAsStateWithLifecycle(initialValue = false)
+    val latestModalState by rememberUpdatedState(modalState)
+    val latestOnModalChanged by rememberUpdatedState(onModalChanged)
     LaunchedEffect(deps.launcherViewModel) {
         deps.launcherViewModel.companionRuntime.sessionBus.commands.collect { cmd ->
             if (cmd is CompanionCommand.OpenDockDrawer) {
                 val target = ActiveDrawer.entries.firstOrNull { it.name == cmd.drawer } ?: return@collect
-                onModalChanged(HostNavCoordinator.openDrawer(modalState, target))
+                latestOnModalChanged(HostNavCoordinator.openDrawer(latestModalState, target))
             }
         }
     }

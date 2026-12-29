@@ -256,7 +256,12 @@ private fun HomeStage(
                 )
             }
     val pcStreamingState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
-    val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val allStreamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val streamingServices =
+        remember(allStreamingServices, prefs.enabledStreamingServiceIds) {
+            dev.odindeck.launcher.data.pc.StreamingServicesRegistry
+                .filterInstalledRemotePlayServices(allStreamingServices, prefs.enabledStreamingServiceIds)
+        }
     val lastArtemisHostLabel =
         pcStreamingState.hostIp.ifBlank { pcStreamingState.tailscaleHost }.takeIf { it.isNotBlank() }
     val showMediaCw =
@@ -278,7 +283,6 @@ private fun HomeStage(
         continueWatchingMedia = if (showMediaCw) jellyfinLibState.continueWatching else emptyList(),
         lastArtemisHostLabel = lastArtemisHostLabel,
         streamingServices = streamingServices,
-        isPcConfigured = !lastArtemisHostLabel.isNullOrBlank(),
         actions = actions,
     )
 }

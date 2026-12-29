@@ -498,7 +498,7 @@ private fun SystemStatusCluster(
         }
         HudTouchIconButton(
             icon = Icons.Rounded.Tune,
-            contentDescription = "Quick Console",
+            contentDescription = "Menu",
             onClick = onOpenQuickDrawer,
         )
     }

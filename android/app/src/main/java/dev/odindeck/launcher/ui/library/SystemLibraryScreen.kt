@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
@@ -55,6 +56,7 @@ import dev.odindeck.launcher.ui.components.FavoriteHeartColor
 import dev.odindeck.launcher.ui.components.FilterPopupOverlay
 import dev.odindeck.launcher.ui.components.SquareGameTile
 import dev.odindeck.launcher.ui.components.UnifiedFilterBar
+import dev.odindeck.launcher.ui.components.rememberGridContentPaddingWithDock
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
@@ -206,12 +208,17 @@ private fun LibraryBodyContent(
                 delay(180L)
                 if (emptyScrollState.value > 0) emptyScrollState.scrollTo(0)
             }
+            val dockClearanceDp = LocalBottomDockClearanceDp.current
             Column(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(emptyScrollState)
-                        .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
+                        .padding(
+                            start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                            end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                            bottom = dockClearanceDp.dp,
+                        ),
             ) {
                 headerContent()
                 LibraryEmptyState(platform, filter, showFilterBar, onFilterChange, onSyncNow)
@@ -539,7 +546,7 @@ private fun LibraryGamesGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(gridColumns),
-        contentPadding = ConsoleScreenChrome.GridContentPadding,
+        contentPadding = rememberGridContentPaddingWithDock(),
         horizontalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         verticalArrangement = Arrangement.spacedBy(ConsoleScreenChrome.GridSpacing),
         modifier = modifier.fillMaxSize(),

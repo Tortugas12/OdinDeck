@@ -57,12 +57,27 @@ internal data class FloatingDockEntry(
     val icon: ImageVector,
 )
 
+internal enum class DrawerSlideEdge {
+    LEFT,
+    BOTTOM,
+    TOP,
+    RIGHT,
+}
+
+internal fun resolveDrawerSlideEdge(drawer: ActiveDrawer): DrawerSlideEdge =
+    when (drawer) {
+        ActiveDrawer.SETTINGS -> DrawerSlideEdge.LEFT
+        ActiveDrawer.APPS -> DrawerSlideEdge.BOTTOM
+        ActiveDrawer.QUICK_CONSOLE -> DrawerSlideEdge.TOP
+        ActiveDrawer.MEDIA -> DrawerSlideEdge.RIGHT
+    }
+
 internal val FloatingDockEntries: List<FloatingDockEntry> =
     listOf(
-        FloatingDockEntry(drawer = ActiveDrawer.MEDIA, label = "Media", icon = Icons.Rounded.MusicNote),
-        FloatingDockEntry(drawer = ActiveDrawer.APPS, label = "Apps", icon = Icons.Rounded.Apps),
-        FloatingDockEntry(drawer = ActiveDrawer.QUICK_CONSOLE, label = "Quick", icon = Icons.Rounded.Tune),
         FloatingDockEntry(drawer = ActiveDrawer.SETTINGS, label = "Settings", icon = Icons.Rounded.Settings),
+        FloatingDockEntry(drawer = ActiveDrawer.APPS, label = "Apps", icon = Icons.Rounded.Apps),
+        FloatingDockEntry(drawer = ActiveDrawer.QUICK_CONSOLE, label = "Menu", icon = Icons.Rounded.Tune),
+        FloatingDockEntry(drawer = ActiveDrawer.MEDIA, label = "Audio", icon = Icons.Rounded.MusicNote),
     )
 
 internal fun shouldShowFloatingBottomDock(
@@ -72,13 +87,15 @@ internal fun shouldShowFloatingBottomDock(
     isOskOpen: Boolean,
     hasBlockingDialog: Boolean,
     spatial3dActive: Boolean,
+    hasActiveDrawer: Boolean = false,
 ): Boolean =
     !showOnboarding &&
         !isSettingsOpen &&
         !isMediaPlayerActive &&
         !isOskOpen &&
         !hasBlockingDialog &&
-        !spatial3dActive
+        !spatial3dActive &&
+        !hasActiveDrawer
 
 internal fun shouldShowDockOnMainDisplay(
     baseVisible: Boolean,

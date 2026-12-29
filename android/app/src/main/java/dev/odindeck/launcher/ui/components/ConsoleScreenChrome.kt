@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 
@@ -60,6 +61,22 @@ object ConsoleScreenChrome {
     val GridContentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 6.dp, end = 6.dp)
     val ListContentPadding = PaddingValues(top = 6.dp, bottom = 24.dp, start = 4.dp, end = 4.dp)
     val RowContentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+}
+
+@Composable
+internal fun rememberGridContentPaddingWithDock(): PaddingValues {
+    val dockClearanceDp = LocalBottomDockClearanceDp.current
+    return remember(dockClearanceDp) {
+        PaddingValues(top = 8.dp, bottom = 24.dp + dockClearanceDp.dp, start = 6.dp, end = 6.dp)
+    }
+}
+
+@Composable
+internal fun rememberListContentPaddingWithDock(): PaddingValues {
+    val dockClearanceDp = LocalBottomDockClearanceDp.current
+    return remember(dockClearanceDp) {
+        PaddingValues(top = 6.dp, bottom = 24.dp + dockClearanceDp.dp, start = 4.dp, end = 4.dp)
+    }
 }
 
 internal fun isCompactWidth(screenWidthDp: Int): Boolean = screenWidthDp < COMPACT_PORTRAIT_BREAKPOINT_DP

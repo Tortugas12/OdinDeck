@@ -2,6 +2,9 @@ package dev.odindeck.launcher.ui.input
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,44 +37,45 @@ internal fun classifyHorizontalTabSwipe(
  * carousels consume their own drags first, while swiping on the top HUD tab bar smoothly
  * moves one tab at a time.
  */
+@Composable
 internal fun Modifier.horizontalTabSwipeGesture(
     enabled: Boolean,
     onPrevTab: () -> Unit,
     onNextTab: () -> Unit,
     thresholdDp: Float = TAB_SWIPE_THRESHOLD_DP,
-): Modifier =
-    if (!enabled) {
-        this
-    } else {
-        pointerInput(enabled, thresholdDp, onPrevTab, onNextTab) {
-            val thresholdPx = thresholdDp.dp.toPx()
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                val startX = down.position.x
-                val startY = down.position.y
-                var tracking = true
-                while (tracking) {
-                    val event = awaitPointerEvent(pass = PointerEventPass.Main)
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                    if (change == null || !change.pressed || change.isConsumed) {
-                        tracking = false
-                    } else {
-                        val direction =
-                            classifyHorizontalTabSwipe(
-                                dx = change.position.x - startX,
-                                dy = change.position.y - startY,
-                                thresholdPx = thresholdPx,
-                            )
-                        if (direction != null) {
-                            change.consume()
-                            when (direction) {
-                                HorizontalTabSwipeDirection.PREV -> onPrevTab()
-                                HorizontalTabSwipeDirection.NEXT -> onNextTab()
-                            }
-                            tracking = false
+): Modifier {
+    if (!enabled) return this
+    val latestOnPrevTab by rememberUpdatedState(onPrevTab)
+    val latestOnNextTab by rememberUpdatedState(onNextTab)
+    return pointerInput(enabled, thresholdDp) {
+        val thresholdPx = thresholdDp.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val startX = down.position.x
+            val startY = down.position.y
+            var tracking = true
+            while (tracking) {
+                val event = awaitPointerEvent(pass = PointerEventPass.Main)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed || change.isConsumed) {
+                    tracking = false
+                } else {
+                    val direction =
+                        classifyHorizontalTabSwipe(
+                            dx = change.position.x - startX,
+                            dy = change.position.y - startY,
+                            thresholdPx = thresholdPx,
+                        )
+                    if (direction != null) {
+                        change.consume()
+                        when (direction) {
+                            HorizontalTabSwipeDirection.PREV -> latestOnPrevTab()
+                            HorizontalTabSwipeDirection.NEXT -> latestOnNextTab()
                         }
+                        tracking = false
                     }
                 }
             }
         }
     }
+}

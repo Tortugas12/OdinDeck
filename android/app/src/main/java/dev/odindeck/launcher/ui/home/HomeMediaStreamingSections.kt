@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,7 @@ import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
+import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
 import dev.odindeck.launcher.ui.HomeActions
 import dev.odindeck.launcher.ui.apps.AppIconBadge
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -70,12 +70,21 @@ internal fun shouldUseMediaStreamingHome(
     streamingServiceCount: Int,
 ): Boolean = !hasGames && (continueWatchingCount > 0 || streamingServiceCount > 0)
 
+internal fun shouldShowHomeStreamingSection(installedStreamingServiceCount: Int): Boolean = installedStreamingServiceCount > 0
+
+internal fun resolveHomeStreamingColumns(
+    serviceCount: Int,
+    isWideTablet: Boolean,
+): Int {
+    if (serviceCount <= 0) return 1
+    return if (isWideTablet) serviceCount.coerceAtMost(5) else serviceCount.coerceAtMost(3)
+}
+
 @Composable
 internal fun HomeMediaStreamingList(
     listState: LazyListState,
     continueWatchingMedia: List<JellyfinMediaItem>,
     streamingServices: List<ResolvedStreamingService>,
-    isPcConfigured: Boolean,
     pinnedApps: List<InstalledAppItem>,
     lastArtemisHostLabel: String?,
     initialFocus: FocusRequester,
@@ -87,6 +96,10 @@ internal fun HomeMediaStreamingList(
     val coroutineScope = rememberCoroutineScope()
     val featuredMedia = continueWatchingMedia.firstOrNull()
     val remainingMedia = if (continueWatchingMedia.size > 1) continueWatchingMedia.drop(1) else emptyList()
+    val installedServices =
+        remember(streamingServices) {
+            StreamingServicesRegistry.filterInstalledRemotePlayServices(streamingServices)
+        }
     val dockClearanceDp = LocalBottomDockClearanceDp.current
 
     LazyColumn(
@@ -128,15 +141,13 @@ internal fun HomeMediaStreamingList(
                 }
             }
         }
-        if (streamingServices.isNotEmpty() || isPcConfigured) {
+        if (shouldShowHomeStreamingSection(installedServices.size)) {
             item(key = "home_streaming_quick_launch", contentType = "home_streaming_quick_launch") {
                 HomeStreamingQuickLaunchSection(
-                    streamingServices = streamingServices,
-                    isPcConfigured = isPcConfigured,
+                    streamingServices = installedServices,
                     isWideTablet = isWideTablet,
                     firstItemFocusRequester = if (featuredMedia == null) initialFocus else null,
                     onLaunchService = actions.onLaunchStreamingService,
-                    onWakePc = actions.onWakePc,
                 )
             }
         }
@@ -287,40 +298,41 @@ private fun MediaSpotlightHeroMetadata(
 @Composable
 private fun HomeStreamingQuickLaunchSection(
     streamingServices: List<ResolvedStreamingService>,
-    isPcConfigured: Boolean,
     isWideTablet: Boolean,
     firstItemFocusRequester: FocusRequester?,
     onLaunchService: (ResolvedStreamingService) -> Unit,
-    onWakePc: () -> Unit,
 ) {
-    val cardWidth = if (isWideTablet) 196.dp else 164.dp
+    if (streamingServices.isEmpty()) return
+    val columns = resolveHomeStreamingColumns(streamingServices.size, isWideTablet)
+    val rows = remember(streamingServices, columns) { streamingServices.chunked(columns) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "Streaming",
+            text = "Remote Play",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(streamingServices, key = { "home_stream:${it.spec.id}" }) { service ->
-                val isFirst = streamingServices.firstOrNull()?.spec?.id == service.spec.id
-                HomeStreamingServiceCard(
-                    service = service,
-                    onClick = { onLaunchService(service) },
-                    focusRequester = if (isFirst) firstItemFocusRequester else null,
-                    modifier = Modifier.width(cardWidth),
-                )
-            }
-            if (isPcConfigured) {
-                item(key = "home_stream_wake_pc") {
-                    HomeWakePcCard(
-                        onClick = onWakePc,
-                        focusRequester = if (streamingServices.isEmpty()) firstItemFocusRequester else null,
-                        modifier = Modifier.width(cardWidth),
-                    )
+            rows.forEachIndexed { rowIndex, rowServices ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    rowServices.forEachIndexed { colIndex, service ->
+                        val isFirst = rowIndex == 0 && colIndex == 0
+                        HomeStreamingServiceCard(
+                            service = service,
+                            onClick = { onLaunchService(service) },
+                            focusRequester = if (isFirst) firstItemFocusRequester else null,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(columns - rowServices.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -371,47 +383,6 @@ private fun HomeStreamingServiceCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeWakePcCard(
-    onClick: () -> Unit,
-    focusRequester: FocusRequester?,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    Surface(
-        shape = RoundedCornerShape(ConsoleScreenChrome.CardCornerRadius),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-        border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-        modifier =
-            modifier
-                .consoleClickable(interactionSource = interactionSource, onClick = onClick, focusRequester = focusRequester)
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = ConsoleScreenChrome.CardCornerRadius,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PowerSettingsNew,
-                contentDescription = "Wake PC",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(32.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Wake PC", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("Send Wake-on-LAN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

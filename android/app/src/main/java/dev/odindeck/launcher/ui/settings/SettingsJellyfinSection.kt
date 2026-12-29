@@ -60,7 +60,7 @@ internal fun LazyListScope.jellyfinSettingsItems(
     if (!isEnabled) {
         item(key = "jellyfin_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "Jellyfin Media is disabled. Sign in or enable it here to show the Media tab and Continue Watching.",
+                description = "Jellyfin Media is disabled. Sign in or enable it here to show the Videos tab and Continue Watching.",
             )
         }
         jellyfinOfflineSettingsItems(prefs, actions)

@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
 import dev.odindeck.launcher.ui.InlineFilterCallbacks
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
@@ -474,12 +475,15 @@ private fun SeerrBrowseShelvesContent(
             onScrollToTop = { scope.launch { listState.animateScrollToItem(0) } },
             onScrollToHeaderOnUp = { scope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester) },
         )
+    val dockClearanceDp = LocalBottomDockClearanceDp.current
     LazyColumn(
         state = listState,
         contentPadding =
             PaddingValues(
-                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
-                vertical = 8.dp,
+                start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                top = 8.dp,
+                bottom = 8.dp + dockClearanceDp.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         modifier = modifier.fillMaxSize(),
@@ -589,13 +593,16 @@ private fun SeerrSearchGridContent(
             onScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } },
             onScrollToHeaderOnUp = { scope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester) },
         )
+    val dockClearanceDp = LocalBottomDockClearanceDp.current
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(clampedCols),
         contentPadding =
             PaddingValues(
-                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
-                vertical = 10.dp,
+                start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                top = 10.dp,
+                bottom = 10.dp + dockClearanceDp.dp,
             ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),

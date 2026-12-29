@@ -59,7 +59,7 @@ class Rev23VitureImuAndBackButtonTest {
             ),
         )
         assertEquals(
-            "Active only in Anchor (3DoF) mode. Recenter with L3 + R3 or Quick Console.",
+            "Active only in Anchor (3DoF) mode. Recenter with L3 + R3 or Menu.",
             formatGlanceStatusText(
                 xrState = null,
                 liveImu = null,

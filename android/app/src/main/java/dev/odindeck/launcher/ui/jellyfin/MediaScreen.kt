@@ -361,7 +361,7 @@ private fun MediaFilterPopupHost(
 ) {
     FilterPopupOverlay(
         visible = filterConfig.showFilterBar,
-        title = "Filter Media",
+        title = "Filter Videos",
         matchCountLabel = if (matchCount == 1) "1 item" else "$matchCount items",
         hasActiveFilters = filterActive,
         onResetFilters = { filterConfig.onFilterChange(MediaFilterState()) },
@@ -575,7 +575,7 @@ private fun MediaDiscoverContent(
     if (shelves.isEmpty() && !libraryState.isLoading) {
         MediaEmptyStateBody(
             headerContent = headerContent,
-            title = "Your media library is empty",
+            title = "Your video library is empty",
             message = "Connect to Jellyfin or add local files to your Movies / TV SAF folders, then tap Refresh.",
             primaryActionLabel = "Refresh Library",
             onPrimaryAction = onRefresh,
@@ -595,12 +595,15 @@ private fun MediaDiscoverContent(
                 coroutineScope.launchScrollToHeader({ listState.animateScrollToItem(0) }, headerFocusRequester)
             },
         )
+    val dockClearanceDp = dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp.current
     LazyColumn(
         state = listState,
         contentPadding =
             PaddingValues(
-                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
-                vertical = 8.dp,
+                start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                top = 8.dp,
+                bottom = 8.dp + dockClearanceDp.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         modifier = modifier.fillMaxSize(),
@@ -800,11 +803,17 @@ private fun MediaEmptyStateBody(
     onPrimaryAction: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val dockClearanceDp = dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp.current
     Column(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding, vertical = 8.dp),
+                .padding(
+                    start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                    end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                    top = 8.dp,
+                    bottom = 8.dp + dockClearanceDp.dp,
+                ),
     ) {
         headerContent?.invoke()
         Box(

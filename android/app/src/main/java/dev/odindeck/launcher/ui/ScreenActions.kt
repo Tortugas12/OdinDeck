@@ -214,8 +214,8 @@ enum class ConsoleTab(
     HOME("Home"),
     ALL_GAMES("All Games"),
     SYSTEMS("Systems"),
-    STREAMING("Streaming"),
-    MEDIA("Media"),
+    STREAMING("Remote Play"),
+    MEDIA("Videos"),
     DISCOVER("Discover"),
     BIOS("BIOS"),
     DOWNLOADS("Downloads"),
@@ -227,6 +227,7 @@ data class StreamingActions(
     val onOpenStreamingSettings: () -> Unit,
     val onOpenPcSettings: () -> Unit,
     val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
+    val onRefresh: () -> Unit = {},
 )
 
 @Immutable

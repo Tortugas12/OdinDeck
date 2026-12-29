@@ -208,6 +208,8 @@ fun rememberStageFocusRestoreEpoch(
  * - Retries up to 6 frames if a lazy item has not attached its [FocusRequester] yet, and only marks
  *   the epoch acquired when `requestFocus()` succeeds (checking Boolean return if present).
  */
+val LocalPagerPageActive = compositionLocalOf { true }
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RequestInitialFocus(
@@ -221,11 +223,13 @@ fun RequestInitialFocus(
     val effectiveEpoch = stageEpoch * 1024 + extraRestoreEpoch
     val windowInfo = LocalWindowInfo.current
     val isExternalPresentation = LocalExternalPresentationHost.current
+    val isPagerPageActive = LocalPagerPageActive.current
     val effectiveWindowFocused = windowInfo.isWindowFocused || isExternalPresentation
+    val effectiveEnabled = enabled && isPagerPageActive
     val inputModeManager = LocalInputModeManager.current
     var acquiredForEpoch by remember(key) { mutableIntStateOf(-1) }
-    LaunchedEffect(key, enabled, effectiveEpoch, effectiveWindowFocused) {
-        if (!shouldAttemptFocusAcquire(acquiredForEpoch, effectiveEpoch, enabled, effectiveWindowFocused)) {
+    LaunchedEffect(key, effectiveEnabled, effectiveEpoch, effectiveWindowFocused) {
+        if (!shouldAttemptFocusAcquire(acquiredForEpoch, effectiveEpoch, effectiveEnabled, effectiveWindowFocused)) {
             return@LaunchedEffect
         }
         if (acquireFocusWithRetry(

@@ -513,11 +513,12 @@ internal fun LazyListScope.appearanceSettingsItems(
     }
     item(key = "app_quick_console_media_strip") {
         ConsoleToggleRow(
-            label = "Show Media Strip in Quick Console",
+            label = "Show Audio Strip in Menu",
             checked = prefs.showQuickConsoleMediaStrip,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(showQuickConsoleMediaStrip = v) } },
         )
     }
+    appearanceDockAndHintsItems(prefs = prefs, actions = actions)
     appearanceLayoutAndIconItems(prefs = prefs, actions = actions)
     item(key = "app_blur") {
         ConsoleStepperRow(
@@ -688,35 +689,7 @@ internal fun LazyListScope.systemSettingsItems(
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(swapNintendoButtons = v) } },
         )
     }
-    item(key = "sys_hide_control_hints") {
-        ConsoleToggleRow(
-            label = "Hide Bottom Control Hints When Gamepad Connected",
-            subtitle = "Hides the bottom button bar automatically while a physical controller is active.",
-            checked = prefs.hideControlHintsWithGamepad,
-            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
-        )
-    }
-    item(key = "sys_floating_bottom_dock") {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val dockEnabled by
-            dev.odindeck.launcher.core.config.FloatingDockPrefsStore
-                .enabled
-                .collectAsStateWithLifecycle()
-        androidx.compose.runtime.LaunchedEffect(ctx) {
-            dev.odindeck.launcher.core.config.FloatingDockPrefsStore
-                .ensureLoaded(ctx)
-        }
-        ConsoleToggleRow(
-            label = "Floating Bottom Dock",
-            subtitle = "Shows the touch-only Media / Apps / Quick / Settings glass dock (moves to companion screen when active).",
-            checked = dockEnabled,
-            onCheckedChange = { v ->
-                dev.odindeck.launcher.core.config.FloatingDockPrefsStore
-                    .setEnabled(ctx, v)
-            },
-        )
-    }
-    streamingOnlyAndDockSettingsItems()
+    streamingOnlyModeSettingsItem()
     item(key = "sys_startup_label") {
         Text(
             text = "Default Startup Tab",
@@ -762,8 +735,30 @@ internal fun LazyListScope.systemSettingsItems(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.streamingOnlyAndDockSettingsItems() {
+private fun LazyListScope.appearanceDockAndHintsItems(
+    prefs: LauncherPreferences,
+    actions: SettingsActions,
+) {
+    item(key = "sys_floating_bottom_dock") {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val dockEnabled by
+            dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+                .enabled
+                .collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(ctx) {
+            dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+                .ensureLoaded(ctx)
+        }
+        ConsoleToggleRow(
+            label = "Floating Bottom Dock",
+            subtitle = "Shows the touch-only Settings / Apps / Menu / Audio glass dock (moves to companion screen when active).",
+            checked = dockEnabled,
+            onCheckedChange = { v ->
+                dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+                    .setEnabled(ctx, v)
+            },
+        )
+    }
     item(key = "sys_edge_swipe_gestures") {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -780,6 +775,18 @@ private fun LazyListScope.streamingOnlyAndDockSettingsItems() {
             )
         }
     }
+    item(key = "sys_hide_control_hints") {
+        ConsoleToggleRow(
+            label = "Hide Bottom Control Hints When Gamepad Connected",
+            subtitle = "Hides the bottom button bar automatically while a physical controller is active.",
+            checked = prefs.hideControlHintsWithGamepad,
+            onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.streamingOnlyModeSettingsItem() {
     item(key = "sys_streaming_only_mode") {
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val mode by

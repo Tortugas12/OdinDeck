@@ -22,13 +22,21 @@ class StreamingServicesViewModel
         private val _services = MutableStateFlow<List<ResolvedStreamingService>>(emptyList())
         val services: StateFlow<List<ResolvedStreamingService>> = _services.asStateFlow()
 
+        private val _isRefreshing = MutableStateFlow(false)
+        val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
         init {
             refresh()
         }
 
         fun refresh() {
             viewModelScope.launch(Dispatchers.IO) {
-                _services.value = registry.resolveServices()
+                _isRefreshing.value = true
+                try {
+                    _services.value = registry.resolveServices()
+                } finally {
+                    _isRefreshing.value = false
+                }
             }
         }
 
