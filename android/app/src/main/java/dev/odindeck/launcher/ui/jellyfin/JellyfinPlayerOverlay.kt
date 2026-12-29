@@ -55,6 +55,7 @@ import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 import dev.odindeck.launcher.ui.input.topmostFocusClamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -532,7 +533,7 @@ private fun rememberJellyfinPlayerController(
     return controller
 }
 
-private data class PlayerOverlayUiFlags(
+internal data class PlayerOverlayUiFlags(
     val hudVisible: Boolean,
     val showTrackPicker: Boolean,
     val hasPrevEpisode: Boolean,

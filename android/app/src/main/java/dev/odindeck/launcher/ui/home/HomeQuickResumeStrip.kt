@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
+import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.motion.consoleClickable
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
@@ -86,8 +87,12 @@ private fun QuickResumeCard(
         modifier =
             modifier
                 .heightIn(min = 52.dp)
-                .consoleFocusRing(focused = focused, shape = shape)
-                .consoleClickable(interactionSource = interactionSource, shape = shape, onClick = onClick),
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = 16.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).consoleClickable(interactionSource = interactionSource, onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

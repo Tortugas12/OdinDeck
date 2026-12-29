@@ -174,10 +174,13 @@ private fun FloatingDockButton(
                 .widthIn(min = minHeightDp.dp)
                 .clip(shape)
                 .background(containerColor)
-                .consoleFocusRing(focused = focused, shape = shape)
-                .consoleClickable(
+                .consoleFocusRing(
+                    isFocused = focused,
+                    cornerRadius = 22.dp,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                ).consoleClickable(
                     interactionSource = interactionSource,
-                    shape = shape,
                     onClick = onClick,
                 ).padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 8.dp),
     ) {
