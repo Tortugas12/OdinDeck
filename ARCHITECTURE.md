@@ -9,7 +9,7 @@ Release baseline: `v2.0.0` (from `main` @ `2bb0a68` — `app` `v2.0.0` / `versio
 | Module / Path | Purpose |
 |---|---|
 | `:app` (`android/app`) | Main launcher UI, Room database, DataStore, display/XR orchestration, media controls, GPU driver manager, Jellyfin player, optional Seerr & Redump Importer Media Discovery (`Discover` tab) and unified Downloads hub, and streaming integrations (`minSdk 29`, `targetSdk 35`, `compileSdk 37.1`, `buildToolsVersion 37.0.0`). |
-| `:plugin-api` (`android/plugin-api`) | MIT-licensed AIDL/JSON IPC contract (`dev.odindeck.PLUGIN`) between `:app` and external hardware plugin APKs. |
+| `:plugin-api` (`android/plugin-api`) | GPLv3-licensed (`GPL-3.0-only`) AIDL/JSON IPC contract (`dev.odindeck.PLUGIN`) between `:app` and external hardware plugin APKs. |
 | `:viture-beast-plugin` (`plugins/viture-beast-plugin`) | Companion plugin APK for VITURE Beast XR glasses. Compiles in `ADAPTER_FALLBACK` mode without proprietary SDK binaries; enables JNI CMake build when `vitureSdkDir` is set in `local.properties`. |
 | `playnite-bridge/` | Windows Playnite extension (`net462`, `OdinDeckPlayniteBridge.csproj`) providing LAN/Tailscale library sync, pairing, and opt-in Win32 `SendInput` remote control. |
 

@@ -7,7 +7,7 @@ Connect **VITURE Beast XR glasses** or any **USB-C / HDMI monitor or TV** to **O
 ## How the Pieces Fit Together
 
 - **OdinDeck Core (`dev.odindeck.launcher`):** Watches Android's `DisplayManager` and USB devices (no extra permission needed). When you plug in a USB-C monitor, TV, or VITURE Beast glasses (USB Vendor ID `0x35CA`, Product IDs `0x1201`, `0x1211`, `0x1221`), OdinDeck classifies the display, routes launched games/emulators/Artemis to it, and turns your handheld's built-in screen into either **Pure OLED Black** (tap to wake) or the **Companion Deck**.
-- **VITURE Beast XR Plugin (`dev.odindeck.plugin.viturebeast`):** A separate, lightweight companion APK that OdinDeck discovers and binds automatically via `dev.odindeck.PLUGIN` (Protocol v1). Keeping it in a separate APK lets OdinDeck stay 100% MIT open source while supporting proprietary XR hardware controls.
+- **VITURE Beast XR Plugin (`dev.odindeck.plugin.viturebeast`):** A separate, lightweight companion APK that OdinDeck discovers and binds automatically via `dev.odindeck.PLUGIN` (Protocol v1). Keeping it in a separate APK lets OdinDeck stay 100% GPLv3 open source while supporting proprietary XR hardware controls.
 - **Hardware Backing Mode (`ADAPTER_FALLBACK` vs. `VITURE_SDK`):**
   - Out of the box, the plugin runs in **`ADAPTER_FALLBACK`** mode: it detects USB attach/detach of VITURE Beast glasses automatically, tracks all XR state cleanly, drives the **2D / 3D SBS Pre-Launch Popup** (with auto-revert on exit), switches **UltraWide 32:9** Apollo streaming profiles, and exposes all **Quick Console (`Start`) XR Controls** without crashing.
   - To send live low-level hardware commands (electrochromic lens dimming, 3DoF firmware switching, hardware 3D SBS switching, live raw IMU pitch & `X / Y / Z` sensor feed, and hardware-button state sync) directly to the glasses, bundle the official proprietary VITURE XR Glasses C SDK into a local plugin build (see **Optional: Enabling Live VITURE SDK Hardware Control** below).
@@ -89,7 +89,7 @@ Whenever your VITURE Beast glasses are plugged in and bound, pressing **`Start`*
 
 ## Optional: Enabling Live VITURE SDK Hardware Control (Local Build)
 
-Because the official VITURE Android SDK is proprietary, it is **not** committed to this MIT repository. If you have the official VITURE XR Glasses C SDK (`v2.4.3+`) and want direct hardware control instead of `ADAPTER_FALLBACK`:
+Because the official VITURE Android SDK is proprietary, it is **not** committed to this GPLv3 repository. If you have the official VITURE XR Glasses C SDK (`v2.4.3+`) and want direct hardware control instead of `ADAPTER_FALLBACK`:
 
 1. Extract the official **VITURE XR Glasses SDK for Android** (`include/viture_glasses_provider.h` and `android/arm64-v8a/libglasses.so`) to a local folder (kept outside Git).
 2. Add `vitureSdkDir=/path/to/VITURE_XR_Glasses_SDK_for_Android` to `local.properties` (gitignored) or pass `-PvitureSdkDir=...` to Gradle.
