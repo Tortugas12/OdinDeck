@@ -78,6 +78,8 @@ import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.ConsoleTab
+import dev.odindeck.launcher.ui.input.TAB_SWIPE_CAROUSEL_THRESHOLD_DP
+import dev.odindeck.launcher.ui.input.horizontalTabSwipeGesture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
@@ -246,11 +248,13 @@ private fun TabStrip(
         ) {
             Row(
                 modifier =
-                    if (isCompactPortrait) {
-                        Modifier.fillMaxWidth()
-                    } else {
-                        Modifier.widthIn(max = 580.dp).fillMaxWidth()
-                    },
+                    (if (isCompactPortrait) Modifier.fillMaxWidth() else Modifier.widthIn(max = 580.dp).fillMaxWidth())
+                        .horizontalTabSwipeGesture(
+                            enabled = visibleTabs.size > 1,
+                            onPrevTab = onPrevTab,
+                            onNextTab = onNextTab,
+                            thresholdDp = TAB_SWIPE_CAROUSEL_THRESHOLD_DP,
+                        ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

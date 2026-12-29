@@ -37,11 +37,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -138,6 +140,7 @@ fun MediaScreen(
         onRefreshLocal()
     }
     val matchCount = resolveMediaMatchCount(selectedTab, filterActive, unifiedCatalog, filtered)
+    val isRefreshing = (isJellyfinEnabled && libraryState.isLoading) || downloadsState.isScanning
     val headerContent: @Composable () -> Unit = {
         MediaInlineHeader(
             selectedTab = selectedTab,
@@ -160,6 +163,7 @@ fun MediaScreen(
                 subTabTransitionForward = subTabTransitionForward,
                 filterActive = filterActive,
                 isConnected = effectiveConnected,
+                isRefreshing = isRefreshing,
                 libraryState = libraryState,
                 unifiedCatalog = unifiedCatalog,
                 filtered = filtered,
@@ -287,12 +291,14 @@ private fun MediaInlineHeader(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList")
 private fun MediaSubTabAnimatedBody(
     selectedTab: MediaSubTab,
     subTabTransitionForward: Boolean,
     filterActive: Boolean,
     isConnected: Boolean,
+    isRefreshing: Boolean,
     libraryState: JellyfinLibraryUiState,
     unifiedCatalog: UnifiedMediaCatalog,
     filtered: FilteredMediaState,
@@ -305,37 +311,43 @@ private fun MediaSubTabAnimatedBody(
     discoverListState: LazyListState,
     gridState: LazyGridState,
 ) {
-    AnimatedContent(
-        targetState = selectedTab,
-        transitionSpec = {
-            val sign = if (subTabTransitionForward) 1 else -1
-            (
-                slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { sign * (it / 8) } +
-                    fadeIn(tween(170))
-            ) togetherWith (
-                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -sign * (it / 8) } +
-                    fadeOut(tween(120))
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = {
+                val sign = if (subTabTransitionForward) 1 else -1
+                (
+                    slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { sign * (it / 8) } +
+                        fadeIn(tween(170))
+                ) togetherWith (
+                    slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -sign * (it / 8) } +
+                        fadeOut(tween(120))
+                )
+            },
+            label = "media_subtab_body",
+        ) { currentTab ->
+            MediaTabBody(
+                selectedTab = currentTab,
+                filterActive = filterActive,
+                isConnected = isConnected,
+                libraryState = libraryState,
+                unifiedCatalog = unifiedCatalog,
+                filtered = filtered,
+                gridColumns = gridColumns,
+                focusTargets = focusTargets,
+                cardCallbacks = cardCallbacks,
+                onRefresh = onRefresh,
+                resetFiltersAction = resetFiltersAction,
+                headerContent = headerContent,
+                discoverListState = discoverListState,
+                gridState = gridState,
+                modifier = Modifier.fillMaxSize(),
             )
-        },
-        label = "media_subtab_body",
-    ) { currentTab ->
-        MediaTabBody(
-            selectedTab = currentTab,
-            filterActive = filterActive,
-            isConnected = isConnected,
-            libraryState = libraryState,
-            unifiedCatalog = unifiedCatalog,
-            filtered = filtered,
-            gridColumns = gridColumns,
-            focusTargets = focusTargets,
-            cardCallbacks = cardCallbacks,
-            onRefresh = onRefresh,
-            resetFiltersAction = resetFiltersAction,
-            headerContent = headerContent,
-            discoverListState = discoverListState,
-            gridState = gridState,
-            modifier = Modifier.fillMaxSize(),
-        )
+        }
     }
 }
 
@@ -646,7 +658,7 @@ private fun MediaShelfRow(
                         item = unified.item,
                         isStreaming = unified.isStreaming,
                         isLocal = unified.isLocal,
-                        onClick = { cardCallbacks.onSelect(unified) },
+                        onClick = { cardCallbacks.onOpenDetails(unified) },
                         onLongClick = { cardCallbacks.onOpenDetails(unified) },
                         onFocused = { cardCallbacks.onFocus?.invoke(unified) },
                         modifier = cardModifier,
@@ -699,13 +711,17 @@ private fun MediaPosterGrid(
                 coroutineScope.launchScrollToHeader({ gridState.animateScrollToItem(0) }, headerFocusRequester)
             },
         )
+    val dockClearanceDp = dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp.current
+    val adaptiveMinCellDp = if (clampedCols >= 5) 128.dp else 148.dp
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(clampedCols),
+        columns = GridCells.Adaptive(minSize = adaptiveMinCellDp),
         contentPadding =
             PaddingValues(
-                horizontal = ConsoleScreenChrome.ScreenHorizontalPadding,
-                vertical = 10.dp,
+                start = ConsoleScreenChrome.ScreenHorizontalPadding,
+                end = ConsoleScreenChrome.ScreenHorizontalPadding,
+                top = 10.dp,
+                bottom = 10.dp + dockClearanceDp.dp,
             ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -725,7 +741,7 @@ private fun MediaPosterGrid(
                 item = unified.item,
                 isStreaming = unified.isStreaming,
                 isLocal = unified.isLocal,
-                onClick = { cardCallbacks.onSelect(unified) },
+                onClick = { cardCallbacks.onOpenDetails(unified) },
                 onLongClick = { cardCallbacks.onOpenDetails(unified) },
                 onFocused = { cardCallbacks.onFocus?.invoke(unified) },
                 modifier = cardModifier,

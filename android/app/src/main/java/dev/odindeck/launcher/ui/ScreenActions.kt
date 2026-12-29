@@ -69,6 +69,7 @@ data class HomeActions(
     val onFocusMediaItem: (dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?) -> Unit = {},
     val onSyncNow: () -> Unit,
     val onWakePc: () -> Unit,
+    val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
 )
 
 @Immutable

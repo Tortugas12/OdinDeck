@@ -256,6 +256,7 @@ private fun HomeStage(
                 )
             }
     val pcStreamingState by deps.settingsViewModel.pcStreamingState.collectAsStateWithLifecycle()
+    val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
     val lastArtemisHostLabel =
         pcStreamingState.hostIp.ifBlank { pcStreamingState.tailscaleHost }.takeIf { it.isNotBlank() }
     val showMediaCw =
@@ -276,6 +277,8 @@ private fun HomeStage(
         favoritePlatforms = favoritePlatforms,
         continueWatchingMedia = if (showMediaCw) jellyfinLibState.continueWatching else emptyList(),
         lastArtemisHostLabel = lastArtemisHostLabel,
+        streamingServices = streamingServices,
+        isPcConfigured = !lastArtemisHostLabel.isNullOrBlank(),
         actions = actions,
     )
 }
@@ -337,6 +340,13 @@ private fun buildHomeActions(
         },
         onSyncNow = { deps.launcherViewModel.syncAllLibraries(prefs.allowRootSaves, prefs.allowShizukuSaves) },
         onWakePc = deps.launcherViewModel::wakePcHost,
+        onLaunchStreamingService = { service ->
+            deps.streamingServicesViewModel.launchService(
+                service = service,
+                onLaunchIntent = deps.onLaunchIntent,
+                onBanner = deps.launcherViewModel::postBanner,
+            )
+        },
     )
 
 private fun buildHomeUnifiedMediaItem(

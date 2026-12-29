@@ -28,7 +28,7 @@ internal fun resolveSystemBackAction(
 internal fun shouldShowGamepadHintBar(
     hideWithGamepad: Boolean,
     hasPhysicalGamepad: Boolean,
-): Boolean = !(hideWithGamepad && hasPhysicalGamepad)
+): Boolean = hasPhysicalGamepad && !hideWithGamepad
 
 internal fun hasConnectedPhysicalGamepad(): Boolean =
     runCatching {

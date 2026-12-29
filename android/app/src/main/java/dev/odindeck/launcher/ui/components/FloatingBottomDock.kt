@@ -8,9 +8,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -31,12 +30,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -44,14 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.ActiveDrawer
 import dev.odindeck.launcher.ui.input.InputModality
-import dev.odindeck.launcher.ui.input.LocalInputModality
-import dev.odindeck.launcher.ui.motion.consoleClickable
-import dev.odindeck.launcher.ui.motion.consoleFocusRing
 
 internal const val FLOATING_DOCK_BOTTOM_MARGIN_DP = 10
 internal const val FLOATING_DOCK_TOUCH_ITEM_HEIGHT_DP = 48
 internal const val FLOATING_DOCK_GAMEPAD_ITEM_HEIGHT_DP = 42
 internal const val FLOATING_DOCK_CLEARANCE_DP = 76
+internal const val GAMEPAD_HINT_BAR_HEIGHT_DP = 44
 
 internal data class FloatingDockEntry(
     val drawer: ActiveDrawer,
@@ -82,6 +80,19 @@ internal fun shouldShowFloatingBottomDock(
         !hasBlockingDialog &&
         !spatial3dActive
 
+internal fun shouldShowDockOnMainDisplay(
+    baseVisible: Boolean,
+    dockEnabled: Boolean,
+    hasCompanionDisplay: Boolean,
+): Boolean = baseVisible && dockEnabled && !hasCompanionDisplay
+
+internal fun resolveFloatingDockBottomOffsetDp(showHintBar: Boolean): Int = if (showHintBar) GAMEPAD_HINT_BAR_HEIGHT_DP else 0
+
+internal fun resolveFloatingDockClearanceDp(
+    showDockOnMain: Boolean,
+    showHintBar: Boolean,
+): Int = if (showDockOnMain) FLOATING_DOCK_CLEARANCE_DP + resolveFloatingDockBottomOffsetDp(showHintBar) else 0
+
 internal fun resolveFloatingDockItemHeightDp(modality: InputModality): Int =
     when (modality) {
         InputModality.TOUCH -> FLOATING_DOCK_TOUCH_ITEM_HEIGHT_DP
@@ -89,8 +100,9 @@ internal fun resolveFloatingDockItemHeightDp(modality: InputModality): Int =
     }
 
 /**
- * Floating glass bottom dock replacing all 4 directional edge-swipe menu gestures across
- * handhelds and tablets so nothing competes with Android Back/Home/Notification gestures.
+ * Touch-only, non-focusable floating glass bottom dock replacing all 4 directional
+ * edge-swipe menu gestures across handhelds and tablets so gamepad D-pad scrolling
+ * never gets hijacked and Android Back/Home gestures never conflict.
  */
 @Composable
 internal fun FloatingBottomDock(
@@ -98,21 +110,22 @@ internal fun FloatingBottomDock(
     activeDrawer: ActiveDrawer?,
     onSelectDrawer: (ActiveDrawer) -> Unit,
     modifier: Modifier = Modifier,
+    bottomOffsetDp: Int = 0,
 ) {
-    val modality = LocalInputModality.current
-    val itemHeightDp = resolveFloatingDockItemHeightDp(modality)
     val isCompact = rememberIsCompactWidth()
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
         exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 2 },
-        modifier = modifier,
+        modifier = modifier.focusProperties { canFocus = false },
     ) {
         Box(
             modifier =
                 Modifier
                     .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = FLOATING_DOCK_BOTTOM_MARGIN_DP.dp),
+                    .padding(bottom = bottomOffsetDp.dp)
+                    .padding(horizontal = 12.dp, vertical = FLOATING_DOCK_BOTTOM_MARGIN_DP.dp)
+                    .focusProperties { canFocus = false },
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -121,18 +134,17 @@ internal fun FloatingBottomDock(
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 shadowElevation = 10.dp,
-                modifier = Modifier.widthIn(max = 520.dp).focusGroup(),
+                modifier = Modifier.widthIn(max = 520.dp).focusProperties { canFocus = false },
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).focusProperties { canFocus = false },
                 ) {
                     FloatingDockEntries.forEach { entry ->
                         FloatingDockButton(
                             entry = entry,
                             selected = activeDrawer == entry.drawer,
-                            minHeightDp = itemHeightDp,
                             isCompact = isCompact,
                             onClick = { onSelectDrawer(entry.drawer) },
                         )
@@ -147,40 +159,26 @@ internal fun FloatingBottomDock(
 private fun FloatingDockButton(
     entry: FloatingDockEntry,
     selected: Boolean,
-    minHeightDp: Int,
     isCompact: Boolean,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val containerColor =
-        when {
-            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-            focused -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
-            else -> Color.Transparent
-        }
-    val contentColor =
-        when {
-            selected || focused -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        }
+    val containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Transparent
+    val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     val shape = RoundedCornerShape(22.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier =
             Modifier
-                .heightIn(min = minHeightDp.dp)
-                .widthIn(min = minHeightDp.dp)
+                .heightIn(min = FLOATING_DOCK_TOUCH_ITEM_HEIGHT_DP.dp)
+                .widthIn(min = FLOATING_DOCK_TOUCH_ITEM_HEIGHT_DP.dp)
                 .clip(shape)
                 .background(containerColor)
-                .consoleFocusRing(
-                    isFocused = focused,
-                    cornerRadius = 22.dp,
-                    primaryColor = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(
+                .focusProperties { canFocus = false }
+                .clickable(
                     interactionSource = interactionSource,
+                    indication = ripple(bounded = true, color = Color.White.copy(alpha = 0.22f)),
                     onClick = onClick,
                 ).padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 8.dp),
     ) {
@@ -194,7 +192,7 @@ private fun FloatingDockButton(
         Text(
             text = entry.label,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = contentColor,
             maxLines = 1,
             softWrap = false,

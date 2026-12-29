@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.apps.InstalledAppItem
@@ -50,7 +52,6 @@ import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.resolveSpatial3dLayoutActive
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.components.ConsoleHudBar
-import dev.odindeck.launcher.ui.components.FLOATING_DOCK_CLEARANCE_DP
 import dev.odindeck.launcher.ui.components.GamepadHintBar
 import dev.odindeck.launcher.ui.components.LocalCouchModeActive
 import dev.odindeck.launcher.ui.components.LocalIsXrAnchorActive
@@ -482,53 +483,59 @@ private fun OdinDeckShell(
                     }
                 ).displayCutoutPadding().padding(horizontal = safeZoneHorizDp.dp, vertical = safeZoneVertDp.dp)
             val oskOpen = consoleOskController.isOpen
-            val showFloatingDock =
-                shouldShowShellFloatingDock(navState, state.modalState, activePlaybackPlan != null, oskOpen, spatial3dActive)
-            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
-            val dockBottomInset = if (showFloatingDock) FLOATING_DOCK_CLEARANCE_DP.dp else 0.dp
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .then(frameMod)
-                        .padding(bottom = dockBottomInset)
-                        .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged),
-            ) {
-                if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
-                    ShellHudBar(navState, state, deps, cb, spatial3dActive)
-                    ShellDockedSubBar(navState, state, deps, cb, spatial3dActive)
-                }
-                NonFocusableFallbackNotices()
-                ShellAnimatedStage(navState, state, deps, cb, setters, spatial3dActive, Modifier.weight(1f))
-                ShellHintBar(
-                    navState = navState,
-                    state = state,
-                    prefs = prefs,
-                    spatial3dActive = spatial3dActive,
-                    mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
-                    focusedGameFlow = deps.launcherViewModel.focusedGame,
-                    onGamepadAction = cb.onGamepadAction,
-                )
-            }
-            Box(modifier = Modifier.fillMaxSize().then(frameMod).blockFocusEntry(activePlaybackPlan != null || oskOpen)) {
-                ShellOverlays(
-                    state = state,
-                    prefs = prefs,
+            val showHintBarOnMain =
+                shouldShowHintBar(navState, spatial3dActive) &&
+                    shouldShowGamepadHintBar(prefs.hideControlHintsWithGamepad, rememberHasPhysicalGamepad())
+            val dockMetrics =
+                rememberShellDockMetrics(
                     deps = deps,
-                    onUpdateNav = cb.onUpdateNav,
-                    onUpdateModal = setters.onModalChanged,
-                    onFocusApp = setters.onFocusApp,
-                    onDismissModal = { dismissHostModal(deps, state.modalState, setters.onModalChanged) },
-                    onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+                    navState = navState,
+                    modalState = state.modalState,
+                    isMediaPlayerActive = activePlaybackPlan != null,
+                    isOskOpen = oskOpen,
+                    spatial3dActive = spatial3dActive,
+                    showHintBarOnMain = showHintBarOnMain,
+                    onModalChanged = setters.onModalChanged,
                 )
+            val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
+            CompositionLocalProvider(LocalBottomDockClearanceDp provides dockMetrics.clearanceDp) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(frameMod)
+                            .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged),
+                ) {
+                    if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
+                        ShellHudBar(navState, state, deps, cb, spatial3dActive)
+                        ShellDockedSubBar(navState, state, deps, cb, spatial3dActive)
+                    }
+                    NonFocusableFallbackNotices()
+                    ShellAnimatedStage(navState, state, deps, cb, setters, spatial3dActive, Modifier.weight(1f))
+                    ShellHintBar(
+                        navState = navState,
+                        state = state,
+                        prefs = prefs,
+                        spatial3dActive = spatial3dActive,
+                        mediaStateFlow = deps.launcherViewModel.companionRuntime.mediaController.state,
+                        focusedGameFlow = deps.launcherViewModel.focusedGame,
+                        onGamepadAction = cb.onGamepadAction,
+                    )
+                }
             }
-            dev.odindeck.launcher.ui.components.ConsoleOskOverlay(
-                controller = consoleOskController,
+            ShellOverlayAndToastLayer(
+                deps = deps,
+                state = state,
+                prefs = prefs,
+                cb = cb,
+                setters = setters,
+                frameMod = frameMod,
+                dockMetrics = dockMetrics,
+                activePlaybackPlan = activePlaybackPlan,
+                activePlaybackItem = activePlaybackItem,
                 gamepadActions = gamepadActions,
-                modifier = Modifier.fillMaxSize().then(frameMod),
+                consoleOskController = consoleOskController,
             )
-            ShellFloatingBottomDock(showFloatingDock, state.modalState, setters.onModalChanged)
-            HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
             val hasDockedSubBar =
                 HostNavCoordinator.shouldShowShellHud(navState, state.modalState) &&
                     hasShellDockedSubBar(navState, state, spatial3dActive)
@@ -538,6 +545,42 @@ private fun OdinDeckShell(
             )
         }
     }
+}
+
+@Composable
+private fun BoxScope.ShellOverlayAndToastLayer(
+    deps: HostDeps,
+    state: ShellUiState,
+    prefs: LauncherPreferences,
+    cb: HostSideEffectCallbacks,
+    setters: HostStateSetters,
+    frameMod: Modifier,
+    dockMetrics: ShellDockMetrics,
+    activePlaybackPlan: dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan?,
+    activePlaybackItem: dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem?,
+    gamepadActions: SharedFlow<GamepadAction>,
+    consoleOskController: dev.odindeck.launcher.ui.components.ConsoleOskController,
+) {
+    val oskOpen = consoleOskController.isOpen
+    Box(modifier = Modifier.fillMaxSize().then(frameMod).blockFocusEntry(activePlaybackPlan != null || oskOpen)) {
+        ShellOverlays(
+            state = state,
+            prefs = prefs,
+            deps = deps,
+            onUpdateNav = cb.onUpdateNav,
+            onUpdateModal = setters.onModalChanged,
+            onFocusApp = setters.onFocusApp,
+            onDismissModal = { dismissHostModal(deps, state.modalState, setters.onModalChanged) },
+            onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+        )
+    }
+    dev.odindeck.launcher.ui.components.ConsoleOskOverlay(
+        controller = consoleOskController,
+        gamepadActions = gamepadActions,
+        modifier = Modifier.fillMaxSize().then(frameMod),
+    )
+    ShellFloatingBottomDock(dockMetrics.showDock, state.modalState, setters.onModalChanged, dockMetrics.bottomOffsetDp)
+    HostJellyfinPlayerOverlay(activePlaybackPlan, activePlaybackItem, deps, gamepadActions)
 }
 
 @Composable

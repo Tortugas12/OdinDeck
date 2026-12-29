@@ -126,10 +126,10 @@ private fun QuickResumeCard(
     }
 }
 
-internal fun homeScreenContentPadding(): PaddingValues =
+internal fun homeScreenContentPadding(bottomDockClearanceDp: Int = 0): PaddingValues =
     PaddingValues(
         start = ConsoleScreenChrome.ScreenHorizontalPadding,
         end = ConsoleScreenChrome.ScreenHorizontalPadding,
         top = ConsoleScreenChrome.ScreenTopPadding,
-        bottom = ConsoleScreenChrome.ScreenBottomClearance,
+        bottom = ConsoleScreenChrome.ScreenBottomClearance + bottomDockClearanceDp.dp,
     )

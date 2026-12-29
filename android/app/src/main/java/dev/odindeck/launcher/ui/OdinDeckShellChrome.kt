@@ -7,18 +7,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.core.config.FloatingDockPrefsStore
+import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.storage.SecretStoreFallbackNotice
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinStorageFallbackNotice
 import dev.odindeck.launcher.ui.components.FloatingBottomDock
 import dev.odindeck.launcher.ui.components.HeroBackdrop
+import dev.odindeck.launcher.ui.components.resolveFloatingDockBottomOffsetDp
+import dev.odindeck.launcher.ui.components.resolveFloatingDockClearanceDp
+import dev.odindeck.launcher.ui.components.shouldShowDockOnMainDisplay
 import dev.odindeck.launcher.ui.components.shouldShowFloatingBottomDock
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun RenderStageForNavState(
@@ -57,10 +67,12 @@ internal fun BoxScope.ShellFloatingBottomDock(
     visible: Boolean,
     modalState: HostModalState,
     onModalChanged: (HostModalState) -> Unit,
+    bottomOffsetDp: Int = 0,
 ) {
     FloatingBottomDock(
         visible = visible,
         activeDrawer = modalState.activeDrawer,
+        bottomOffsetDp = bottomOffsetDp,
         onSelectDrawer = { drawer ->
             if (modalState.activeDrawer == drawer) {
                 onModalChanged(modalState.clearDrawers())
@@ -78,14 +90,21 @@ internal fun shouldShowShellFloatingDock(
     isMediaPlayerActive: Boolean,
     isOskOpen: Boolean,
     spatial3dActive: Boolean,
+    dockEnabled: Boolean = true,
+    hasCompanionDisplay: Boolean = false,
 ): Boolean =
-    shouldShowFloatingBottomDock(
-        showOnboarding = navState.showOnboarding,
-        isSettingsOpen = navState.isSettingsOpen,
-        isMediaPlayerActive = isMediaPlayerActive,
-        isOskOpen = isOskOpen,
-        hasBlockingDialog = modalState.hasBlockingDialog,
-        spatial3dActive = spatial3dActive,
+    shouldShowDockOnMainDisplay(
+        baseVisible =
+            shouldShowFloatingBottomDock(
+                showOnboarding = navState.showOnboarding,
+                isSettingsOpen = navState.isSettingsOpen,
+                isMediaPlayerActive = isMediaPlayerActive,
+                isOskOpen = isOskOpen,
+                hasBlockingDialog = modalState.hasBlockingDialog,
+                spatial3dActive = spatial3dActive,
+            ),
+        dockEnabled = dockEnabled,
+        hasCompanionDisplay = hasCompanionDisplay,
     )
 
 internal fun resolveFallbackNoticeMessages(
@@ -138,4 +157,55 @@ internal fun ShellBackdrop(
     if (!spatial3dActive) {
         HeroBackdrop(heroUrlFlow = heroUrlFlow)
     }
+}
+
+internal data class ShellDockMetrics(
+    val showDock: Boolean,
+    val bottomOffsetDp: Int,
+    val clearanceDp: Int,
+)
+
+@Composable
+internal fun rememberShellDockMetrics(
+    deps: HostDeps,
+    navState: ConsoleNavState,
+    modalState: HostModalState,
+    isMediaPlayerActive: Boolean,
+    isOskOpen: Boolean,
+    spatial3dActive: Boolean,
+    showHintBarOnMain: Boolean,
+    onModalChanged: (HostModalState) -> Unit,
+): ShellDockMetrics {
+    val dockContext = LocalContext.current
+    LaunchedEffect(dockContext) { FloatingDockPrefsStore.ensureLoaded(dockContext) }
+    val dockEnabled by FloatingDockPrefsStore.enabled.collectAsStateWithLifecycle()
+    val hasCompanionDisplay by
+        remember(deps.launcherViewModel) {
+            deps.launcherViewModel.companionRuntime.sessionBus.state
+                .map { it.activeExternalDisplayId != null }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(deps.launcherViewModel) {
+        deps.launcherViewModel.companionRuntime.sessionBus.commands.collect { cmd ->
+            if (cmd is CompanionCommand.OpenDockDrawer) {
+                val target = ActiveDrawer.entries.firstOrNull { it.name == cmd.drawer } ?: return@collect
+                onModalChanged(HostNavCoordinator.openDrawer(modalState, target))
+            }
+        }
+    }
+    val showFloatingDock =
+        shouldShowShellFloatingDock(
+            navState = navState,
+            modalState = modalState,
+            isMediaPlayerActive = isMediaPlayerActive,
+            isOskOpen = isOskOpen,
+            spatial3dActive = spatial3dActive,
+            dockEnabled = dockEnabled,
+            hasCompanionDisplay = hasCompanionDisplay,
+        )
+    return ShellDockMetrics(
+        showDock = showFloatingDock,
+        bottomOffsetDp = resolveFloatingDockBottomOffsetDp(showHintBarOnMain),
+        clearanceDp = resolveFloatingDockClearanceDp(showFloatingDock, showHintBarOnMain),
+    )
 }

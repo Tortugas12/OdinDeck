@@ -35,10 +35,10 @@ class GamepadPresenceHelperTest {
     }
 
     @Test
-    fun `shouldShowGamepadHintBar hides only when both hideWithGamepad and hasPhysicalGamepad are true`() {
+    fun `shouldShowGamepadHintBar shows only when gamepad connected and not hidden`() {
         assertFalse(shouldShowGamepadHintBar(hideWithGamepad = true, hasPhysicalGamepad = true))
-        assertTrue(shouldShowGamepadHintBar(hideWithGamepad = true, hasPhysicalGamepad = false))
+        assertFalse(shouldShowGamepadHintBar(hideWithGamepad = true, hasPhysicalGamepad = false))
         assertTrue(shouldShowGamepadHintBar(hideWithGamepad = false, hasPhysicalGamepad = true))
-        assertTrue(shouldShowGamepadHintBar(hideWithGamepad = false, hasPhysicalGamepad = false))
+        assertFalse(shouldShowGamepadHintBar(hideWithGamepad = false, hasPhysicalGamepad = false))
     }
 }

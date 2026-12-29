@@ -142,6 +142,8 @@ fun HomeScreen(
     favoritePlatforms: List<PlatformItem> = emptyList(),
     continueWatchingMedia: List<JellyfinMediaItem> = emptyList(),
     lastArtemisHostLabel: String? = null,
+    streamingServices: List<dev.odindeck.launcher.data.pc.ResolvedStreamingService> = emptyList(),
+    isPcConfigured: Boolean = false,
 ) {
     val hasAnyHomeContent = recentGames.isNotEmpty() || favoriteGames.isNotEmpty() || continueWatchingMedia.isNotEmpty()
     if (!hasLoadedInitialLibrary && !hasAnyHomeContent) {
@@ -176,6 +178,22 @@ fun HomeScreen(
         enabled = restoredTargetId != null,
     )
 
+    val hasGames = recentGames.isNotEmpty() || favoriteGames.isNotEmpty()
+    if (shouldUseMediaStreamingHome(hasGames, continueWatchingMedia.size, streamingServices.size)) {
+        val listState = rememberRestoredHomeListState(focusMemory)
+        HomeMediaStreamingList(
+            listState = listState,
+            continueWatchingMedia = continueWatchingMedia,
+            streamingServices = streamingServices,
+            isPcConfigured = isPcConfigured || !lastArtemisHostLabel.isNullOrBlank(),
+            pinnedApps = pinnedApps,
+            lastArtemisHostLabel = lastArtemisHostLabel,
+            initialFocus = initialFocus,
+            actions = actions,
+            modifier = modifier,
+        )
+        return
+    }
     HomeScreenList(
         activeSpotlight = activeSpotlight,
         combinedStats = combinedStats,
@@ -224,7 +242,7 @@ private fun HomeScreenList(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = homeScreenContentPadding(),
+        contentPadding = homeScreenContentPadding(dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp.current),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val latestEpisode = continueWatchingMedia.firstOrNull()

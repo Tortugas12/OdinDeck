@@ -2,6 +2,8 @@ package dev.odindeck.launcher.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,9 +42,18 @@ internal fun shouldEnableTabPagerSwipe(
         navState.currentDestination is TabDestination.Root
 
 /**
- * Swipeable HorizontalPager wrapping root tab screens. Inner horizontal rows (e.g. LazyRow shelves)
- * naturally consume horizontal drag deltas first; vertical space and edge overshoot switch tabs cleanly.
- * Gamepad L1/R1 switching drives [navState.activeTab] and syncs the pager smoothly.
+ * Guards programmatic pager scrolls so an in-progress user drag/fling never fights a
+ * state-driven tab update.
+ */
+internal fun shouldAnimatePagerToTarget(
+    targetPage: Int,
+    currentPage: Int,
+    isScrollInProgress: Boolean,
+): Boolean = targetPage != currentPage && !isScrollInProgress
+
+/**
+ * Swipeable HorizontalPager wrapping root tab screens. Uses a bidirectional sync guard
+ * ([isScrollInProgress] + [rememberUpdatedState]) and caps flings to 1 tab at a time.
  */
 @Composable
 internal fun TabCarouselPager(
@@ -55,7 +66,7 @@ internal fun TabCarouselPager(
     pageContent: @Composable (ConsoleTab) -> Unit,
 ) {
     val safeTabs = visibleTabs.ifEmpty { listOf(ConsoleTab.HOME) }
-    val currentActiveTab by rememberUpdatedState(navState.activeTab)
+    val latestNavState by rememberUpdatedState(navState)
     val latestOnSelectTab by rememberUpdatedState(onSelectTab)
     val initialIndex = resolveSafePagerPage(navState.activeTab, safeTabs)
     val pagerState =
@@ -66,7 +77,7 @@ internal fun TabCarouselPager(
 
     LaunchedEffect(navState.activeTab, safeTabs) {
         val target = resolveSafePagerPage(navState.activeTab, safeTabs, pagerState.currentPage)
-        if (target != pagerState.currentPage) {
+        if (shouldAnimatePagerToTarget(target, pagerState.currentPage, pagerState.isScrollInProgress)) {
             if (spatial3dActive) {
                 pagerState.scrollToPage(target)
             } else {
@@ -79,17 +90,25 @@ internal fun TabCarouselPager(
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { settled ->
+                if (pagerState.isScrollInProgress) return@collect
                 val tab = safeTabs.getOrNull(settled) ?: return@collect
-                if (tab != currentActiveTab) {
+                if (tab != latestNavState.activeTab) {
                     latestOnSelectTab(tab)
                 }
             }
     }
 
     val swipeEnabled = shouldEnableTabPagerSwipe(safeTabs.size, navState, hasModalOpen, spatial3dActive)
+    val flingBehavior =
+        PagerDefaults.flingBehavior(
+            state = pagerState,
+            snapPositionalThreshold = 0.35f,
+            pagerSnapDistance = PagerSnapDistance.atMost(1),
+        )
     HorizontalPager(
         state = pagerState,
         userScrollEnabled = swipeEnabled,
+        flingBehavior = flingBehavior,
         beyondViewportPageCount = 0,
         key = { index -> safeTabs.getOrNull(index)?.name ?: index },
         modifier = modifier.fillMaxSize(),

@@ -147,6 +147,10 @@ sealed interface CompanionCommand {
     ) : CompanionCommand
 
     data object DismissCompanionApp : CompanionCommand
+
+    data class OpenDockDrawer(
+        val drawer: String,
+    ) : CompanionCommand
 }
 
 @Singleton

@@ -201,6 +201,7 @@ class LauncherViewModel(
                         }
                     }
                     CompanionCommand.DismissCompanionApp -> companionRuntime.companionAppLauncher.returnToCompanionDeck()
+                    is CompanionCommand.OpenDockDrawer -> Unit
                 }
             }
         }
