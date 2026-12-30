@@ -113,7 +113,7 @@ def dp(px):
 def fields(root):
     """Text fields. Their labels are missing from the accessibility tree, so they are recognised by shape."""
     p = pane(root) or root
-    f = [n for n in p.walk() if n.clickable and 50 <= dp(n.h) <= 74 and dp(n.w) > 120 and not n.deep()]
+    f = [n for n in p.walk() if n.clickable and 50 <= dp(n.h) <= 92 and dp(n.w) > 120 and not n.deep()]
     return sorted(f, key=lambda n: (n.b[1], n.b[0]))
 
 

@@ -253,6 +253,113 @@ def phase3m():
     mock(rules=[{"match": "/content/", "status": 404}]); check(f"fix07.pad.{memory.SEED}", climbs(memory.SEED))
 
 
+# ---------------------------------------------------------------- phase 4: honest messages
+RAW = r"Exception|java\.|okhttp|\\\\n|limit=\d|content=|end of stream|kotlin|JsonDecoding|Unexpected JSON|HTTP [45]\d\d "
+
+
+def watch(secs):
+    """Everything the screen said during the next seconds."""
+    seen, end = [], time.time() + secs
+    while time.time() < end:
+        seen += [t for t in texts() if t not in seen]
+    return seen
+
+
+def failed_sync_shown(kind):
+    """A failed sync must be explained in plain words, and its page must not look healthy afterwards."""
+    def f():
+        mock(clear=True); faults.sync_now(); time.sleep(8); assert not find("^Last sync failed"), "a good sync still shows a failure"
+        mock(clear_log=True, rules=[{"match": "^/api/roms", **faults.FAULTS[kind]}])
+        try:
+            tap("^Sync Now$", scroll=8, wait=0); time.sleep(16 if kind == "slow" else 6); to_top(); shot("sync-" + kind); said = texts()
+        finally:
+            mock(clear=True)
+        raw = [t for t in said if re.search(RAW, t)]; assert not raw, f"technical text on screen: {raw}"
+        why = [t for t in said if t.startswith("Last sync failed")]
+        if kind == "slow":
+            return f"said {why or 'nothing: the sync outlasted the delay'}"
+        assert why, f"no failure shown; saw {said[:40]}"
+        faults.sync_now(); time.sleep(8); to_top(); assert not find("^Last sync failed"), "the failure stays after a good sync"
+        return why[0]
+    return f
+
+
+def discover_plain(kind):
+    """A Discover page that fails must not show technical text."""
+    def f():
+        tab("Home"); mock(clear=True, clear_log=True, rules=[{"match": r"^/api/v1/|^/api/catalog", **faults.FAULTS[kind]}])
+        try:
+            tab("Discover"); said = texts(); key("R2", wait=4); said += texts(); key("R2", wait=4); said += texts(); shot("discover-" + kind)
+        finally:
+            mock(clear=True)
+        assert any(re.search("^/api/", e["path"]) and e["port"] in (5055, 8765) for e in mock_log()), "no request was made"
+        raw = [t for t in said if re.search(RAW, t)]; assert not raw, f"technical text on screen: {raw}"
+        return str([t for t in said if re.search(faults.ERR, t, re.I)][:3])
+    return f
+
+
+def upload_retry(status):
+    """The server fails while a save is uploading. The save must wait its turn, then upload at the next sync."""
+    def f():
+        save = f"/data/data/{PKG}/files/audit.srm"; stop()
+        gid = next(g for g in sql("select id from games where sourceType='ROMM' order by id").split() if int(g.split("_")[1]) % 4 == 0)
+        sql("update games set isInstalled=0, localPath=null where sourceType='ROMM'")
+        sql(f"update games set isInstalled=1, localPath='/sdcard/audit.sfc' where id='{gid}'"); sql("delete from save_sync_states")
+        sql("insert into save_sync_states (id,gameId,romId,slot,emulatorId,localFilePath,lastSyncedAt,pendingUpload,lastStatus) values "
+            f"('{gid}:autosave','{gid}',{gid.split('_')[1]},'autosave','retroarch','{save}',0,0,'IDLE')")
+        u = sh(f"stat -c %u /data/data/{PKG}").strip(); sh(f"echo save > {save}; chown {u}:{u} {save}; restorecon {save}"); launch(6)
+        state = lambda: sql("select pendingUpload || '|' || lastStatus from save_sync_states")
+        mock(clear=True, clear_log=True, rules=[{"match": "^/api/saves$", "status": status}])
+        try:
+            open_game(installed=True); tap("^Sync Saves Now$", scroll=6, wait=0); said = watch(5); shot(f"save-{status}"); a = state()
+        finally:
+            mock(clear=True)
+        assert any(e["path"].startswith("/api/saves") for e in mock_log()), f"no upload was tried; state {a}; saw {said[-10:]}"
+        assert a.startswith("1|"), f"not queued: {a}; said {said[-10:]}"
+        faults.sync_now(); time.sleep(10); b = state(); assert b.startswith("0|"), f"still waiting after a good sync: {b}"
+        return f"{a} -> {b}; said {[t for t in said if 'save' in t.lower()][-3:]}"
+    return f
+
+
+def unreadable_on_sync():
+    """Press Sync, not Scan, while the ROM folder is missing."""
+    if not sql("select count(*) from games where sourceType='LOCAL'").strip("0"):
+        sh(f"mkdir -p {ROMS}/gba; head -c 4096 /dev/urandom > {ROMS}/gba/Delta.gba"); pick_folder("Select ROM Folder", "ROMs")
+    sh(f"mv {ROMS} /sdcard/ROMs_unplugged")
+    try:
+        settings("RomM Server"); tap("^Sync Now$", scroll=8, wait=0); said = watch(14); shot("sync-no-folder")
+        close_all(); tab("All Games"); tap("^Sync$", wait=0); said += watch(14); shot("sync-no-folder-2")
+    finally:
+        sh(f"mv /sdcard/ROMs_unplugged {ROMS}")
+    got = [t for t in said if re.search("read your ROM folder", t)]; assert got, f"nothing said about the folder; saw {said[-25:]}"
+    return got[0]
+
+
+def guide_text():
+    """The setup guide must name the buttons that really do what it says."""
+    stop(); sh(f"pm clear {PKG}"); launch(8); said = []
+    for _ in range(6):
+        said += texts(); shot(f"guide-{len(said)}")
+        if find("^(Next|Start Playing)$"):
+            tap("^(Next|Start Playing)$", wait=1.5)
+    y = said[said.index("Y") + 1] if "Y" in said else None; chord = said[said.index("L1 + R1") + 1] if "L1 + R1" in said else None
+    assert y and "filter" in y and chord and "Global Search" in chord, f"Y: {y!r}; L1+R1: {chord!r}"
+    tab("All Games"); sh("input gamepad keycombination KEYCODE_BUTTON_L1 KEYCODE_BUTTON_R1"); time.sleep(2); shot("guide-chord")
+    return f"Y: {y!r}; L1+R1: {chord!r}; chord opened: {bool(find('Search games|Global', ui()))}"
+
+
+def phase4():
+    for s in ("seerr", "redump"):
+        check("setup." + s, globals()[s])
+    for k in faults.FAULTS:
+        check("fix16.sync." + k, failed_sync_shown(k))
+    for k in ("500", "malformed", "dropped"):
+        check("fix16.discover." + k, discover_plain(k))
+    for s in (500, 503, 429):
+        check(f"fix14.save-upload.{s}", upload_retry(s))
+    check("fix15.unreadable-folder-on-sync", unreadable_on_sync)
+    check("fix19.setup-guide", guide_text)
+
 
 def main():
     bootstrap(("romm",))

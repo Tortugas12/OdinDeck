@@ -97,6 +97,7 @@ jobs:
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p1, vars: 'PHASES=1'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p2, vars: 'PHASES=2'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p3, vars: 'PHASES=3'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p4, vars: 'PHASES=4'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad22, vars: 'PHASES=3m SEEDS=22'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad33, vars: 'PHASES=3m SEEDS=33'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: core}

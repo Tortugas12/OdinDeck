@@ -56,8 +56,14 @@ def enable(label, notice):
         root = ui()
         if find(label, root):
             time.sleep(0.5); swipe_up(root, 12); root = ui()
-            if find(notice, root):
-                tap(label, wait=1.5)
+            for _ in range(3):
+                n = find(label, root); again = ui(); m = find(label, again)
+                if not find(notice, root):
+                    return
+                if n and m and n.b == m.b:  # tap only once the list has stopped moving
+                    sh("input tap %d %d" % clickable_for(again, m).c); time.sleep(1.5)
+                root = ui()
+            assert not find(notice, root), f"{label!r} did not turn on"
             return
         if not swipe_up(root):
             break
@@ -309,6 +315,8 @@ def use_folder(folder):
             tap("^Allow$", wait=4); return
         if row and not opened:
             sh("input tap %d %d" % clickable_for(root, row).c); opened = True; time.sleep(2); continue
+        if find("^Can.t use this folder$|^Files on ", root) and not opened:
+            swipe_up(root); continue  # the folder is further down the list
         dev = find("^(sdk_|Android SDK|Internal|AOSP)", root); m = find("Show roots", root)
         if dev and find("Recent|Downloads", root):
             sh("input tap %d %d" % clickable_for(root, dev).c)
