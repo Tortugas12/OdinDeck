@@ -489,6 +489,8 @@ private fun StepperRow(
     onPlus: () -> Unit,
     touchOnly: Boolean,
 ) {
+    val decrease = stringResource(R.string.ui_decrease, label)
+    val increase = stringResource(R.string.ui_increase, label)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -496,13 +498,13 @@ private fun StepperRow(
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (!touchOnly) {
-            ConsoleTonalButton(onClick = onMinus) { Text("−") }
+            ConsoleTonalButton(onClick = onMinus) { StepperSymbol("−", decrease) }
             Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp))
-            ConsoleTonalButton(onClick = onPlus) { Text("+") }
+            ConsoleTonalButton(onClick = onPlus) { StepperSymbol("+", increase) }
         } else {
-            TouchStepperPill("−", "Decrease $label", onMinus)
+            TouchStepperPill("−", decrease, onMinus)
             Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp))
-            TouchStepperPill("+", "Increase $label", onPlus)
+            TouchStepperPill("+", increase, onPlus)
         }
     }
 }

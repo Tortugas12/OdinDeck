@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.password
@@ -344,13 +345,22 @@ fun ConsoleStepperRow(
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConsoleTonalButton(onClick = onDecrement, focusRequester = firstFocusRequester) { Text("-") }
-                ConsoleTonalButton(onClick = onIncrement) { Text("+") }
+                ConsoleTonalButton(onClick = onDecrement, focusRequester = firstFocusRequester) {
+                    StepperSymbol("−", stringResource(R.string.ui_decrease, label))
+                }
+                ConsoleTonalButton(onClick = onIncrement) { StepperSymbol("+", stringResource(R.string.ui_increase, label)) }
             }
         }
         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
     }
 }
+
+/** A − or + on a button, read out as what it does. */
+@Composable
+internal fun StepperSymbol(
+    symbol: String,
+    description: String,
+) = Text(symbol, modifier = Modifier.clearAndSetSemantics { contentDescription = description })
 
 private enum class TextFieldEditMode {
     NONE,
