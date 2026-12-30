@@ -46,10 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
@@ -295,18 +297,18 @@ private fun StreamingHubActionsRow(
             ) {
                 Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Wake PC")
+                Text(stringResource(R.string.ui_wake_pc))
             }
         }
         ConsoleOutlinedButton(onClick = onOpenStreamingSettings) {
             Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text("Manage Remote Play Apps")
+            Text(stringResource(R.string.ui_manage_remote_play_apps))
         }
         ConsoleOutlinedButton(onClick = onOpenPcSettings) {
             Icon(Icons.Rounded.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text("PC Streaming Settings")
+            Text(stringResource(R.string.ui_pc_streaming_settings))
         }
     }
 }

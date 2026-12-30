@@ -25,9 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.HandheldExternalMode
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.model.GameCollection
@@ -378,7 +380,7 @@ private fun SystemDefaultEmulatorDialog(
             .rememberDialogInitialFocusRequester(platformName)
     dev.odindeck.launcher.ui.components.ConsoleAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$platformName Default Emulator") },
+        title = { Text(stringResource(R.string.ui_default_emulator, platformName)) },
         text = {
             androidx.compose.foundation.layout.Column(
                 modifier =
@@ -393,7 +395,7 @@ private fun SystemDefaultEmulatorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val autoSuffix = if (!hasExplicitSystemOverride) " (Current)" else ""
-                    Text("Auto (Recommended)$autoSuffix", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.ui_auto_recommended, autoSuffix), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val options = compatibleEmulators + otherInstalledEmulators
                 options.forEach { emu ->
@@ -415,7 +417,7 @@ private fun SystemDefaultEmulatorDialog(
         },
         confirmButton = {
             dev.odindeck.launcher.ui.components
-                .ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+                .ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }

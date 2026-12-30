@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -49,6 +50,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.CompanionAppLauncher
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
@@ -632,7 +634,7 @@ internal fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Text(
-                text = "Tap to wake companion",
+                text = stringResource(R.string.ui_tap_to_wake_companion),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.15f),
                 modifier = Modifier.padding(bottom = 16.dp),

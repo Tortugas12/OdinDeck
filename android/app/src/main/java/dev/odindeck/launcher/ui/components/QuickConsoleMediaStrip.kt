@@ -30,9 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.media.MediaTrackSession
@@ -95,7 +97,7 @@ private fun PermissionQuickMediaRow(
         ) {
             Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Text(
-                text = "Audio Controls",
+                text = stringResource(R.string.ui_audio_controls),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -109,10 +111,10 @@ private fun PermissionQuickMediaRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ConsoleButton(onClick = onGrantAccess) {
-                Text("Grant Access", maxLines = 1)
+                Text(stringResource(R.string.ui_grant_access), maxLines = 1)
             }
             ConsoleOutlinedButton(onClick = onOpenAppInfo) {
-                Text("App Info", maxLines = 1)
+                Text(stringResource(R.string.ui_app_info), maxLines = 1)
             }
         }
     }
@@ -174,17 +176,17 @@ private fun ActiveQuickMediaRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ConsoleTonalButton(onClick = onPrev) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.ui_previous), modifier = Modifier.size(16.dp))
             }
             ConsoleButton(onClick = onTogglePlay) {
                 Icon(
                     imageVector = if (session.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (session.isPlaying) "Pause" else "Play",
+                    contentDescription = if (session.isPlaying) stringResource(R.string.ui_pause) else stringResource(R.string.ui_play),
                     modifier = Modifier.size(16.dp),
                 )
             }
             ConsoleTonalButton(onClick = onNext) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.ui_next), modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -203,7 +205,7 @@ private fun IdleQuickMediaRow(
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         Text(
-            text = "Media Idle",
+            text = stringResource(R.string.ui_media_idle),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -211,8 +213,8 @@ private fun IdleQuickMediaRow(
             modifier = Modifier.weight(1f),
         )
         ConsoleTonalButton(onClick = onResume) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume", modifier = Modifier.size(16.dp))
-            Text("Resume", maxLines = 1)
+            Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.ui_resume), modifier = Modifier.size(16.dp))
+            Text(stringResource(R.string.ui_resume), maxLines = 1)
         }
         if (pinnedLabel != null) {
             ConsoleOutlinedButton(onClick = onLaunchPinned) {

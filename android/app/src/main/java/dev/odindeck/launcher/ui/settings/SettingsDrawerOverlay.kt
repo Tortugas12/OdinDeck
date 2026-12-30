@@ -58,9 +58,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.companion.LocalSbsStereoActive
 import dev.odindeck.launcher.ui.components.ConsoleGlassOverlayCard
@@ -311,12 +313,12 @@ private fun SettingsDrawerRailCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ui_settings), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier.size(48.dp).focusProperties { canFocus = canReceiveFocus },
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close Settings", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_close_settings), modifier = Modifier.size(18.dp))
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -540,7 +542,7 @@ private fun SettingsSubmenuHeader(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back to Settings categories",
+                contentDescription = stringResource(R.string.ui_back_to_settings_categories),
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -564,7 +566,7 @@ private fun SettingsSubmenuHeader(
             contentPadding = PaddingValues(6.dp),
             modifier = Modifier.size(36.dp),
         ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close Settings", modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_close_settings), modifier = Modifier.size(18.dp))
         }
     }
 }

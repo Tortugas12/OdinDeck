@@ -18,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.network.TailscaleRoutingMode
 import dev.odindeck.launcher.core.network.TailscaleStatus
@@ -196,11 +198,11 @@ private fun LazyListScope.rommEnabledFields(
         ) {
             ConsoleButton(
                 onClick = { actions.onSaveRomm(form.url, form.token, form.trustSelfSigned, form.tailscaleUrl) },
-            ) { Text("Save & Connect") }
+            ) { Text(stringResource(R.string.ui_save_connect)) }
             ConsoleTonalButton(
                 onClick = { actions.onPairRommCode(form.url, form.pairingCode, form.trustSelfSigned, form.tailscaleUrl) },
-            ) { Text("Pair with Code") }
-            ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Open BIOS Manager") }
+            ) { Text(stringResource(R.string.ui_pair_with_code)) }
+            ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text(stringResource(R.string.ui_open_bios_manager)) }
         }
     }
     if (rommState.isConnected) {
@@ -209,9 +211,9 @@ private fun LazyListScope.rommEnabledFields(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConsoleTonalButton(onClick = actions.onSyncRommNow) { Text("Sync Now") }
-                ConsoleTonalButton(onClick = actions.onTestRomm) { Text("Test Connection") }
-                ConsoleOutlinedButton(onClick = actions.onDisconnectRomm) { Text("Disconnect") }
+                ConsoleTonalButton(onClick = actions.onSyncRommNow) { Text(stringResource(R.string.ui_sync_now)) }
+                ConsoleTonalButton(onClick = actions.onTestRomm) { Text(stringResource(R.string.ui_test_connection)) }
+                ConsoleOutlinedButton(onClick = actions.onDisconnectRomm) { Text(stringResource(R.string.ui_disconnect)) }
             }
         }
     }
@@ -297,7 +299,11 @@ internal fun LazyListScope.tailscaleSettingsItems(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = "VPN Status", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = stringResource(R.string.ui_vpn_status),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             Text(text = statusText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = statusColor)
         }
     }
@@ -307,15 +313,15 @@ internal fun LazyListScope.tailscaleSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ConsoleTonalButton(onClick = actions.onConnectTailscale) {
-                Text("Connect Tailscale")
+                Text(stringResource(R.string.ui_connect_tailscale))
             }
-            ConsoleOutlinedButton(onClick = actions.onDisconnectTailscale) { Text("Disconnect") }
-            ConsoleTonalButton(onClick = actions.onOpenTailscaleApp) { Text("Open Tailscale App") }
+            ConsoleOutlinedButton(onClick = actions.onDisconnectTailscale) { Text(stringResource(R.string.ui_disconnect)) }
+            ConsoleTonalButton(onClick = actions.onOpenTailscaleApp) { Text(stringResource(R.string.ui_open_tailscale_app)) }
         }
     }
     item(key = "ts_routing_label") {
         Text(
-            text = "Connection Routing Mode",
+            text = stringResource(R.string.ui_connection_routing_mode),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
         )

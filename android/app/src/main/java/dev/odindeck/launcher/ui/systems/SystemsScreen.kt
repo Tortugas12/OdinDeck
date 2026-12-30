@@ -40,10 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.core.model.PlatformItem
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -62,6 +64,7 @@ import dev.odindeck.launcher.ui.components.consoleDialogKeys
 import dev.odindeck.launcher.ui.components.rememberDialogInitialFocusRequester
 import dev.odindeck.launcher.ui.components.rememberGridContentPaddingWithDock
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
+import dev.odindeck.launcher.ui.components.rememberIsCompactWidth
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalFocusMemoryStore
 import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
@@ -357,6 +360,11 @@ private fun SystemsSingleRowCarousel(
 }
 
 @Composable
+private fun OneLineText(text: String) {
+    Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
 internal fun SystemIconActionDialog(
     platform: PlatformItem,
     onToggleFavorite: () -> Unit,
@@ -368,9 +376,7 @@ internal fun SystemIconActionDialog(
     onPickDefaultEmulator: (() -> Unit)? = null,
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
-    val isCompactWidth =
-        dev.odindeck.launcher.ui.components
-            .rememberIsCompactWidth()
+    val isCompactWidth = rememberIsCompactWidth()
     val primaryFocus = rememberDialogInitialFocusRequester(platform.id)
     val dialogSizeModifier =
         if (isCompactWidth) {
@@ -382,14 +388,21 @@ internal fun SystemIconActionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = dialogSizeModifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("${platform.name} Options", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Text(
+                stringResource(R.string.ui_options, platform.name),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             ) {
                 Text(
-                    text = "Favorite ${platform.name}, scrape missing artwork, or customize the system icon.",
+                    text = stringResource(R.string.ui_favorite_scrape_missing_artwork_or, platform.name),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -400,7 +413,7 @@ internal fun SystemIconActionDialog(
                 ) {
                     Icon(Icons.Rounded.ImageSearch, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Scrape System Artwork", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    OneLineText(stringResource(R.string.ui_scrape_system_artwork))
                 }
                 if (onPickDefaultEmulator != null) {
                     val emuText =
@@ -413,7 +426,7 @@ internal fun SystemIconActionDialog(
                         onClick = onPickDefaultEmulator,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(emuText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        OneLineText(emuText)
                     }
                 }
                 ConsoleTonalButton(
@@ -426,12 +439,7 @@ internal fun SystemIconActionDialog(
                         tint = if (platform.isFavorite) FavoriteHeartColor else LocalContentColor.current,
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (platform.isFavorite) "Favorited" else "Favorite",
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    OneLineText(if (platform.isFavorite) stringResource(R.string.ui_favorited) else stringResource(R.string.ui_favorite))
                 }
                 ConsoleTonalButton(
                     onClick = onPickCustom,
@@ -439,19 +447,19 @@ internal fun SystemIconActionDialog(
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Pick Custom Icon Image", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    OneLineText(stringResource(R.string.ui_pick_custom_icon_image))
                 }
                 if (!platform.customIconPath.isNullOrBlank()) {
                     ConsoleOutlinedButton(onClick = onResetDefault, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Reset to Default Icon", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        OneLineText(stringResource(R.string.ui_reset_to_default_icon))
                     }
                 }
             }
         },
         confirmButton = {
-            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }

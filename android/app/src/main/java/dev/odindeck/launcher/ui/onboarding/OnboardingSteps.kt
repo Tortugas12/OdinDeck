@@ -34,9 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
@@ -124,7 +126,7 @@ internal fun OnboardingWelcomeStep(
                 focusRequester = firstFocus,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Xbox Style (A Confirm · B Back)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.ui_xbox_style_a_confirm_b_back), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ConsoleSelectableButton(
                 selected = swapNintendoButtons,
@@ -134,7 +136,7 @@ internal fun OnboardingWelcomeStep(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Nintendo Style (B Confirm · A Back)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.ui_nintendo_style_b_confirm_a_back), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Surface(
@@ -156,7 +158,7 @@ internal fun OnboardingWelcomeStep(
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Live Button Test: $confirmGlyph Confirm · $backGlyph Back",
+                        text = stringResource(R.string.ui_live_button_test_confirm_back, confirmGlyph, backGlyph),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -169,7 +171,7 @@ internal fun OnboardingWelcomeStep(
                 ConsoleOutlinedButton(
                     onClick = { testResult = "Confirmed with $confirmGlyph! Navigation haptics & SFX are ready." },
                 ) {
-                    Text("Test $confirmGlyph")
+                    Text(stringResource(R.string.ui_test, confirmGlyph))
                 }
             }
         }
@@ -187,7 +189,7 @@ internal fun OnboardingLookAndFeelStep(
 ) {
     val featuredThemes = remember(availableThemes) { availableThemes.take(6) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Console Theme", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.ui_console_theme), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -202,7 +204,7 @@ internal fun OnboardingLookAndFeelStep(
                 }
             }
         }
-        Text("Library Density", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.ui_library_density), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -249,7 +251,15 @@ internal fun OnboardingDefaultHomeStep(
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = if (isDefaultHome) "${BrandConfig.appName} is your Default Home" else "Set as Default Home App",
+                    text =
+                        if (isDefaultHome) {
+                            stringResource(
+                                R.string.ui_is_your_default_home,
+                                BrandConfig.appName,
+                            )
+                        } else {
+                            stringResource(R.string.ui_set_as_default_home_app)
+                        },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -268,7 +278,7 @@ internal fun OnboardingDefaultHomeStep(
                 onClick = onRequestHomeRole,
                 focusRequester = firstFocus,
             ) {
-                Text(if (isDefaultHome) "Verified" else "Set Home")
+                Text(if (isDefaultHome) stringResource(R.string.ui_verified) else stringResource(R.string.ui_set_home))
             }
         }
     }
@@ -285,7 +295,7 @@ internal fun OnboardingStorageStep(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "$detectedEmulatorCount supported emulators detected on this device.",
+            text = stringResource(R.string.ui_supported_emulators_detected_on_this_device, detectedEmulatorCount),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
@@ -427,7 +437,7 @@ internal fun OnboardingControlsTourStep(
             focusRequester = firstFocus,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("All set — press Start Playing below to enter ${BrandConfig.appName}")
+            Text(stringResource(R.string.ui_all_set_press_start_playing_below_to_enter, BrandConfig.appName))
         }
     }
 }

@@ -26,9 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -121,7 +123,11 @@ private fun QuickResumeCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = "Resume", modifier = Modifier.size(20.dp))
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(R.string.ui_resume),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

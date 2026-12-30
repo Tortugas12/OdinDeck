@@ -49,12 +49,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.input.GamepadAction
@@ -516,12 +518,12 @@ private fun OskHeaderRow(
         }
         if (isSecret) {
             ConsoleTextButton(onClick = { isRevealed = !isRevealed }) {
-                Text(if (isRevealed) "Hide" else "Show", maxLines = 1, softWrap = false)
+                Text(if (isRevealed) stringResource(R.string.ui_hide) else stringResource(R.string.ui_show), maxLines = 1, softWrap = false)
             }
         }
         if (allowSystemImeSwitch) {
             ConsoleTextButton(onClick = onSwitchToSystemIme) {
-                Text("Touch Keyboard", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_touch_keyboard), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -574,14 +576,14 @@ private fun OskActionBar(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             modifier = Modifier.weight(1.25f).height(48.dp),
         ) {
-            Text("Done", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_done), maxLines = 1, softWrap = false)
         }
         ConsoleOutlinedButton(
             onClick = onCancel,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             modifier = Modifier.weight(1.25f).height(48.dp),
         ) {
-            Text("Cancel", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_cancel), maxLines = 1, softWrap = false)
         }
     }
 }

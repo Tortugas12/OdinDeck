@@ -39,10 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.data.db.RetroAchievementEntity
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
@@ -87,7 +89,7 @@ fun GameDetailClearLogoHeader(
     ) {
         AsyncImage(
             model = clearLogoUrl,
-            contentDescription = "$title clear logo",
+            contentDescription = stringResource(R.string.ui_clear_logo, title),
             contentScale = ContentScale.Fit,
             modifier = Modifier.height(58.dp),
         )
@@ -197,7 +199,7 @@ private fun MediaGalleryHeader(hasVideoPreview: Boolean) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = "Media Gallery", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(text = stringResource(R.string.ui_media_gallery), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (hasVideoPreview) {
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(
@@ -212,7 +214,7 @@ private fun MediaGalleryHeader(hasVideoPreview: Boolean) {
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = "Video Preview Available",
+                        text = stringResource(R.string.ui_video_preview_available),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         fontWeight = FontWeight.SemiBold,
@@ -252,7 +254,7 @@ private fun ScreenshotThumbCard(
         ) {
             AsyncImage(
                 model = url,
-                contentDescription = "Game screenshot",
+                contentDescription = stringResource(R.string.ui_game_screenshot),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
             )
@@ -269,17 +271,17 @@ private fun ScreenshotZoomDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Screenshot Preview", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.ui_screenshot_preview), fontWeight = FontWeight.Bold) },
         text = {
             AsyncImage(
                 model = url,
-                contentDescription = "Zoomed screenshot",
+                contentDescription = stringResource(R.string.ui_zoomed_screenshot),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)),
             )
         },
         confirmButton = {
-            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }
@@ -297,7 +299,7 @@ fun RaAchievementsFilterHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "RetroAchievements ($earnedCount/$totalCount)",
+            text = stringResource(R.string.ui_retroachievements_2, earnedCount, totalCount),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -356,14 +358,14 @@ fun RaAchievementBadgeRow(ach: RetroAchievementEntity) {
                 )
                 ach.earnedAt?.takeIf { it.isNotBlank() }?.let { timestamp ->
                     Text(
-                        text = "Unlocked $timestamp",
+                        text = stringResource(R.string.ui_unlocked, timestamp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             Text(
-                text = "${ach.points} pts",
+                text = stringResource(R.string.ui_pts, ach.points),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (ach.isEarned) semantics.trophyGold else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -410,7 +412,7 @@ private fun RaModeChip(
     if (isHardcore) {
         Surface(shape = RoundedCornerShape(6.dp), color = semantics.trophyGold.copy(alpha = 0.2f)) {
             Text(
-                text = "HARDCORE",
+                text = stringResource(R.string.ui_hardcore),
                 style = MaterialTheme.typography.labelSmall,
                 color = semantics.trophyGold,
                 fontWeight = FontWeight.Bold,
@@ -420,7 +422,7 @@ private fun RaModeChip(
     } else if (isEarned) {
         Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
             Text(
-                text = "SOFTCORE",
+                text = stringResource(R.string.ui_softcore),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.SemiBold,

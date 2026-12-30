@@ -454,6 +454,12 @@ private fun DisableDefaultFocusHighlight() {
     }
 }
 
+/** Behind an open panel, the main screen can neither take focus nor be read by a screen reader. */
+private fun Modifier.behindPanel(
+    isPanelOpen: Boolean,
+    onFocusChanged: (Boolean) -> Unit,
+): Modifier = mainStageFocusBarrier(isPanelOpen, onFocusChanged).then(if (isPanelOpen) Modifier.clearAndSetSemantics { } else Modifier)
+
 @Composable
 private fun OdinDeckShell(
     deps: HostDeps,
@@ -505,14 +511,7 @@ private fun OdinDeckShell(
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
             val (hudDisplayState, onPagerTabChanged) = rememberHudDisplayTab(navState.activeTab, navState.lastTransitionForward)
             CompositionLocalProvider(LocalBottomDockClearanceDp provides dockMetrics.clearanceDp) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .then(frameMod)
-                        .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)
-                        // Screen readers must not wander into the screen behind an open panel.
-                        .then(if (blockMain) Modifier.clearAndSetSemantics { } else Modifier),
-                ) {
+                Column(Modifier.fillMaxSize().then(frameMod).behindPanel(blockMain, setters.onMainStageFocusChanged)) {
                     if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                         ShellHudBar(
                             navState = navState,

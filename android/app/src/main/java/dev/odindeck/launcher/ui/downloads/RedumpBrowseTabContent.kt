@@ -50,10 +50,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.redump.RedumpCatalogDto
 import dev.odindeck.launcher.data.redump.RedumpCatalogGameDto
 import dev.odindeck.launcher.ui.InlineFilterCallbacks
@@ -618,9 +620,9 @@ private fun BrowseSearchRow(
         )
     }
     val actionControls: @Composable () -> Unit = {
-        ConsoleTonalButton(onClick = callbacks.onSubmitSearch) { Text("Search", maxLines = 1, softWrap = false) }
+        ConsoleTonalButton(onClick = callbacks.onSubmitSearch) { Text(stringResource(R.string.ui_search), maxLines = 1, softWrap = false) }
         ConsoleOutlinedButton(onClick = callbacks.onOpenSystemPicker) {
-            Text("System: $selectedSystemLabel ▾", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_system, selectedSystemLabel), maxLines = 1, softWrap = false)
         }
         ConsoleFilterChip(
             selected = showMore,
@@ -632,14 +634,14 @@ private fun BrowseSearchRow(
                     modifier = Modifier.size(16.dp),
                 )
             },
-            label = { Text("More", maxLines = 1, softWrap = false) },
+            label = { Text(stringResource(R.string.ui_more_2), maxLines = 1, softWrap = false) },
         )
         if (showInlineReset) {
             ConsoleFilterChip(
                 selected = false,
                 onClick = callbacks.onResetFilters,
                 leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                label = { Text("Reset", maxLines = 1, softWrap = false) },
+                label = { Text(stringResource(R.string.ui_reset), maxLines = 1, softWrap = false) },
             )
         }
     }
@@ -691,7 +693,7 @@ private fun BrowseLetterJumpRow(
             ConsoleFilterChip(
                 selected = selectedLetter == letter,
                 onClick = { onSelectLetter(letter) },
-                label = { Text(if (letter.isBlank()) "All" else letter) },
+                label = { Text(if (letter.isBlank()) stringResource(R.string.ui_all_2) else letter) },
             )
         }
     }
@@ -728,7 +730,7 @@ private fun BrowsePaginationRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = "Page $page of ${totalPages.coerceAtLeast(1)}  •  $totalItems titles",
+            text = stringResource(R.string.ui_page_of_titles, page, totalPages.coerceAtLeast(1), totalItems),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -741,7 +743,7 @@ private fun BrowsePaginationRow(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     Text(
-                        text = "Fetching…",
+                        text = stringResource(R.string.ui_fetching),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -754,7 +756,7 @@ private fun BrowsePaginationRow(
                     focusRequester = filterFocusRequester,
                     modifier = buttonMod,
                     leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                    label = { Text(if (hasActiveFilters) "Filter •" else "Filter") },
+                    label = { Text(if (hasActiveFilters) stringResource(R.string.ui_filter) else stringResource(R.string.ui_filter_2)) },
                 )
             }
             ConsoleOutlinedButton(
@@ -762,13 +764,13 @@ private fun BrowsePaginationRow(
                 enabled = page > 1,
                 focusRequester = prevFocusRequester,
                 modifier = buttonMod,
-            ) { Text("Prev") }
+            ) { Text(stringResource(R.string.ui_prev)) }
             ConsoleOutlinedButton(
                 onClick = onNext,
                 enabled = page < totalPages,
                 focusRequester = nextFocusRequester,
                 modifier = buttonMod,
-            ) { Text("Next") }
+            ) { Text(stringResource(R.string.ui_next)) }
         }
     }
 }
@@ -866,7 +868,7 @@ private fun BrowseGameCard(
                 Text(text = meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (canDownload && !game.inLibrary && !game.status.equals("queued", ignoreCase = true)) {
-                ConsoleButton(onClick = onQueueGame, enabled = !isBusy) { Text("Queue Download") }
+                ConsoleButton(onClick = onQueueGame, enabled = !isBusy) { Text(stringResource(R.string.ui_queue_download)) }
             }
         }
     }
@@ -889,7 +891,7 @@ private fun RedumpSystemPickerDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Select System") },
+        title = { Text(stringResource(R.string.ui_select_system)) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -920,7 +922,7 @@ private fun RedumpSystemPickerDialog(
             }
         },
         confirmButton = {
-            ConsoleOutlinedButton(onClick = onDismiss) { Text("Close") }
+            ConsoleOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }

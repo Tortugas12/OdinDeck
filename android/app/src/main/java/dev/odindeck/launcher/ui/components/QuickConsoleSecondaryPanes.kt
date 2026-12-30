@@ -23,9 +23,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.HandheldExternalMode
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.ui.QuickConsoleDrawerCallbacks
@@ -91,7 +93,7 @@ internal fun QuickConsolePcStreamingCard(
                 ) {
                     Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Wake PC", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.ui_wake_pc), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (showUsbAnywhere) {
@@ -104,7 +106,7 @@ internal fun QuickConsolePcStreamingCard(
                 ) {
                     Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("USBAnywhere", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.ui_usbanywhere), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -129,9 +131,9 @@ internal fun QuickConsoleDisplaysCard(
             ) {
                 Text(
                     when {
-                        isHandheldLockedBlack -> "Handheld Screen: Locked Black (3-Display)"
-                        handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT -> "Handheld Screen: OLED Black"
-                        else -> "Handheld Screen: Companion"
+                        isHandheldLockedBlack -> stringResource(R.string.ui_handheld_screen_locked_black_3_display)
+                        handheldExternalMode == HandheldExternalMode.OLED_BLACKOUT -> stringResource(R.string.ui_handheld_screen_oled_black)
+                        else -> stringResource(R.string.ui_handheld_screen_companion)
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -146,7 +148,7 @@ internal fun QuickConsoleDisplaysCard(
                 Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (isCompanionBlackedOut) "Wake Bottom" else "Blackout Bottom",
+                    if (isCompanionBlackedOut) stringResource(R.string.ui_wake_bottom) else stringResource(R.string.ui_blackout_bottom),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -188,7 +190,7 @@ internal fun QuickDrawerScrapeCard(
                 onFocused = onFocused,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Cancel Scrape", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.ui_cancel_scrape), color = MaterialTheme.colorScheme.error)
             }
         }
     }

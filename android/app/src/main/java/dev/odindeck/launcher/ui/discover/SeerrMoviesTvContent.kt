@@ -56,11 +56,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
 import dev.odindeck.launcher.ui.InlineFilterCallbacks
@@ -378,9 +380,9 @@ internal fun SeerrSearchFilterBar(
                     focusRequester = searchFocusRequester,
                     modifier = Modifier.weight(1f),
                 )
-                ConsoleTonalButton(onClick = onSubmitSearch) { Text("Search") }
+                ConsoleTonalButton(onClick = onSubmitSearch) { Text(stringResource(R.string.ui_search)) }
                 if (!isPopupMode && queryDraft.isNotBlank()) {
-                    ConsoleOutlinedButton(onClick = onClearSearch) { Text("Clear") }
+                    ConsoleOutlinedButton(onClick = onClearSearch) { Text(stringResource(R.string.ui_clear)) }
                 }
             }
             AnimatedVisibility(visible = isPopupMode || expanded || selectedType != SeerrSearchTypeFilter.ALL) {
@@ -535,7 +537,7 @@ private fun SeerrBrowseShelvesContent(
                             onClick = { callbacks.onLoadMoreBrowse(state.browsePage + 1) },
                             enabled = !state.isBrowseLoading,
                         ) {
-                            Text("Load More Titles (Page ${state.browsePage + 1})")
+                            Text(stringResource(R.string.ui_load_more_titles_page, state.browsePage + 1))
                         }
                     }
                 }
@@ -652,7 +654,13 @@ private fun SeerrSearchGridContent(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     ) {
                         Text(
-                            text = "Page ${state.searchPage} of ${state.searchTotalPages}  •  ${state.searchTotalResults} results",
+                            text =
+                                stringResource(
+                                    R.string.ui_page_of_results,
+                                    state.searchPage,
+                                    state.searchTotalPages,
+                                    state.searchTotalResults,
+                                ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -660,11 +668,11 @@ private fun SeerrSearchGridContent(
                             ConsoleOutlinedButton(
                                 onClick = { callbacks.onSetSearchPage(state.searchPage - 1) },
                                 enabled = state.searchPage > 1 && !state.isSearchLoading,
-                            ) { Text("Prev") }
+                            ) { Text(stringResource(R.string.ui_prev)) }
                             ConsoleOutlinedButton(
                                 onClick = { callbacks.onSetSearchPage(state.searchPage + 1) },
                                 enabled = state.searchPage < state.searchTotalPages && !state.isSearchLoading,
-                            ) { Text("Next") }
+                            ) { Text(stringResource(R.string.ui_next)) }
                         }
                     }
                 }
@@ -803,11 +811,11 @@ internal fun SeerrErrorBanner(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ConsoleTonalButton(onClick = onRetry) { Text("Retry") }
+            ConsoleTonalButton(onClick = onRetry) { Text(stringResource(R.string.ui_retry)) }
             ConsoleOutlinedButton(onClick = onOpenSettings) {
                 Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Settings")
+                Text(stringResource(R.string.ui_settings))
             }
         }
     }

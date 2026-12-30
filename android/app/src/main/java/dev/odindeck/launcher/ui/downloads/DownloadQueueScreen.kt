@@ -31,9 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.db.DownloadStatus
 import dev.odindeck.launcher.data.db.DownloadTaskEntity
 import dev.odindeck.launcher.data.download.DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS
@@ -372,7 +374,7 @@ private fun DownloadTaskActionsRow(
                 onClick = { onPrioritize(task.taskId) },
                 focusRequester = primaryFocus,
                 modifier = upModifier,
-            ) { Text("Start Now") }
+            ) { Text(stringResource(R.string.ui_start_now)) }
         }
         DownloadPauseOrResumeButton(
             canStartNow = canStartNow,
@@ -388,14 +390,14 @@ private fun DownloadTaskActionsRow(
                 onClick = { onCancel(task.taskId) },
                 focusRequester = if (!hasPrimaryAction) primaryFocus else null,
                 modifier = upModifier,
-            ) { Text("Cancel") }
+            ) { Text(stringResource(R.string.ui_cancel)) }
         }
         if (canRemove) {
             ConsoleOutlinedButton(
                 onClick = { onRemove(task.taskId) },
                 focusRequester = if (!hasPrimaryAction && !canCancel) primaryFocus else null,
                 modifier = upModifier,
-            ) { Text("Remove") }
+            ) { Text(stringResource(R.string.ui_remove)) }
         }
     }
 }
@@ -417,13 +419,13 @@ private fun DownloadPauseOrResumeButton(
             onClick = onPause,
             focusRequester = buttonFocus,
             modifier = upModifier,
-        ) { Text("Pause") }
+        ) { Text(stringResource(R.string.ui_pause)) }
     } else {
         ConsoleTonalButton(
             onClick = if (canPause) onPause else onResume,
             focusRequester = buttonFocus,
             modifier = upModifier,
-        ) { Text(if (canPause) "Pause" else "Resume") }
+        ) { Text(if (canPause) stringResource(R.string.ui_pause) else stringResource(R.string.ui_resume)) }
     }
 }
 

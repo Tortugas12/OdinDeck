@@ -17,8 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.seerr.SeerrExtraConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -159,11 +161,13 @@ private fun LazyListScope.seerrFormItems(
                         form.apiKey = ""
                     }
                 },
-            ) { Text(if (state.isTestingConnection) "Testing..." else "Save & Test Connection") }
+            ) {
+                Text(stringResource(if (state.isTestingConnection) R.string.ui_testing else R.string.ui_save_test_connection))
+            }
             if (state.isConfigured) {
                 ConsoleTonalButton(
                     onClick = { if (!state.isTestingConnection) callbacks.onTest() },
-                ) { Text("Test Connection") }
+                ) { Text(stringResource(R.string.ui_test_connection)) }
                 ConsoleOutlinedButton(
                     onClick = {
                         if (!state.isTestingConnection) {
@@ -173,7 +177,7 @@ private fun LazyListScope.seerrFormItems(
                             callbacks.onDisconnect()
                         }
                     },
-                ) { Text("Disconnect") }
+                ) { Text(stringResource(R.string.ui_disconnect)) }
             }
         }
     }
@@ -194,7 +198,7 @@ private fun SeerrConnectionModeRow(
     val normalized = SeerrExtraConfig.normalizeConnectionMode(selectedMode)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Connection Mode",
+            text = stringResource(R.string.ui_connection_mode),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -16,8 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.saves.ConflictResolution
@@ -363,7 +365,7 @@ internal fun ConsoleSnackbarOverlay(
                 }.focusGroup(),
         action = {
             Text(
-                text = "Dismiss",
+                text = stringResource(R.string.ui_dismiss),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -400,7 +402,7 @@ internal fun SaveConflictDialog(
     ConsoleAlertDialog(
         onDismissRequest = onPostpone,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onPostpone),
-        title = { Text("Save Sync Conflict Detected") },
+        title = { Text(stringResource(R.string.ui_save_sync_conflict_detected)) },
         text = {
             Text(
                 "Local and server saves diverged for slot '${conflict.slot}'. " +
@@ -412,14 +414,16 @@ internal fun SaveConflictDialog(
                 onClick = { onResolve(ConflictResolution.BACKUP_BOTH_KEEP_LOCAL) },
                 focusRequester = primaryFocus,
             ) {
-                Text("Backup Both & Keep Local")
+                Text(stringResource(R.string.ui_backup_both_keep_local))
             }
         },
         dismissButton = {
             Column {
-                ConsoleOutlinedButton(onClick = { onResolve(ConflictResolution.USE_SERVER) }) { Text("Use Server") }
-                ConsoleTextButton(onClick = { onResolve(ConflictResolution.KEEP_LOCAL) }) { Text("Keep Local") }
-                ConsoleTextButton(onClick = onPostpone) { Text("Decide Later") }
+                ConsoleOutlinedButton(
+                    onClick = { onResolve(ConflictResolution.USE_SERVER) },
+                ) { Text(stringResource(R.string.ui_use_server)) }
+                ConsoleTextButton(onClick = { onResolve(ConflictResolution.KEEP_LOCAL) }) { Text(stringResource(R.string.ui_keep_local)) }
+                ConsoleTextButton(onClick = onPostpone) { Text(stringResource(R.string.ui_decide_later)) }
             }
         },
     )

@@ -16,9 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 
@@ -57,7 +59,7 @@ fun Launch3dModeDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                text = "Choose Display Mode — ${game.title}",
+                text = stringResource(R.string.ui_choose_display_mode, game.title),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -77,13 +79,13 @@ fun Launch3dModeDialog(
                     focusRequester = primaryFocus,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Launch in 2D (Default)")
+                    Text(stringResource(R.string.ui_launch_in_2d_default))
                 }
                 ConsoleTonalButton(
                     onClick = { onLaunch(true, rememberChoice) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Launch in 3D SBS ($sbsResolutionLabel)")
+                    Text(stringResource(R.string.ui_launch_in_3d_sbs, sbsResolutionLabel))
                 }
                 ConsoleToggleRow(
                     label = "Remember choice for this game",
@@ -92,6 +94,6 @@ fun Launch3dModeDialog(
                 )
             }
         },
-        confirmButton = { ConsoleTextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) } },
     )
 }

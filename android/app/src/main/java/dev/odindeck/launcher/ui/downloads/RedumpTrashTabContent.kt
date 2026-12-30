@@ -29,9 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.redump.RedumpTrashItemDto
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -158,13 +160,13 @@ private fun RedumpTrashHeaderRow(
                 onClick = onRefresh,
                 focusRequester = primaryFocus,
                 modifier = Modifier.focusProperties { up = headerFirstFocus },
-            ) { Text(if (isLoading) "Refreshing..." else "Refresh") }
+            ) { Text(if (isLoading) stringResource(R.string.ui_refreshing) else stringResource(R.string.ui_refresh)) }
             if (canEmptyTrash && itemCount > 0) {
                 ConsoleOutlinedButton(
                     onClick = onRequestEmptyTrash,
                     enabled = !isBusy,
                     modifier = Modifier.focusProperties { up = headerFirstFocus },
-                ) { Text("Delete Permanently") }
+                ) { Text(stringResource(R.string.ui_delete_permanently)) }
             }
         }
     }
@@ -213,7 +215,7 @@ private fun RedumpTrashItemCard(
                     enabled = !isBusy,
                     focusRequester = primaryFocus,
                     modifier = upModifier,
-                ) { Text("Restore") }
+                ) { Text(stringResource(R.string.ui_restore)) }
             }
         }
     }
@@ -230,7 +232,7 @@ private fun EmptyTrashConfirmDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Delete Permanently?") },
+        title = { Text(stringResource(R.string.ui_delete_permanently_2)) },
         text = {
             Text(
                 "Permanently delete all $itemCount item${if (itemCount == 1) "" else "s"} in /library/.trash? " +
@@ -238,10 +240,10 @@ private fun EmptyTrashConfirmDialog(
             )
         },
         confirmButton = {
-            ConsoleButton(onClick = onConfirm, focusRequester = initialFocus) { Text("Empty Trash") }
+            ConsoleButton(onClick = onConfirm, focusRequester = initialFocus) { Text(stringResource(R.string.ui_empty_trash)) }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss) { Text("Cancel") }
+            ConsoleOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) }
         },
     )
 }

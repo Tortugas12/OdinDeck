@@ -18,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.jellyfin.JellyfinExtraConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -166,9 +168,11 @@ private fun LazyListScope.jellyfinActionItems(
                     onClick = {
                         actions.onStartJellyfinQuickConnect(form.url, form.trustSelfSigned, form.tailscaleUrl, form.connectionMode)
                     },
-                ) { Text("Quick Connect (6-Digit Code)") }
+                ) { Text(stringResource(R.string.ui_quick_connect_6_digit_code)) }
             } else {
-                ConsoleOutlinedButton(onClick = actions.onCancelJellyfinQuickConnect) { Text("Cancel Quick Connect") }
+                ConsoleOutlinedButton(
+                    onClick = actions.onCancelJellyfinQuickConnect,
+                ) { Text(stringResource(R.string.ui_cancel_quick_connect)) }
             }
             ConsoleTonalButton(
                 onClick = {
@@ -181,7 +185,7 @@ private fun LazyListScope.jellyfinActionItems(
                         form.connectionMode,
                     )
                 },
-            ) { Text("Sign In with Password") }
+            ) { Text(stringResource(R.string.ui_sign_in_with_password)) }
         }
     }
     if (jellyfinState.isConnected) {
@@ -190,8 +194,8 @@ private fun LazyListScope.jellyfinActionItems(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConsoleTonalButton(onClick = actions.onTestJellyfin) { Text("Test Connection") }
-                ConsoleOutlinedButton(onClick = actions.onDisconnectJellyfin) { Text("Disconnect") }
+                ConsoleTonalButton(onClick = actions.onTestJellyfin) { Text(stringResource(R.string.ui_test_connection)) }
+                ConsoleOutlinedButton(onClick = actions.onDisconnectJellyfin) { Text(stringResource(R.string.ui_disconnect)) }
             }
         }
     }
@@ -212,7 +216,7 @@ private fun JellyfinConnectionModeRow(
     val normalized = JellyfinExtraConfig.normalizeConnectionMode(selectedMode)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Connection Mode",
+            text = stringResource(R.string.ui_connection_mode),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -275,7 +279,7 @@ private fun JellyfinQuickConnectCodeCard(code: String) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Text(
-                text = "Quick Connect Code",
+                text = stringResource(R.string.ui_quick_connect_code),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -286,7 +290,7 @@ private fun JellyfinQuickConnectCodeCard(code: String) {
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = "Approve this code in your Jellyfin web dashboard under Quick Connect.",
+                text = stringResource(R.string.ui_approve_this_code_in_your_jellyfin_web),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -33,8 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
@@ -168,7 +170,7 @@ private fun FilterPopupHeaderRow(
                     selected = false,
                     onClick = onResetFilters,
                     leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                    label = { Text("Reset", maxLines = 1, softWrap = false) },
+                    label = { Text(stringResource(R.string.ui_reset), maxLines = 1, softWrap = false) },
                 )
             }
             Surface(
@@ -178,7 +180,7 @@ private fun FilterPopupHeaderRow(
                 modifier = Modifier.pointerInput(onDismiss) { detectTapGestures { onDismiss() } },
             ) {
                 Text(
-                    text = "$backGlyph / Y Done",
+                    text = stringResource(R.string.ui_y_done, backGlyph),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -13,8 +13,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.download.DEFAULT_MAX_CONCURRENT_ROMM_DOWNLOADS
 import dev.odindeck.launcher.data.download.DownloadTelemetrySnapshot
 import dev.odindeck.launcher.data.download.MAX_MAX_CONCURRENT_ROMM_DOWNLOADS
@@ -91,7 +93,7 @@ internal fun SteamDownloadStatsHeader(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Device Downloads",
+                text = stringResource(R.string.ui_device_downloads),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -114,7 +116,7 @@ internal fun SteamDownloadStatsHeader(
                         focusRequester = clearCompletedFocus,
                         modifier = clearCompletedModifier,
                     ) {
-                        Text("Clear Completed")
+                        Text(stringResource(R.string.ui_clear_completed))
                     }
                 }
             }
@@ -187,7 +189,7 @@ private fun MaxActiveDownloadsStepper(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Max Active",
+            text = stringResource(R.string.ui_max_active),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

@@ -16,8 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.scraper.ScraperConnectionStatus
@@ -213,9 +215,9 @@ private fun LazyListScope.igdbAndLibretroItems(
                         form.igdbClientSecret,
                     )
                 },
-            ) { Text("Save & Verify Keys") }
+            ) { Text(stringResource(R.string.ui_save_verify_keys)) }
             ConsoleTonalButton(onClick = actions.onTestScraperConnections) {
-                Text("Test Connections")
+                Text(stringResource(R.string.ui_test_connections))
             }
         }
     }
@@ -251,7 +253,7 @@ private fun LazyListScope.libraryScrapeItems(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                 ) {
                     Text(
-                        text = "Scraping ${progress.current} / ${progress.total} — ${progress.currentTitle}",
+                        text = stringResource(R.string.ui_scraping, progress.current, progress.total, progress.currentTitle),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -260,7 +262,7 @@ private fun LazyListScope.libraryScrapeItems(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        text = "${progress.updatedCount} updated • ${progress.failedCount} skipped/failed",
+                        text = stringResource(R.string.ui_updated_skipped_failed, progress.updatedCount, progress.failedCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -276,14 +278,14 @@ private fun LazyListScope.libraryScrapeItems(
             ConsoleButton(
                 onClick = { actions.onStartLibraryScrape(false) },
                 enabled = !progress.isRunning,
-            ) { Text("Scrape Missing Artwork") }
+            ) { Text(stringResource(R.string.ui_scrape_missing_artwork)) }
             ConsoleOutlinedButton(
                 onClick = { actions.onStartLibraryScrape(true) },
                 enabled = !progress.isRunning,
-            ) { Text("Re-Scrape Entire Library") }
+            ) { Text(stringResource(R.string.ui_re_scrape_entire_library)) }
             if (progress.isRunning) {
                 ConsoleOutlinedButton(onClick = actions.onCancelLibraryScrape) {
-                    Text("Cancel Scrape")
+                    Text(stringResource(R.string.ui_cancel_scrape))
                 }
             }
         }
@@ -370,10 +372,10 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ConsoleButton(onClick = { actions.onSaveRa(form.raUser, form.raKey) }) {
-                Text("Save & Verify Keys")
+                Text(stringResource(R.string.ui_save_verify_keys))
             }
             ConsoleTonalButton(onClick = actions.onTestScraperConnections) {
-                Text("Test Connections")
+                Text(stringResource(R.string.ui_test_connections))
             }
         }
     }

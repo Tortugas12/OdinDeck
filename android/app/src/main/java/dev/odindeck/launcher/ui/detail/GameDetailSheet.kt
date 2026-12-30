@@ -60,9 +60,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
@@ -415,7 +417,7 @@ private fun GameDetailMetadataColumn(
             actions = actions,
         )
         Text(
-            text = "Completion Status",
+            text = stringResource(R.string.ui_completion_status),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -579,43 +581,47 @@ private fun GameDetailSecondaryButtons(
             tint = if (game.isFavorite) FavoriteHeartColor else LocalContentColor.current,
         )
         Spacer(Modifier.width(6.dp))
-        Text(if (game.isFavorite) "Favorited" else "Favorite", maxLines = 1, softWrap = false)
+        Text(
+            if (game.isFavorite) stringResource(R.string.ui_favorited) else stringResource(R.string.ui_favorite),
+            maxLines = 1,
+            softWrap = false,
+        )
     }
     ConsoleTonalButton(onClick = actions.onOpenCollections) {
         Icon(Icons.Rounded.Bookmarks, null)
         Spacer(Modifier.width(6.dp))
-        Text("Collections")
+        Text(stringResource(R.string.ui_collections_2))
     }
     if (game.isInstalled && game.sourceType == SourceType.ROMM) {
         ConsoleTonalButton(onClick = actions.onSyncSavesNow) {
             Icon(Icons.Rounded.Sync, null)
             Spacer(Modifier.width(6.dp))
-            Text("Sync Saves Now", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_sync_saves_now), maxLines = 1, softWrap = false)
         }
     }
     if (isXrConnected || is3dSbsCapable) {
-        ConsoleTonalButton(onClick = actions.onLaunchIn3dSbs) { Text("Launch in 3D SBS") }
+        ConsoleTonalButton(onClick = actions.onLaunchIn3dSbs) { Text(stringResource(R.string.ui_launch_in_3d_sbs_2)) }
     }
     ConsoleTonalButton(onClick = onOpenArtworkMenu) {
         Icon(Icons.Rounded.Image, null)
         Spacer(Modifier.width(6.dp))
-        Text("Artwork…")
+        Text(stringResource(R.string.ui_artwork))
     }
     ConsoleTonalButton(onClick = onOpenEditMetadata) {
         Icon(Icons.Rounded.Edit, null)
         Spacer(Modifier.width(6.dp))
-        Text("Edit Info")
+        Text(stringResource(R.string.ui_edit_info))
     }
     ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
         Icon(Icons.Rounded.VisibilityOff, null)
         Spacer(Modifier.width(6.dp))
-        Text(if (game.isHidden) "Unhide" else "Hide", maxLines = 1, softWrap = false)
+        Text(if (game.isHidden) stringResource(R.string.ui_unhide) else stringResource(R.string.ui_hide), maxLines = 1, softWrap = false)
     }
     if (hasManagedLocalRom) {
         ConsoleOutlinedButton(onClick = onRequestDeleteLocal) {
             Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
             Spacer(Modifier.width(6.dp))
-            Text("Delete Local File", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_delete_local_file), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -630,7 +636,7 @@ private fun GameDetailPrimaryButton(
         ConsoleButton(onClick = actions.onLaunchViaArtemis, focusRequester = primaryFocusRequester) {
             Icon(Icons.Rounded.PlayArrow, null)
             Spacer(Modifier.width(6.dp))
-            Text(if (game.isInstalled) "Launch via Artemis" else "Install & Stream")
+            Text(if (game.isInstalled) stringResource(R.string.ui_launch_via_artemis) else stringResource(R.string.ui_install_stream))
         }
     } else {
         ConsoleButton(onClick = actions.onPrimaryAction, focusRequester = primaryFocusRequester) {
@@ -655,7 +661,7 @@ private fun GameDetailArtworkMenuDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Artwork & Options") },
+        title = { Text(stringResource(R.string.ui_artwork_options)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 ConsoleTonalButton(
@@ -665,21 +671,21 @@ private fun GameDetailArtworkMenuDialog(
                     },
                     focusRequester = initialFocus,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Auto-Scrape") }
+                ) { Text(stringResource(R.string.ui_auto_scrape)) }
                 ConsoleTonalButton(
                     onClick = {
                         onDismiss()
                         actions.onSearchArtwork(ArtworkKind.SQUARE_COVER)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Scrape Cover") }
+                ) { Text(stringResource(R.string.ui_scrape_cover)) }
                 ConsoleTonalButton(
                     onClick = {
                         onDismiss()
                         actions.onSearchArtwork(ArtworkKind.HERO_BANNER)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Scrape Hero") }
+                ) { Text(stringResource(R.string.ui_scrape_hero)) }
                 if (game.platformSlug.isNotBlank()) {
                     val platformLabel =
                         dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -691,7 +697,7 @@ private fun GameDetailArtworkMenuDialog(
                             actions.onScrapeSystem()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Scrape $platformLabel System") }
+                    ) { Text(stringResource(R.string.ui_scrape_system, platformLabel)) }
                 }
                 ConsoleOutlinedButton(
                     onClick = {
@@ -699,14 +705,22 @@ private fun GameDetailArtworkMenuDialog(
                         actions.onToggle3dSbsCapable()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (is3dSbsCapable) "3D SBS Capable: On" else "3D SBS Capable: Off") }
+                ) {
+                    Text(
+                        if (is3dSbsCapable) {
+                            stringResource(R.string.ui_3d_sbs_capable_on)
+                        } else {
+                            stringResource(R.string.ui_3d_sbs_capable_off)
+                        },
+                    )
+                }
                 ConsoleOutlinedButton(
                     onClick = {
                         onDismiss()
                         actions.onToggleHidden()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (game.isHidden) "Unhide Game" else "Hide Game") }
+                ) { Text(if (game.isHidden) stringResource(R.string.ui_unhide_game) else stringResource(R.string.ui_hide_game)) }
                 if (managedLocalRom != null) {
                     ConsoleOutlinedButton(
                         onClick = {
@@ -717,13 +731,13 @@ private fun GameDetailArtworkMenuDialog(
                     ) {
                         Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete Local File", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.ui_delete_local_file), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         },
         confirmButton = {
-            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }
@@ -740,30 +754,30 @@ internal fun LocalRomDeleteConfirmDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Delete Local File?") },
+        title = { Text(stringResource(R.string.ui_delete_local_file_2)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "This permanently removes the local ROM file from your device storage. Saves, playtime, and metadata are kept.",
+                    text = stringResource(R.string.ui_this_permanently_removes_the_local_rom_file),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    text = "File: ${file.fileName}",
+                    text = stringResource(R.string.ui_file, file.fileName),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Size: $sizeText",
+                    text = stringResource(R.string.ui_size, sizeText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss, focusRequester = cancelFocus) { Text("Cancel") }
+            ConsoleOutlinedButton(onClick = onDismiss, focusRequester = cancelFocus) { Text(stringResource(R.string.ui_cancel)) }
         },
         confirmButton = {
-            ConsoleButton(onClick = onConfirm) { Text("Delete") }
+            ConsoleButton(onClick = onConfirm) { Text(stringResource(R.string.ui_delete)) }
         },
     )
 }
@@ -824,7 +838,7 @@ private fun ArtworkPickerRow(
                                 modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                             ) {
                                 Text(
-                                    text = if (candidate.source == "SteamGridDB") "SGDB" else candidate.source,
+                                    text = if (candidate.source == "SteamGridDB") stringResource(R.string.ui_sgdb) else candidate.source,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -848,7 +862,7 @@ private fun DetailMetadataBadges(game: GameItem) {
     ) {
         Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
             Text(
-                text = if (game.isInstalled) "Installed" else "Not Installed",
+                text = if (game.isInstalled) stringResource(R.string.ui_installed) else stringResource(R.string.ui_not_installed),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.SemiBold,
@@ -858,7 +872,12 @@ private fun DetailMetadataBadges(game: GameItem) {
         if (game.playtimeSeconds > 0L) {
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(
-                    text = "Playtime: ${dev.odindeck.launcher.core.model.ParsingUtils.formatPlaytime(game.playtimeSeconds)}",
+                    text =
+                        stringResource(
+                            R.string.ui_playtime,
+                            dev.odindeck.launcher.core.model.ParsingUtils
+                                .formatPlaytime(game.playtimeSeconds),
+                        ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     fontWeight = FontWeight.SemiBold,
@@ -869,7 +888,12 @@ private fun DetailMetadataBadges(game: GameItem) {
         game.lastPlayedAt?.takeIf { it > 0L }?.let { ts ->
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Text(
-                    text = "Last played ${dev.odindeck.launcher.core.model.ParsingUtils.formatRelativeTime(ts)}",
+                    text =
+                        stringResource(
+                            R.string.ui_last_played,
+                            dev.odindeck.launcher.core.model.ParsingUtils
+                                .formatRelativeTime(ts),
+                        ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -879,7 +903,7 @@ private fun DetailMetadataBadges(game: GameItem) {
         if (game.playCount > 0) {
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Text(
-                    text = "${game.playCount} sessions",
+                    text = stringResource(R.string.ui_sessions, game.playCount),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -888,7 +912,7 @@ private fun DetailMetadataBadges(game: GameItem) {
         }
         Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Text(
-                text = "Controller: ${game.controllerSupport.name}",
+                text = stringResource(R.string.ui_controller, game.controllerSupport.name),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -898,7 +922,7 @@ private fun DetailMetadataBadges(game: GameItem) {
             val mb = game.fileSizeBytes / (1024L * 1024L)
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Text(
-                    text = "$mb MB",
+                    text = stringResource(R.string.ui_mb, mb),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -970,7 +994,11 @@ private fun EmulatorSelectorCard(
                         modifier = Modifier.size(22.dp),
                     )
                     Column {
-                        Text("Emulator", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            stringResource(R.string.ui_emulator),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
@@ -980,7 +1008,7 @@ private fun EmulatorSelectorCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = if (isInstalled) "Installed" else "Not Installed",
+                        text = if (isInstalled) stringResource(R.string.ui_installed) else stringResource(R.string.ui_not_installed),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -988,7 +1016,7 @@ private fun EmulatorSelectorCard(
                     FilledTonalButton(
                         onClick = onClick,
                         modifier = Modifier.focusProperties { canFocus = false },
-                    ) { Text("Change") }
+                    ) { Text(stringResource(R.string.ui_change)) }
                 }
             }
         }
@@ -1046,7 +1074,7 @@ internal fun EmulatorOptionRow(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = if (isInstalled) "Installed" else "Not Installed",
+                        text = if (isInstalled) stringResource(R.string.ui_installed) else stringResource(R.string.ui_not_installed),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1054,7 +1082,7 @@ internal fun EmulatorOptionRow(
                     if (isSelected) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
-                            contentDescription = "Selected",
+                            contentDescription = stringResource(R.string.ui_selected),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp),
                         )

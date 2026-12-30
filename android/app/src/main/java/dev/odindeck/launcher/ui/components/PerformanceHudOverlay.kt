@@ -13,9 +13,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.device.DeviceCapabilities
 import dev.odindeck.launcher.core.device.DeviceCapabilityDetector
 import dev.odindeck.launcher.core.device.PowerAction
@@ -73,7 +75,7 @@ internal fun PowerMenuDialog(
     val firstFocus = rememberDialogInitialFocusRequester("power_menu")
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Power Menu") },
+        title = { Text(stringResource(R.string.ui_power_menu)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (availableActions.isEmpty()) {
@@ -102,7 +104,7 @@ internal fun PowerMenuDialog(
                 onClick = onDismiss,
                 focusRequester = if (availableActions.isEmpty()) firstFocus else null,
             ) {
-                Text("Close")
+                Text(stringResource(R.string.ui_close))
             }
         },
     )

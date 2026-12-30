@@ -48,11 +48,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
@@ -231,7 +233,7 @@ private fun SpatialXmbFilterPill(
     ) {
         Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
         Text(
-            text = if (hasActiveFilters) "Filter •" else "Filter",
+            text = if (hasActiveFilters) stringResource(R.string.ui_filter) else stringResource(R.string.ui_filter_2),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

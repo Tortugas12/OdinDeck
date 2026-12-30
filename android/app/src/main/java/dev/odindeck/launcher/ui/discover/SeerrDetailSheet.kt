@@ -46,10 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
 import dev.odindeck.launcher.data.seerr.SeerrMediaType
@@ -197,7 +199,11 @@ private fun SeerrDetailBody(
         }
         if (detail.seasons.isNotEmpty()) {
             item(key = "seerr_detail_seasons_title") {
-                Text("Seasons (${detail.seasons.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.ui_seasons, detail.seasons.size),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
             }
             items(detail.seasons, key = { "season:${it.seasonNumber}" }) { season -> SeerrSeasonRow(season) }
         }
@@ -205,7 +211,7 @@ private fun SeerrDetailBody(
         if (activeRequests.isNotEmpty()) {
             item(key = "seerr_detail_requests_title") {
                 Text(
-                    text = "Active Requests (${activeRequests.size})",
+                    text = stringResource(R.string.ui_active_requests, activeRequests.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -340,7 +346,7 @@ private fun SeerrDetailActionButtons(
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Open in Media")
+                Text(stringResource(R.string.ui_open_in_media))
             }
         }
         if (canRequest) {
@@ -351,7 +357,15 @@ private fun SeerrDetailActionButtons(
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 val qualityTag = if (request4k) " (4K)" else ""
-                Text(if (detail.mediaType == SeerrMediaType.MOVIE) "Request Movie$qualityTag" else "Request Seasons$qualityTag…")
+                Text(
+                    if (detail.mediaType ==
+                        SeerrMediaType.MOVIE
+                    ) {
+                        stringResource(R.string.ui_request_movie, qualityTag)
+                    } else {
+                        stringResource(R.string.ui_request_seasons, qualityTag)
+                    },
+                )
             }
         }
         if (canChoose4k) {
@@ -359,14 +373,14 @@ private fun SeerrDetailActionButtons(
                 selected = request4k,
                 onClick = { onToggle4k(!request4k) },
             ) {
-                Text(if (request4k) "Quality: 4K UHD" else "Quality: 1080p")
+                Text(if (request4k) stringResource(R.string.ui_quality_4k_uhd) else stringResource(R.string.ui_quality_1080p))
             }
         }
         if (!canOpenInJellyfin && !canRequest) {
             ConsoleOutlinedButton(
                 onClick = actions.onDismiss,
                 focusRequester = nextRequester(),
-            ) { Text("Back") }
+            ) { Text(stringResource(R.string.ui_back)) }
         }
     }
 }
@@ -411,7 +425,7 @@ private fun SeerrSeasonRow(season: SeerrSeasonUi) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = season.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = "${season.episodeCount} episodes",
+                    text = stringResource(R.string.ui_episodes, season.episodeCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -420,7 +434,7 @@ private fun SeerrSeasonRow(season: SeerrSeasonUi) {
                 SeerrStatusCornerPill(status = season.status)
             } else {
                 Text(
-                    text = "Not Requested",
+                    text = stringResource(R.string.ui_not_requested),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -461,17 +475,17 @@ private fun SeerrDetailRequestRow(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canManage && request.status == SeerrRequestStatus.PENDING_APPROVAL) {
                     ConsoleTonalButton(onClick = { actions.onApproveRequest(request.id, title) }, enabled = !isBusy) {
-                        Text("Approve")
+                        Text(stringResource(R.string.ui_approve))
                     }
                     ConsoleOutlinedButton(onClick = { actions.onDeclineRequest(request.id, title) }, enabled = !isBusy) {
-                        Text("Decline")
+                        Text(stringResource(R.string.ui_decline))
                     }
                 }
                 if (request.status != SeerrRequestStatus.DECLINED && request.status != SeerrRequestStatus.COMPLETED) {
                     ConsoleOutlinedButton(
                         onClick = { if (!isBusy) actions.onCancelRequest(request.id, title) },
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.ui_cancel))
                     }
                 }
             }
@@ -495,7 +509,7 @@ private fun SeerrSeasonPickerDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Request Seasons — $title", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(stringResource(R.string.ui_request_seasons_2, title), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -512,7 +526,7 @@ private fun SeerrSeasonPickerDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("All Available Seasons (${requestable.size})")
+                        Text(stringResource(R.string.ui_all_available_seasons, requestable.size))
                         if (allSelected) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 }
@@ -533,7 +547,7 @@ private fun SeerrSeasonPickerDialog(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "${season.name} (${season.episodeCount} ep)",
+                                text = stringResource(R.string.ui_ep, season.name, season.episodeCount),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -558,10 +572,10 @@ private fun SeerrSeasonPickerDialog(
             ConsoleButton(
                 onClick = { onConfirm(selected.sorted()) },
                 enabled = selected.isNotEmpty(),
-            ) { Text("Request (${selected.size})") }
+            ) { Text(stringResource(R.string.ui_request, selected.size)) }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss) { Text("Cancel") }
+            ConsoleOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) }
         },
     )
 }

@@ -3,7 +3,9 @@ package dev.odindeck.launcher.ui
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewModelScope
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -78,7 +80,7 @@ internal fun RomFolderDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(LocalSwapNintendoButtons.current, onDismiss),
-        title = { Text("Choose a ROM Folder") },
+        title = { Text(stringResource(R.string.ui_choose_a_rom_folder)) },
         text = {
             Text(
                 if (isDownloaded) {
@@ -91,8 +93,8 @@ internal fun RomFolderDialog(
             )
         },
         confirmButton = {
-            ConsoleButton(onClick = onChoose, focusRequester = primaryFocus) { Text("Choose Folder") }
+            ConsoleButton(onClick = onChoose, focusRequester = primaryFocus) { Text(stringResource(R.string.ui_choose_folder)) }
         },
-        dismissButton = { ConsoleTextButton(onClick = onDismiss) { Text("Not Now") } },
+        dismissButton = { ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_not_now)) } },
     )
 }

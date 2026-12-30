@@ -19,8 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinDownloadFormat
 import dev.odindeck.launcher.data.jellyfin.offline.estimateTranscodedBytes
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
@@ -57,7 +59,7 @@ fun JellyfinDownloadFormatDialog(
         modifier = Modifier.consoleDialogKeys(swapNintendoButtons = swapButtons, onDismiss = onDismiss),
         title = {
             Text(
-                text = "Download Offline",
+                text = stringResource(R.string.ui_download_offline),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -68,7 +70,7 @@ fun JellyfinDownloadFormatDialog(
                 modifier = Modifier.heightIn(max = 320.dp).verticalScroll(scrollState),
             ) {
                 Text(
-                    text = "Choose format for \"$title\":",
+                    text = stringResource(R.string.ui_choose_format_for, title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -101,7 +103,7 @@ fun JellyfinDownloadFormatDialog(
         confirmButton = {},
         dismissButton = {
             ConsoleOutlinedButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.ui_cancel))
             }
         },
     )
@@ -170,7 +172,7 @@ private fun DownloadFormatOptionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ConsoleTonalButton(onClick = onSelect, modifier = buttonModifier) {
-                Text("Download ${format.displayLabel}")
+                Text(stringResource(R.string.ui_download_2, format.displayLabel))
             }
         }
     }

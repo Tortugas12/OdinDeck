@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -78,9 +77,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MEDIA_PROGRESS_TICK_MS
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
@@ -482,7 +483,7 @@ private fun MediaSourceSelectorRow(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp), tint = ConsoleGlassTokens.primaryAccent())
-            Text("Edit", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(stringResource(R.string.ui_edit), style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }
@@ -501,7 +502,7 @@ private fun NotificationAccessBanner(onGrantAccess: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Notification access needed for live track controls",
+                text = stringResource(R.string.ui_notification_access_needed_for_live_track),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 3,
@@ -514,7 +515,7 @@ private fun NotificationAccessBanner(onGrantAccess: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "Grant Access",
+                    text = stringResource(R.string.ui_grant_access),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -565,7 +566,7 @@ private fun MediaHeroSection(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                 ) {
                     Text(
-                        text = "Skip: ±${skipSeconds}s",
+                        text = stringResource(R.string.ui_skip_s, skipSeconds),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -573,7 +574,7 @@ private fun MediaHeroSection(
                 }
             }
             Text(
-                text = activeSession?.title ?: "$activeLabel Ready",
+                text = activeSession?.title ?: stringResource(R.string.ui_ready, activeLabel),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -750,7 +751,11 @@ private fun MediaTransportRow(
             modifier = navMod(rightTarget = skipBackFocus),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", modifier = Modifier.size(22.dp).alpha(idleAlpha))
+            Icon(
+                Icons.Rounded.SkipPrevious,
+                contentDescription = stringResource(R.string.ui_previous_track),
+                modifier = Modifier.size(22.dp).alpha(idleAlpha),
+            )
         }
         ConsoleGlassPill(
             selected = false,
@@ -759,7 +764,11 @@ private fun MediaTransportRow(
             modifier = navMod(leftTarget = prevFocus, rightTarget = playPauseFocusRequester),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(replayIcon, contentDescription = "Skip back $skipSeconds seconds", modifier = Modifier.size(22.dp).alpha(idleAlpha))
+            Icon(
+                replayIcon,
+                contentDescription = stringResource(R.string.ui_skip_back_seconds, skipSeconds),
+                modifier = Modifier.size(22.dp).alpha(idleAlpha),
+            )
         }
         ConsoleGlassPill(
             selected = false,
@@ -778,7 +787,7 @@ private fun MediaTransportRow(
         ) {
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "Pause" else "Play",
+                contentDescription = if (isPlaying) stringResource(R.string.ui_pause) else stringResource(R.string.ui_play),
                 tint = if (playPauseFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
@@ -790,7 +799,11 @@ private fun MediaTransportRow(
             modifier = navMod(leftTarget = playPauseFocusRequester, rightTarget = nextFocus),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(forwardIcon, contentDescription = "Skip forward $skipSeconds seconds", modifier = Modifier.size(22.dp).alpha(idleAlpha))
+            Icon(
+                forwardIcon,
+                contentDescription = stringResource(R.string.ui_skip_forward_seconds, skipSeconds),
+                modifier = Modifier.size(22.dp).alpha(idleAlpha),
+            )
         }
         ConsoleGlassPill(
             selected = false,
@@ -799,7 +812,11 @@ private fun MediaTransportRow(
             modifier = navMod(leftTarget = skipForwardFocus),
             contentPadding = PaddingValues(0.dp),
         ) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", modifier = Modifier.size(22.dp).alpha(idleAlpha))
+            Icon(
+                Icons.Rounded.SkipNext,
+                contentDescription = stringResource(R.string.ui_next_track),
+                modifier = Modifier.size(22.dp).alpha(idleAlpha),
+            )
         }
     }
 }
@@ -825,13 +842,13 @@ private fun MediaFooterRow(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
-            Text("Open $activeLabel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(stringResource(R.string.ui_open, activeLabel), style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
         val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
         val confirmGlyph = resolveHintButtonLabel("CONFIRM", swapNintendo)
         val backGlyph = resolveHintButtonLabel("BACK", swapNintendo)
         Text(
-            text = "L1/R1 Track · $confirmGlyph Play/Pause · R3/$backGlyph Close",
+            text = stringResource(R.string.ui_l1_r1_track_play_pause_r3_close, confirmGlyph, backGlyph),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

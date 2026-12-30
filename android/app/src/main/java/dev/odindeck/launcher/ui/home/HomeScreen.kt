@@ -55,10 +55,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -979,7 +981,10 @@ private fun SpotlightQuickResumeBanner(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (game.isInstalled) "Quick Resume" else "Download", maxLines = 1)
+                        Text(
+                            if (game.isInstalled) stringResource(R.string.ui_quick_resume) else stringResource(R.string.ui_download),
+                            maxLines = 1,
+                        )
                     }
                     ConsoleTonalButton(
                         onClick = onOpenDetails,
@@ -988,7 +993,7 @@ private fun SpotlightQuickResumeBanner(
                     ) {
                         Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Details", maxLines = 1)
+                        Text(stringResource(R.string.ui_details), maxLines = 1)
                     }
                 }
             }
@@ -1026,7 +1031,7 @@ private fun SpotlightMetadataHeader(game: GameItem) {
             }
             if (lastPlayed > 0L) {
                 Text(
-                    text = "Played ${ParsingUtils.formatRelativeTime(lastPlayed)}",
+                    text = stringResource(R.string.ui_played, ParsingUtils.formatRelativeTime(lastPlayed)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1050,7 +1055,7 @@ private fun SpotlightMetadataHeader(game: GameItem) {
                     modifier = Modifier.width(140.dp),
                 )
                 Text(
-                    text = "RA ${game.raEarnedCount}/${game.raTotalCount}",
+                    text = stringResource(R.string.ui_ra, game.raEarnedCount, game.raTotalCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1150,7 +1155,7 @@ private fun OverviewHeaderActions(
         ) {
             Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Stats", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_stats), maxLines = 1, softWrap = false)
         }
         ConsoleTonalButton(
             onClick = onSyncNow,
@@ -1162,9 +1167,9 @@ private fun OverviewHeaderActions(
             Text(
                 text =
                     when {
-                        isSyncing -> "Syncing..."
-                        compactSyncLabel -> "Sync"
-                        else -> "Sync Libraries"
+                        isSyncing -> stringResource(R.string.ui_syncing)
+                        compactSyncLabel -> stringResource(R.string.ui_sync)
+                        else -> stringResource(R.string.ui_sync_libraries)
                     },
                 maxLines = 1,
                 softWrap = false,

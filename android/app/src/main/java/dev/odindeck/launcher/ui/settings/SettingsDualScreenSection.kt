@@ -19,8 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.ClassifiedDisplay
 import dev.odindeck.launcher.core.display.DisplayRole
 import dev.odindeck.launcher.core.display.DualScreenAutoYieldPolicy
@@ -187,7 +189,7 @@ private fun CompanionOverlayPermissionCard(onOpenOverlaySettings: () -> Unit) {
             )
             if (!hasOverlayPermission) {
                 ConsoleTonalButton(onClick = onOpenOverlaySettings) {
-                    Text("Grant Overlay Permission")
+                    Text(stringResource(R.string.ui_grant_overlay_permission))
                 }
             }
         }
@@ -213,17 +215,17 @@ private fun DetectedDisplaysCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Detected Displays (${detectedDisplays.size})",
+                    text = stringResource(R.string.ui_detected_displays, detectedDisplays.size),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 ConsoleTonalButton(onClick = onRefreshDisplays, focusRequester = firstControlFocus) {
-                    Text("Refresh")
+                    Text(stringResource(R.string.ui_refresh))
                 }
             }
             if (detectedDisplays.isEmpty()) {
                 Text(
-                    text = "Only primary display active. Secondary companion remains idle with zero overhead.",
+                    text = stringResource(R.string.ui_only_primary_display_active_secondary),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -256,13 +258,17 @@ private fun DisplayOverrideSelector(
     onSelectOverride: (Int) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Companion Display Override", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(
+            stringResource(R.string.ui_companion_display_override),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ConsoleSelectableButton(
                 selected = selectedOverrideId == -1,
                 onClick = { onSelectOverride(-1) },
             ) {
-                Text("Auto (Built-in Companion)")
+                Text(stringResource(R.string.ui_auto_built_in_companion))
             }
             detectedDisplays
                 .filter { it.role != DisplayRole.MAIN }
@@ -272,7 +278,7 @@ private fun DisplayOverrideSelector(
                         selected = selectedOverrideId == id,
                         onClick = { onSelectOverride(id) },
                     ) {
-                        Text("Display #$id (${item.descriptor.widthPx}x${item.descriptor.heightPx})")
+                        Text(stringResource(R.string.ui_display_x, id, item.descriptor.widthPx, item.descriptor.heightPx))
                     }
                 }
         }
@@ -308,10 +314,10 @@ private fun RetroArchUdpSettingsBlock(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ConsoleButton(onClick = { onSavePort(parsedPort) }) {
-                Text("Save Port")
+                Text(stringResource(R.string.ui_save_port))
             }
             ConsoleTonalButton(onClick = { onTestUdp(parsedPort) }) {
-                Text("Test RetroArch UDP")
+                Text(stringResource(R.string.ui_test_retroarch_udp))
             }
         }
     }
@@ -328,9 +334,13 @@ private fun AutoYieldExclusionsBlock(
 ) {
     val defaultSlugs = DualScreenAutoYieldPolicy.DEFAULT_YIELD_SLUGS.joinToString(", ").uppercase()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Auto-Yield Systems & Packages", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         Text(
-            text = "Built-in defaults: $defaultSlugs (Azahar, Citra, melonDS, DraStic, Cemu)",
+            stringResource(R.string.ui_auto_yield_systems_packages),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = stringResource(R.string.ui_built_in_defaults_azahar_citra_melonds, defaultSlugs),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -353,13 +363,13 @@ private fun AutoYieldExclusionsBlock(
                 }
             },
         ) {
-            Text("Add Auto-Yield Exclusion")
+            Text(stringResource(R.string.ui_add_auto_yield_exclusion))
         }
         if (prefs.dualScreenYieldExclusions.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 prefs.dualScreenYieldExclusions.sorted().forEach { entry ->
                     ConsoleOutlinedButton(onClick = { onUpdateExclusions(prefs.dualScreenYieldExclusions - entry) }) {
-                        Text("Remove $entry")
+                        Text(stringResource(R.string.ui_remove_2, entry))
                     }
                 }
             }

@@ -13,8 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.companion.sbsDepthLabel
@@ -100,7 +102,7 @@ internal fun LazyListScope.xrDisplaySettingsItems(
     if (prefs.xrGlanceDownEnabled) {
         item(key = "xr_glance_pitch") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Trigger Pitch", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ui_trigger_pitch), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlancePitchOptions.forEach { deg ->
                         ConsoleSelectableButton(
@@ -113,13 +115,13 @@ internal fun LazyListScope.xrDisplaySettingsItems(
         }
         item(key = "xr_glance_debounce") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Debounce", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ui_debounce), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlanceDebounceOptions.forEach { ms ->
                         ConsoleSelectableButton(
                             selected = prefs.xrGlanceDownDebounceMs == ms,
                             onClick = { actions.onUpdatePrefs { it.copy(xrGlanceDownDebounceMs = ms) } },
-                        ) { Text("$ms ms") }
+                        ) { Text(stringResource(R.string.ui_ms, ms)) }
                     }
                 }
             }
@@ -134,7 +136,7 @@ private fun XrHandheldModeSelector(
     actions: SettingsActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Handheld Screen Mode (external active)", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.ui_handheld_screen_mode_external_active), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HandheldOptions.forEach { (label, value) ->
                 ConsoleSelectableButton(
@@ -201,7 +203,7 @@ private fun XrWearAndSbsSettingsControls(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("3D SBS Launcher Depth", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.ui_3d_sbs_launcher_depth), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SbsDepthOptions.forEach { step ->
                     ConsoleSelectableButton(

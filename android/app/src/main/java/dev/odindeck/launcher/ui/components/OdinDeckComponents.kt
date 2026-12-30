@@ -62,12 +62,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.PlatformItem
@@ -405,7 +407,7 @@ private fun TileTopEndBadges(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.CloudDownload,
-                        contentDescription = "Not Installed",
+                        contentDescription = stringResource(R.string.ui_not_installed),
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
@@ -470,7 +472,7 @@ private fun TileBottomOverlayRow(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
-                        contentDescription = "RetroAchievements",
+                        contentDescription = stringResource(R.string.ui_retroachievements),
                         tint = Color(0xFFFFD54F),
                         modifier = Modifier.size(11.dp),
                     )
@@ -503,7 +505,7 @@ fun FavoriteMiniBadge(modifier: Modifier = Modifier) {
     ) {
         Icon(
             imageVector = Icons.Rounded.Favorite,
-            contentDescription = "Favorited",
+            contentDescription = stringResource(R.string.ui_favorited),
             tint = FavoriteHeartColor,
             modifier = Modifier.size(14.dp),
         )

@@ -59,9 +59,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MEDIA_PROGRESS_TICK_MS
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
@@ -172,12 +174,12 @@ private fun NotificationAccessPromptCard(
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Enable Notification Access to control Spotify & media apps",
+                text = stringResource(R.string.ui_enable_notification_access_to_control),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "On sideloaded Android 13–15 builds, allow Restricted Settings in App Info first.",
+                text = stringResource(R.string.ui_on_sideloaded_android_13_15_builds_allow),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -316,9 +318,9 @@ private fun IdleMediaCard(onResumeHeadless: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Nothing playing", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.ui_nothing_playing), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "Tap Resume or launch a pinned music app below.",
+                stringResource(R.string.ui_tap_resume_or_launch_a_pinned_music_app),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -358,7 +360,7 @@ private fun MediaVolumeRow(
             TouchDragProgressBar(fraction = if (isMuted) 0f else fraction, enabled = true, onFractionChange = onSetVolume)
         }
         Text(
-            text = if (isRemote) "Cast" else "${(fraction * 100).toInt()}%",
+            text = if (isRemote) stringResource(R.string.ui_cast) else "${(fraction * 100).toInt()}%",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -384,7 +386,7 @@ private fun PinnedMediaAppsSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "PINNED MUSIC APPS",
+                stringResource(R.string.ui_pinned_music_apps),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,

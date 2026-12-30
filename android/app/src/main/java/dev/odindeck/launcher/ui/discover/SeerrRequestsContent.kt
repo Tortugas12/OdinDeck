@@ -42,10 +42,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
 import dev.odindeck.launcher.data.seerr.SeerrRequestStatus
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
@@ -195,7 +197,11 @@ private fun DiscoverRequestsHeaderBlock(
             SeerrErrorBanner(err, callbacks.onRefreshRequests, callbacks.onOpenSettings)
         }
         inputs.redumpState.liveError?.takeIf { inputs.isRedumpActive && it.isNotBlank() }?.let { err ->
-            Text(text = "Redump: $err", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(
+                text = stringResource(R.string.ui_redump, err),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
@@ -210,7 +216,7 @@ private fun LazyListScope.redumpRequestedRomItems(
 ) {
     item(key = "discover_requests_roms_header") {
         Text(
-            text = "ROMs Downloading & Queued (${items.size})",
+            text = stringResource(R.string.ui_roms_downloading_queued, items.size),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 4.dp),
@@ -248,7 +254,7 @@ private fun LazyListScope.seerrRequestedMediaItems(
     if (showSectionHeader) {
         item(key = "discover_requests_seerr_header") {
             Text(
-                text = "Movies & TV Requests (${displayedRequests.size})",
+                text = stringResource(R.string.ui_movies_tv_requests, displayedRequests.size),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 6.dp),
@@ -302,7 +308,7 @@ private fun LazyListScope.seerrRequestedMediaItems(
                     onClick = { callbacks.onLoadMoreRequests(state.requestsPage + 1) },
                     enabled = !state.isRequestsLoading,
                 ) {
-                    Text("Load More Requests (Page ${state.requestsPage + 1})")
+                    Text(stringResource(R.string.ui_load_more_requests_page, state.requestsPage + 1))
                 }
             }
         }
@@ -397,7 +403,7 @@ private fun RedumpRequestedRomCard(
                     onClick = { if (!isBusy) onCancelPriority() },
                     focusRequester = primaryFocus,
                     modifier = upModifier,
-                ) { Text("Cancel Priority") }
+                ) { Text(stringResource(R.string.ui_cancel_priority)) }
             }
         }
     }
@@ -415,16 +421,16 @@ private fun CancelRequestedRomDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         stackButtons = true,
-        title = { Text("Cancel ROM Download?") },
-        text = { Text("Reset file priority for \"${item.title}\" in qBittorrent?") },
+        title = { Text(stringResource(R.string.ui_cancel_rom_download)) },
+        text = { Text(stringResource(R.string.ui_reset_file_priority_for_in_qbittorrent, item.title)) },
         confirmButton = {
             ConsoleButton(onClick = onConfirm, focusRequester = initialFocus, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancel Priority", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_cancel_priority), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             ConsoleOutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Keep Downloading", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_keep_downloading), maxLines = 1, softWrap = false)
             }
         },
     )
@@ -499,13 +505,13 @@ private fun SeerrRequestCard(
                         onClick = onOpenDetail,
                         focusRequester = primaryFocus,
                         modifier = upModifier,
-                    ) { Text("Details") }
+                    ) { Text(stringResource(R.string.ui_details)) }
                     if (canManage && item.requestStatus == SeerrRequestStatus.PENDING_APPROVAL) {
-                        ConsoleButton(onClick = { if (!isBusy) onApprove() }) { Text("Approve") }
-                        ConsoleOutlinedButton(onClick = { if (!isBusy) onDecline() }) { Text("Decline") }
+                        ConsoleButton(onClick = { if (!isBusy) onApprove() }) { Text(stringResource(R.string.ui_approve)) }
+                        ConsoleOutlinedButton(onClick = { if (!isBusy) onDecline() }) { Text(stringResource(R.string.ui_decline)) }
                     }
                     if (item.requestStatus != SeerrRequestStatus.DECLINED && item.requestStatus != SeerrRequestStatus.COMPLETED) {
-                        ConsoleOutlinedButton(onClick = { if (!isBusy) onCancel() }) { Text("Cancel") }
+                        ConsoleOutlinedButton(onClick = { if (!isBusy) onCancel() }) { Text(stringResource(R.string.ui_cancel)) }
                     }
                 }
             }

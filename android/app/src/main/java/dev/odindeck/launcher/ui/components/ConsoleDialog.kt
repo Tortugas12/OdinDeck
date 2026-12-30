@@ -74,7 +74,7 @@ fun Modifier.consoleDialogKeys(
 ): Modifier =
     composed {
         val rootView = LocalView.current.rootView
-        val recenterXr = LocalXrAnchorRecenter.current
+        val recenterXr = LocalXrAnchorRecenter.current ?: {}
         val isXrAnchorActive = LocalIsXrAnchorActive.current
         val thumbstickChord =
             remember {
@@ -91,7 +91,7 @@ fun Modifier.consoleDialogKeys(
             if (isXrAnchorActive) {
                 when (thumbstickChord.onKeyEvent(native.keyCode, native.action, native.repeatCount, chordEnabled = true)) {
                     is ChordKeyOutcome.EmitAndConsume -> {
-                        if (native.action == android.view.KeyEvent.ACTION_DOWN) recenterXr?.invoke()
+                        if (native.action == android.view.KeyEvent.ACTION_DOWN) recenterXr()
                         return@onPreviewKeyEvent true
                     }
                     ChordKeyOutcome.Consume -> return@onPreviewKeyEvent true

@@ -30,9 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
@@ -59,7 +61,7 @@ fun AssignGameCollectionsDialog(
         textContentColor = MaterialTheme.colorScheme.onSurface,
         title = {
             Text(
-                text = "Collections • ${game.title}",
+                text = stringResource(R.string.ui_collections, game.title),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -85,10 +87,10 @@ fun AssignGameCollectionsDialog(
             )
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onManageCollections) { Text("Manage All") }
+            ConsoleOutlinedButton(onClick = onManageCollections) { Text(stringResource(R.string.ui_manage_all)) }
         },
         confirmButton = {
-            ConsoleTextButton(onClick = onDismiss) { Text("Done") }
+            ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_done)) }
         },
     )
 }
@@ -141,12 +143,12 @@ private fun AssignCollectionsBody(
             ) {
                 Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Add")
+                Text(stringResource(R.string.ui_add))
             }
         }
         if (collections.isEmpty()) {
             Text(
-                text = "No custom collections yet. Create one above to organize your library.",
+                text = stringResource(R.string.ui_no_custom_collections_yet_create_one_above),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -210,7 +212,7 @@ fun ManageCollectionsDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurface,
-        title = { Text("Manage Collections", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.ui_manage_collections), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -237,7 +239,7 @@ fun ManageCollectionsDialog(
                             }
                         },
                         enabled = newName.isNotBlank(),
-                    ) { Text("Create") }
+                    ) { Text(stringResource(R.string.ui_create)) }
                 }
                 ManageCollectionsList(
                     collections = collections,
@@ -265,7 +267,7 @@ fun ManageCollectionsDialog(
             }
         },
         confirmButton = {
-            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }
@@ -286,7 +288,7 @@ private fun ManageCollectionsList(
 ) {
     if (collections.isEmpty()) {
         Text(
-            text = "No custom collections created yet.",
+            text = stringResource(R.string.ui_no_custom_collections_created_yet),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -332,7 +334,7 @@ private fun ManageCollectionsList(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(col.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "${col.gameIds.size} games",
+                                stringResource(R.string.ui_games, col.gameIds.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

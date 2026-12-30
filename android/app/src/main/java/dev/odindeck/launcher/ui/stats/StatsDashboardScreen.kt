@@ -40,10 +40,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.NextAchievementTarget
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -180,7 +182,7 @@ private fun StatsDashboardContentList(
         if (snapshot.systemPlaytime.isNotEmpty()) {
             item(key = "stats_playtime_header", contentType = "section_header") {
                 Text(
-                    text = "Playtime by System",
+                    text = stringResource(R.string.ui_playtime_by_system),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -201,7 +203,7 @@ private fun StatsDashboardContentList(
         if (recentSessions.isNotEmpty()) {
             item(key = "stats_recent_sessions_header", contentType = "section_header") {
                 Text(
-                    text = "Recent Sessions",
+                    text = stringResource(R.string.ui_recent_sessions),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -299,7 +301,7 @@ private fun NextAchievementChaseCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = trophyGold, modifier = Modifier.size(16.dp))
                     Text(
-                        text = "Next Achievement to Chase",
+                        text = stringResource(R.string.ui_next_achievement_to_chase),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = trophyGold,
@@ -313,7 +315,7 @@ private fun NextAchievementChaseCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${target.remaining} remaining • ${target.completionPercent}% complete",
+                    text = stringResource(R.string.ui_remaining_complete, target.remaining, target.completionPercent),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -321,7 +323,7 @@ private fun NextAchievementChaseCard(
             ConsoleButton(onClick = onOpenGame, focusRequester = focusRequester) {
                 Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Jump In")
+                Text(stringResource(R.string.ui_jump_in))
             }
         }
     }
@@ -406,7 +408,7 @@ private fun SystemPlaytimeBarRow(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(entry.platformName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = "${ParsingUtils.formatPlaytime(entry.playtimeSeconds)} • ${entry.gameCount} games",
+                        text = stringResource(R.string.ui_games_2, ParsingUtils.formatPlaytime(entry.playtimeSeconds), entry.gameCount),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )

@@ -40,10 +40,12 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionMediaInspectorState
@@ -279,7 +281,7 @@ private fun CompanionEmptyInspector(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${BrandConfig.appName} Companion",
+                    text = stringResource(R.string.ui_companion, BrandConfig.appName),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -298,12 +300,12 @@ private fun CompanionEmptyInspector(
                 modifier = Modifier.size(44.dp),
             )
             Text(
-                text = "Live Game Inspector",
+                text = stringResource(R.string.ui_live_game_inspector),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Highlight any game on the top screen to view artwork, playtime, RetroAchievements, and 1-tap actions.",
+                text = stringResource(R.string.ui_highlight_any_game_on_the_top_screen_to),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -448,7 +450,7 @@ private fun BrowsingRaAndSynopsis(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "RetroAchievements",
+                        text = stringResource(R.string.ui_retroachievements),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -462,7 +464,7 @@ private fun BrowsingRaAndSynopsis(
                 LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             }
             Text(
-                text = game.summary?.takeIf { it.isNotBlank() } ?: "No synopsis available for this title yet.",
+                text = game.summary?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_no_synopsis_available_for_this_title_yet),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 5,
@@ -498,7 +500,7 @@ private fun BrowsingActionRow(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (canLaunchDirectly) "Launch" else "Download",
+                text = if (canLaunchDirectly) stringResource(R.string.ui_launch) else stringResource(R.string.ui_download),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -517,7 +519,7 @@ private fun BrowsingActionRow(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (game.isFavorite) "Favorited" else "Favorite",
+                text = if (game.isFavorite) stringResource(R.string.ui_favorited) else stringResource(R.string.ui_favorite),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -529,7 +531,7 @@ private fun BrowsingActionRow(
             modifier = Modifier.weight(1f),
         ) {
             Text(
-                text = if (game.completionStatus.label == "None") "Backlog" else game.completionStatus.label,
+                text = if (game.completionStatus.label == "None") stringResource(R.string.ui_backlog) else game.completionStatus.label,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -552,17 +554,17 @@ internal fun CompanionPowerPills(
             onClick = { onCommand(CompanionCommand.ToggleDim) },
             contentPadding = pillPadding,
         ) {
-            Icon(Icons.Rounded.Brightness6, contentDescription = "Dim", modifier = Modifier.size(15.dp))
+            Icon(Icons.Rounded.Brightness6, contentDescription = stringResource(R.string.ui_dim), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
-            Text(if (isDimmed) "Bright" else "Dim", maxLines = 1, softWrap = false)
+            Text(if (isDimmed) stringResource(R.string.ui_bright) else stringResource(R.string.ui_dim), maxLines = 1, softWrap = false)
         }
         ConsoleOutlinedButton(
             onClick = { onCommand(CompanionCommand.ToggleBlackout) },
             contentPadding = pillPadding,
         ) {
-            Icon(Icons.Rounded.Brightness3, contentDescription = "Blackout", modifier = Modifier.size(15.dp))
+            Icon(Icons.Rounded.Brightness3, contentDescription = stringResource(R.string.ui_blackout), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Off", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_off), maxLines = 1, softWrap = false)
         }
     }
 }

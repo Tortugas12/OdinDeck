@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
@@ -107,7 +109,7 @@ private fun LazyListScope.usbAnywhereSettingsItems(
             val tsText = pcState.usbAnywhereTailscaleIp?.let { "$it:3240" } ?: "Disconnected"
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "USB/IP Endpoints • LAN: $lanText • Tailscale: $tsText",
+                    text = stringResource(R.string.ui_usb_ip_endpoints_lan_tailscale, lanText, tsText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -123,7 +125,13 @@ private fun LazyListScope.usbAnywhereSettingsItems(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ConsoleTonalButton(onClick = actions.onOpenUsbAnywhere) {
-                        Text(if (pcState.usbAnywhereInstalled) "Open USBAnywhere" else "Download USBAnywhere APK")
+                        Text(
+                            if (pcState.usbAnywhereInstalled) {
+                                stringResource(R.string.ui_open_usbanywhere)
+                            } else {
+                                stringResource(R.string.ui_download_usbanywhere_apk)
+                            },
+                        )
                     }
                 }
             }
@@ -159,11 +167,11 @@ private fun LazyListScope.pcQuickSetupItems(
             ConsoleButton(
                 onClick = actions.onDiscoverPc,
                 enabled = !pcState.isBusy,
-            ) { Text(if (pcState.isBusy) "Working..." else "Discover PC on LAN") }
+            ) { Text(if (pcState.isBusy) stringResource(R.string.ui_working) else stringResource(R.string.ui_discover_pc_on_lan)) }
             ConsoleTonalButton(
                 onClick = actions.onTestPcConnection,
                 enabled = !pcState.isBusy,
-            ) { Text("Test PC Connection") }
+            ) { Text(stringResource(R.string.ui_test_pc_connection)) }
         }
     }
     if (pcState.discoveredHosts.isNotEmpty()) {
@@ -178,7 +186,7 @@ private fun LazyListScope.pcQuickSetupItems(
                             if (host.lanIp.isNotBlank()) form.hostIp = host.lanIp
                             if (host.tailscaleIp.isNotBlank()) form.tailscaleHost = host.tailscaleIp
                         },
-                    ) { Text("Use ${host.hostName} (${host.lanIp})") }
+                    ) { Text(stringResource(R.string.ui_use, host.hostName, host.lanIp)) }
                 }
             }
         }
@@ -204,7 +212,7 @@ private fun LazyListScope.pcQuickSetupItems(
                     actions.onPairPcCode(targetHost, form.pairingCode)
                 },
                 enabled = !pcState.isBusy,
-            ) { Text("Pair PC") }
+            ) { Text(stringResource(R.string.ui_pair_pc)) }
         }
     }
 }
@@ -296,7 +304,7 @@ private fun LazyListScope.pcManualConfigItems(
                     form.steamBpUuid,
                 )
             },
-        ) { Text("Save PC Streaming Settings") }
+        ) { Text(stringResource(R.string.ui_save_pc_streaming_settings)) }
     }
 }
 

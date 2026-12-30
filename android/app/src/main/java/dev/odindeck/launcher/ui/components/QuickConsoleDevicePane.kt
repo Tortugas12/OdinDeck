@@ -51,9 +51,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.device.AynHardwareState
 import dev.odindeck.launcher.core.device.DeviceCapabilities
 import dev.odindeck.launcher.core.device.DeviceQuickControlState
@@ -316,7 +318,7 @@ internal fun CollapsibleDisplayAudioCard(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "DISPLAY & AUDIO",
+                        text = stringResource(R.string.ui_display_audio),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -329,7 +331,12 @@ internal fun CollapsibleDisplayAudioCard(
                     )
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Collapse Display & Audio" else "Expand Display & Audio",
+                        contentDescription =
+                            if (expanded) {
+                                stringResource(R.string.ui_collapse_display_audio)
+                            } else {
+                                stringResource(R.string.ui_expand_display_audio)
+                            },
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -380,7 +387,12 @@ private fun QuickDisplayUtilityPills(
             modifier = Modifier.weight(1f),
         ) {
             Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text("Audio Out", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.ui_audio_out),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (capabilities.supportsRefreshRateSwitch) {
             ConsoleGlassPill(
@@ -390,7 +402,11 @@ private fun QuickDisplayUtilityPills(
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text("${capabilities.activeRefreshRateHz} Hz", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Text(
+                    stringResource(R.string.ui_hz, capabilities.activeRefreshRateHz),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
             }
         }
         ConsoleGlassPill(
@@ -400,7 +416,12 @@ private fun QuickDisplayUtilityPills(
             modifier = Modifier.weight(1f),
         ) {
             Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text("Perf HUD", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.ui_perf_hud),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

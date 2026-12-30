@@ -24,9 +24,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.BuildConfig
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.diagnostics.CrashLogManager
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.data.backup.LauncherBackupManager
@@ -52,6 +54,13 @@ internal fun LazyListScope.oemSecurityAndFleetItems(
         FleetBackupAndDiagnosticsCard(prefs = prefs, actions = actions)
     }
 }
+
+private fun describeUpdate(result: UpdateCheckResult): String =
+    when (result) {
+        is UpdateCheckResult.UpToDate -> "Up to date (v${result.currentVersion})"
+        is UpdateCheckResult.UpdateAvailable -> "Update available: ${result.latestTag}"
+        is UpdateCheckResult.Error -> "Update check: ${result.message}"
+    }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -113,19 +122,23 @@ private fun FleetBackupAndDiagnosticsCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Backup, Diagnostics & Updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.ui_backup_diagnostics_updates),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ConsoleTonalButton(onClick = { pick { saveSettings.launch(LauncherBackupManager.FILE_NAME) } }) {
-                    Text("Export Settings")
+                    Text(stringResource(R.string.ui_export_settings))
                 }
                 ConsoleTonalButton(onClick = { pick { openSettings.launch(arrayOf("*/*")) } }) {
-                    Text("Import Settings")
+                    Text(stringResource(R.string.ui_import_settings))
                 }
                 ConsoleTonalButton(onClick = { pick { saveDiagnostics.launch("odindeck_diagnostics.txt") } }) {
-                    Text("Export Diagnostics")
+                    Text(stringResource(R.string.ui_export_diagnostics))
                 }
                 ConsoleOutlinedButton(
                     onClick = {
@@ -138,21 +151,16 @@ private fun FleetBackupAndDiagnosticsCard(
                                     owner = BuildConfig.GITHUB_OWNER,
                                     repo = "OdinDeck",
                                 )
-                            statusMessage =
-                                when (result) {
-                                    is UpdateCheckResult.UpToDate -> "Up to date (v${result.currentVersion})"
-                                    is UpdateCheckResult.UpdateAvailable -> "Update available: ${result.latestTag}"
-                                    is UpdateCheckResult.Error -> "Update check: ${result.message}"
-                                }
+                            statusMessage = describeUpdate(result)
                         }
                     },
                 ) {
-                    Text("Check for Updates")
+                    Text(stringResource(R.string.ui_check_for_updates))
                 }
                 ConsoleOutlinedButton(
                     onClick = { actions.onUpdatePrefs { it.copy(onboardingCompleted = false) } },
                 ) {
-                    Text("Run Setup Wizard Again")
+                    Text(stringResource(R.string.ui_run_setup_wizard_again))
                 }
             }
             statusMessage?.let { msg ->

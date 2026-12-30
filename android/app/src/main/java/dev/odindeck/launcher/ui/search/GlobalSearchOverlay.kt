@@ -54,11 +54,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -278,7 +280,7 @@ private fun GlobalSearchPanelContent(
                                         secondaryColor = MaterialTheme.colorScheme.secondary,
                                     ),
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_clear_search))
                             }
                         }
                     } else {
@@ -295,7 +297,12 @@ private fun GlobalSearchPanelContent(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = if (query.isBlank()) "Quick Jumps & Recent Games" else "${results.size} results",
+            text =
+                if (query.isBlank()) {
+                    stringResource(R.string.ui_quick_jumps_recent_games)
+                } else {
+                    stringResource(R.string.ui_results, results.size)
+                },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -304,7 +311,7 @@ private fun GlobalSearchPanelContent(
         if (results.isEmpty() && query.isNotBlank()) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)) {
                 Text(
-                    text = "No matches for \"${query.trim()}\"",
+                    text = stringResource(R.string.ui_no_matches_for, query.trim()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

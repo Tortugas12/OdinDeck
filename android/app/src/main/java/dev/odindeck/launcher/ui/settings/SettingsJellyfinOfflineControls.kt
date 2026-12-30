@@ -20,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineManifest
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineStore
@@ -144,11 +146,11 @@ private fun JellyfinSafFolderPickerRow(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ConsoleTonalButton(onClick = { launcher.launch(null) }) {
-                Text(if (folderUri.isNullOrBlank()) "Pick Folder" else "Change Folder")
+                Text(if (folderUri.isNullOrBlank()) stringResource(R.string.ui_pick_folder) else stringResource(R.string.ui_change_folder))
             }
             if (!folderUri.isNullOrBlank()) {
                 ConsoleOutlinedButton(onClick = { onFolderPicked(null) }) {
-                    Text("Clear Folder")
+                    Text(stringResource(R.string.ui_clear_folder))
                 }
             }
         }
@@ -165,11 +167,11 @@ private fun JellyfinOfflineStorageCapRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "Offline Media Storage Cap",
+            text = stringResource(R.string.ui_offline_media_storage_cap),
             style = MaterialTheme.typography.titleSmall,
         )
         Text(
-            text = "Automatically prunes oldest offline downloads when total storage exceeds this cap.",
+            text = stringResource(R.string.ui_automatically_prunes_oldest_offline),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -218,13 +220,13 @@ private fun JellyfinOfflineStorageBreakdownCard(capGb: Int) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Offline Storage Usage: ${formatOfflineBytes(totalBytes)}$capLabel",
+                text = stringResource(R.string.ui_offline_storage_usage, formatOfflineBytes(totalBytes), capLabel),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
             if (groups.isEmpty()) {
                 Text(
-                    text = "No completed offline media downloads yet.",
+                    text = stringResource(R.string.ui_no_completed_offline_media_downloads_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

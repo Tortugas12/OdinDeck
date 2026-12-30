@@ -42,12 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.redump.RedumpCatalogGameDto
 import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
 import dev.odindeck.launcher.ui.HostDeps
@@ -647,14 +649,14 @@ private fun SpatialRedumpFilterBar(
                     focusRequester = searchFocus,
                     modifier = Modifier.weight(1f),
                 )
-                ConsoleTonalButton(onClick = { onApply(draft, redumpState.browseStatus) }) { Text("Search") }
+                ConsoleTonalButton(onClick = { onApply(draft, redumpState.browseStatus) }) { Text(stringResource(R.string.ui_search)) }
                 if (draft.isNotBlank() || redumpState.browseStatus.isNotBlank()) {
                     ConsoleOutlinedButton(
                         onClick = {
                             draft = ""
                             onApply("", "")
                         },
-                    ) { Text("Clear") }
+                    ) { Text(stringResource(R.string.ui_clear)) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -682,16 +684,16 @@ internal fun SpatialDiscoverCancelRomDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         stackButtons = true,
-        title = { Text("Cancel ROM Download?") },
-        text = { Text("Reset file priority for \"${item.title}\" in qBittorrent?") },
+        title = { Text(stringResource(R.string.ui_cancel_rom_download)) },
+        text = { Text(stringResource(R.string.ui_reset_file_priority_for_in_qbittorrent, item.title)) },
         confirmButton = {
             ConsoleButton(onClick = onConfirm, focusRequester = initialFocus, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancel Priority", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_cancel_priority), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             ConsoleOutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Keep Downloading", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_keep_downloading), maxLines = 1, softWrap = false)
             }
         },
     )

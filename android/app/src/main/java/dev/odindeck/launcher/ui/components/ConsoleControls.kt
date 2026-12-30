@@ -53,6 +53,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.editableText
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -581,7 +583,7 @@ private fun ConsoleTextFieldInputBox(
         IconButton(onClick = { isRevealed = !isRevealed }) {
             Icon(
                 imageVector = if (isRevealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                contentDescription = if (isRevealed) "Hide text" else "Show text",
+                contentDescription = if (isRevealed) stringResource(R.string.ui_hide_text) else stringResource(R.string.ui_show_text),
             )
         }
     }
@@ -603,7 +605,7 @@ private fun ConsoleTextFieldInputBox(
             label = label?.let { { Text(it) } },
             placeholder =
                 placeholder?.let { { Text(it) } }
-                    ?: if (containerFocused && !isEditing) ({ Text("Press A to type") }) else null,
+                    ?: if (containerFocused && !isEditing) ({ Text(stringResource(R.string.ui_press_a_to_type)) }) else null,
             leadingIcon = leadingIcon,
             trailingIcon = if (isSecret && useSystemIme) revealButton else trailingIcon,
             visualTransformation = if (isHidden) PasswordVisualTransformation() else VisualTransformation.None,

@@ -43,10 +43,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.ui.motion.consoleFocusRing
 import dev.odindeck.launcher.ui.theme.parseHexColor
@@ -198,7 +200,7 @@ private fun ThemeSwatchPreviewContent(
                 )
                 if (isOled) {
                     Text(
-                        text = "OLED",
+                        text = stringResource(R.string.ui_oled),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = secondary,
@@ -223,7 +225,7 @@ private fun ThemeSwatchPreviewContent(
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.Rounded.Check,
-                        contentDescription = "Selected",
+                        contentDescription = stringResource(R.string.ui_selected),
                         tint = accent,
                         modifier = Modifier.size(14.dp),
                     )

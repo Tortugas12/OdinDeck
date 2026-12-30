@@ -58,9 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile
 import dev.odindeck.launcher.ui.InlineFilterCallbacks
@@ -514,18 +516,18 @@ private fun MediaErrorBanner(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Text(
-                text = if (isUnauthorized) "Session expired: $message" else message,
+                text = if (isUnauthorized) stringResource(R.string.ui_session_expired, message) else message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            ConsoleTonalButton(onClick = onRetry) { Text("Retry", maxLines = 1) }
+            ConsoleTonalButton(onClick = onRetry) { Text(stringResource(R.string.ui_retry), maxLines = 1) }
             ConsoleOutlinedButton(onClick = onOpenSettings) {
                 Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Settings", maxLines = 1)
+                Text(stringResource(R.string.ui_settings), maxLines = 1)
             }
         }
     }

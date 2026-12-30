@@ -46,10 +46,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.resolveRecentCompanionApps
 import dev.odindeck.launcher.core.display.sortCompanionApps
 import dev.odindeck.launcher.data.apps.AppCategory
@@ -173,7 +175,7 @@ private fun CompanionDrawerHeader(onDismiss: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Companion Apps",
+                text = stringResource(R.string.ui_companion_apps),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -188,7 +190,7 @@ private fun CompanionDrawerHeader(onDismiss: () -> Unit) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close Companion Apps",
+                        contentDescription = stringResource(R.string.ui_close_companion_apps),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp),
                     )
@@ -205,7 +207,7 @@ private fun RecentCompanionAppsRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Recent",
+            text = stringResource(R.string.ui_recent),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
@@ -302,7 +304,7 @@ private fun CompanionAppsGrid(
     if (apps.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                text = "No apps found in this category.",
+                text = stringResource(R.string.ui_no_apps_found_in_this_category),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -338,7 +340,7 @@ private fun CompanionAppTile(
             if (app.isPinned) {
                 Icon(
                     imageVector = Icons.Rounded.PushPin,
-                    contentDescription = "Pinned",
+                    contentDescription = stringResource(R.string.ui_pinned),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.align(Alignment.TopEnd).size(14.dp),
                 )

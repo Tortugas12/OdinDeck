@@ -27,9 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.components.ConsoleAlertDialog
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
@@ -155,12 +157,20 @@ private fun LazyListScope.serverQueueErrorItems(
 ) {
     if (isSeerrActive && !seerrError.isNullOrBlank()) {
         item(key = "seerr_live_error") {
-            Text(text = "Seerr: $seerrError", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(
+                text = stringResource(R.string.ui_seerr, seerrError),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
     if (isRedumpActive && !redumpError.isNullOrBlank()) {
         item(key = "qbittorrent_live_error") {
-            Text(text = "Redump: $redumpError", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(
+                text = stringResource(R.string.ui_redump, redumpError),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
@@ -273,7 +283,7 @@ private fun ServerQueueSummaryRow(
             onClick = onRefresh,
             focusRequester = refreshFocus,
             modifier = upModifier,
-        ) { Text(if (isLoading) "Refreshing..." else "Refresh") }
+        ) { Text(if (isLoading) stringResource(R.string.ui_refreshing) else stringResource(R.string.ui_refresh)) }
     }
 }
 
@@ -309,7 +319,7 @@ private fun SeerrLiveDownloadCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "SEERR • ${item.mediaType.label.uppercase(Locale.US)}",
+                    text = stringResource(R.string.ui_seerr_2, item.mediaType.label.uppercase(Locale.US)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.Bold,
@@ -358,7 +368,7 @@ private fun SeerrLiveDownloadCard(
                         enabled = !isBusy,
                         focusRequester = primaryFocus,
                         modifier = upModifier,
-                    ) { Text("Cancel Request") }
+                    ) { Text(stringResource(R.string.ui_cancel_request)) }
                 }
             }
         }
@@ -432,7 +442,7 @@ private fun RedumpLiveQueueCard(
                             enabled = !isBusy,
                             focusRequester = primaryFocus,
                             modifier = upModifier,
-                        ) { Text("Cancel Priority") }
+                        ) { Text(stringResource(R.string.ui_cancel_priority)) }
                     }
                     if (item.kind == RedumpLiveItemKind.SEEDING) {
                         ConsoleOutlinedButton(
@@ -440,7 +450,7 @@ private fun RedumpLiveQueueCard(
                             enabled = !isBusy,
                             focusRequester = primaryFocus,
                             modifier = upModifier,
-                        ) { Text("Stop Seeding") }
+                        ) { Text(stringResource(R.string.ui_stop_seeding)) }
                     }
                 }
             }
@@ -460,20 +470,20 @@ private fun CancelSeerrDownloadConfirmDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         stackButtons = true,
-        title = { Text("Cancel Seerr Request?") },
-        text = { Text("Remove the Seerr request for \"${item.title}\"?") },
+        title = { Text(stringResource(R.string.ui_cancel_seerr_request)) },
+        text = { Text(stringResource(R.string.ui_remove_the_seerr_request_for, item.title)) },
         confirmButton = {
             ConsoleButton(
                 onClick = onConfirm,
                 focusRequester = initialFocus,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Cancel Request", maxLines = 1, softWrap = false) }
+            ) { Text(stringResource(R.string.ui_cancel_request), maxLines = 1, softWrap = false) }
         },
         dismissButton = {
             ConsoleOutlinedButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Keep Request", maxLines = 1, softWrap = false) }
+            ) { Text(stringResource(R.string.ui_keep_request), maxLines = 1, softWrap = false) }
         },
     )
 }
@@ -490,7 +500,7 @@ private fun CancelPriorityConfirmDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         stackButtons = true,
-        title = { Text("Cancel Priority?") },
+        title = { Text(stringResource(R.string.ui_cancel_priority_2)) },
         text = {
             Text(
                 "Reset file priority for \"${item.title}\" to Do Not Download? " +
@@ -502,13 +512,13 @@ private fun CancelPriorityConfirmDialog(
                 onClick = onConfirm,
                 focusRequester = initialFocus,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Cancel Priority", maxLines = 1, softWrap = false) }
+            ) { Text(stringResource(R.string.ui_cancel_priority), maxLines = 1, softWrap = false) }
         },
         dismissButton = {
             ConsoleOutlinedButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Keep Downloading", maxLines = 1, softWrap = false) }
+            ) { Text(stringResource(R.string.ui_keep_downloading), maxLines = 1, softWrap = false) }
         },
     )
 }
@@ -525,7 +535,7 @@ private fun StopSeedingConfirmDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         stackButtons = true,
-        title = { Text("Stop Seeding?") },
+        title = { Text(stringResource(R.string.ui_stop_seeding_2)) },
         text = {
             Text(
                 "Stop seeding \"${item.title}\" in qBittorrent? " +
@@ -537,13 +547,13 @@ private fun StopSeedingConfirmDialog(
                 onClick = onConfirm,
                 focusRequester = initialFocus,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Stop Seeding", maxLines = 1, softWrap = false) }
+            ) { Text(stringResource(R.string.ui_stop_seeding), maxLines = 1, softWrap = false) }
         },
         dismissButton = {
             ConsoleOutlinedButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Keep Seeding", maxLines = 1, softWrap = false) }
+            ) { Text(stringResource(R.string.ui_keep_seeding), maxLines = 1, softWrap = false) }
         },
     )
 }

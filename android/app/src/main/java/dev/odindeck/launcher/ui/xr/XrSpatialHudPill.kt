@@ -38,10 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.ui.ConsoleTab
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
@@ -277,7 +279,7 @@ private fun Xr3dBadge() {
                 .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
-            text = "XR 3D",
+            text = stringResource(R.string.ui_xr_3d),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,

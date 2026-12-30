@@ -16,8 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -147,11 +149,19 @@ private fun LazyListScope.redumpImporterFormItems(
                         form.token = ""
                     }
                 },
-            ) { Text(if (state.isTestingConnection) "Testing..." else "Save & Test Connection") }
+            ) {
+                Text(
+                    if (state.isTestingConnection) {
+                        stringResource(R.string.ui_testing)
+                    } else {
+                        stringResource(R.string.ui_save_test_connection)
+                    },
+                )
+            }
             if (state.isConfigured) {
                 ConsoleTonalButton(
                     onClick = { if (!state.isTestingConnection) callbacks.onTest() },
-                ) { Text("Test Connection") }
+                ) { Text(stringResource(R.string.ui_test_connection)) }
                 ConsoleOutlinedButton(
                     onClick = {
                         if (!state.isTestingConnection) {
@@ -161,7 +171,7 @@ private fun LazyListScope.redumpImporterFormItems(
                             callbacks.onDisconnect()
                         }
                     },
-                ) { Text("Disconnect") }
+                ) { Text(stringResource(R.string.ui_disconnect)) }
             }
         }
     }
