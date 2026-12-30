@@ -288,8 +288,10 @@ class ExternalMainActivity : ComponentActivity() {
                             onPickThemesFolder = { launchSafPicker("ext_themes_folder") { pickThemesFolderLauncher.launch(null) } },
                             onPickDriversFolder = { launchSafPicker("ext_drivers_folder") { pickDriversFolderLauncher.launch(null) } },
                             onPickSystemIcon = { platformId, slug ->
-                                pendingSystemIconTarget = platformId to slug
-                                launchSafPicker("ext_system_icon") { pickSystemIconLauncher.launch(arrayOf("image/*")) }
+                                launchSafPicker("ext_system_icon") {
+                                    pendingSystemIconTarget = platformId to slug
+                                    pickSystemIconLauncher.launch(arrayOf("image/*"))
+                                }
                             },
                             launcherViewModel = launcherViewModel,
                             settingsViewModel = settingsViewModel,

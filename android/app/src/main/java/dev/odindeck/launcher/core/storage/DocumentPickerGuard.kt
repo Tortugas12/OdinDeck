@@ -114,7 +114,6 @@ fun Activity.launchDocumentPickerSafely(
     val state = lifecycleOwner.lifecycle.currentState
     if (!state.isAtLeast(Lifecycle.State.RESUMED)) {
         DocumentPickerDiagnostics.logBreadcrumb("blocked_not_resumed", pickerTag, displayId, state, guard.elapsedSinceLastEventMs())
-        onUnavailable()
         return
     }
     if (!guard.tryAcquire(pickerTag)) {

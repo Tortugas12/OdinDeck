@@ -61,7 +61,7 @@ internal class DocumentPickerController(
     ) {
         val state = lifecycleOwner.lifecycle.currentState
         if (!state.isAtLeast(Lifecycle.State.RESUMED)) {
-            onUnavailable()
+            DocumentPickerDiagnostics.logBreadcrumb("blocked_not_resumed", tag, displayId, state, guard.elapsedSinceLastEventMs())
             return
         }
         if (!guard.tryAcquire(tag)) {
@@ -79,7 +79,8 @@ internal class DocumentPickerController(
             withFrameNanos { }
             val resumedState = lifecycleOwner.lifecycle.currentState
             if (!resumedState.isAtLeast(Lifecycle.State.RESUMED)) {
-                guard.onResult(tag)
+                val delta = guard.onResult(tag)
+                DocumentPickerDiagnostics.logBreadcrumb("aborted_before_launch", tag, displayId, resumedState, delta)
                 return@launch
             }
             DocumentPickerDiagnostics.logBreadcrumb(
@@ -89,8 +90,10 @@ internal class DocumentPickerController(
                 lifecycleState = resumedState,
                 deltaMs = guard.elapsedSinceLastEventMs(),
             )
-            runCatching(open).onFailure {
-                guard.onResult(tag)
+            runCatching(open).onFailure { err ->
+                val delta = guard.onResult(tag)
+                val extra = "error=${err::class.java.simpleName}"
+                DocumentPickerDiagnostics.logBreadcrumb("launch_failed", tag, displayId, resumedState, delta, extra)
                 onUnavailable()
             }
         }

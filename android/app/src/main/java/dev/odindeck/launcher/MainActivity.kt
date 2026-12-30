@@ -483,8 +483,10 @@ class MainActivity : ComponentActivity() {
                 onPickDriversFolder = { openSaf("drivers_folder") { pickDriversFolderLauncher.launch(null) } },
                 onEnsureNotificationPermission = ::ensureNotificationPermission,
                 onPickSystemIcon = { platformId, slug ->
-                    pendingSystemIconTarget = platformId to slug
-                    openSaf("system_icon") { pickSystemIconLauncher.launch(arrayOf("image/*")) }
+                    openSaf("system_icon") {
+                        pendingSystemIconTarget = platformId to slug
+                        pickSystemIconLauncher.launch(arrayOf("image/*"))
+                    }
                 },
                 launcherViewModel = launcherViewModel,
                 settingsViewModel = settingsViewModel,
