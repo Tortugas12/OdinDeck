@@ -1,10 +1,9 @@
 name: Emulator audit
 
 # Audit harness only. No secrets, read-only token, never signs or releases anything.
+# Runs only when someone starts it: Actions → Emulator audit → Run workflow. It takes hours and about 40 machines.
 on:
-  push:
-    branches: ['claude/vibrant-babbage-5s393d']
-    paths: ['audit/**', 'android/**', 'plugins/**', '.github/workflows/emulator-audit.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
