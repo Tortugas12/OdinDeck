@@ -15,7 +15,6 @@ import dev.odindeck.launcher.data.db.SaveSyncDao
 import dev.odindeck.launcher.data.db.SaveSyncStateEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
-import dev.odindeck.launcher.data.romm.CompleteSyncSessionRequest
 import dev.odindeck.launcher.data.romm.NegotiateSaveDecision
 import dev.odindeck.launcher.data.romm.NegotiateSaveItem
 import dev.odindeck.launcher.data.romm.NegotiateSyncRequest
@@ -112,6 +111,7 @@ class SaveSyncEngine
             val allowShizuku: Boolean,
         )
 
+        private val playSessions = PlaySessionReporter(saveSyncDao)
         private val _activeConflict = MutableStateFlow<SaveConflict?>(null)
         val activeConflict: StateFlow<SaveConflict?> = _activeConflict.asStateFlow()
 
@@ -131,6 +131,7 @@ class SaveSyncEngine
             val romId =
                 game.remoteId.toLongOrNull()
                     ?: return SaveSyncOutcome.Failed("Invalid RomM ID for ${game.title}.")
+            if (direction != SyncDirection.PULL_PRE_LAUNCH) playSession?.let { playSessions.remember(it) }
             val discovered =
                 discoveryService.discoverSaveForGame(game, allowRoot, allowShizuku)
                     ?: saveSyncDao.getForGameSlot(game.id, DEFAULT_SLOT)?.takeIf { it.localFilePath.isNotBlank() }?.let {
@@ -153,7 +154,6 @@ class SaveSyncEngine
                 allowRoot = allowRoot,
                 allowShizuku = allowShizuku,
                 isRaHardcoreActive = isRaHardcoreActive,
-                playSession = if (direction == SyncDirection.PULL_PRE_LAUNCH) null else playSession,
             )
         }
 
@@ -168,6 +168,7 @@ class SaveSyncEngine
             isRaHardcoreActive: Boolean = false,
             playSession: PlaySessionReport? = null,
         ): SaveSyncOutcome {
+            playSession?.let { playSessions.remember(it) }
             val resolvedSlot = slot.ifBlank { DEFAULT_SLOT }
             val adapter =
                 storageRouter.resolveAdapter(localFilePath, allowRoot, allowShizuku)
@@ -198,7 +199,6 @@ class SaveSyncEngine
                     allowRoot = allowRoot,
                     allowShizuku = allowShizuku,
                     isRaHardcoreActive = isRaHardcoreActive,
-                    playSession = playSession,
                 )
 
             var lastError: Throwable? = null
@@ -326,6 +326,7 @@ class SaveSyncEngine
                     syncedCount++
                 }
             }
+            sendWaitingPlaySessions()
             return syncedCount
         }
 
@@ -340,7 +341,6 @@ class SaveSyncEngine
             val allowRoot: Boolean,
             val allowShizuku: Boolean,
             val isRaHardcoreActive: Boolean,
-            val playSession: PlaySessionReport?,
         )
 
         private suspend fun runNegotiatedSync(
@@ -392,7 +392,11 @@ class SaveSyncEngine
             }
 
             val body = negotiateResp.body()!!
-            val decision = body.decisions.firstOrNull { it.romId == req.romId } ?: return SaveSyncOutcome.UpToDate
+            val decision = body.decisions.firstOrNull { it.romId == req.romId }
+            if (decision == null) {
+                playSessions.completeSync(service, authHeader, deviceId, body.sessionId)
+                return SaveSyncOutcome.UpToDate
+            }
             val ctx =
                 SyncContext(
                     service = service,
@@ -408,16 +412,26 @@ class SaveSyncEngine
                     allowShizuku = req.allowShizuku,
                 )
             val outcome = executeDecision(ctx, decision, req.localBytes, req.localMd5, req.isRaHardcoreActive)
-            service.completeSyncSession(
-                authHeader = authHeader,
-                sessionId = body.sessionId,
-                request =
-                    CompleteSyncSessionRequest(
-                        deviceId = deviceId,
-                        playSessions = listOfNotNull(req.playSession),
-                    ),
-            )
+            playSessions.completeSync(service, authHeader, deviceId, body.sessionId)
             return outcome
+        }
+
+        /** For games without a save to sync: a sync with no saves in it, only to hand over play time. */
+        private suspend fun sendWaitingPlaySessions() {
+            if (!playSessions.hasWaiting()) return
+            val config = serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM) ?: return
+            val token = authManager.getStoredToken().takeUnless { it.isNullOrBlank() } ?: return
+            val authHeader = authManager.buildBearerHeader(token)
+            for (candidate in authManager.resolveCandidateBaseUrls(config)) {
+                val sent =
+                    runCatchingCancellable {
+                        val service = authManager.createService(candidate, config.trustSelfSignedCerts)
+                        val deviceId = ensureDeviceRegistered(service, authHeader, config)
+                        val session = service.negotiateSync(authHeader, NegotiateSyncRequest(deviceId, emptyList())).body()
+                        if (session != null) playSessions.completeSync(service, authHeader, deviceId, session.sessionId)
+                    }
+                if (sent.isSuccess) return
+            }
         }
 
         private suspend fun resolveKeepLocal(

@@ -635,26 +635,22 @@ class LauncherViewModel(
             if (metadata != null) {
                 val existing = gameDao.getById(game.id) ?: return@launch
                 gameDao.upsert(
-                    existing.copy(
-                        title = metadata.title,
-                        sortTitle = metadata.sortTitle,
-                        titleEdited =
-                            existing.titleEdited ||
-                                metadata.title != existing.title ||
-                                metadata.sortTitle != existing.sortTitle,
-                        summary = metadata.summary,
-                        summaryEdited = existing.summaryEdited || metadata.summary != existing.summary,
-                        completionStatus = metadata.completionStatus.name,
-                        developer = metadata.developer,
-                        publisher = metadata.publisher,
-                        releaseYear = metadata.releaseYear,
-                        genres = metadata.genres,
-                        rating = metadata.rating,
-                        clearLogoUrl = metadata.clearLogoUrl,
-                        customCoverPath = metadata.customCoverPath,
-                        customHeroPath = metadata.customHeroPath,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
+                    existing
+                        .copy(
+                            title = metadata.title,
+                            sortTitle = metadata.sortTitle,
+                            summary = metadata.summary,
+                            completionStatus = metadata.completionStatus.name,
+                            developer = metadata.developer,
+                            publisher = metadata.publisher,
+                            releaseYear = metadata.releaseYear,
+                            genres = metadata.genres,
+                            rating = metadata.rating,
+                            clearLogoUrl = metadata.clearLogoUrl,
+                            customCoverPath = metadata.customCoverPath,
+                            customHeroPath = metadata.customHeroPath,
+                            updatedAt = System.currentTimeMillis(),
+                        ).withEditsSince(existing),
                 )
                 postBanner("Saved metadata for ${metadata.title}")
             }

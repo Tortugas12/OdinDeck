@@ -73,4 +73,17 @@ class Migration3To4Test {
             assertTrue(schema.contains("\"columnName\": \"$column\""))
         }
     }
+
+    @Test
+    fun `MIGRATION_5_6 adds edited details and waiting play time and matches the exported schema`() {
+        assertEquals(5, OdinDeckDatabase.MIGRATION_5_6.startVersion)
+        assertEquals(6, OdinDeckDatabase.MIGRATION_5_6.endVersion)
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        OdinDeckDatabase.MIGRATION_5_6.migrate(db)
+        val schema = File("schemas/dev.odindeck.launcher.data.db.OdinDeckDatabase/6.json").readText()
+        verify(exactly = 1) { db.execSQL("ALTER TABLE games ADD COLUMN editedDetails TEXT NOT NULL DEFAULT ''") }
+        verify(exactly = 1) { db.execSQL(match { it.contains("CREATE TABLE IF NOT EXISTS `pending_play_sessions`") }) }
+        assertTrue(schema.contains("\"columnName\": \"editedDetails\""))
+        assertTrue(schema.contains("\"tableName\": \"pending_play_sessions\""))
+    }
 }

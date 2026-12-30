@@ -1,14 +1,18 @@
 package dev.odindeck.launcher.data.saves
 
 import android.content.Context
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.core.storage.DirectFileAdapter
 import dev.odindeck.launcher.core.storage.RootLibsuAdapter
 import dev.odindeck.launcher.core.storage.SaveStorageRouter
 import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.core.storage.ShizukuAdapter
+import dev.odindeck.launcher.data.db.PendingPlaySessionEntity
 import dev.odindeck.launcher.data.db.SaveSyncDao
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
+import dev.odindeck.launcher.data.romm.PlaySessionReport
 import dev.odindeck.launcher.data.romm.RommAuthManager
 import io.mockk.coEvery
 import io.mockk.every
@@ -20,6 +24,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -45,6 +50,17 @@ class SaveConflictSafetyTest {
         """.trimIndent()
     private var uploadCodes = ArrayDeque<Int>()
     private var action = "upload"
+    private var offline = false
+    private var completeCode = 200
+    private val reported = mutableListOf<String>()
+    private val waiting = linkedMapOf<String, PendingPlaySessionEntity>()
+    private val dao =
+        mockk<SaveSyncDao>(relaxed = true) {
+            coEvery { getPendingUploads() } returns emptyList()
+            coEvery { getPendingPlaySessions() } answers { waiting.values.toList() }
+            coEvery { addPendingPlaySession(any()) } answers { firstArg<PendingPlaySessionEntity>().let { waiting[it.id] = it } }
+            coEvery { deletePendingPlaySessions(any()) } answers { firstArg<List<String>>().forEach { waiting.remove(it) } }
+        }
 
     @BeforeEach
     fun setUp() {
@@ -55,8 +71,11 @@ class SaveConflictSafetyTest {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path.orEmpty()
                     synchronized(requests) { requests += "${request.method} $path" }
+                    if (path.endsWith("/complete")) reported += request.body.readUtf8()
                     val ok = MockResponse().setResponseCode(200)
                     return when {
+                        offline -> MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
+                        path.endsWith("/complete") -> MockResponse().setResponseCode(completeCode).setBody("{}")
                         path.contains("negotiate") ->
                             ok.setBody(
                                 """{"session_id":"s","decisions":[{"rom_id":42,"slot":"autosave","action":"$action","save_id":7}]}""",
@@ -82,7 +101,7 @@ class SaveConflictSafetyTest {
         dir.deleteRecursively()
     }
 
-    private fun engine(): SaveSyncEngine {
+    private fun engine(discovery: SaveDiscoveryService = mockk(relaxed = true)): SaveSyncEngine {
         val context = mockk<Context>()
         every { context.filesDir } returns dir
         val secrets = mockk<SecretStore>(relaxed = true)
@@ -109,10 +128,10 @@ class SaveConflictSafetyTest {
             context,
             RommAuthManager(client, client, json, secrets, configs),
             configs,
-            mockk<SaveSyncDao>(relaxed = true),
+            dao,
             SaveStorageRouter(DirectFileAdapter(), root, shizuku),
             SaveBackupManager(),
-            mockk(relaxed = true),
+            discovery,
         )
     }
 
@@ -218,5 +237,62 @@ class SaveConflictSafetyTest {
             uploadCodes.add(403)
             val outcome = engine().syncGameSave("romm_42", 42L, "retroarch", save().absolutePath, "autosave")
             assertTrue(outcome is SaveSyncOutcome.Failed, "outcome: $outcome")
+        }
+
+    private suspend fun play(
+        engine: SaveSyncEngine,
+        startedAt: String,
+    ) = engine.syncGameSave(
+        "romm_42",
+        42L,
+        "retroarch",
+        save().absolutePath,
+        playSession = PlaySessionReport(42L, startedAt, "end", 60L),
+    )
+
+    @Test
+    fun `play time without a connection is kept and sent with the next sync`() =
+        runTest {
+            val engine = engine()
+            offline = true
+            assertTrue(play(engine, "day1") is SaveSyncOutcome.QueuedOffline)
+            assertEquals(1, waiting.size)
+
+            offline = false
+            play(engine, "day2")
+            assertTrue("day1" in reported.last() && "day2" in reported.last(), "reported: $reported")
+            assertTrue(waiting.isEmpty())
+        }
+
+    @Test
+    fun `play time waits when only the last step of a sync fails`() =
+        runTest {
+            completeCode = 503
+            val engine = engine()
+            assertTrue(play(engine, "day1") is SaveSyncOutcome.Uploaded)
+            assertEquals(1, waiting.size)
+
+            completeCode = 200
+            engine.flushPendingUploads()
+            assertTrue("day1" in reported.last(), "reported: $reported")
+            assertTrue(waiting.isEmpty())
+        }
+
+    @Test
+    fun `play time of a game without a save is sent too`() =
+        runTest {
+            val game =
+                mockk<GameItem>(relaxed = true) {
+                    every { sourceType } returns SourceType.ROMM
+                    every { remoteId } returns "77"
+                }
+            val engine = engine(mockk { coEvery { discoverSaveForGame(any(), any(), any()) } returns null })
+            coEvery { dao.getForGameSlot(any(), any()) } returns null
+            val outcome =
+                engine.bootstrapAndSyncGame(game, SyncDirection.PUSH_POST_EXIT, playSession = PlaySessionReport(77L, "day1", "end", 60L))
+            assertTrue(outcome is SaveSyncOutcome.Failed)
+            engine.flushPendingUploads()
+            assertTrue("\"rom_id\":77" in reported.last(), "reported: $reported")
+            assertTrue(waiting.isEmpty())
         }
 }

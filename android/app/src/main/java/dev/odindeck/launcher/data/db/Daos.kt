@@ -166,15 +166,18 @@ interface GameDao {
     )
 
     @Query(
-        "UPDATE games SET developer = COALESCE(:developer, developer), " +
-            "publisher = COALESCE(:publisher, publisher), " +
-            "releaseYear = COALESCE(:releaseYear, releaseYear), " +
-            "genres = COALESCE(:genres, genres), " +
+        "UPDATE games SET " +
+            "developer = CASE WHEN instr(editedDetails, 'developer') THEN developer ELSE COALESCE(:developer, developer) END, " +
+            "publisher = CASE WHEN instr(editedDetails, 'publisher') THEN publisher ELSE COALESCE(:publisher, publisher) END, " +
+            "releaseYear = CASE WHEN instr(editedDetails, 'releaseYear') THEN releaseYear ELSE COALESCE(:releaseYear, releaseYear) END, " +
+            "genres = CASE WHEN instr(editedDetails, 'genres') THEN genres ELSE COALESCE(:genres, genres) END, " +
             "rating = COALESCE(:rating, rating), " +
-            "clearLogoUrl = COALESCE(:clearLogoUrl, clearLogoUrl), " +
+            "clearLogoUrl = CASE WHEN instr(editedDetails, 'clearLogoUrl') THEN clearLogoUrl " +
+            "ELSE COALESCE(:clearLogoUrl, clearLogoUrl) END, " +
             "screenshotUrlsJson = COALESCE(:screenshotUrlsJson, screenshotUrlsJson), " +
             "videoPreviewUrl = COALESCE(:videoPreviewUrl, videoPreviewUrl), " +
-            "summary = COALESCE(summary, :summary), updatedAt = :updatedAt WHERE id = :gameId",
+            "summary = CASE WHEN summaryEdited THEN summary ELSE COALESCE(summary, :summary) END, " +
+            "updatedAt = :updatedAt WHERE id = :gameId",
     )
     suspend fun mergeScrapedMetadata(
         gameId: String,
@@ -309,6 +312,15 @@ interface SaveSyncDao {
 
     @Upsert
     suspend fun upsert(state: SaveSyncStateEntity)
+
+    @Upsert
+    suspend fun addPendingPlaySession(session: PendingPlaySessionEntity)
+
+    @Query("SELECT * FROM pending_play_sessions ORDER BY startedAt")
+    suspend fun getPendingPlaySessions(): List<PendingPlaySessionEntity>
+
+    @Query("DELETE FROM pending_play_sessions WHERE id IN (:ids)")
+    suspend fun deletePendingPlaySessions(ids: List<String>)
 }
 
 @Dao

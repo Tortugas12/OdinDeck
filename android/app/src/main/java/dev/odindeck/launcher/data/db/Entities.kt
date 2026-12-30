@@ -111,6 +111,8 @@ data class GameEntity(
     val titleEdited: Boolean = false,
     /** The user changed the description, so syncs must not replace it. */
     val summaryEdited: Boolean = false,
+    /** Columns the user filled in by hand, comma-separated, so fetched details must not replace them. */
+    val editedDetails: String = "",
 ) {
     /**
      * This row comes from a server or folder listing; [stored] is what the database holds right now. Returns the
@@ -150,14 +152,34 @@ data class GameEntity(
             isFavorite = stored.isFavorite,
             isHidden = stored.isHidden,
             completionStatus = stored.completionStatus,
-            developer = developer ?: stored.developer,
-            publisher = publisher ?: stored.publisher,
-            releaseYear = releaseYear ?: stored.releaseYear,
-            genres = genres ?: stored.genres,
+            developer = if (stored.isEdited("developer")) stored.developer else developer ?: stored.developer,
+            publisher = if (stored.isEdited("publisher")) stored.publisher else publisher ?: stored.publisher,
+            releaseYear = if (stored.isEdited("releaseYear")) stored.releaseYear else releaseYear ?: stored.releaseYear,
+            genres = if (stored.isEdited("genres")) stored.genres else genres ?: stored.genres,
             rating = rating ?: stored.rating,
-            clearLogoUrl = clearLogoUrl ?: stored.clearLogoUrl,
+            clearLogoUrl = if (stored.isEdited("clearLogoUrl")) stored.clearLogoUrl else clearLogoUrl ?: stored.clearLogoUrl,
             screenshotUrlsJson = screenshotUrlsJson ?: stored.screenshotUrlsJson,
             videoPreviewUrl = videoPreviewUrl ?: stored.videoPreviewUrl,
+            editedDetails = stored.editedDetails,
+        )
+    }
+
+    private fun isEdited(column: String) = column in editedDetails.split(',')
+
+    /** This row with the user's own changes, remembering which details they changed since [before]. */
+    fun withEditsSince(before: GameEntity): GameEntity {
+        val changed =
+            listOfNotNull(
+                "developer".takeIf { developer != before.developer },
+                "publisher".takeIf { publisher != before.publisher },
+                "releaseYear".takeIf { releaseYear != before.releaseYear },
+                "genres".takeIf { genres != before.genres },
+                "clearLogoUrl".takeIf { clearLogoUrl != before.clearLogoUrl },
+            )
+        return copy(
+            titleEdited = before.titleEdited || title != before.title || sortTitle != before.sortTitle,
+            summaryEdited = before.summaryEdited || summary != before.summary,
+            editedDetails = (before.editedDetails.split(',') + changed).filter { it.isNotEmpty() }.distinct().joinToString(","),
         )
     }
 
@@ -281,6 +303,16 @@ data class SaveSyncStateEntity(
     val conflictServerUpdatedAt: String? = null,
     val lastStatus: String = "IDLE",
     val lastError: String? = null,
+)
+
+/** Play time that RomM has not been told about yet. */
+@Entity(tableName = "pending_play_sessions")
+data class PendingPlaySessionEntity(
+    @PrimaryKey val id: String, // "romId:startedAt"
+    val romId: Long,
+    val startedAt: String,
+    val endedAt: String,
+    val durationSeconds: Long,
 )
 
 @Entity(tableName = "emulator_overrides")
