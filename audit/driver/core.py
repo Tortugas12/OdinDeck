@@ -139,10 +139,10 @@ def redump():
 def jellyfin():
     settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled")
     type_into("^Connection Mode$", 1, "wrong"); type_into("^Connection Mode$", 0, "audit")
-    settings("Jellyfin Media"); type_into("Enable Jellyfin Media", 0, f"{LAN}:8096")
+    type_into("Enable Jellyfin Media", 0, f"{LAN}:8096")
     shot("jellyfin-filled"); tap("Sign In with Password", scroll=6, wait=4)
     shot("jellyfin-wrong-password"); msg = [t for t in texts() if re.search("invalid|incorrect|401|fail|denied|unauth", t, re.I)]
-    settings("Jellyfin Media"); type_into("^Connection Mode$", 1, "audit")
+    type_into("^Connection Mode$", 1, "audit")
     tap("Sign In with Password", scroll=6, wait=4)
     assert any(e["path"].startswith("/Users/u1/") for e in mock_log()), "signed-in Jellyfin calls never happened"
     return f"wrong password message: {msg[:2] or 'NONE SHOWN'}"
@@ -151,9 +151,10 @@ def jellyfin():
 def seerr():
     settings("Jellyfin Media"); enable("Enable Seerr", "Seerr.* is disabled|Seerr is off")
     type_into("^Save & Test Connection$", -1, "audit-key")
-    settings("Jellyfin Media"); type_into("Enable Seerr", 0, f"{LAN}:5055")
+    type_into("Enable Seerr", 0, f"{LAN}:5055")
     tap("^Save & Test Connection$", scroll=6, wait=4)
-    assert any(e["port"] == 5055 for e in mock_log()), "no Seerr call"
+    calls = [e for e in mock_log() if e["port"] == 5055]
+    assert any(e["auth"] for e in calls), f"no authenticated Seerr call; {calls[:3]}"
 
 
 def pc():
@@ -223,13 +224,16 @@ def dock_tap():
 
 
 def search():
-    close_all(); key("SEARCH", wait=1.5)
-    assert find("Search"), "search did not open"
-    shot("search-empty"); f = focus()
-    n = find("Search games|Search", ui()); sh("input tap %d %d" % n.c); time.sleep(0.8)
-    sh("input text Voyager"); time.sleep(1.5); root = ui(); shot("search-results"); ui_audit("search", root)
-    hits = [t for t in texts(root) if "Voyager" in t]
-    assert len(hits) > 1, f"no results for 'Voyager'; saw {texts(root)[:20]}"
+    close_all(); key("SEARCH", wait=1.5); root = ui(); shot("search-empty")
+    box = "Search games, apps, cloud"
+    assert find(box, root) or find("Quick Jumps", root), f"search did not open; saw {texts(root)[:20]}"
+    f = focus(root); n = find(box, root)
+    if n:
+        sh("input tap %d %d" % clickable_for(root, n).c); time.sleep(1.2)
+    sh("input text Voyager"); time.sleep(2); root = ui(); shot("search-results"); ui_audit("search", root)
+    assert not find("Quick Jumps", root), "typed text did not reach the search box"
+    hits = [t for t in texts(root) if "Voyager" in t and t != "Voyager"]
+    assert hits and not find("^Search games", root), f"no results for 'Voyager'; saw {texts(root)[:25]}"
     return f"{len(hits)} hits; initial focus {f.deep()[:40] if f else 'none'}"
 
 
