@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.core.display.HandheldExternalMode
@@ -449,7 +451,13 @@ private fun XrControlToggle(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) { detectTapGestures { currentOnToggle(!currentChecked) } },
+                    .switchSemantics(checked)
+                    .semantics(mergeDescendants = true) {
+                        onClick {
+                            currentOnToggle(!currentChecked)
+                            true
+                        }
+                    }.pointerInput(Unit) { detectTapGestures { currentOnToggle(!currentChecked) } },
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

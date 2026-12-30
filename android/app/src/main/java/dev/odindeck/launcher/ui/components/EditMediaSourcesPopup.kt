@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -320,6 +322,7 @@ private fun EditableMediaSourceItemCard(
                 Switch(
                     checked = row.isEnabled,
                     onCheckedChange = onToggleEnabled,
+                    modifier = Modifier.semantics { contentDescription = row.label },
                 )
             }
             Row(

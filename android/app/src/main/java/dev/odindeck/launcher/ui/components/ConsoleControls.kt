@@ -48,6 +48,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
@@ -248,6 +253,7 @@ fun ConsoleToggleRow(
         modifier =
             modifier
                 .fillMaxWidth()
+                .switchSemantics(checked)
                 .consoleClickable(
                     interactionSource = interactionSource,
                     onClick = { onCheckedChange(!checked) },
@@ -297,6 +303,13 @@ fun ConsoleToggleRow(
         }
     }
 }
+
+/** Tells accessibility services that a clickable row is a switch, and whether it is on. */
+internal fun Modifier.switchSemantics(checked: Boolean): Modifier =
+    semantics {
+        role = Role.Switch
+        toggleableState = ToggleableState(checked)
+    }
 
 @Composable
 fun ConsoleStepperRow(

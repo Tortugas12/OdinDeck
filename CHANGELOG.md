@@ -35,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A ROM folder that can't be read during **Sync** is now reported.
 - The setup guide names the right buttons for filtering (**Y**) and Global Search (**L1 + R1**).
 - Opening **Settings → Jellyfin Media** or **System & Device** on some external displays no longer crashes the app.
+- Screen readers now announce switches as switches, and whether they are on.
 
 ## [2.1.0] - 2026-12-29
 
