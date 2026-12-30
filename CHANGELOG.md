@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Swipe an open drawer back toward its edge to close it.
 - OdinDeck asks for a ROM folder before the first game download. Games that older versions kept in private storage move there too.
 - A save conflict can be left for later with **Decide Later**.
+- **Settings → System & Device** can export the settings to a file and import them again. Passwords, tokens, and folders are left out.
 
 ### Changed
 - A RomM sync that fails partway now says so and changes nothing. **Settings → RomM Server** keeps showing the reason until a sync works.

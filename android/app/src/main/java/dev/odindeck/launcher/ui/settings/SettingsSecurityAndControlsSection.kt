@@ -1,5 +1,9 @@
 package dev.odindeck.launcher.ui.settings
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.BuildConfig
 import dev.odindeck.launcher.core.diagnostics.CrashLogManager
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.data.backup.LauncherBackupManager
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.update.AppUpdateChecker
@@ -35,7 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import java.io.File
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.oemSecurityAndFleetItems(
@@ -57,6 +63,49 @@ private fun FleetBackupAndDiagnosticsCard(
     val scope = rememberCoroutineScope()
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
+    fun save(
+        uri: Uri?,
+        done: String,
+        content: () -> String,
+    ) {
+        if (uri == null) return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatchingCancellable { context.writeDocument(uri, content()) } }
+            statusMessage = if (result.isSuccess) done else "The file couldn't be written. Try another folder."
+        }
+    }
+    val saveSettings =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LauncherBackupManager.MIME_TYPE)) { uri ->
+            save(uri, "Settings exported. Passwords, tokens, and folder choices are not included.") {
+                LauncherBackupManager.exportToJson(prefs)
+            }
+        }
+    val saveDiagnostics =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            save(uri, "Diagnostics exported.") {
+                CrashLogManager.buildDiagnosticBundle(
+                    diagnosticsDir = CrashLogManager.diagnosticsDir(context),
+                    appVersion = BuildConfig.VERSION_NAME,
+                    enabledPlugins = prefs.enabledPluginIds,
+                )
+            }
+        }
+    val openSettings =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val raw = withContext(Dispatchers.IO) { runCatchingCancellable { context.readDocument(uri) }.getOrDefault("") }
+                    val isBackup = LauncherBackupManager.importFromJson(raw, prefs).isSuccess
+                    if (isBackup) actions.onUpdatePrefs { LauncherBackupManager.importFromJson(raw, it).getOrDefault(it) }
+                    statusMessage = if (isBackup) "Settings imported." else "This file is not an OdinDeck settings backup."
+                }
+            }
+        }
+
+    fun pick(open: () -> Unit) {
+        runCatching(open).onFailure { statusMessage = "This device has no file picker." }
+    }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -69,42 +118,13 @@ private fun FleetBackupAndDiagnosticsCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConsoleTonalButton(
-                    onClick = {
-                        scope.launch {
-                            val path =
-                                withContext(Dispatchers.IO) {
-                                    val dir = File(context.filesDir, "backups").apply { mkdirs() }
-                                    val out = File(dir, "odindeck_config_backup.json")
-                                    out.writeText(LauncherBackupManager.exportToJson(prefs))
-                                    out.name
-                                }
-                            statusMessage = "Config exported (secrets excluded): $path"
-                        }
-                    },
-                ) {
-                    Text("Export Config JSON")
+                ConsoleTonalButton(onClick = { pick { saveSettings.launch(LauncherBackupManager.FILE_NAME) } }) {
+                    Text("Export Settings")
                 }
-                ConsoleTonalButton(
-                    onClick = {
-                        scope.launch {
-                            val reportName =
-                                withContext(Dispatchers.IO) {
-                                    val dir = CrashLogManager.diagnosticsDir(context)
-                                    val bundle =
-                                        CrashLogManager.buildDiagnosticBundle(
-                                            diagnosticsDir = dir,
-                                            appVersion = BuildConfig.VERSION_NAME,
-                                            enabledPlugins = prefs.enabledPluginIds,
-                                        )
-                                    val out = File(dir, "diagnostic_bundle.txt")
-                                    out.writeText(bundle)
-                                    out.name
-                                }
-                            statusMessage = "Diagnostic bundle saved: $reportName"
-                        }
-                    },
-                ) {
+                ConsoleTonalButton(onClick = { pick { openSettings.launch(arrayOf("*/*")) } }) {
+                    Text("Import Settings")
+                }
+                ConsoleTonalButton(onClick = { pick { saveDiagnostics.launch("odindeck_diagnostics.txt") } }) {
                     Text("Export Diagnostics")
                 }
                 ConsoleOutlinedButton(
@@ -140,4 +160,26 @@ private fun FleetBackupAndDiagnosticsCard(
             }
         }
     }
+}
+
+private fun Context.writeDocument(
+    uri: Uri,
+    text: String,
+) = checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(text.toByteArray()) }
+
+private fun Context.readDocument(uri: Uri): String {
+    val limit = LauncherBackupManager.MAX_FILE_BYTES
+    val bytes = checkNotNull(contentResolver.openInputStream(uri)).use { it.buffered().readAtMost(limit + 1) }
+    return if (bytes.size > limit) "" else bytes.decodeToString()
+}
+
+private fun InputStream.readAtMost(limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
 }

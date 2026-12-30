@@ -55,6 +55,7 @@ data class ThemePack(
 )
 
 @Immutable
+@Serializable
 data class LauncherPreferences(
     val activeThemeId: String = BUILTIN_DARK_ID,
     val customThemeJson: String? = null,
