@@ -9,11 +9,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Pull down to refresh on **All Games**, system catalogs, **Discover → Movies/TV**, and **Discover → ROMs**.
 - Swipe an open drawer back toward its edge to close it.
+- OdinDeck asks for a ROM folder before the first game download. Games that older versions kept in private storage move there too.
+- A save conflict can be left for later with **Decide Later**.
+
+### Changed
+- A RomM sync that fails partway now says so and changes nothing.
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
 - Turning off **Remote Play** now also turns off **PC Streaming**: its games, system folder, sync, and Menu drawer controls.
 - Swiping left or right inside a console folder now switches tabs.
+- A RomM server error during a sync no longer empties the library.
+- A ROM folder that can't be read (SD card removed, access revoked) no longer counts as an empty one, so its games stay in the library.
+- Playnite games stay when only Apollo can be reached.
+- Server saves are backed up before they are replaced, and a save conflict no longer disappears before it is resolved.
+- Titles and summaries edited by hand, scraped details, playtime, and favorites set during a sync now survive the sync.
+- Pressing **Play** on a game downloaded without a ROM folder no longer crashes the app.
+- Downloads cut off by a force stop or a crash continue the next time OdinDeck opens.
+- OdinDeck now explains that storage is full instead of crashing at launch.
 
 ## [2.1.0] - 2026-12-29
 
