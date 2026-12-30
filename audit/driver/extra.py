@@ -423,7 +423,9 @@ def gpu_drivers():
 
 
 def keyboard_shortcut():
-    close_all(); sh("input keycombination 113 39"); time.sleep(2); assert find("Quick Jumps|Search games, apps, cloud"), f"Ctrl+K did not open search; saw {texts()[:15]}"; close_all()
+    close_all(); sh("input keycombination 113 39"); time.sleep(2); assert find("Quick Jumps|Search games, apps, cloud"), f"Ctrl+K did not open search; saw {texts()[:15]}"
+    sh("input keyboard text Voyager"); time.sleep(2); shot("ctrl-k-typed"); assert find("Voyager.?$"), f"typed Voyager, saw {texts()[:20]}"
+    n = len([t for t in texts() if re.search(r"Voyager \d", t)]); assert n, "no results"; close_all(); return f"{n} results"
 
 
 # ---------------------------------------------------------------- companion

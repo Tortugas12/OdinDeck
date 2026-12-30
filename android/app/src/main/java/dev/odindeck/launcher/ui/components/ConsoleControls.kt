@@ -787,7 +787,7 @@ internal fun describeTextField(
     return listOf(label.orEmpty(), shownValue).filter { it.isNotBlank() }.joinToString(": ")
 }
 
-private fun extractPrintableChar(native: KeyEvent): Char? {
+internal fun extractPrintableChar(native: KeyEvent): Char? {
     val isPrintableDown =
         native.action == KeyEvent.ACTION_DOWN &&
             native.unicodeChar != 0 &&

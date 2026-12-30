@@ -672,6 +672,10 @@ private fun handleOskPhysicalKey(
             onCancel()
             true
         }
-        else -> false
+        else -> {
+            val typed = extractPrintableChar(native) ?: return false
+            onCommit(ConsoleOskReducer.insertText(state, typed.toString()))
+            true
+        }
     }
 }
