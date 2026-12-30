@@ -95,7 +95,7 @@ def disk_full():
     sh(f"fallocate -l {(free - 60_000)}K /data/local/tmp/fill", timeout=300)
     try:
         stop(); launch(6); assert texts(), "blank with little storage"
-        tab("All Games"); key("DOWN", "DOWN"); key("X", wait=1.2); tap("Details", wait=2); tap("Download", wait=6)
+        open_game(); tap("^(Download|Install)", wait=6)
         shot("disk-full-download"); return f"screen says: {[t for t in texts() if re.search('space|storage|fail', t, re.I)][:4]}"
     finally:
         sh("rm -f /data/local/tmp/fill")

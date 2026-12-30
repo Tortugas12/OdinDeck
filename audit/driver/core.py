@@ -19,9 +19,19 @@ def close_all():
         key("BACK", wait=0.4)
 
 
+def to_top():
+    box = pane(ui())
+    if box:
+        x, y = box.c
+        for _ in range(5):
+            sh(f"input swipe {x} {y - box.h // 4} {x} {y + box.h // 3} 150")
+        time.sleep(0.8)
+
+
 def type_into(anchor, nth, value):
     """Type into the nth text field after the anchor text; a negative nth counts back from the anchor."""
-    for i in range(12):
+    to_top()
+    for i in range(16):
         root = ui(); a = find(anchor, pane(root) or root)
         if a:
             f = [n for n in fields(root) if (n.c[1] >= a.b[1] if nth >= 0 else n.c[1] < a.b[1])]
@@ -37,6 +47,7 @@ def type_into(anchor, nth, value):
 
 def enable(label, notice):
     """Turn a service on, unless it already is."""
+    to_top()
     for i in range(12):
         root = ui()
         if find(label, root):
@@ -230,25 +241,44 @@ def library():
     return f"{len(games)} tiles visible"
 
 
+def tile(rom=True):
+    """First visible RomM game tile (rom=True) or PC game tile, scrolling if needed."""
+    tab("All Games")
+    for _ in range(8):
+        root = ui()
+        for n in root.walk():
+            d = n.deep()
+            if n.clickable and dp(n.b[1]) > 66 and dp(n.h) > 70 and re.search(r" \d+(:|$| )", d) and ("PC " in d) != rom:
+                return n
+        if not swipe_up(root):
+            break
+    raise AssertionError(f"no {'RomM' if rom else 'PC'} tile; saw {texts()[:30]}")
+
+
+def open_game(rom=True):
+    """Open the game sheet with a long press."""
+    n = tile(rom); sh("input swipe %d %d %d %d 900" % (*n.c, *n.c)); time.sleep(2); root = ui()
+    assert find("^Favorite$|^Favorited$|^Unfavorite$", root), f"long press did not open the game sheet; saw {texts(root)[:25]}"
+    return root
+
+
 def quick_actions():
-    tab("All Games"); key("DOWN", "DOWN"); key("X", wait=1.2); root = ui(); shot("quick-actions"); ui_audit("quick-actions", root)
-    want = [w for w in ("Details", "Favorite", "Backlog", "Collection") if not find(w, root)]
-    assert not want, f"quick actions missing {want}; saw {texts(root)[:25]}"
+    tab("All Games"); key("DOWN", "DOWN"); key("X", wait=1.5); root = ui(); shot("quick-actions"); ui_audit("quick-actions", root)
+    want = [w for w in ("Favorite", "Collections", "Edit Info", "Hide") if not find(w, root)]
+    assert not want, f"game sheet missing {want}; saw {texts(root)[:25]}"
 
 
 def detail():
-    tab("All Games"); key("DOWN", "DOWN"); key("X", wait=1.2); tap("Details", wait=2)
-    root = ui(); ui_audit("game-detail", root); shot("game-detail")
+    root = open_game(); ui_audit("game-detail", root); shot("game-detail")
     assert find("Download|Play|Launch", root), f"no primary action; saw {texts(root)[:25]}"
-    for i in range(6):
-        key("DOWN", wait=0.3)
-    shot("game-detail-scrolled")
+    seen = texts(root)
+    for i in range(3):
+        swipe_up(ui()); shot(f"game-detail-{i}")
+    return f"{seen[:30]}"
 
 
 def download():
-    mock(clear_log=True)
-    tab("All Games"); key("DOWN", "DOWN"); key("X", wait=1.2); tap("Details", wait=2)
-    tap("Download", wait=6)
+    mock(clear_log=True); open_game(); tap("^(Download|Install)", wait=6)
     c = [e for e in mock_log() if "/content/" in e["path"]]
     shot("after-download")
     assert c, f"no ROM content request; screen: {texts()[:25]}"

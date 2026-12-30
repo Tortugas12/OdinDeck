@@ -101,6 +101,13 @@ jobs:
       matrix:
         include:
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: core}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: faults}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: displays}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: cycles, vars: 'PARTS=cycles'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: lifecycle, vars: 'PARTS=lifecycle'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed11, vars: 'PARTS=random SEEDS=11'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s50, size: 50, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s10000, size: 10000, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher'}
     env:
       PROFILE: ${{ matrix.profile }}
       API: ${{ matrix.api }}
@@ -123,11 +130,11 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p audit-out
-          bash audit/driver/boot.sh bash audit/driver/run.sh ${{ matrix.suite }} ${{ matrix.size }} 2>&1 | tee audit-out/run.log
+          env ${{ matrix.vars }} bash audit/driver/boot.sh bash audit/driver/run.sh ${{ matrix.suite }} ${{ matrix.size }} 2>&1 | tee audit-out/run.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ${{ matrix.profile }}-${{ matrix.suite }}
+          name: ${{ matrix.profile }}-${{ matrix.suite }}${{ matrix.tag && format('-{0}', matrix.tag) }}
           path: audit-out
           retention-days: 14
 

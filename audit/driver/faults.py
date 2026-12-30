@@ -30,7 +30,7 @@ def sync_now():
 
 
 def open_detail():
-    tab("All Games"); key("DOWN", "DOWN"); key("X", wait=1.2); tap("Details", wait=2)
+    open_game()
 
 
 def files():
@@ -41,7 +41,7 @@ def dl(fault_rule, action):
     """Start a throttled download, disturb it, let it finish, then compare every byte with the server's copy."""
     def f():
         mock(clear=True, clear_log=True); open_detail()
-        mock(rules=[{"match": "/content/", **fault_rule}]); tap("Download", wait=5); action(); mock(clear=True)
+        mock(rules=[{"match": "/content/", **fault_rule}]); tap("^(Download|Install)", wait=5); action(); mock(clear=True)
         end = time.time() + 120; got = None
         while time.time() < end and not got:
             time.sleep(5)
