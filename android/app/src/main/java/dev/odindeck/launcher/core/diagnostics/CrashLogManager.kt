@@ -80,12 +80,26 @@ object CrashLogManager {
             } else {
                 reports.forEachIndexed { idx, file ->
                     appendLine("--- Crash Report #${idx + 1} (${file.name}) ---")
-                    appendLine(runCatching { file.readText() }.getOrDefault("<unreadable>"))
+                    appendLine(redact(runCatching { file.readText() }.getOrDefault("<unreadable>")))
                     appendLine()
                 }
             }
         }
     }
+
+    /** Exception messages can quote server addresses, tokens, and folder or file names. Class and method names stay. */
+    internal fun redact(text: String): String = REDACTIONS.fold(text) { current, (pattern, label) -> current.replace(pattern, label) }
+
+    private val REDACTIONS =
+        listOf(
+            Regex("""\b[a-z][a-z0-9+.-]*://[^\s"'<>)\]]+""", RegexOption.IGNORE_CASE) to "<address>",
+            Regex("""(?i)\b(bearer|basic)\s+[a-z0-9._~+/=-]+""") to "<token>",
+            Regex("""(?i)\b(token|api[_-]?key|password|passwd|pw|secret|authorization)\b(\s*[=:]\s*|"\s*:\s*")[^\s,;&"]+""") to "<secret>",
+            Regex("""(?i)\bhost\s+"[^"]+"""") to "host <address>",
+            Regex("""\b[A-Za-z0-9.-]+/(?=\d{1,3}(\.\d{1,3}){3}\b)""") to "",
+            Regex("""\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b""") to "<address>",
+            Regex("""(?<![\w.])/(storage|sdcard|data|mnt)/[^\n:;,"')]+""") to "<path>",
+        )
 
     private fun pruneOldReports(diagnosticsDir: File) {
         val reports = listCrashReports(diagnosticsDir)

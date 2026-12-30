@@ -47,6 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Recenter Anchor** now works from the companion screen.
 - Screen readers no longer read the screen behind an open panel.
 - A wrong Jellyfin password is now reported as one.
+- Exported diagnostics leave out server addresses, tokens, and file paths.
 
 ## [2.1.0] - 2026-12-29
 
