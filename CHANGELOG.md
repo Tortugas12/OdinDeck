@@ -31,6 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Titles and summaries edited by hand, scraped details, playtime, and favorites set during a sync now survive the sync.
 - Pressing **Play** on a game downloaded without a ROM folder no longer crashes the app.
 - Downloads cut off by a force stop or a crash continue the next time OdinDeck opens.
+- Android no longer closes OdinDeck when a download picks up again after the app was killed.
+- If a choice in a save conflict fails, the question itself now says why.
 - OdinDeck now explains that storage is full instead of crashing at launch.
 - Memory use no longer climbs during long sessions until the app closes, and an idle list no longer keeps the processor busy.
 - Unplugging an external display now frees the memory its screen used.
@@ -51,7 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Screen readers no longer read the screen behind an open panel.
 - A wrong Jellyfin password is now reported as one.
 - The Jellyfin Quick Connect code now appears next to its button instead of out of sight at the top of the page.
-- Typing on a physical keyboard now works while the on-screen keyboard is open, and no longer loses letters.
+- Typing on a physical keyboard now works while the on-screen keyboard is open, and no longer loses letters. **Enter** then finishes the text.
 - Exported diagnostics leave out server addresses, tokens, and file paths.
 
 ## [2.1.0] - 2026-12-29

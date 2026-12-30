@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -370,6 +371,7 @@ private fun ConsoleVirtualKeyboardSheet(
     val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
     var sheetHasFocus by remember(request.fieldKey, request.sessionId) { mutableStateOf(false) }
+    val keyboard = remember(request.fieldKey, request.sessionId) { OskPhysicalKeyboard() }
     LaunchedEffect(isActive, request.fieldKey, request.sessionId, sheetHasFocus) {
         if (isActive && !sheetHasFocus) {
             focusManager.clearFocus(force = true)
@@ -400,6 +402,13 @@ private fun ConsoleVirtualKeyboardSheet(
         }
     }
 
+    fun onPhysicalKey(native: KeyEvent): Boolean =
+        keyboard.onKey(native, onSubmit = { latestRequest.onSubmit() }) {
+            handleOskPhysicalKey(native = native, state = oskState, onCommit = ::commit, onCancel = ::cancelAndRevert)
+        }
+
+    UnfocusedKeyEffect(isActive, ::onPhysicalKey)
+
     if (gamepadActions != null && isActive) {
         LaunchedEffect(gamepadActions, request.fieldKey, request.sessionId) {
             gamepadActions.collect { action -> dispatchOskAction(action) }
@@ -420,15 +429,7 @@ private fun ConsoleVirtualKeyboardSheet(
                 .onFocusChanged { sheetHasFocus = it.hasFocus }
                 .topmostFocusClamp(isActive)
                 .onPreviewKeyEvent { ev ->
-                    if (dialogKeyInterceptor != null && dialogKeyInterceptor(ev.nativeKeyEvent, ::dispatchOskAction)) {
-                        return@onPreviewKeyEvent true
-                    }
-                    handleOskPhysicalKey(
-                        native = ev.nativeKeyEvent,
-                        state = oskState,
-                        onCommit = ::commit,
-                        onCancel = ::cancelAndRevert,
-                    )
+                    dialogKeyInterceptor?.invoke(ev.nativeKeyEvent, ::dispatchOskAction) == true || onPhysicalKey(ev.nativeKeyEvent)
                 },
     ) {
         Column(
@@ -626,6 +627,51 @@ private fun OskKeyButton(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** Someone typing on a real keyboard expects Enter to finish, not to press the highlighted on-screen key. */
+private class OskPhysicalKeyboard {
+    private var isTyping = false
+
+    fun onKey(
+        native: KeyEvent,
+        onSubmit: () -> Unit,
+        orElse: () -> Boolean,
+    ): Boolean {
+        val isDown = native.action == KeyEvent.ACTION_DOWN
+        if (isTyping && native.keyCode in ENTER_KEYS) {
+            if (isDown && native.repeatCount == 0) onSubmit()
+            return true
+        }
+        if (isDown && native.keyCode != KeyEvent.KEYCODE_DEL && !KeyEvent.isModifierKey(native.keyCode)) {
+            isTyping = extractPrintableChar(native) != null
+        }
+        return orElse()
+    }
+}
+
+private val ENTER_KEYS = setOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+
+/**
+ * Also hears letters that nothing on screen took. The screen behind can grab the focus for a moment,
+ * for example when its search results change, and the letters typed just then would be lost.
+ */
+@Composable
+private fun UnfocusedKeyEffect(
+    isActive: Boolean,
+    onKey: (KeyEvent) -> Boolean,
+) {
+    val view = LocalView.current
+    val latest by rememberUpdatedState(onKey)
+    DisposableEffect(view, isActive) {
+        if (!isActive) return@DisposableEffect onDispose { }
+        val listener =
+            android.view.View.OnUnhandledKeyEventListener { _, event ->
+                (extractPrintableChar(event) != null || event.keyCode == KeyEvent.KEYCODE_DEL) && latest(event)
+            }
+        view.addOnUnhandledKeyEventListener(listener)
+        onDispose { view.removeOnUnhandledKeyEventListener(listener) }
     }
 }
 
