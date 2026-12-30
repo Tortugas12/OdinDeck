@@ -34,78 +34,8 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.io.File
-import java.security.MessageDigest
-
-enum class RemappableButton(
-    val label: String,
-    val defaultAction: RemappableAction,
-) {
-    BUTTON_X("X", RemappableAction.QUICK_ACTIONS),
-    BUTTON_Y("Y", RemappableAction.GLOBAL_SEARCH),
-    BUTTON_L3("L3", RemappableAction.TOGGLE_PERF_HUD),
-    BUTTON_R3("R3", RemappableAction.OPEN_MEDIA_DRAWER),
-    BUTTON_START("Start", RemappableAction.OPEN_QUICK_CONSOLE),
-    BUTTON_SELECT("Select", RemappableAction.OPEN_SETTINGS),
-    CHORD_L1_R1("L1+R1", RemappableAction.OPEN_APPS_DRAWER),
-}
-
-enum class RemappableAction(
-    val label: String,
-) {
-    QUICK_ACTIONS("Quick Actions"),
-    GLOBAL_SEARCH("Global Search"),
-    OPEN_QUICK_CONSOLE("Menu"),
-    OPEN_SETTINGS("Settings Drawer"),
-    OPEN_APPS_DRAWER("Apps Drawer"),
-    OPEN_MEDIA_DRAWER("Audio Drawer"),
-    TOGGLE_PERF_HUD("Toggle Perf HUD"),
-    DISABLED("Disabled"),
-}
-
-object KioskPinPolicy {
-    fun isValidPinFormat(pin: String): Boolean = pin.length == 4 && pin.all { it.isDigit() }
-
-    fun hashPin(pin: String): String {
-        require(isValidPinFormat(pin)) { "PIN must be exactly 4 digits" }
-        val bytes = MessageDigest.getInstance("SHA-256").digest("odindeck_kiosk:$pin".toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
-
-    fun verifyPin(
-        pin: String,
-        storedHash: String?,
-    ): Boolean {
-        if (storedHash.isNullOrBlank() || !isValidPinFormat(pin)) return false
-        return hashPin(pin).equals(storedHash, ignoreCase = true)
-    }
-}
-
-object ButtonRemapCodec {
-    private val json = Json { ignoreUnknownKeys = true }
-
-    fun decode(rawJson: String?): Map<RemappableButton, RemappableAction> {
-        val defaults = RemappableButton.entries.associateWith { it.defaultAction }.toMutableMap()
-        if (rawJson.isNullOrBlank()) return defaults
-        val parsed = runCatching { json.decodeFromString<Map<String, String>>(rawJson) }.getOrNull() ?: return defaults
-        parsed.forEach { (k, v) ->
-            val btn = RemappableButton.entries.firstOrNull { it.name == k } ?: return@forEach
-            val act = RemappableAction.entries.firstOrNull { it.name == v } ?: return@forEach
-            defaults[btn] = act
-        }
-        return defaults
-    }
-
-    fun encode(mapping: Map<RemappableButton, RemappableAction>): String =
-        json.encodeToString(mapping.entries.associate { (k, v) -> k.name to v.name })
-
-    fun nextAction(current: RemappableAction): RemappableAction {
-        val entries = RemappableAction.entries
-        return entries[(entries.indexOf(current) + 1) % entries.size]
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.oemSecurityAndFleetItems(

@@ -128,7 +128,6 @@ class Rev51MediaSkipAndWakerTest {
 
         val prefs = LauncherPreferences()
         assertTrue(prefs.mediaSkipIntervalsByPackage.isEmpty())
-        assertTrue(prefs.edgeSwipeGesturesEnabled)
     }
 
     @Test

@@ -51,13 +51,6 @@ import dev.odindeck.launcher.ui.input.shouldScrollToHeaderOnUp
 import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
 import kotlinx.coroutines.launch
 
-internal fun resolveTileAspectRatioFloat(tileAspectRatio: String): Float =
-    when (tileAspectRatio) {
-        LauncherPreferences.TILE_ASPECT_BOXART -> 2f / 3f
-        LauncherPreferences.TILE_ASPECT_WIDE -> 16f / 9f
-        else -> 1f
-    }
-
 @Composable
 @Suppress("LongParameterList")
 internal fun LibraryAltLayoutBody(

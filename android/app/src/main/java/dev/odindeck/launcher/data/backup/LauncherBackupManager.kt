@@ -35,15 +35,12 @@ data class LauncherConfigBackup(
     val showSystemBadgeOnTiles: Boolean = true,
     val gridColumns: Int = LauncherPreferences.DEFAULT_GRID_COLUMNS,
     val libraryLayoutMode: String = LauncherPreferences.LIBRARY_LAYOUT_GRID,
-    val tileAspectRatio: String = LauncherPreferences.TILE_ASPECT_SQUARE,
     val systemIconPack: String = LauncherPreferences.DEFAULT_SYSTEM_ICON_PACK,
     val enabledPluginIds: Set<String> = emptySet(),
     val enabledScraperIds: Set<String> = LauncherPreferences.DEFAULT_ENABLED_SCRAPERS,
     val favoritePlatformSlugs: Set<String> = emptySet(),
     val showQuickConsoleMediaStrip: Boolean = true,
-    val edgeSwipeGesturesEnabled: Boolean = true,
     val showPerformanceHud: Boolean = false,
-    val buttonRemapJson: String? = null,
     val encryptedSecrets: EncryptedSecretsBlob? = null,
 )
 
@@ -95,15 +92,12 @@ object LauncherBackupManager {
                 showSystemBadgeOnTiles = prefs.showSystemBadgeOnTiles,
                 gridColumns = prefs.gridColumns,
                 libraryLayoutMode = prefs.libraryLayoutMode,
-                tileAspectRatio = prefs.tileAspectRatio,
                 systemIconPack = prefs.systemIconPack,
                 enabledPluginIds = prefs.enabledPluginIds,
                 enabledScraperIds = prefs.enabledScraperIds,
                 favoritePlatformSlugs = prefs.favoritePlatformSlugs,
                 showQuickConsoleMediaStrip = prefs.showQuickConsoleMediaStrip,
-                edgeSwipeGesturesEnabled = prefs.edgeSwipeGesturesEnabled,
                 showPerformanceHud = prefs.showPerformanceHud,
-                buttonRemapJson = prefs.buttonRemapJson,
                 encryptedSecrets = encrypted,
             )
         return json.encodeToString(LauncherConfigBackup.serializer(), payload)
@@ -146,9 +140,6 @@ object LauncherBackupManager {
             libraryLayoutMode =
                 backup.libraryLayoutMode.takeIf { it in LauncherPreferences.ALLOWED_LIBRARY_LAYOUTS }
                     ?: current.libraryLayoutMode,
-            tileAspectRatio =
-                backup.tileAspectRatio.takeIf { it in LauncherPreferences.ALLOWED_TILE_ASPECT_RATIOS }
-                    ?: current.tileAspectRatio,
             systemIconPack =
                 backup.systemIconPack.takeIf { it in LauncherPreferences.ALLOWED_SYSTEM_ICON_PACKS }
                     ?: current.systemIconPack,
@@ -156,9 +147,7 @@ object LauncherBackupManager {
             enabledScraperIds = backup.enabledScraperIds.ifEmpty { current.enabledScraperIds },
             favoritePlatformSlugs = backup.favoritePlatformSlugs,
             showQuickConsoleMediaStrip = backup.showQuickConsoleMediaStrip,
-            edgeSwipeGesturesEnabled = backup.edgeSwipeGesturesEnabled,
             showPerformanceHud = backup.showPerformanceHud,
-            buttonRemapJson = backup.buttonRemapJson,
         )
 
     fun encryptSecrets(

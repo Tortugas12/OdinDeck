@@ -133,12 +133,7 @@ data class LauncherPreferences(
     val jellyfinAutoDeleteWatchedEpisodes: Boolean = false,
     val romDownloadWifiOnly: Boolean = false,
     val mediaSkipIntervalsByPackage: Map<String, Int> = emptyMap(),
-    val edgeSwipeGesturesEnabled: Boolean = true,
     val showPerformanceHud: Boolean = false,
-    val tileAspectRatio: String = TILE_ASPECT_SQUARE,
-    val customWallpaperUri: String? = null,
-    val kioskPinHash: String? = null,
-    val buttonRemapJson: String? = null,
 ) {
     fun effectiveJellyfinMoviesFolderUri(): String? =
         jellyfinMoviesFolderUri?.takeIf { it.isNotBlank() } ?: jellyfinLocalFolderUri?.takeIf { it.isNotBlank() }
@@ -197,9 +192,6 @@ data class LauncherPreferences(
         const val LIBRARY_LAYOUT_SINGLE_ROW = "SINGLE_ROW"
         const val LIBRARY_LAYOUT_LIST_DETAIL = "LIST_DETAIL"
         const val LIBRARY_LAYOUT_COVERFLOW = "COVERFLOW"
-        const val TILE_ASPECT_SQUARE = "SQUARE"
-        const val TILE_ASPECT_BOXART = "BOXART_2_3"
-        const val TILE_ASPECT_WIDE = "WIDE_16_9"
         const val DEFAULT_SYSTEM_ICON_PACK = "SILHOUETTE"
         val ALLOWED_LIBRARY_LAYOUTS: Set<String> =
             setOf(
@@ -208,8 +200,6 @@ data class LauncherPreferences(
                 LIBRARY_LAYOUT_LIST_DETAIL,
                 LIBRARY_LAYOUT_COVERFLOW,
             )
-        val ALLOWED_TILE_ASPECT_RATIOS: Set<String> =
-            setOf(TILE_ASPECT_SQUARE, TILE_ASPECT_BOXART, TILE_ASPECT_WIDE)
         val ALLOWED_SYSTEM_ICON_PACKS: Set<String> = setOf("SILHOUETTE", "EMBLEMS", "BLUEPRINT", "OLED_NEON")
         val DEFAULT_ENABLED_STREAMING_SERVICES: Set<String> =
             setOf(
@@ -768,8 +758,7 @@ class ThemePackRepository {
         } else {
             p.remove(KEY_MEDIA_SKIP_INTERVALS)
         }
-        p[KEY_EDGE_SWIPE_GESTURES] = updated.edgeSwipeGesturesEnabled
-        writeOemPhase2Preferences(p, updated)
+        p[KEY_SHOW_PERFORMANCE_HUD] = updated.showPerformanceHud
     }
 
     private fun sanitizeHandheldMode(mode: String): String =
@@ -889,8 +878,8 @@ class ThemePackRepository {
             jellyfinAutoDeleteWatchedEpisodes = p.orDefault(keyJellyfinAutoDeleteWatchedEpisodes, false),
             romDownloadWifiOnly = p.orDefault(keyRomDownloadWifiOnly, false),
             mediaSkipIntervalsByPackage = decodeSkipIntervals(p[KEY_MEDIA_SKIP_INTERVALS]),
-            edgeSwipeGesturesEnabled = p.orDefault(KEY_EDGE_SWIPE_GESTURES, true),
-        ).withOemPhase2Preferences(p)
+            showPerformanceHud = p.orDefault(KEY_SHOW_PERFORMANCE_HUD, false),
+        )
 
     private fun LauncherPreferences.withDualScreenPreferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
         copy(
@@ -1011,12 +1000,6 @@ class ThemePackRepository {
         }
     }
 
-    suspend fun setEdgeSwipeGesturesEnabled(enabled: Boolean) {
-        updatePreferences { prefs ->
-            prefs.copy(edgeSwipeGesturesEnabled = enabled)
-        }
-    }
-
     suspend fun ensureRedumpPluginMigrated(hasExistingRedumpConfig: Boolean) {
         context.themeDataStore.edit { p ->
             if (p[keyRedumpPluginMigrated] == true) return@edit
@@ -1031,12 +1014,7 @@ class ThemePackRepository {
 
     companion object {
         val KEY_MEDIA_SKIP_INTERVALS = stringPreferencesKey("media_skip_intervals_by_package")
-        val KEY_EDGE_SWIPE_GESTURES = booleanPreferencesKey("edge_swipe_gestures_enabled")
         val KEY_SHOW_PERFORMANCE_HUD = booleanPreferencesKey("show_performance_hud")
-        val KEY_TILE_ASPECT_RATIO = stringPreferencesKey("tile_aspect_ratio")
-        val KEY_CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
-        val KEY_KIOSK_PIN_HASH = stringPreferencesKey("kiosk_pin_hash")
-        val KEY_BUTTON_REMAP_JSON = stringPreferencesKey("button_remap_json")
 
         /**
          * Resolves an OLED-safe dark [ThemePack] whenever the active user theme is light,
@@ -1072,41 +1050,3 @@ fun resolveCouchModeScale(
     }
 
 private const val COUCH_MODE_FONT_FACTOR = 1.18f
-
-private fun writeOemPhase2Preferences(
-    p: androidx.datastore.preferences.core.MutablePreferences,
-    updated: LauncherPreferences,
-) {
-    p[ThemePackRepository.KEY_SHOW_PERFORMANCE_HUD] = updated.showPerformanceHud
-    p[ThemePackRepository.KEY_TILE_ASPECT_RATIO] =
-        updated.tileAspectRatio
-            .takeIf { it in LauncherPreferences.ALLOWED_TILE_ASPECT_RATIOS }
-            ?: LauncherPreferences.TILE_ASPECT_SQUARE
-    if (updated.customWallpaperUri != null) {
-        p[ThemePackRepository.KEY_CUSTOM_WALLPAPER_URI] = updated.customWallpaperUri
-    } else {
-        p.remove(ThemePackRepository.KEY_CUSTOM_WALLPAPER_URI)
-    }
-    if (updated.kioskPinHash != null) {
-        p[ThemePackRepository.KEY_KIOSK_PIN_HASH] = updated.kioskPinHash
-    } else {
-        p.remove(ThemePackRepository.KEY_KIOSK_PIN_HASH)
-    }
-    if (updated.buttonRemapJson != null) {
-        p[ThemePackRepository.KEY_BUTTON_REMAP_JSON] = updated.buttonRemapJson
-    } else {
-        p.remove(ThemePackRepository.KEY_BUTTON_REMAP_JSON)
-    }
-}
-
-private fun LauncherPreferences.withOemPhase2Preferences(p: androidx.datastore.preferences.core.Preferences): LauncherPreferences =
-    copy(
-        showPerformanceHud = p[ThemePackRepository.KEY_SHOW_PERFORMANCE_HUD] ?: false,
-        tileAspectRatio =
-            p[ThemePackRepository.KEY_TILE_ASPECT_RATIO]
-                ?.takeIf { it in LauncherPreferences.ALLOWED_TILE_ASPECT_RATIOS }
-                ?: LauncherPreferences.TILE_ASPECT_SQUARE,
-        customWallpaperUri = p[ThemePackRepository.KEY_CUSTOM_WALLPAPER_URI],
-        kioskPinHash = p[ThemePackRepository.KEY_KIOSK_PIN_HASH],
-        buttonRemapJson = p[ThemePackRepository.KEY_BUTTON_REMAP_JSON],
-    )
