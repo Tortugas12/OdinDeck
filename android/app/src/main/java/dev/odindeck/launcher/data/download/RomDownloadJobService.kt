@@ -83,7 +83,12 @@ class RomDownloadJobService : JobService() {
         postProgress(params, taskId, knownTitle, 0, indeterminate = true, removeWhenDone = true)
         val stopCause = { SystemPreemptionCancellationException("RomDownloadJobService restarted") }
         downloadQueueManager.onTaskStarted(taskId)
-        activeJobs.start(serviceScope, taskId, stopCause) { runTask(params, taskId) }
+        activeJobs.start(
+            scope = serviceScope,
+            id = taskId,
+            stopCause = stopCause,
+            onNeverRan = { downloadQueueManager.onTaskNeverRan(taskId) },
+        ) { runTask(params, taskId) }
         return true
     }
 
@@ -266,10 +271,21 @@ class DownloadQueueManager
             pumpQueue()
         }
 
+        fun onTaskNeverRan(taskId: String) {
+            fallbackScope.launch { onTaskStoppedForRetry(taskId) }
+        }
+
         private suspend fun isWaitingForJob(taskId: String): Boolean =
-            !activeJobs.isRunning(taskId) &&
-                activeFallbackJobs[taskId]?.isActive != true &&
+            !isRunningNow(taskId) &&
                 downloadTaskDao.getById(taskId)?.status == DownloadStatus.QUEUED.name
+
+        private fun isRunningNow(taskId: String): Boolean = activeJobs.isRunning(taskId) || activeFallbackJobs[taskId]?.isActive == true
+
+        /** The user asked for this download, so a job that Android was asked to start but hasn't must not hold it back. */
+        private fun allowNewStart(taskId: String) {
+            backoffPendingTaskIds.remove(taskId)
+            if (!isRunningNow(taskId)) scheduledOrRunningTaskIds.remove(taskId)
+        }
 
         private suspend fun startAgain(taskId: String) {
             backoffPendingTaskIds.remove(taskId)
@@ -321,6 +337,8 @@ class DownloadQueueManager
                     )
                 val wifiOnly = themeRepository.observePreferences().first().romDownloadWifiOnly
                 for (nextTask in toStart) {
+                    // Android may have started this job by itself. Asking again would stop that run.
+                    if (activeJobs.isRunning(nextTask.taskId)) continue
                     scheduledOrRunningTaskIds.add(nextTask.taskId)
                     scheduleUidtJob(nextTask, wifiOnly)
                     waitingWatch.watch(nextTask.taskId)
@@ -334,7 +352,7 @@ class DownloadQueueManager
         ): Result<DownloadTaskEntity> {
             val existingActive = downloadTaskDao.getActiveForGame(game.id)
             if (existingActive != null) {
-                if (existingActive.status == DownloadStatus.PAUSED.name || !isInProgressHere(existingActive.taskId)) {
+                if (existingActive.status == DownloadStatus.PAUSED.name || !isRunningNow(existingActive.taskId)) {
                     resumeTask(existingActive.taskId)
                 }
                 return Result.success(existingActive)
@@ -429,7 +447,7 @@ class DownloadQueueManager
 
             prioritizedTaskId = taskId
             downloadEngine.resetRetryCount(taskId)
-            backoffPendingTaskIds.remove(taskId)
+            allowNewStart(taskId)
             downloadTaskDao.updateStatus(taskId, DownloadStatus.QUEUED.name, null, now)
 
             for (otherId in otherActiveIds) {
@@ -446,7 +464,7 @@ class DownloadQueueManager
         suspend fun resumeTask(taskId: String) {
             downloadTaskDao.getById(taskId) ?: return
             downloadEngine.resetRetryCount(taskId)
-            backoffPendingTaskIds.remove(taskId)
+            allowNewStart(taskId)
             downloadTaskDao.updateStatus(taskId, DownloadStatus.QUEUED.name, null, System.currentTimeMillis())
             pumpQueue()
         }

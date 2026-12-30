@@ -255,7 +255,12 @@ class JellyfinDownloadJobService : JobService() {
         val knownTitle = params.extras.getString(EXTRA_TITLE).orEmpty()
         postNotification(params, downloadId, knownTitle, 0, true, isPaused = false, removeWhenDone = true)
         queueManager.onDownloadStarted(downloadId)
-        activeJobs.start(serviceScope, downloadId, { CancellationException("restarted") }) { runJob(params, downloadId) }
+        activeJobs.start(
+            scope = serviceScope,
+            id = downloadId,
+            stopCause = { CancellationException("restarted") },
+            onNeverRan = { queueManager.onDownloadNeverRan(downloadId) },
+        ) { runJob(params, downloadId) }
         return true
     }
 
@@ -563,10 +568,16 @@ class JellyfinDownloadQueueManager
             pumpQueue()
         }
 
+        fun onDownloadNeverRan(downloadId: String) {
+            fallbackScope.launch { onDownloadStoppedForRetry(downloadId) }
+        }
+
         private suspend fun isWaitingForJob(downloadId: String): Boolean =
-            !activeJobs.isRunning(downloadId) &&
-                activeFallbackJobs[downloadId]?.isActive != true &&
+            !isRunningNow(downloadId) &&
                 store.getDownload(downloadId)?.isActiveOrQueued == true
+
+        private fun isRunningNow(downloadId: String): Boolean =
+            activeJobs.isRunning(downloadId) || activeFallbackJobs[downloadId]?.isActive == true
 
         private suspend fun startAgain(downloadId: String) {
             backoffPendingIds.remove(downloadId)
@@ -615,6 +626,8 @@ class JellyfinDownloadQueueManager
                 if (toStart.isEmpty()) return@withLock
                 val wifiOnly = themeRepository.observePreferences().first().jellyfinDownloadWifiOnly
                 for (nextRecord in toStart) {
+                    // Android may have started this job by itself. Asking again would stop that run.
+                    if (activeJobs.isRunning(nextRecord.id)) continue
                     scheduledOrRunningIds.add(nextRecord.id)
                     scheduleUidtJob(nextRecord, wifiOnly)
                     waitingWatch.watch(nextRecord.id)
@@ -686,6 +699,7 @@ class JellyfinDownloadQueueManager
         suspend fun resumeDownload(downloadId: String) {
             store.getDownload(downloadId) ?: return
             backoffPendingIds.remove(downloadId)
+            if (!isRunningNow(downloadId)) scheduledOrRunningIds.remove(downloadId)
             store.updateDownloadStatus(downloadId, JellyfinOfflineDownloadStatus.QUEUED, errorMessage = null)
             pumpQueue()
         }
