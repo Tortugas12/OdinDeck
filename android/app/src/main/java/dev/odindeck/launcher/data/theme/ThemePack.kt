@@ -252,8 +252,8 @@ private val BUILTIN_LIGHT =
         id = LauncherPreferences.BUILTIN_LIGHT_ID,
         name = "${BrandConfig.appName} Light",
         isDark = false,
-        accentHex = "#246BFD",
-        secondaryAccentHex = "#00A3C4",
+        accentHex = "#1D5BE0",
+        secondaryAccentHex = "#007088",
         backgroundHex = "#EEF3FA",
         surfaceHex = "#FFFFFF",
         surfaceVariantHex = "#E2EAF6",
@@ -364,7 +364,7 @@ private val BUILTIN_FAMICOM_CLASSIC =
         id = LauncherPreferences.BUILTIN_FAMICOM_CLASSIC_ID,
         name = "Famicom Classic",
         isDark = true,
-        accentHex = "#E63946",
+        accentHex = "#F56A74",
         secondaryAccentHex = "#F4C430",
         backgroundHex = "#171110",
         surfaceHex = "#281B19",
@@ -391,7 +391,7 @@ private val BUILTIN_OBSIDIAN_STEALTH =
         heroScrimAlpha = 0.88f,
     )
 
-private val BUILTIN_THEME_PACKS: List<ThemePack> =
+internal val BUILTIN_THEME_PACKS: List<ThemePack> =
     listOf(
         BUILTIN_DARK,
         BUILTIN_OLED,

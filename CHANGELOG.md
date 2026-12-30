@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Error messages stay on screen longer, and connection problems are explained in plain words.
 - Passwords, tokens, and API keys are hidden in Settings. A button shows them while you type.
 - Touch buttons that were too small are now easier to hit.
+- The accent colors of the **Light** and **Famicom Classic** themes are easier to read.
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
