@@ -1,5 +1,6 @@
 """Emulator proof for each audit fix, grouped by phase.  PHASES=1,2 picks groups; default is all of them."""
-import app, faults
+import random
+import app, displays, faults, memory, perf
 from app import prune, migrate
 from common import *
 
@@ -199,6 +200,58 @@ def phase2():
     check("fix09.killed", resumes("killed")); check("fix09.crash", resumes("crash")); health(); app.clear_tasks()
     for i in (1, 2, 3):
         check(f"fix10.storage-full.reserve.{i}", full(True)); check(f"fix10.storage-full.bare.{i}", full(False))
+
+# ---------------------------------------------------------------- phase 3: memory and battery
+def climbs(seed, events=12000):
+    """The presses that filled the memory in the audit. The heap must level off instead of climbing."""
+    def f():
+        rnd = random.Random(seed); before = pid(); v = [memory.heap()]
+        for n in range(events // 100):
+            sh("input gamepad keyevent " + " ".join("KEYCODE_" + k for k in rnd.choices(memory.KS, k=100)), timeout=120)
+            if PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity"):
+                sh(f"am start -n {ACT} >/dev/null"); time.sleep(0.5)
+            assert pid() == before, f"process died after {n * 100} events, heap {v[-6:]}: {health()[:1]}"
+            if n % 5 == 4:
+                v.append(memory.heap())
+        close_all(); tab("Home"); end = memory.heap(); record("heap", label=f"phase 3 pad {seed}", mb=v, end=end)
+        note = f"heap MB every 500 events {v}; back on Home {end}"
+        assert max(v) < 75 and end < 45, note
+        return note
+    return f
+
+
+def idle_after_touch(t):
+    """A list that was scrolled by touch must stop asking for frames, and leave the processor alone."""
+    def f():
+        out = []
+        for i in range(3):
+            tab(t); perf.scroll(); time.sleep(6)
+            t0 = cpu_ticks(); w = time.time(); d = perf.frames(f"{t} after touch {i}", lambda: time.sleep(15))
+            out.append((d["frames"], round((cpu_ticks() - t0) / (time.time() - w))))
+        assert all(n < 30 and c < 20 for n, c in out), f"(frames in 15s, CPU%): {out}"
+        return f"(frames in 15s, CPU%): {out}"
+    return f
+
+
+def unplug_typing():
+    """Unplug the display while its search field is open, then type on the handheld."""
+    before = pid(); displays.overlay(displays.LAYOUTS["monitor"], "monitor"); key("SEARCH", wait=2); sh("input text 'Gam'"); time.sleep(1); displays.shots("ime-external")
+    displays.overlay(None); time.sleep(3); alive(before); launch(3); close_all(); tab("All Games")
+    f = fields(); assert f, f"no search field; saw {texts()[:15]}"
+    sh("input tap %d %d" % f[0].c); time.sleep(1.5); shot("ime-handheld"); sh("input text 'Game'"); time.sleep(1.5)
+    assert find("^Game$", ui()) or "Game" in " ".join(texts()), f"typing failed; saw {texts()[:20]}"; close_all()
+
+
+def phase3():
+    for t in ("Systems", "Home", "All Games"):
+        check("fix17.idle-after-touch." + t, idle_after_touch(t))
+    check("fix08.leak", displays.leak); displays.overlay(None); check("fix08.hotplug-50", displays.hotplug); displays.overlay(None)
+    check("fix08.typing-after-unplug", unplug_typing); displays.overlay(None)
+
+
+def phase3m():
+    mock(rules=[{"match": "/content/", "status": 404}]); check(f"fix07.pad.{memory.SEED}", climbs(memory.SEED))
+
 
 
 def main():
