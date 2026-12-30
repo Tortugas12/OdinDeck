@@ -73,7 +73,10 @@ def pc_fallback():
         raise Skip("Apollo is not configured after pairing")
     launch(6); mock(clear=True, clear_log=True, rules=[{"match": "^/api/v1/(games|health)$", "status": 503}])
     try:
-        faults.sync_now(); time.sleep(12); shot("pc-fallback")
+        faults.sync_now(); end = time.time() + 75
+        while time.time() < end and not any(e["port"] == 47990 and e["status"] == 200 for e in mock_log()):
+            time.sleep(3)
+        time.sleep(4); shot("pc-fallback")
     finally:
         mock(clear=True)
     log = [(e["port"], e["path"], e["status"]) for e in mock_log() if e["port"] in (47995, 47990)]
@@ -494,10 +497,10 @@ def not_downloaded_label():
 
 def wrong_password():
     """The wrong password first, then the right one."""
-    settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled"); type_into("^Connection Mode$", 1, "wrong"); type_into("^Connection Mode$", 0, "audit")
-    type_into("Enable Jellyfin Media", 0, f"{LAN}:8096"); tap("Sign In with Password", scroll=6, wait=3); shot("wrong-password"); t = texts()
+    settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled"); type_named("Enable Jellyfin Media", "^Password", "wrong"); type_named("Enable Jellyfin Media", "^Username", "audit")
+    type_named("Enable Jellyfin Media", "LAN Server URL", f"{LAN}:8096"); tap("Sign In with Password", scroll=6, wait=3); shot("wrong-password"); t = texts()
     assert find("The username or password is wrong"), f"saw {t}"; assert not find("API (key|token)"), "still talks about a token"
-    type_into("^Connection Mode$", 1, "audit"); tap("Sign In with Password", scroll=6, wait=4); close_all()
+    type_named("Enable Jellyfin Media", "^Password", "audit"); tap("Sign In with Password", scroll=6, wait=4); close_all()
 
 
 def hidden_behind(btn, close):

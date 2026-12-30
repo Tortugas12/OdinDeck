@@ -6,14 +6,14 @@ SEEDS = [int(s) for s in os.environ.get("SEEDS", "11,22,33").split(",")]
 PARTS = os.environ.get("PARTS", "cycles,lifecycle,random").split(",")
 
 
-def cycles(name, n, step, samples=5):
+def cycles(name, n, step, samples=5, settle=0):
     """Repeat step n times; memory after GC must level off rather than climb."""
     def f():
         before = pid(); step(0); m = [mem()]
         for i in range(1, n + 1):
             step(i)
             if i % max(1, n // samples) == 0:
-                m.append(mem()); assert m[-1], f"app died by cycle {i}"
+                time.sleep(settle); m.append(mem()); assert m[-1], f"app died by cycle {i}"
         record("cycle_memory", name=name, cycles=n, samples=m); alive(before)
         pss = [x["pss"] for x in m]; tail = pss[len(pss) // 2:]
         climbing = all(b > a + 1024 for a, b in zip(tail, tail[1:])) and pss[-1] - pss[1] > 15_000
@@ -95,6 +95,8 @@ def disk_full():
     sh(f"fallocate -l {(free - 60_000)}K /data/local/tmp/fill", timeout=300)
     try:
         stop(); launch(6); assert texts(), "blank with little storage"
+        if find("^Storage Is Full$"):
+            shot("disk-full"); return "says that storage is full instead of crashing"
         open_game(installed=False); start_download(6)
         shot("disk-full-download"); return f"screen says: {[t for t in texts() if re.search('space|storage|fail', t, re.I)][:4]}"
     finally:
@@ -128,12 +130,17 @@ def gamepad(seed):
         rnd = random.Random(seed); launch(3); before = pid(); n = int(os.environ.get("PAD_EVENTS", "20000")); sent = 0
         ks = ["DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"] * 6 + ["BUTTON_A"] * 5 + ["BUTTON_B"] * 4 + [
             "BUTTON_X", "BUTTON_Y", "BUTTON_L1", "BUTTON_R1", "BUTTON_L2", "BUTTON_R2", "BUTTON_THUMBL", "BUTTON_THUMBR", "BUTTON_START", "BUTTON_SELECT"]
-        log = open(OUT / f"gamepad-{seed}.txt", "w"); restarts = 0
+        log = open(OUT / f"gamepad-{seed}.txt", "w"); restarts = 0; dumped = False
         while sent < n:
             batch = rnd.choices(ks, k=100); log.write(" ".join(batch) + "\n"); log.flush()
             sh("input gamepad keyevent " + " ".join("KEYCODE_" + k for k in batch), timeout=120); sent += 100
             if PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity"):
                 sh(f"am start -n {ACT} >/dev/null"); time.sleep(0.5)
+            if sent % 1000 == 0 and not dumped:
+                mb = int((re.findall(r"Java Heap:\s+(\d+)", sh(f"dumpsys meminfo {PKG}")) or [0])[0]) / 1024
+                if mb > 110:  # normally below 60: name what holds the memory while the app is still alive
+                    import memory
+                    dumped = True; record("heap_climbs", seed=seed, events=sent, mb=round(mb)); memory.analyse(f"s{seed}")
             if pid() != before:
                 bad = health(); restarts += 1; before = pid() or (launch(3) and pid())
                 if bad:
@@ -145,7 +152,7 @@ def gamepad(seed):
 def main():
     bootstrap()
     if "cycles" in PARTS:
-        cycles("tab-cycles", 200, tabs_step); close_all()
+        cycles("tab-cycles", 200, tabs_step, settle=8); close_all()
         cycles("drawer-cycles", 200, drawer_step); close_all()
         cycles("launch-return", 50, return_step)
     if "lifecycle" in PARTS:

@@ -32,6 +32,31 @@ def to_top():
         time.sleep(0.8)
 
 
+def enter(root, field, value):
+    """Replace what is in a text field."""
+    sh("input tap %d %d" % field.c); time.sleep(1.2)
+    sh("input keycombination 113 29; input keyevent KEYCODE_DEL")
+    old = max((len(n.text) for n in fields(root) if n.b == field.b), default=0)  # Android 10 has no key combinations
+    if old:
+        sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * old)
+    for part in re.findall(".{1,6}", value):  # long strings sent at once can lose characters on a slow emulator
+        sh("input text '%s'" % part.replace(" ", "%s")); time.sleep(0.2)
+    time.sleep(0.5); sh("input keyevent KEYCODE_ENTER"); time.sleep(0.8)
+
+
+def type_named(after, name, value):
+    """Type into the first field called name that comes after the given text. The two need not fit on one screen."""
+    to_top(); passed = False
+    for _ in range(60):
+        root = ui(); box = pane(root) or root; a = find(after, box); passed = passed or bool(a)
+        f = [n for n in fields(root) if re.search(name, n.deep(), re.I) and not cut_off(n, box) and n.b[1] > box.b[1] + 2 and (not a or n.c[1] > a.c[1])]
+        if passed and f:
+            enter(root, f[0], value); return
+        if not swipe_up(root, 10):
+            break
+    raise AssertionError(f"field {name!r} after {after!r} not found; saw {texts()[:40]}")
+
+
 def type_into(anchor, nth, value):
     """Type into the nth text field after the anchor text; a negative nth counts back from the anchor."""
     to_top()
@@ -42,15 +67,7 @@ def type_into(anchor, nth, value):
         if a:
             f = [n for n in fields(root) if (n.c[1] >= a.b[1] if nth >= 0 else n.c[1] < a.b[1])]
             if len(f) > nth if nth >= 0 else len(f) >= -nth:
-                sh("input tap %d %d" % f[nth].c); time.sleep(1.2)
-                sh("input keycombination 113 29; input keyevent KEYCODE_DEL")
-                old = max((len(n.text) for n in fields(root) if n.b == f[nth].b), default=0)  # Android 10 has no key combinations
-                if old:
-                    sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * old)
-                for part in re.findall(".{1,6}", value):  # long strings sent at once can lose characters on a slow emulator
-                    sh("input text '%s'" % part.replace(" ", "%s")); time.sleep(0.2)
-                time.sleep(0.5); sh("input keyevent KEYCODE_ENTER"); time.sleep(0.8)
-                return
+                enter(root, f[nth], value); return
         if not swipe_up(root, 6 if i < 16 else 12):
             break
     raise AssertionError(f"field {nth} near {anchor!r} not found; saw {texts()[:40]}")
@@ -63,12 +80,15 @@ def enable(label, notice):
         root = ui()
         if find(label, root):
             time.sleep(0.5); swipe_up(root, 12); root = ui()
-            for _ in range(3):
+            for _ in range(6):
                 n = find(label, root); again = ui(); m = find(label, again)
                 if not find(notice, root):
                     return
-                if m and cut_off(m, pane(again)):
+                box = pane(again); row = clickable_for(again, m) if m else None
+                if m and cut_off(m, box):
                     swipe_up(again, 12)
+                elif row and box and row.b[1] <= box.b[1] + 2:  # half under the page header, where a tap hits the header
+                    x, y = box.c; sh(f"input swipe {x} {y - box.h // 8} {x} {y + box.h // 8} 400"); time.sleep(0.8)
                 elif n and m and n.b == m.b:  # tap only once the list has stopped moving
                     sh("input tap %d %d" % clickable_for(again, m).c); time.sleep(1.5)
                 root = ui()
@@ -150,19 +170,19 @@ def romm():
 
 def redump():
     settings("RomM Server"); enable("Enable Redump", "Redump.* is disabled")
-    type_into("Enable Redump", 2, "ri_audit")
-    type_into("Enable Redump", 0, f"{LAN}:8765")
+    type_named("Enable Redump", "API Token", "ri_audit")
+    type_named("Enable Redump", "LAN Server URL", f"{LAN}:8765")
     shot("redump-filled"); tap("^Save & Test Connection$|^Save & Test", scroll=6, wait=4)
     assert any(e["port"] == 8765 and e["path"] == "/api/auth/me" for e in mock_log()), "no Redump auth call"
 
 
 def jellyfin():
     settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled")
-    type_into("^Connection Mode$", 1, "wrong"); type_into("^Connection Mode$", 0, "audit")
-    type_into("Enable Jellyfin Media", 0, f"{LAN}:8096")
+    type_named("Enable Jellyfin Media", "^Password", "wrong"); type_named("Enable Jellyfin Media", "^Username", "audit")
+    type_named("Enable Jellyfin Media", "LAN Server URL", f"{LAN}:8096")
     shot("jellyfin-filled"); tap("Sign In with Password", scroll=6, wait=4)
     shot("jellyfin-wrong-password"); msg = [t for t in texts() if re.search("wrong|invalid|incorrect|401|fail|denied|unauth", t, re.I)]
-    type_into("^Connection Mode$", 1, "audit")
+    type_named("Enable Jellyfin Media", "^Password", "audit")
     tap("Sign In with Password", scroll=6, wait=4)
     assert any(e["path"].startswith("/Users/u1/") for e in mock_log()), "signed-in Jellyfin calls never happened"
     return f"wrong password message: {msg[:2] or 'NONE SHOWN'}"
@@ -170,8 +190,8 @@ def jellyfin():
 
 def seerr():
     settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled"); enable("Enable Seerr", "Seerr.* is disabled|Seerr is off")
-    type_into("^Save & Test Connection$", -1, "audit-key")
-    type_into("Enable Seerr", 0, f"{LAN}:5055")
+    type_named("Enable Seerr", "API Key", "audit-key")
+    type_named("Enable Seerr", "LAN Server URL", f"{LAN}:5055")
     tap("^Save & Test Connection$", scroll=6, wait=4)
     calls = [e for e in mock_log() if e["port"] == 5055]
     assert any(e["auth"] for e in calls), f"no authenticated Seerr call; {calls[:3]}"
@@ -179,8 +199,8 @@ def seerr():
 
 def pc():
     settings("Remote Play"); enable("Enable PC Streaming", "PC Streaming is disabled")
-    type_into("Test PC Connection", 1, "10.0.2.2"); tap("Save PC Streaming Settings", scroll=8, wait=2)
-    settings("Remote Play"); type_into("Test PC Connection", 0, "123456")
+    type_named("Enable PC Streaming", "PC LAN IP Address", "10.0.2.2"); tap("Save PC Streaming Settings", scroll=8, wait=2)
+    settings("Remote Play"); type_named("Enable PC Streaming", "Playnite Pairing Code", "123456")
     tap("^Pair PC$", scroll=6, wait=5)
     assert any(e["path"] == "/api/v1/pair" and e["status"] == 200 for e in mock_log()), "pairing request never succeeded"
 

@@ -401,13 +401,12 @@ def redump_queue():
 
 
 def trash():
-    subtab("Downloads", "qBittorrent"); to_top()
-    for _ in range(8):
-        root = ui()
-        if find("Trash|^Restore$", root):
-            return "found"
-        swipe_up(root)
-    raise Skip("nothing in the app opens the Trash page, although its code is there (logged as a new issue)")
+    """Restore one ROM from the server's trash, then empty it."""
+    subtab("Downloads", "Trash"); shot("redump-trash"); ui_audit("redump-trash"); mock(clear_log=True)
+    press("^Restore$", scroll=3, wait=3); assert calls(8765, "POST", "/api/trash/.+/restore"), f"nothing restored; saw {texts()[:30]}"
+    press("^Delete Permanently$", wait=2); shot("redump-trash-confirm"); press("^Empty Trash$", wait=3)
+    assert [e for e in mock_log() if e["m"] == "DELETE" and e["path"] == "/api/trash"], f"trash not emptied; saw {texts()[:30]}"
+    assert find("Trash Is Empty"), f"no empty message; saw {texts()[:30]}"
 
 
 def audio_card():
