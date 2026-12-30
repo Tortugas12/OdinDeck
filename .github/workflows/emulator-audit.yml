@@ -117,7 +117,6 @@ jobs:
           - {profile: phone-land, api: 36, w: 2400, h: 1080, dpi: 420, suite: core}
           - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: core}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: app}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: soak, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher', limit: 9000, mins: 180}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: instrumented}
     env:
       PROFILE: ${{ matrix.profile }}

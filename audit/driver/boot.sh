@@ -26,7 +26,12 @@ EMU=$!
 trap 'adb emu kill >/dev/null 2>&1 || kill $EMU || true' EXIT
 timeout 300 adb wait-for-device
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
-adb root >/dev/null; adb wait-for-device
+for i in 1 2 3 4 5; do
+  adb root >/dev/null 2>&1 || true; sleep 2; timeout 60 adb wait-for-device || true
+  [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ] && break
+  echo "adb root attempt $i failed"; sleep 3
+done
+[ "$(adb shell id -u | tr -d '\r')" = 0 ]
 adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent 82
 "$@"
