@@ -50,6 +50,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The highlight of a selected or pressed item follows its rounded corners.
 - Screen readers no longer read the screen behind an open panel.
 - A wrong Jellyfin password is now reported as one.
+- The Jellyfin Quick Connect code now appears next to its button instead of out of sight at the top of the page.
 - Typing on a physical keyboard now works while the on-screen keyboard is open, and no longer loses letters.
 - Exported diagnostics leave out server addresses, tokens, and file paths.
 

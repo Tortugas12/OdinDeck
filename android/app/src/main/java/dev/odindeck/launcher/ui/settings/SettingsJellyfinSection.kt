@@ -82,9 +82,6 @@ private fun LazyListScope.jellyfinEnabledItems(
     actions: SettingsActions,
 ) {
     item(key = "jellyfin_status") { JellyfinStatusBanner(jellyfinState) }
-    jellyfinState.quickConnectCode?.let { code ->
-        item(key = "jellyfin_qc_card") { JellyfinQuickConnectCodeCard(code = code) }
-    }
     jellyfinEndpointItems(form, activeEditingFieldKey, onRequestTextEdit)
     item(key = "jellyfin_credentials") {
         SettingsDualFieldRow(
@@ -187,6 +184,10 @@ private fun LazyListScope.jellyfinActionItems(
                 },
             ) { Text(stringResource(R.string.ui_sign_in_with_password)) }
         }
+    }
+    // Next to the button that asked for it, where the user is looking.
+    jellyfinState.quickConnectCode?.let { code ->
+        item(key = "jellyfin_qc_card") { JellyfinQuickConnectCodeCard(code = code) }
     }
     if (jellyfinState.isConnected) {
         item(key = "jellyfin_connected_actions") {
