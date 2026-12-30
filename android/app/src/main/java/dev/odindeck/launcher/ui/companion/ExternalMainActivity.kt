@@ -292,6 +292,19 @@ class ExternalMainActivity : ComponentActivity() {
         }
     }
 
+    override fun finishAndRemoveTask() {
+        letGoOfWindowFocus()
+        super.finishAndRemoveTask()
+    }
+
+    /**
+     * Android keeps the last window that had the keyboard's attention on each display. When the display
+     * is unplugged, that window has to lose focus before it closes, or it stays in memory.
+     */
+    private fun letGoOfWindowFocus() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+    }
+
     override fun onDestroy() {
         pendingSystemIconTarget = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
