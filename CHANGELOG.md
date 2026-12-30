@@ -45,6 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Audio card shows its hints in full.
 - **Recenter Anchor** now works from the companion screen.
 - Screen readers no longer read the screen behind an open panel.
+- A wrong Jellyfin password is now reported as one.
 
 ## [2.1.0] - 2026-12-29
 

@@ -63,6 +63,8 @@ data class JellyfinLibraryUiState(
     val isUnauthorized: Boolean = false,
 )
 
+internal const val WRONG_PASSWORD_MESSAGE = "The username or password is wrong."
+
 @HiltViewModel
 class JellyfinViewModel(
     private val authManager: JellyfinAuthManager,
@@ -165,6 +167,9 @@ class JellyfinViewModel(
                     connectionMode = mode,
                 )
             handleAuthResult(authResult)
+            if (authResult.exceptionOrNull()?.let { ErrorUnwrapper.unwrap(it).httpCode } == 401) {
+                _connectionState.update { it.copy(errorMessage = WRONG_PASSWORD_MESSAGE) }
+            }
         }
     }
 
