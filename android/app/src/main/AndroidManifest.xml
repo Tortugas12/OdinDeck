@@ -69,6 +69,12 @@
         </activity>
 
         <activity
+            android:name=".ui.storage.StorageFullActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
+        <activity
             android:name=".ui.companion.SecondaryDisplayActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
             android:excludeFromRecents="true"

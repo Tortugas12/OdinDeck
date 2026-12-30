@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -15,6 +16,7 @@ import coil3.request.crossfade
 import com.topjohnwu.superuser.Shell
 import dagger.hilt.android.HiltAndroidApp
 import dev.odindeck.launcher.core.config.BrandConfig
+import dev.odindeck.launcher.core.storage.StorageReserve
 import okio.Path.Companion.toOkioPath
 import javax.inject.Inject
 
@@ -32,6 +34,8 @@ class OdinDeckApp :
                 .Builder()
                 .setWorkerFactory(workerFactory)
                 .setJobSchedulerJobIdRange(WORK_MANAGER_JOB_ID_MIN, WORK_MANAGER_JOB_ID_MAX)
+                // Without a handler WorkManager crashes the app when storage is too full for its database.
+                .setInitializationExceptionHandler { Log.w("OdinDeckApp", "Background work is unavailable", it) }
                 .build()
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -53,6 +57,7 @@ class OdinDeckApp :
 
     override fun onCreate() {
         super.onCreate()
+        StorageReserve.prepare(this)
         dev.odindeck.launcher.core.diagnostics.CrashLogManager
             .installUncaughtExceptionHandler(this)
         createNotificationChannels()

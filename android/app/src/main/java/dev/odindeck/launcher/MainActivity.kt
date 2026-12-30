@@ -43,6 +43,7 @@ import dev.odindeck.launcher.core.display.verifyExternalGameStillActive
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
+import dev.odindeck.launcher.core.storage.StorageReserve
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence
@@ -79,6 +80,8 @@ import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import dev.odindeck.plugin.Xr3DofMode
+import dev.odindeck.launcher.ui.onRomFolderPicked
+import dev.odindeck.launcher.ui.storage.StorageFullActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -270,6 +273,11 @@ class MainActivity : ComponentActivity() {
             homeKeyReceiver,
             closeSystemDialogsFilter,
             ContextCompat.RECEIVER_EXPORTED,
+        if (!StorageReserve.hasRoomForDatabase(this)) {
+            startActivity(Intent(this, StorageFullActivity::class.java))
+            finish()
+            return
+        }
         )
 
         lifecycleScope.launch {

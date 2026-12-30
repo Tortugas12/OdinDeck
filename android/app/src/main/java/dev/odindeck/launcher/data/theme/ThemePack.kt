@@ -240,7 +240,7 @@ private val BUILTIN_DARK =
         heroScrimAlpha = 0.72f,
     )
 
-private val BUILTIN_OLED =
+internal val BUILTIN_OLED =
     ThemePack(
         id = LauncherPreferences.BUILTIN_OLED_ID,
         name = "${BrandConfig.appName} OLED Black",
