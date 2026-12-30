@@ -196,8 +196,9 @@ def switches(cat):
         return left
 
     def f():
+        # Trust Self-Signed belongs to the form and is kept by its Save button.
         # Switches that turn a whole service off have their own checks; root and Shizuku need the real thing.
-        a = scan(); names = [k for k in a if not re.match("Enable |Use Root|Use Shizuku|USBAnywhere", k)]
+        a = scan(); names = [k for k in a if not re.match("Enable |Use Root|Use Shizuku|USBAnywhere|Trust Self-Signed", k)]
         if not names:
             return f"no switches of its own ({list(a)})"
         missed = flip(names); time.sleep(2); close_all(); time.sleep(1); stop(); launch(6)
@@ -301,7 +302,7 @@ def watched():
 
 def player_controls():
     """Speed, picture shape, subtitles, skips and next episode in the video player."""
-    open_movie(3); press("^(Resume|Play)$", wait=8); note = []; mock(clear_log=True)
+    open_movie(3); press("^(Resume|Play|Stream)$", wait=8); note = []; mock(clear_log=True)
 
     def hud():
         for _ in range(3):
@@ -329,10 +330,9 @@ def local_videos():
             break
         swipe_up(root, 6)
     assert b, "no Movies folder setting"; tap_node(root, b[0], 4); use_folder("AAMovies"); time.sleep(4); close_all(); tab("Videos"); time.sleep(3)
-    for _ in range(3):
-        if find("Harbor Lights"):
-            shot("local-video"); return "listed"
-        key("R2", wait=3)
+    type_here(fields(ui())[0], "Harbor"); time.sleep(2)  # among 3000 films from the server
+    if find("Harbor Lights"):
+        shot("local-video"); return "listed"
     shot("local-video"); raise AssertionError(f"not listed; saw {texts()[:40]}")
 
 
@@ -340,7 +340,7 @@ def local_videos():
 def subtab(tab_name, name):
     tab(tab_name)
     for _ in range(4):
-        root = ui(); n = find(f"^{re.escape(name)}$", root)
+        root = ui(); n = find(rf"^{re.escape(name)}( \(\d+\))?$", root)
         if n:
             tap_node(root, n, 3); return
         key("R2", wait=1)
@@ -433,7 +433,7 @@ def trackpad():
     """The companion touchpad and hotkeys during a PC game."""
     displays.overlay(displays.LAYOUTS["companion"]); mock(clear_log=True)
     try:
-        open_game(rom=False, installed=True); press("^(Play|Launch|Stream|Launch via Artemis)", wait=8); d = displays.ids(); displays.shots("trackpad")
+        open_game(rom=False, installed=True); press("^(Play|Launch|Stream|Resume)$|^(Play|Launch|Stream) via", wait=8); d = displays.ids(); displays.shots("trackpad")
         root = ui(display=d[-1]); t = texts(root)
         if not find("Drag to Move|Trackpad", root):
             c = find("^Controls$", root)

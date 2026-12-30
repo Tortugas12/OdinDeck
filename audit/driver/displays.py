@@ -48,6 +48,7 @@ def hotplug():
         if i % 10 == 9:
             m.append(mem()); alive(before)
     record("cycle_memory", name="hotplug", cycles=50, samples=m); shot("after-hotplug"); assert texts(), "blank after hotplug"
+    grew = (m[-1]["pss"] - m[2]["pss"]) / 1024; assert grew < 30, f"{grew:.0f} MB more after the last 30 reconnects; {[round(x['pss'] / 1024) for x in m]}"
     return f"PSS MB {[round(x['pss'] / 1024) for x in m]}; activities {[x['activities'] for x in m]}"
 
 
@@ -64,8 +65,10 @@ def leak():
                    f"timeout 500 $(find /tmp/shark* -name shark-cli -type f | head -1) --hprof /tmp/leak.hprof analyze > {OUT.resolve()}/leak.txt 2>&1", shell=True)
     if m["activities"] > live + 2:
         memory.retained("leak", "dev.odindeck.launcher.ui.companion.ExternalMainActivity", "android.view.ViewRootImpl")
-    assert m["activities"] <= live + 2, f"system has {live} open activities, memory holds {m['activities']}; see leak.txt"
-    return f"{live} open, {m['activities']} in memory"
+    # Android keeps the last window of every display that ever existed, so judge what each of those still holds.
+    extra = m["activities"] - live; held = re.findall(r"(\d+) bytes retained by leaking", (OUT / "leak.txt").read_text(errors="replace")); kb = sum(map(int, held)) / 1024 / max(extra, 1)
+    said = f"{live} open, {m['activities']} in memory, {kb:.0f} KB held by each closed one"
+    assert extra <= 2 or (held and kb < 600), said + "; see leak.txt"; return said
 
 
 def sbs_switch():

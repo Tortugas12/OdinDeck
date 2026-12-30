@@ -411,6 +411,8 @@ def named_controls(cat):
         for _ in range(12):
             root = ui(); area = pane(root) or root
             for n in area.walk():
+                if n.b[1] <= area.b[1] or n.b[3] >= area.b[3] or dp(n.h) < 40:
+                    continue  # cut off by the edge; the next swipe brings it in whole
                 if n.cls.endswith("EditText"):
                     found[n.desc or n.b] = ("field", bool(n.desc))
                 if n.checkable:
@@ -436,10 +438,10 @@ def hidden_secret():
 
 def backup_round_trip():
     """Export the settings through the system picker, change two of them, import the file, and expect the old values."""
-    sh("find /sdcard -name 'odindeck_*' -delete"); label = "Download ROMs on Wi-Fi Only"
+    sh("find /sdcard/ -name 'odindeck_*' -delete"); label = "Download ROMs on Wi-Fi Only"
     settings("RomM Server"); row, is_switch, was = switch(label); assert is_switch, "the row is not a switch"
     settings("System & Device"); tap("^Export Settings$", scroll=10, wait=4); shot("backup-save"); tap("^Save$", wait=4)
-    said = [t for t in texts() if "xport" in t]; made = sh("find /sdcard -name 'odindeck_settings*'").split(); assert made, f"no file; app said {said}"
+    said = [t for t in texts() if "xport" in t]; made = sh("find /sdcard/ -name 'odindeck_settings*'").split(); assert made, f"no file; app said {said}"
     data = json.loads(sh(f"cat '{made[0]}'")); assert len(data["settings"]) > 50, f"only {len(data['settings'])} settings"
     leaked = [w for w in ("audit-token", "content://", "topsecret9") if w in json.dumps(data)]; assert not leaked, f"in the file: {leaked}"
     settings("RomM Server"); row, _, _ = switch(label); sh("input tap %d %d" % row.c); time.sleep(2)
@@ -448,14 +450,14 @@ def backup_round_trip():
     told = [t for t in texts() if "import" in t.lower()]; settings("RomM Server"); now = switch(label)[2]; shot("backup-restored")
     assert now == was, f"after the import: {now}, wanted {was}; app said {told}"
     settings("System & Device"); tap("^Export Diagnostics$", scroll=10, wait=4); tap("^Save$", wait=4)
-    assert sh("find /sdcard -name 'odindeck_diagnostics*'").strip(), "no diagnostics file"
+    assert sh("find /sdcard/ -name 'odindeck_diagnostics*'").strip(), "no diagnostics file"
     return f"{len(data['settings'])} settings; said {said[:2]} {told[:2]}"
 
 
 def wrong_backup():
     """A file that is not a backup must be refused, and change nothing."""
     sh("echo hello > /sdcard/Download/odindeck_wrong.json"); settings("System & Device"); tap("^Import Settings$", scroll=10, wait=4)
-    tap("^odindeck_wrong", scroll=4, wait=4); assert find("not an OdinDeck settings backup"), f"no message; saw {texts()[-20:]}"
+    tap("^odindeck_wrong", scroll=4, wait=4); swipe_up(ui()); assert find("not an OdinDeck settings backup"), f"no message; saw {texts()[-20:]}"
 
 
 def phase5():
@@ -493,8 +495,8 @@ def hidden_behind(btn, close):
 
 
 def clean_diagnostics():
-    sh("find /sdcard -name 'odindeck_diagnostics*' -delete"); settings("System & Device"); tap("^Export Diagnostics$", scroll=10, wait=4); tap("^Save$", wait=4)
-    made = sh("find /sdcard -name 'odindeck_diagnostics*'").split(); assert made, "no file"; t = sh(f"cat '{made[0]}'"); assert len(t) > 200, "empty file"
+    sh("find /sdcard/ -name 'odindeck_diagnostics*' -delete"); settings("System & Device"); tap("^Export Diagnostics$", scroll=10, wait=4); tap("^Save$", wait=4)
+    made = sh("find /sdcard/ -name 'odindeck_diagnostics*'").split(); assert made, "no file"; t = sh(f"cat '{made[0]}'"); assert len(t) > 200, "empty file"
     bad = [w for w in ("10.0.2.2", "audit-token", "jf-token", "content://", "/storage/emulated") if w in t]; assert not bad, f"in the file: {bad}"
     return f"{len(t)} characters"
 

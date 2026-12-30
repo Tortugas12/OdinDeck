@@ -115,7 +115,8 @@ def dp(px):
 def fields(root):
     """Text fields, from top left to bottom right."""
     p = pane(root) or root
-    f = [n for n in p.walk() if n.cls.endswith("EditText") and n.w > 0 and n.h > 0]
+    # A sliver at the edge of the page is no use: its middle can lie outside the panel, and a tap there closes it.
+    f = [n for n in p.walk() if n.cls.endswith("EditText") and n.w > 0 and dp(n.h) >= 44]
     f = [n for i, n in enumerate(f) if not any(n.b == o.b for o in f[:i])]
     # Builds older than the labelled fields: recognise them by shape.
     f = f or [n for n in p.walk() if n.clickable and 50 <= dp(n.h) <= 92 and dp(n.w) > 120 and not n.deep()]

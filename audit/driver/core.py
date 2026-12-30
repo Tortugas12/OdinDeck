@@ -40,7 +40,10 @@ def type_into(anchor, nth, value):
             f = [n for n in fields(root) if (n.c[1] >= a.b[1] if nth >= 0 else n.c[1] < a.b[1])]
             if len(f) > nth if nth >= 0 else len(f) >= -nth:
                 sh("input tap %d %d" % f[nth].c); time.sleep(1.2)
-                sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); 
+                sh("input keycombination 113 29; input keyevent KEYCODE_DEL")
+                old = max((len(n.text) for n in fields(root) if n.b == f[nth].b), default=0)  # Android 10 has no key combinations
+                if old:
+                    sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * old)
                 for part in re.findall(".{1,6}", value):  # long strings sent at once can lose characters on a slow emulator
                     sh("input text '%s'" % part.replace(" ", "%s")); time.sleep(0.2)
                 time.sleep(0.5); sh("input keyevent KEYCODE_ENTER"); time.sleep(0.8)
@@ -86,7 +89,7 @@ def settings(cat):
             assert back, f"no settings category list; saw {texts(root)[:20]}"
             sh("input tap %d %d" % clickable_for(root, back).c); time.sleep(1); continue
         box = min(lists, key=lambda k: k.w * k.h); n = find(f"^{re.escape(cat)}$", box)
-        if n and n.h > 0:
+        if n and dp(n.h) >= 16:  # not a sliver at the edge, whose middle may lie outside the panel
             sh("input tap %d %d" % clickable_for(root, n).c); time.sleep(1.2); return
         x, y = box.c; d = box.h // 4 * (1 if 4 <= turn < 14 else -1)
         sh(f"input swipe {x} {y + d} {x} {y - d} 400"); time.sleep(0.7)
@@ -161,7 +164,7 @@ def jellyfin():
 
 
 def seerr():
-    settings("Jellyfin Media"); enable("Enable Seerr", "Seerr.* is disabled|Seerr is off")
+    settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled"); enable("Enable Seerr", "Seerr.* is disabled|Seerr is off")
     type_into("^Save & Test Connection$", -1, "audit-key")
     type_into("Enable Seerr", 0, f"{LAN}:5055")
     tap("^Save & Test Connection$", scroll=6, wait=4)
@@ -323,6 +326,8 @@ def use_folder(folder):
             sh("input tap %d %d" % clickable_for(root, dev).c)
         elif m:
             sh("input tap %d %d" % clickable_for(root, m).c)
+        elif dev and not opened and find("^Files in ", root):  # it opened in the folder picked last time
+            sh("input tap %d %d" % clickable_for(root, dev).c)
         time.sleep(2)
     raise Skip(f"folder picker not understood (harness); saw {texts()[:25]}")
 
