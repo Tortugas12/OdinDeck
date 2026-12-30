@@ -382,7 +382,8 @@ internal fun OnboardingControlsTourStep(
             "L1 / R1" to "Switch main tabs (Home, Systems, All Games, Videos, Discover, Downloads)",
             "L2 / R2" to "Switch sub-tabs inside Videos, Discover, and Downloads",
             "X" to "Quick Actions menu on any game, system, or app tile",
-            "Y" to "Global Search across games, systems, movies, and shows",
+            "Y" to "Search, sort, and filter the list you are browsing",
+            "L1 + R1" to "Global Search across games, systems, movies, and shows",
             "Start / Select" to "Open Menu drawer or Settings drawer",
             "$confirm / $back" to "Confirm selection or navigate back",
         )
