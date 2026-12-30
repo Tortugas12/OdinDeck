@@ -87,6 +87,9 @@ internal fun ShellOverlays(
                 onResolve = { res ->
                     deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves, conflict, res)
                 },
+                onPostpone = {
+                    deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves, conflict)
+                },
             )
         }
         HostDialogOverlays(state, prefs, collections, deps, onUpdateModal, onDismissModal)

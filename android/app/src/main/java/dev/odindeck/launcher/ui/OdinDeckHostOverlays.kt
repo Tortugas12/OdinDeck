@@ -393,12 +393,13 @@ fun selectLatestBanner(
 internal fun SaveConflictDialog(
     conflict: SaveConflict,
     onResolve: (ConflictResolution) -> Unit,
+    onPostpone: () -> Unit,
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester(conflict.slot)
     ConsoleAlertDialog(
-        onDismissRequest = {},
-        modifier = Modifier.consoleDialogKeys(swapNintendo) {},
+        onDismissRequest = onPostpone,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onPostpone),
         title = { Text("Save Sync Conflict Detected") },
         text = {
             Text(
@@ -418,6 +419,7 @@ internal fun SaveConflictDialog(
             Column {
                 ConsoleOutlinedButton(onClick = { onResolve(ConflictResolution.USE_SERVER) }) { Text("Use Server") }
                 ConsoleTextButton(onClick = { onResolve(ConflictResolution.KEEP_LOCAL) }) { Text("Keep Local") }
+                ConsoleTextButton(onClick = onPostpone) { Text("Decide Later") }
             }
         },
     )

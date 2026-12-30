@@ -637,6 +637,7 @@ class LauncherViewModel(
                                 metadata.title != existing.title ||
                                 metadata.sortTitle != existing.sortTitle,
                         summary = metadata.summary,
+                        summaryEdited = existing.summaryEdited || metadata.summary != existing.summary,
                         completionStatus = metadata.completionStatus.name,
                         developer = metadata.developer,
                         publisher = metadata.publisher,
@@ -763,6 +764,7 @@ class LauncherViewModel(
         }
     }
 
+    /** With a [conflict], applies [resolution], or leaves both saves alone for now if that is null. */
     fun syncSaves(
         allowRoot: Boolean,
         allowShizuku: Boolean,
@@ -771,9 +773,15 @@ class LauncherViewModel(
         game: GameItem? = null,
     ) {
         viewModelScope.launch(ioDispatcher) {
+            if (conflict != null && resolution == null) {
+                saveSyncEngine.postponeConflict()
+                postBanner("Both saves were kept as they are. You'll be asked again at the next sync.")
+                return@launch
+            }
             if (conflict != null && resolution != null) {
-                saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
-                postBanner("Save conflict resolved ($resolution).")
+                val outcome = saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
+                val (msg, isError) = formatConflictResolutionBanner(outcome)
+                postBanner(msg, isError = isError)
                 return@launch
             }
             if (game != null) {
@@ -882,6 +890,17 @@ internal fun formatSaveSyncBanner(
         is SaveSyncOutcome.QueuedOffline -> "Queued $gameTitle save offline (${outcome.reason})." to false
         is SaveSyncOutcome.BlockedByHardcore -> outcome.reason to true
         is SaveSyncOutcome.Failed -> outcome.message to true
+    }
+
+internal fun formatConflictResolutionBanner(outcome: SaveSyncOutcome): Pair<String, Boolean> =
+    when (outcome) {
+        is SaveSyncOutcome.Uploaded -> "Kept this device's save and uploaded it." to false
+        is SaveSyncOutcome.Downloaded -> "Now using the server's save." to false
+        is SaveSyncOutcome.ConflictDetected -> "The server's save changed again. Choose once more." to true
+        is SaveSyncOutcome.QueuedOffline -> "Not resolved yet: ${outcome.reason}" to true
+        is SaveSyncOutcome.BlockedByHardcore -> outcome.reason to true
+        is SaveSyncOutcome.Failed -> outcome.message to true
+        SaveSyncOutcome.UpToDate -> "Saves are up to date." to false
     }
 
 internal fun clearLibrarySearchQuery(filter: FilterState): FilterState = if (filter.query.isBlank()) filter else filter.copy(query = "")

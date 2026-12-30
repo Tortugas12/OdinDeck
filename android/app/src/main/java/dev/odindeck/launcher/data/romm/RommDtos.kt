@@ -127,6 +127,13 @@ data class NegotiateSyncResponse(
 )
 
 @Serializable
+data class RommSaveDto(
+    val id: Long,
+    val slot: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
 data class SaveUploadResponse(
     val id: Long,
     @SerialName("rom_id") val romId: Long,

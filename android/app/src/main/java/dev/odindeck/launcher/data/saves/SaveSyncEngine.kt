@@ -23,6 +23,7 @@ import dev.odindeck.launcher.data.romm.PlaySessionReport
 import dev.odindeck.launcher.data.romm.RegisterDeviceRequest
 import dev.odindeck.launcher.data.romm.RommApiService
 import dev.odindeck.launcher.data.romm.RommAuthManager
+import dev.odindeck.launcher.data.romm.RommSaveDto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -221,6 +222,11 @@ class SaveSyncEngine
             )
         }
 
+        /** Closes the question without touching either save. The next sync of this game raises it again. */
+        fun postponeConflict() {
+            _activeConflict.value = null
+        }
+
         suspend fun resolveConflict(
             conflict: SaveConflict,
             resolution: ConflictResolution,
@@ -262,8 +268,12 @@ class SaveSyncEngine
                         executeConflictResolution(ctx, adapter, resolution, conflict.serverSaveId)
                     }
                 if (attempt.isSuccess) {
-                    _activeConflict.value = null
-                    return attempt.getOrThrow()
+                    val outcome = attempt.getOrThrow()
+                    // Anything else means the two saves still differ, so the choice stays open.
+                    if (outcome is SaveSyncOutcome.Uploaded || outcome is SaveSyncOutcome.Downloaded) {
+                        _activeConflict.value = null
+                    }
+                    return outcome
                 }
                 lastError = attempt.exceptionOrNull()
             }
@@ -281,12 +291,13 @@ class SaveSyncEngine
                 ConflictResolution.BACKUP_BOTH_KEEP_LOCAL ->
                     resolveKeepLocal(ctx, adapter, backupServerCopy = true, serverSaveId)
                 ConflictResolution.USE_SERVER -> {
-                    if (serverSaveId == null) {
-                        SaveSyncOutcome.Failed("Missing server save ID.")
+                    val saveId = serverSaveId ?: findServerSaveId(ctx)
+                    if (saveId == null) {
+                        SaveSyncOutcome.Failed("Couldn't find the server's save. Nothing was changed.")
                     } else {
                         downloadAndApplySave(
                             ctx = ctx,
-                            saveId = serverSaveId,
+                            saveId = saveId,
                             expectedMd5 = null,
                             existingLocalBytes = adapter.readBytes(ctx.localFilePath),
                         )
@@ -424,26 +435,46 @@ class SaveSyncEngine
                 File(ctx.localFilePath).name,
                 localBytes,
             )
-            if (backupServerCopy && serverSaveId != null) {
-                val serverResp =
-                    ctx.service.downloadSaveContent(
-                        ctx.authHeader,
-                        serverSaveId,
-                        ctx.deviceId,
-                        ctx.sessionId,
-                        optimistic = false,
-                    )
-                serverResp.body()?.bytes()?.let { serverBytes ->
-                    backupManager.createRollingBackup(
-                        backupsRootDir(),
-                        ctx.romId,
-                        "server_${File(ctx.localFilePath).name}",
-                        serverBytes,
-                        timestampMs = System.currentTimeMillis() + 1L,
-                    )
-                }
+            if (backupServerCopy && !backupServerSave(ctx, serverSaveId ?: findServerSaveId(ctx))) {
+                return SaveSyncOutcome.Failed("Couldn't back up the server's save, so it wasn't replaced. Try again.")
             }
             return uploadWithOverwrite(ctx, localBytes, overwrite = true)
+        }
+
+        private suspend fun backupServerSave(
+            ctx: SyncContext,
+            serverSaveId: Long?,
+        ): Boolean {
+            if (serverSaveId == null) return false
+            val resp =
+                ctx.service.downloadSaveContent(
+                    ctx.authHeader,
+                    serverSaveId,
+                    ctx.deviceId,
+                    ctx.sessionId,
+                    optimistic = false,
+                )
+            val serverBytes = resp.body()?.takeIf { resp.isSuccessful }?.bytes() ?: return false
+            backupManager.createRollingBackup(
+                backupsRootDir(),
+                ctx.romId,
+                "server_${File(ctx.localFilePath).name}",
+                serverBytes,
+                timestampMs = System.currentTimeMillis() + 1L,
+            )
+            return true
+        }
+
+        /** A rejected upload (HTTP 409) doesn't say which save it clashed with, so ask for the newest one in this slot. */
+        private suspend fun findServerSaveId(ctx: SyncContext): Long? {
+            val resp = ctx.service.getSaves(ctx.authHeader, ctx.romId, ctx.slot, ctx.deviceId)
+            if (!resp.isSuccessful) return null
+            return resp
+                .body()
+                .orEmpty()
+                .filter { it.slot == ctx.slot }
+                .maxWithOrNull(compareBy<RommSaveDto> { it.updatedAt.orEmpty() }.thenBy { it.id })
+                ?.id
         }
 
         private suspend fun executeDecision(

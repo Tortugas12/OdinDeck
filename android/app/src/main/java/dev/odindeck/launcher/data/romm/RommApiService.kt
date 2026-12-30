@@ -72,6 +72,14 @@ interface RommApiService {
         @Part saveFile: MultipartBody.Part,
     ): Response<SaveUploadResponse>
 
+    @GET("api/saves")
+    suspend fun getSaves(
+        @Header("Authorization") authHeader: String,
+        @Query("rom_id") romId: Long,
+        @Query("slot") slot: String,
+        @Query("device_id") deviceId: String,
+    ): Response<List<RommSaveDto>>
+
     @Streaming
     @GET("api/saves/{saveId}/content")
     suspend fun downloadSaveContent(
