@@ -95,7 +95,7 @@ def disk_full():
     sh(f"fallocate -l {(free - 60_000)}K /data/local/tmp/fill", timeout=300)
     try:
         stop(); launch(6); assert texts(), "blank with little storage"
-        open_game(installed=False); tap("^(Download|Install)", wait=6)
+        open_game(installed=False); start_download(6)
         shot("disk-full-download"); return f"screen says: {[t for t in texts() if re.search('space|storage|fail', t, re.I)][:4]}"
     finally:
         sh("rm -f /data/local/tmp/fill")
@@ -155,8 +155,6 @@ def main():
             if not pid():
                 launch(5)
     if "random" in PARTS:
-        # A downloaded game crashes the app on Play (already reported), so keep downloads from finishing to look past that.
-        mock(rules=[{"match": "/content/", "status": 404}])
         for s in SEEDS:
             check(f"stress.gamepad.{s}", gamepad(s)); check(f"stress.monkey.{s}", monkey(s))
 

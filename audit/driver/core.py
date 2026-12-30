@@ -287,8 +287,63 @@ def detail():
     return f"{seen[:30]}"
 
 
+DB, ROMS = f"/data/data/{PKG}/databases/odindeck.db", "/sdcard/ROMs"
+
+
+def sql(q):
+    return sh(f'sqlite3 {DB} "{q}"').strip()
+
+
+def pick_folder(button, folder):
+    """Grant a folder through the real Android folder picker."""
+    settings("Storage & Library"); tap(f"^{button}$", scroll=6, wait=4)
+    use_folder(folder)
+
+
+def use_folder(folder):
+    opened = False
+    for _ in range(10):
+        root = ui(); here = find(r"^use this folder$", root); row = find(f"^{folder}$", root)
+        if here and (opened or find(f"^Files in {folder}$", root)):
+            sh("input tap %d %d" % clickable_for(root, here).c); time.sleep(2)
+            tap("^Allow$", wait=4); return
+        if row and not opened:
+            sh("input tap %d %d" % clickable_for(root, row).c); opened = True; time.sleep(2); continue
+        dev = find("^(sdk_|Android SDK|Internal|AOSP)", root); m = find("Show roots", root)
+        if dev and find("Recent|Downloads", root):
+            sh("input tap %d %d" % clickable_for(root, dev).c)
+        elif m:
+            sh("input tap %d %d" % clickable_for(root, m).c)
+        time.sleep(2)
+    raise Skip(f"folder picker not understood (harness); saw {texts()[:25]}")
+
+
+def choose_rom_folder():
+    """Answer the app's question about where games go."""
+    sh(f"mkdir -p {ROMS}"); tap("^Choose Folder$", wait=4); use_folder("ROMs")
+
+
+def start_download(wait=5):
+    """Press Download, and choose a ROM folder if the app asks for one."""
+    tap("^(Download|Install)", wait=2)
+    if find("^Choose a ROM Folder$"):
+        choose_rom_folder()
+    time.sleep(wait)
+
+
+def wait_download(limit=120):
+    end = time.time() + limit
+    while time.time() < end:
+        s = sql("select status from download_tasks order by createdAt desc limit 1")
+        if s == "COMPLETED":
+            return
+        assert s != "FAILED", "the download failed: " + sql("select errorMessage from download_tasks order by createdAt desc limit 1")
+        time.sleep(3)
+    raise AssertionError(f"download not finished after {limit}s: {s}")
+
+
 def download():
-    mock(clear_log=True); open_game(installed=False); tap("^(Download|Install)", wait=6)
+    mock(clear_log=True); open_game(installed=False); start_download(6)
     c = [e for e in mock_log() if "/content/" in e["path"]]
     shot("after-download")
     assert c, f"no ROM content request; screen: {texts()[:25]}"
@@ -296,7 +351,7 @@ def download():
 
 
 def play_downloaded():
-    """Play a game downloaded with no ROM folder chosen, as a new user would have it."""
+    """Play a downloaded game and see what the emulator receives."""
     before = pid(); adb("logcat", "-b", "main", "-c"); open_game(installed=True); tap("^Play$", wait=6)
     log = adb("logcat", "-d", "-s", "STUB_LAUNCH"); got = [l for l in log.splitlines() if "STUB_LAUNCH" in l]
     shot("after-play"); assert pid() == before, "the app process died when Play was pressed"

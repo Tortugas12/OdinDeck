@@ -1,44 +1,10 @@
 """Emulator proof for each audit fix, grouped by phase.  PHASES=1,2 picks groups; default is all of them."""
 import app, faults
-from app import sql, prune, migrate, DB
+from app import prune, migrate
 from common import *
-
-ROMS = "/sdcard/ROMs"
-
-
-def pick_folder(button, folder):
-    """Grant a folder through the real Android folder picker."""
-    settings("Storage & Library"); tap(f"^{button}$", scroll=6, wait=4)
-    use_folder(folder)
-
-
-def use_folder(folder):
-    for step in range(8):
-        root = ui()
-        here = find(r"^use this folder$", root)
-        if here and find(f"^{folder}$", root) and (find(f"^Files in {folder}$", root) or step and opened):
-            sh("input tap %d %d" % clickable_for(root, here).c); time.sleep(2)
-            tap("^Allow$", wait=4); return
-        row = find(f"^{folder}$", root); opened = False
-        if row:
-            sh("input tap %d %d" % clickable_for(root, row).c); opened = True; time.sleep(2); continue
-        dev = find("^(sdk_|Android SDK|Internal|AOSP)", root)
-        if dev and find("Recent|Downloads", root):
-            sh("input tap %d %d" % clickable_for(root, dev).c); time.sleep(2); continue
-        m = find("Show roots", root)
-        if m:
-            sh("input tap %d %d" % clickable_for(root, m).c); time.sleep(2); continue
-        time.sleep(1)
-    raise Skip(f"folder picker not understood (harness); saw {texts()[:25]}")
-
 
 def names(source):
     return sql(f"select title from games where sourceType='{source}' order by 1").split("\n")
-
-
-def pull_db():
-    """Room keeps recent writes in the WAL, so read through sqlite on the device."""
-    return sql("select count(*) from games")
 
 
 # ---------------------------------------------------------------- phase 1: data loss
@@ -127,6 +93,112 @@ def phase1():
     check("fix05.playnite-offline", pc_fallback)
     for v in (1, 2, 3, 4):
         check(f"fix04.migration.v{v}", migrate(v))
+
+
+# ---------------------------------------------------------------- phase 2: crashes and stuck downloads
+STAGING = f"/data/data/{PKG}/files/download_staging"
+
+
+def seed_private(n):
+    """Give n server games a file in private storage, as version 2.1 did when no ROM folder was chosen."""
+    stop(); ids = sql(f"select id from games where sourceType='ROMM' and isInstalled=0 order by sortTitle limit {n}").split()
+    u = sh(f"stat -c %u /data/data/{PKG}").strip()
+    for i, g in enumerate(ids):
+        p = f"{STAGING}/old{i}/Old Game {i}.sfc"
+        sh(f"mkdir -p '{STAGING}/old{i}'; head -c {300_000 + i} /dev/urandom > '{p}'")
+        sql(f"update games set isInstalled=1, localPath='{p}' where id='{g}'")
+    sums = sorted(sh(f"cd {STAGING}; sha256sum */*.sfc | cut -c1-64").split())
+    sh(f"chown -R {u}:{u} {STAGING}; restorecon -R {STAGING}"); launch(6)
+    assert len(sums) == n, f"could not seed: {sums}"
+    return ids, sums
+
+
+def ask_first():
+    """With no ROM folder, Download must ask for one, and Not Now must download nothing."""
+    mock(clear=True, clear_log=True); open_game(installed=False); tap("^(Download|Install)", wait=2)
+    root = ui(); shot("folder-question"); ui_audit("folder-question", root)
+    assert find("^Choose a ROM Folder$", root), f"no question; saw {texts(root)[:20]}"
+    tap("^Not Now$", wait=3); assert not find("^Choose a ROM Folder$"), "the question stayed open"
+    reqs = [e["path"] for e in mock_log() if "/content/" in e["path"]]; rows = sql("select count(*) from download_tasks")
+    assert not reqs and rows == "0", f"it downloaded anyway: {reqs}, tasks {rows}"
+
+
+def cancel_picker():
+    """Backing out of the system picker must not download now, nor surprise the user later."""
+    mock(clear_log=True); open_game(installed=False); tap("^(Download|Install)", wait=2); tap("^Choose Folder$", wait=4)
+    for _ in range(3):
+        if find("^Show roots$|^use this folder$"):
+            key("BACK", wait=2)
+    assert pid() and not find("^use this folder$"), "still in the picker"
+    assert sql("select count(*) from download_tasks") == "0", "a download was queued"
+
+
+def old_private():
+    """Play a game that an older version left in private storage, choose a folder, and expect every old game to move."""
+    ids, sums = seed_private(3); before = pid(); adb("logcat", "-b", "main", "-c")
+    open_game(installed=True); tap("^Play$", wait=3); assert find("^Choose a ROM Folder$"), f"no question; saw {texts()[:20]}"
+    shot("private-question"); choose_rom_folder(); time.sleep(12); shot("private-played")
+    got = [l for l in adb("logcat", "-d", "-s", "STUB_LAUNCH").splitlines() if "STUB_LAUNCH" in l]
+    where = sql("select localPath from games where id in (" + ",".join(f"'{i}'" for i in ids) + ")").split("\n")
+    have = sorted(sh(f"find {ROMS} -name 'Old Game*' -exec sha256sum {{}} + | cut -c1-64").split())
+    assert pid() == before, "the app restarted"; assert have == sums, f"files differ after the move: {where}"
+    assert all(w.startswith("content://") for w in where), f"still private: {where}"
+    assert not sh(f"ls {STAGING}").strip() or "No such" in sh(f"ls {STAGING}"), "private copies left behind"
+    assert got, f"no emulator was started; screen {texts()[:20]}"
+    return f"moved {len(where)}; {got[-1][:200]}"
+
+
+def download_and_play():
+    """Download into the chosen folder and play it."""
+    mock(clear=True, clear_log=True); open_game(installed=False); start_download(3)
+    wait_download(); return play_downloaded()
+
+
+def resumes(kind):
+    f = app.stuck(kind)
+
+    def g():
+        r = f(); assert "by itself" in r, r; return r
+    return g
+
+
+def full(reserve):
+    """Open the app with no space left at all, then free some and carry on."""
+    def f():
+        launch(6); time.sleep(2); stop(); had = sh(f"ls -l /data/data/{PKG}/files/storage_reserve"); games = sql("select count(*) from games")
+        if not reserve:
+            sh(f"rm -f /data/data/{PKG}/files/storage_reserve")
+        free = int(sh("df -k /data | tail -1").split()[3]); sh(f"fallocate -l {free - 4_000}K /data/local/tmp/fill", timeout=300)
+        u = sh(f"stat -c %u /data/data/{PKG}").strip()
+        # Use up the rest as the app's own user, so the space is gone for it and not only for root.
+        sh(f"su {u} sh -c 'cat /dev/zero > /data/data/{PKG}/cache/fill1' 2>/dev/null; su {u} sh -c 'cat /dev/zero > /data/data/{PKG}/cache/fill2' 2>/dev/null", timeout=300)
+        left = sh("df -k /data | tail -1")
+        try:
+            launch(8); before = pid(); seen = texts(); shot(f"full-{'reserve' if reserve else 'bare'}"); assert before, "the app died"
+            asked = bool(find("^Storage Is Full$")); assert asked or find("^All Games$"), f"neither the library nor a message; saw {seen[:20]}"
+            if asked:
+                ui_audit("storage-full"); tap("^Try Again$", wait=2); assert find("^Storage Is Full$"), "Try Again left the message while still full"
+        finally:
+            sh(f"rm -f /data/local/tmp/fill /data/data/{PKG}/cache/fill1 /data/data/{PKG}/cache/fill2")
+        if asked:
+            tap("^Try Again$", wait=8)
+        assert find("^All Games$"), f"no library after freeing space; saw {texts()[:20]}"
+        assert sql("select count(*) from games") == games, "games were lost"
+        return f"{'asked to free space' if asked else 'opened the library'}; reserve before: {had.split()[4:5]}; df: {left}"
+    return f
+
+
+def phase2():
+    check("fix02.ask-before-download", ask_first)
+    check("fix02.cancel-picker", cancel_picker)
+    check("fix02.old-private-games", old_private)
+    check("fix02.download-and-play", download_and_play)
+    check("fix02.download-and-play-again", download_and_play)
+    for i in (1, 2):
+        check(f"fix09.force-stop.{i}", resumes("force-stop"))
+    check("fix09.killed", resumes("killed")); check("fix09.crash", resumes("crash")); health(); app.clear_tasks()
+    for i in (1, 2, 3):
+        check(f"fix10.storage-full.reserve.{i}", full(True)); check(f"fix10.storage-full.bare.{i}", full(False))
 
 
 def main():

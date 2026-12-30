@@ -40,11 +40,13 @@ def files():
 def dl(fault_rule, action):
     """Start a throttled download, disturb it, let it finish, then compare every byte with the server's copy."""
     def f():
-        sh(f"rm -rf /data/data/{PKG}/files/download_staging/*"); mock(clear=True, clear_log=True); open_detail()
-        mock(rules=[{"match": "/content/", **fault_rule}]); tap("^(Download|Install)", wait=5); action(); mock(clear=True)
+        sh(f"rm -rf /data/data/{PKG}/files/download_staging/* {ROMS}/*"); mock(clear=True, clear_log=True); open_detail()
+        mock(rules=[{"match": "/content/", **fault_rule}]); start_download(); action(); mock(clear=True)
         end = time.time() + 120; got = None
         while time.time() < end and not got:
             time.sleep(5)
+            if sql("select status from download_tasks order by createdAt desc limit 1") != "COMPLETED":
+                continue  # the file is written in place, so it can exist before it is whole
             for p in filter(None, map(str.strip, files())):
                 if ".part" not in p and re.search(r"\.(chd|zip|iso|bin|sfc|nes|gba|nds|cso|7z|z64|gbc?|md)$", p, re.I):
                     got = p

@@ -3,12 +3,6 @@ import glob, sqlite3, sys
 import faults
 from common import *
 
-DB = f"/data/data/{PKG}/databases/odindeck.db"
-
-
-def sql(q):
-    return sh(f'sqlite3 {DB} "{q}"').strip()
-
 
 def counts():
     return dict(l.split("|") for l in sql("select sourceType, count(*) from games group by 1").split("\n") if "|" in l)
@@ -48,7 +42,7 @@ def stuck(kind):
     """Interrupt a download, reopen the app, wait, then press Download again as a user would."""
     def f():
         clear_tasks(); mock(clear_log=True, rules=[{"match": "/content/", "rate": 60_000}])
-        open_game(installed=False); tap("^(Download|Install)", wait=5); a = tasks()
+        open_game(installed=False); start_download(5); a = tasks()
         assert "DOWNLOADING" in a, f"download did not start: {a}"
         if kind == "force-stop":
             stop()
@@ -60,7 +54,7 @@ def stuck(kind):
         tab("Downloads"); shot(f"stuck-{kind}-downloads"); seen = texts()
         if "COMPLETED" in b or not b:
             return f"resumed by itself: {b}"
-        open_game(installed=False); tap("^(Download|Install)", wait=25); c = tasks(); shot(f"stuck-{kind}-pressed")
+        open_game(installed=False); start_download(25); c = tasks(); shot(f"stuck-{kind}-pressed")
         reqs = [(e["status"], e["path"][:50]) for e in mock_log() if "/content/" in e["path"]]
         assert "COMPLETED" in c, f"before {a!r}; 75s after reopening {b!r}; after pressing Download again {c!r}; requests {reqs}; Downloads tab {seen[8:30]}"
         return f"needed a second press; {b!r} then {c!r}"
