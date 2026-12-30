@@ -77,8 +77,10 @@ def edit_info():
     press("^Playing$|^Beaten$|^Completed$", scroll=4, wait=1); press("^Save$", wait=2)
     row = sql("select title, developer, publisher, genres, completionStatus from games where title='Audit Edit'")
     assert row.startswith("Audit Edit|Dev One|Pub One|Puzzle|") and not row.endswith(("|", "NONE")), f"stored: {row!r}"
+    kept = sql("select editedDetails from games where title='Audit Edit'")
+    assert {"developer", "publisher", "genres"} <= set(kept.split(",")), f"not marked as edited by hand, so fetched details would replace them: {kept!r}"
     stop(); launch(6); assert sql("select count(*) from games where title='Audit Edit'") == "1", "lost after a restart"
-    return row
+    return f"{row}; edited: {kept}"
 
 
 def layout(mode):
@@ -206,7 +208,7 @@ def switches(cat):
         return left
 
     def f():
-        # Trust Self-Signed belongs to the form and is kept by its Save button.
+        # Trust Self-Signed applies to one server and has its own check in proof.py.
         # Switches that turn a whole service off have their own checks; root and Shizuku need the real thing.
         a = scan(); names = [k for k in a if not re.match("Enable |Use Root|Use Shizuku|USBAnywhere|Trust Self-Signed", k)]
         if not names:
@@ -329,8 +331,9 @@ def player_controls():
 
 
 def local_videos():
-    """Video files on the device are listed without a server."""
-    sh("mkdir -p /sdcard/AAMovies"); adb("push", "/tmp/clip.mp4", "/sdcard/AAMovies/Harbor Lights (2019).mp4")  # subfolders are only read for TV shows
+    """Films on the device are listed without a server: one loose in the folder, and one in a folder of its own."""
+    sh("mkdir -p '/sdcard/AAMovies/Copper Valley (2018)'"); adb("push", "/tmp/clip.mp4", "/sdcard/AAMovies/Harbor Lights (2019).mp4")
+    adb("push", "/tmp/clip.mp4", "/sdcard/AAMovies/Copper Valley (2018)/movie.mp4")
     settings("Jellyfin Media"); to_top()
     for _ in range(14):
         root = ui(); a = find("Movies SAF Folder|Movies Folder", root); b = [n for n in root.walk() if a and re.match("(Pick|Change) Folder$", n.label or "") and n.c[1] >= a.b[1]]
@@ -338,10 +341,11 @@ def local_videos():
             break
         swipe_up(root, 6)
     assert b, "no Movies folder setting"; tap_node(root, b[0], 4); use_folder("AAMovies"); time.sleep(4); close_all(); tab("Videos"); time.sleep(3)
-    type_here(fields(ui())[0], "Harbor"); time.sleep(2)  # among 3000 films from the server
-    if find("Harbor Lights"):
-        shot("local-video"); return "listed"
-    shot("local-video"); raise AssertionError(f"not listed; saw {texts()[:40]}")
+    missing = []
+    for film in ("Harbor Lights", "Copper Valley"):
+        to_top(); type_here(fields(ui())[0], film.split()[0]); time.sleep(2)  # among 3000 films from the server
+        shot("local-video-" + film.split()[0]); missing += [] if find(film) else [(film, texts()[:30])]
+    assert not missing, f"not listed: {missing}"; return "both listed"
 
 
 # ---------------------------------------------------------------- services
@@ -478,6 +482,7 @@ def main():
             check("services." + n, f)
     if "companion" in parts:
         check("companion.trackpad", trackpad)
+    check("text.placeholders", placeholders)
 
 
 if __name__ == "__main__":

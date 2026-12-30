@@ -475,6 +475,7 @@ def main():
     check("media.open", media_open); check("media.playback", playback)
     for c in CATS:
         check("settings." + c, settings_page(c))
+    check("text.placeholders", odin.placeholders)
     json.dump(mock_log(), open(OUT / "mock-log.json", "w"))
 
 

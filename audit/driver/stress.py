@@ -149,57 +149,63 @@ def gamepad(seed):
     return f
 
 
-def picker_stress():
-    """Targeted SAF folder-picker stress check over live Settings panels with rapid A/B/D-pad mashing."""
-    cycles_n = int(os.environ.get("PICKER_CYCLES", "100"))
-    launch(3)
-    before = pid()
-    picker_labels = [
-        "Pick ROM Folder",
-        "Change ROM Folder",
-        "Pick BIOS Folder",
-        "Change BIOS Folder",
-        "Pick Themes Folder",
-        "Change Themes Folder",
-        "Pick Folder",
-        "Change Folder",
-    ]
-    opened = 0
-    for i in range(cycles_n):
-        t0 = time.monotonic()
-        # Open Settings / toggle overlays to exercise surface attach/detach races
-        if i % 5 == 0:
-            sh("input gamepad keyevent KEYCODE_BUTTON_START")
-            time.sleep(0.15)
-            sh("input keyevent KEYCODE_BACK")
-            time.sleep(0.15)
-        # Try tapping any visible picker trigger and rapidly mash A/B/D-pad
-        for lbl in picker_labels:
-            node = find(f"^{re.escape(lbl)}$")
-            if node:
-                tap_node(node)
-                opened += 1
-                break
-        sh("input gamepad keyevent KEYCODE_BUTTON_A KEYCODE_BUTTON_A KEYCODE_DPAD_DOWN KEYCODE_BUTTON_B")
-        time.sleep(0.35)
-        # Ensure we return to OdinDeck cleanly
-        if PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity"):
-            sh("input keyevent KEYCODE_BACK")
-            time.sleep(0.25)
-            if PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity"):
-                sh(f"am start -n {ACT} >/dev/null")
-                time.sleep(0.4)
-        elapsed = time.monotonic() - t0
-        if elapsed > 5.0:
-            (OUT / f"picker-hang-{i}-logcat.txt").write_text(
-                sh("logcat -d -t 400 OdinDeckPicker:I AndroidRuntime:E *:W")[-40000:]
-            )
-            (OUT / f"picker-hang-{i}-sf.txt").write_text(sh("dumpsys SurfaceFlinger --latency")[-20000:])
-            (OUT / f"picker-hang-{i}-traces.txt").write_text(sh("ls -lt /data/anr 2>/dev/null || true"))
-            raise AssertionError(f"picker_stress hung {elapsed:.1f}s at cycle {i}")
-        alive(before)
-    shot("picker-stress-end")
-    return f"{cycles_n} cycles ({opened} picker triggers), process alive"
+PICKERS = [("Storage & Library", "Select ROM Folder"), ("Storage & Library", "Select BIOS Folder"), ("Storage & Library", "Select Themes Folder"),
+           ("System & Device", "Export Settings"), ("System & Device", "Import Settings"), ("Jellyfin Media", "(Pick|Change) Folder")]
+
+
+def on_top():
+    return sh("dumpsys activity activities | grep -m1 topResumedActivity")
+
+
+def picker_stress(cat, label, turns):
+    """Mash A and tap a picker button, from the live Settings panel, then come back at different moments. One picker at a time, no freeze."""
+    def f():
+        def place():
+            settings(cat); to_top()
+            for _ in range(14):
+                root = ui(); n = find(f"^{label}$", root)
+                if n and not cut_off(clickable_for(root, n), pane(root)):
+                    return clickable_for(root, n).c
+                if not swipe_up(root, 6):
+                    break
+            raise AssertionError(f"no button {label!r}; saw {texts()[:30]}")
+
+        launch(2); at = place(); before = pid(); health(); adb("logcat", "-b", "main", "-c"); most, froze, slow, seen, placed = 0, [], [], 0, 0
+        for i in range(turns):
+            t0 = time.monotonic()
+            if i % 5 == 4:  # open and close another panel first, so that a surface is going away while the picker comes up
+                close_all(); key("START", wait=.2); key("BACK", wait=.3); at = place(); t0 = time.monotonic()
+            burst = f"input tap {at[0]} {at[1]}"
+            sh(" & ".join([burst] * 3) + "; wait; input gamepad keyevent " + " ".join(["KEYCODE_BUTTON_A"] * (i % 4 + 1))); time.sleep((.05, .3, .9, 1.6)[i % 4])
+            stack = set(re.findall(r"ActivityRecord\{(\w+) \S+ \S*documentsui/", sh("dumpsys activity activities"))); most = max(most, len(stack)); seen += bool(stack)
+            for n in range(12):
+                if PKG in on_top():
+                    break
+                sh("input keyevent KEYCODE_BACK"); time.sleep(.35)
+            else:
+                shot(f"picker-stuck-{i}"); raise AssertionError(f"turn {i + 1}: cannot get back from {on_top()}")
+            took = time.monotonic() - t0
+            if took > 12:
+                slow.append((i + 1, round(took, 1)))
+            if "ANR" in health():
+                froze.append(i + 1); (OUT / f"picker-freeze-{i}.txt").write_text(sh("logcat -d -t 600")[-60000:])
+            assert pid() == before, f"the app went away at turn {i + 1}; {health()[:1]}"
+            time.sleep(.6)
+            if i % 5 != 3:
+                root = ui(); n = find(f"^{label}$", root)  # Back can also have closed the panel, or a stray tap opened something
+                if not n or clickable_for(root, n).c != tuple(at):
+                    at = place(); placed += 1
+        log = adb("logcat", "-d", "-s", "OdinDeckPicker"); (OUT / f"picker-{label[:12]}.txt".replace(" ", "_").replace("|", "_")).write_text(log)
+        count = {e: len(re.findall(rf"event={e} ", log)) for e in ("launch", "result", "debounced", "blocked_not_resumed", "aborted_before_launch", "launch_failed", "resume_reset")}
+        note = f"{turns} turns, picker seen {seen} times, most at once {most}, repositioned {placed}; {count}; slow {slow}"
+        assert not froze, f"froze at turns {froze}; {note}"; assert most <= 1, "pickers stacked up: " + note
+        assert count["launch"] >= turns * .7, "the picker did not open often enough to prove anything: " + note
+        assert count["launch"] <= turns * 1.5, "one press opened several pickers: " + note
+        assert not count["launch_failed"], note; assert not slow, "Android did not come back in time: " + note
+        # After all that the button must still work.
+        at = place(); sh("input tap %d %d" % at); time.sleep(4); assert PKG not in on_top(), "the button no longer opens a picker: " + note
+        key("BACK", "BACK", wait=1); launch(2); return note
+    return f
 
 
 def main():
@@ -209,7 +215,8 @@ def main():
         cycles("drawer-cycles", 200, drawer_step); close_all()
         cycles("launch-return", 50, return_step)
     if "picker" in PARTS:
-        check("stress.picker-freeze-repro", picker_stress)
+        for cat, label in PICKERS:
+            check("stress.picker." + label.strip("(").split("|")[0], picker_stress(cat, label, int(os.environ.get("PICKER_TURNS", "40"))))
     if "lifecycle" in PARTS:
         for n, f in (("rotation", rotate), ("process-death", kill_restore), ("dont-keep-activities", dont_keep), ("low-memory", low_memory),
                      ("config-changes", config_changes), ("clock-change", clock), ("disk-full", disk_full), ("disk-full-again", disk_full), ("permissions-revoked", permissions)):

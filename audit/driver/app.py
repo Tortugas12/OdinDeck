@@ -118,7 +118,7 @@ def main():
     check("download-interrupted.force-stop-again", stuck("force-stop")); clear_tasks()
     for t in THEMES:
         check("theme." + t, theme(t))
-    for v in (1, 2, 3, 4):
+    for v in (1, 2, 3, 4, 5):
         check(f"migration.v{v}", migrate(v))
 
 
