@@ -21,9 +21,12 @@ def close_all():
 
 
 def to_top():
-    box = pane(ui())
-    if box:
-        x, y = box.c
+    seen = None
+    for _ in range(6):  # a long list needs more than one round of flicks
+        root = ui(); box = pane(root); now = [(n.label, n.b) for n in box.walk() if n.label] if box else None
+        if not box or now == seen:
+            return
+        seen = now; x, y = box.c
         for _ in range(5):
             sh(f"input swipe {x} {y - box.h // 4} {x} {y + box.h // 3} 150")
         time.sleep(0.8)

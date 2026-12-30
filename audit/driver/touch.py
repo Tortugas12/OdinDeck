@@ -8,7 +8,7 @@ def tap_tab(name):
         if find("Close (Settings|Menu|App Drawer)"):
             sh("input keyevent KEYCODE_BACK"); time.sleep(0.6)
     W, _ = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
-    for way in (1, 1, 1, -1, -1, -1, -1, -1):  # with large text only two tabs fit beside each other
+    for way in (1,) * 7 + (-1,) * 8:  # with large text only two tabs fit beside each other
         if [n for n in nodes() if n.text == name and dp(n.b[3]) < 100]:
             break
         a, b = (W // 3, W * 2 // 3) if way > 0 else (W * 2 // 3, W // 3); sh(f"input swipe {a} 120 {b} 120 250"); time.sleep(1)
@@ -51,8 +51,9 @@ def sweep(tag):
 def big_text():
     """At 200% text, Home and Downloads must still show every number and button in full."""
     tap_tab("Home"); r = ui(); shot("big-text-home"); low = []
+    swipe_up(r); more = ui(); shot("big-text-home-2")  # what does not fit must be readable after a scroll
     for label in ("^Details$", "^Stats$", "^Sync$", "^Total Playtime$", "^Installed$", "^Total Library$", "^Favorites$"):
-        n = find(label, r)
+        n = max((k for k in (find(label, r), find(label, more)) if k), key=lambda k: k.h, default=None)
         if not n or dp(n.h) < 20:
             low.append(label)
     assert not low, f"missing or squashed: {low}"

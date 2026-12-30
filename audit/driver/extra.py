@@ -67,7 +67,8 @@ def edit_info():
     want = {"Title": "Audit Edit", "Developer": "Dev One", "Publisher": "Pub One", "Genres": "Puzzle"}
     for name, val in want.items():
         for _ in range(6):
-            root = ui(); hit = [n for n in fields(root) if re.match(name + r"\b", n.deep())]
+            # A filled-in field reports its text and not its name. The title is the only such field here, and the first.
+            root = ui(); hit = fields(root)[:1] if name == "Title" else [n for n in fields(root) if re.match(name + r"\b", n.deep())]
             if hit:
                 break
             swipe_up(root, 6)
@@ -329,7 +330,7 @@ def player_controls():
 
 def local_videos():
     """Video files on the device are listed without a server."""
-    sh("mkdir -p /sdcard/AAMovies/Films"); adb("push", "/tmp/clip.mp4", "/sdcard/AAMovies/Films/Harbor Lights (2019).mp4")
+    sh("mkdir -p /sdcard/AAMovies"); adb("push", "/tmp/clip.mp4", "/sdcard/AAMovies/Harbor Lights (2019).mp4")  # subfolders are only read for TV shows
     settings("Jellyfin Media"); to_top()
     for _ in range(14):
         root = ui(); a = find("Movies SAF Folder|Movies Folder", root); b = [n for n in root.walk() if a and re.match("(Pick|Change) Folder$", n.label or "") and n.c[1] >= a.b[1]]

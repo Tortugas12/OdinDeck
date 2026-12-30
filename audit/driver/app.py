@@ -51,6 +51,8 @@ def stuck(kind):
         else:
             sh(f"kill -9 {pid()}"); time.sleep(1)
         mock(clear=True, clear_log=True); launch(6); time.sleep(75); b = tasks()
+        if "COMPLETED" not in b:
+            print(f"jobs after {kind}:", sh(f"dumpsys jobscheduler {PKG} | grep -vE '^ *$' | head -150"), flush=True)
         tab("Downloads"); shot(f"stuck-{kind}-downloads"); seen = texts()
         if "COMPLETED" in b or not b:
             return f"resumed by itself: {b}"

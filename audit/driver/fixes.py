@@ -447,7 +447,7 @@ def hidden_secret():
     settings("RomM Server"); enable("Enable RomM Server", "RomM Server is disabled"); type_into("Download ROMs on Wi-Fi Only", 2, "topsecret9"); time.sleep(1); shot("secret-typed")
     t = " ".join(n.text + n.desc for n in nodes()); assert "topsecret9" not in t, "the token is readable"
     assert re.search("hidden, 10 characters|\u2022{10}", t), f"no sign of the hidden token; saw {texts()[:40]}"
-    sh("input tap %d %d" % next(n for n in fields(ui()) if "Token" in n.deep()).c); time.sleep(2)
+    sh("input tap %d %d" % next(n for n in fields(ui()) if n.focused).c); time.sleep(2)
     tap("^Show text$|^Show$", wait=1); shot("secret-shown"); assert "topsecret9" in " ".join(n.text for n in nodes()), "Show text did not show it"
     close_all()
 

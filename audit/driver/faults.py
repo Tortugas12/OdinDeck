@@ -55,7 +55,10 @@ def dl(fault_rule, action):
                 if ".part" not in p and re.search(r"\.(chd|zip|iso|bin|sfc|nes|gba|nds|cso|7z|z64|gbc?|md)$", p, re.I):
                     got = p
         reqs = [(e["status"], e["path"][:60]) for e in mock_log() if "/content/" in e["path"]]
-        shot("dl-end"); assert got, f"download never completed; requests {reqs}; files {files()[:6]}; screen {texts()[:20]}"
+        shot("dl-end")
+        if not got:
+            print("jobs:", sql("select status, bytesDownloaded, errorMessage from download_tasks"), sh(f"dumpsys jobscheduler {PKG} | grep -vE '^ *$' | head -150"), flush=True)
+        assert got, f"download never completed; requests {reqs}; files {files()[:6]}; screen {texts()[:20]}"
         path = next(e["path"] for e in mock_log() if "/content/" in e["path"])
         want = hashlib.sha256(urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:8080" + path).read()).hexdigest()
         have = sh("sha256sum " + shlex.quote(got)).split()[0]; sh("rm -f " + shlex.quote(got))

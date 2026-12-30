@@ -121,7 +121,8 @@ def fields(root):
     """Text fields, from top left to bottom right."""
     p = pane(root) or root
     # A sliver at the edge of the page is no use: its middle can lie outside the panel, and a tap there closes it.
-    f = [n for n in p.walk() if n.cls.endswith("EditText") and n.w > 0 and dp(n.h) >= 44 and not cut_off(n, p)]
+    f = [n for n in p.walk() if n.cls.endswith("EditText") and n.w > 0 and dp(n.h) >= 44]
+    f = [n for n in f if not cut_off(n, p)] or f  # in a small dialog, every field is near the edge
     f = sorted(f, key=lambda n: -len(n.deep()))  # of two on the same spot, keep the one that says its name
     f = [n for i, n in enumerate(f) if not any(n.b == o.b for o in f[:i])]
     # Builds older than the labelled fields: recognise them by shape.
