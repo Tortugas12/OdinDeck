@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +108,12 @@ internal fun GlobalSearchOverlay(
         dispatchSearchSelection(selected, deps, navState, onUpdateNav)
     }
 
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    // An open keyboard leaves little height on a phone held sideways. The results need all of it.
+    val keyboardOpen by remember(density, ime) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val edge = if (keyboardOpen) 6.dp else null
+
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier =
@@ -123,7 +133,7 @@ internal fun GlobalSearchOverlay(
                     .align(Alignment.TopCenter)
                     .displayCutoutPadding()
                     .imePadding()
-                    .padding(top = 42.dp, start = 24.dp, end = 24.dp, bottom = 48.dp)
+                    .padding(top = edge ?: 42.dp, start = 24.dp, end = 24.dp, bottom = edge ?: 48.dp)
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .onFocusChanged { panelHasFocus = it.hasFocus }
@@ -146,6 +156,7 @@ internal fun GlobalSearchOverlay(
                 query = query,
                 results = results,
                 isEditingSearch = isEditingSearch,
+                isCompact = keyboardOpen,
                 inputFocusRequester = inputFocusRequester,
                 onQueryChange = { query = it },
                 onEditingSearchChange = onEditingSearchChange,
@@ -245,12 +256,13 @@ private fun GlobalSearchPanelContent(
     query: String,
     results: List<GlobalSearchResult>,
     isEditingSearch: Boolean,
+    isCompact: Boolean,
     inputFocusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
     onEditingSearchChange: (Boolean) -> Unit,
     onSelectResult: (GlobalSearchResult) -> Unit,
 ) {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = if (isCompact) 6.dp else 16.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -262,7 +274,7 @@ private fun GlobalSearchPanelContent(
                 onValueChange = onQueryChange,
                 activeEditingFieldKey = if (isEditingSearch) GLOBAL_SEARCH_FIELD_KEY else null,
                 onRequestEdit = { key -> onEditingSearchChange(key != null) },
-                placeholder = "Search games, apps, cloud, or settings…",
+                placeholder = stringResource(R.string.ui_search_everything),
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon =
                     if (query.isNotEmpty()) {
@@ -295,7 +307,7 @@ private fun GlobalSearchPanelContent(
                 modifier = Modifier.weight(1f),
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (isCompact) 2.dp else 10.dp))
         Text(
             text =
                 if (query.isBlank()) {
@@ -307,9 +319,12 @@ private fun GlobalSearchPanelContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (isCompact) 2.dp else 6.dp))
         if (results.isEmpty() && query.isNotBlank()) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = if (isCompact) 6.dp else 28.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.ui_no_matches_for, query.trim()),
                     style = MaterialTheme.typography.bodyMedium,
