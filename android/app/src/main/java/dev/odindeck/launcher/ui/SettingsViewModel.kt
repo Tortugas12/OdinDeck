@@ -312,6 +312,8 @@ class SettingsViewModel(
     val storageDiagnostics: StateFlow<SaveStorageDiagnostics> = _storageDiagnostics.asStateFlow()
 
     init {
+        // Android can hold on to a closed external screen. Do not let it keep a picture of every installed app too.
+        addCloseable { _installedApps.value = emptyList() }
         launchSettingsCollectors(
             scope = viewModelScope,
             emulatorRegistry = emulatorRegistry,
