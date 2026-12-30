@@ -45,7 +45,7 @@ def rotate():
 
 
 def kill_restore():
-    for t in ("All Games", "Media", "Downloads"):
+    for t in ("All Games", "Videos", "Downloads"):
         tab(t); a = set(texts()); key("HOME", wait=1); sh(f"am kill {PKG}"); time.sleep(1); launch(5)
         b = set(texts()); assert b, f"blank screen after process death on {t}"
         shot("restored-" + t); record("restore", tab=t, kept=round(len(a & b) / max(1, len(a)), 2))
@@ -55,7 +55,7 @@ def kill_restore():
 def dont_keep():
     sh("settings put global always_finish_activities 1")
     try:
-        for t in ("All Games", "Media"):
+        for t in ("All Games", "Videos"):
             tab(t); return_step(0); time.sleep(2); assert pid() and texts(), f"blank after return on {t}"
     finally:
         sh("settings put global always_finish_activities 0")

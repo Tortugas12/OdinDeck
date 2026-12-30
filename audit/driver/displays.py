@@ -30,7 +30,7 @@ def scenario(name, kind=None):
         before = pid(); overlay(LAYOUTS[name], kind); shots(f"disp-{name}-{kind}")
         i = ids(); assert i, "overlay display was not created"
         resumed = sh("dumpsys activity activities | grep -E 'Display #|ResumedActivity'")
-        for t in ("All Games", "Systems", "Media"):
+        for t in ("All Games", "Systems", "Videos"):
             sh("input keyevent KEYCODE_BUTTON_R1"); time.sleep(1.5); shots(f"disp-{name}-{kind}-{t}")
         key("START", wait=1.5); shots(f"disp-{name}-{kind}-console"); t = texts(); key("BACK")
         alive(before); own = [l.strip()[:120] for l in resumed.splitlines() if PKG in l or "Display #" in l]

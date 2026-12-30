@@ -26,7 +26,7 @@ def under(fault, match, screen):
 
 
 def sync_now():
-    settings("RomM Server"); tap("^Save & Connect$", scroll=8, wait=3)
+    settings("RomM Server"); tap("^Sync Now$", scroll=8, wait=3)
 
 
 def open_detail():
@@ -70,7 +70,7 @@ def main():
     bootstrap(("romm", "jellyfin", "seerr", "redump"))
     for k in FAULTS:
         check(f"fault.romm-sync.{k}", under(k, r"^/api/(platforms|roms)", sync_now))
-        check(f"fault.jellyfin.{k}", under(k, r"^/(Users|Items|Shows)/", lambda: (tab("Media"), key("R2", "L2"))))
+        check(f"fault.jellyfin.{k}", under(k, r"^/(Users|Items|Shows)/", lambda: (tab("Videos"), key("R2", "L2"))))
         check(f"fault.discover.{k}", under(k, r"^/api/v1/|^/api/catalog", lambda: (tab("Discover"), key("R2"))))
     slow = {"rate": 200_000}
     check("download.clean", dl({}, lambda: None))

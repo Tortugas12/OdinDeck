@@ -22,7 +22,7 @@ def tab_touch(name, tag):
 
 
 def pull_refresh():
-    tap_tab("Media"); time.sleep(2); mock(clear_log=True); W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    tap_tab("Videos"); time.sleep(2); mock(clear_log=True); W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
     if H > W and "land" in os.environ.get("PROFILE", ""):
         W, H = H, W
     sh(f"input swipe {W // 2} {H // 3} {W // 2} {H * 5 // 6} 500"); time.sleep(4)

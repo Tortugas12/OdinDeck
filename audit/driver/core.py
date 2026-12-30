@@ -19,10 +19,34 @@ def close_all():
         key("BACK", wait=0.4)
 
 
-def type_into(label, value):
-    tap(label, scroll=6, wait=0.8)
-    sh("input keyevent --longpress KEYCODE_MOVE_END"); sh("input text '%s'" % value.replace(" ", "%s"))
-    time.sleep(0.4); sh("input keyevent KEYCODE_ENTER"); time.sleep(0.6)
+def type_into(anchor, nth, value):
+    """Type into the nth text field after the anchor text; a negative nth counts back from the anchor."""
+    for i in range(12):
+        root = ui(); a = find(anchor, pane(root) or root)
+        if a:
+            f = [n for n in fields(root) if (n.c[1] >= a.b[1] if nth >= 0 else n.c[1] < a.b[1])]
+            if len(f) > nth if nth >= 0 else len(f) >= -nth:
+                sh("input tap %d %d" % f[nth].c); time.sleep(1.2)
+                sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); sh("input text '%s'" % value.replace(" ", "%s"))
+                time.sleep(0.5); sh("input keyevent KEYCODE_ENTER"); time.sleep(0.8)
+                return
+        if not swipe_up(root, 6):
+            break
+    raise AssertionError(f"field {nth} near {anchor!r} not found; saw {texts()[:40]}")
+
+
+def enable(label, notice):
+    """Turn a service on, unless it already is."""
+    for i in range(12):
+        root = ui()
+        if find(label, root):
+            time.sleep(0.5); swipe_up(root, 12); root = ui()
+            if find(notice, root):
+                tap(label, wait=1.5)
+            return
+        if not swipe_up(root):
+            break
+    raise AssertionError(f"no switch {label!r}; saw {texts()[:40]}")
 
 
 def settings(cat):
@@ -31,7 +55,19 @@ def settings(cat):
     root = ui()
     if not find("^Settings$", root):
         raise AssertionError(f"SELECT did not open Settings; saw {texts(root)[:15]}")
-    tap(f"^{re.escape(cat)}$", scroll=5, wait=1.2)
+    # Search only the category list: page titles and the dimmed tab bar can carry the same words.
+    for turn in range(14):
+        root = ui(); back = find("Back to Settings categories", root)
+        lists = [k for k in root.walk() if k.scrollable and dp(k.b[1]) > 60 and (not back or k.b[2] <= back.b[0] + 4)]
+        if not lists:
+            assert back, f"no settings category list; saw {texts(root)[:20]}"
+            sh("input tap %d %d" % clickable_for(root, back).c); time.sleep(1); continue
+        box = max(lists, key=lambda k: k.w * k.h); n = find(f"^{re.escape(cat)}$", box)
+        if n and n.h > 0:
+            sh("input tap %d %d" % clickable_for(root, n).c); time.sleep(1.2); return
+        x, y = box.c; d = box.h // 4 * (1 if 4 <= turn < 9 else -1)
+        sh(f"input swipe {x} {y + d} {x} {y - d} 400"); time.sleep(0.7)
+    raise AssertionError(f"category {cat!r} not found")
 
 
 def wait_text(pat, secs=20):
@@ -72,66 +108,65 @@ def onboarding_kill():
 
 # ---------------------------------------------------------------- services
 def romm():
-    settings("RomM Server")
-    if not find("Server Address or LAN IP"):
-        tap("Enable RomM Server")
-    type_into("Server Address or LAN IP", f"{LAN}:8080")
-    type_into("Client API Token", "audit-token")
-    tap("^Save & Connect$", scroll=6, wait=8)
+    settings("RomM Server"); enable("Enable RomM Server", "RomM Server is disabled")
+    type_into("Download ROMs on Wi-Fi Only", 2, "audit-token")
+    type_into("Download ROMs on Wi-Fi Only", 0, f"{LAN}:8080")
+    shot("romm-filled"); tap("^Save & Connect$", scroll=6, wait=8)
     seen = {e["path"].split("?")[0] for e in mock_log() if e["port"] == 8080}
     assert "/api/platforms" in seen, f"library sync never requested platforms; app called {sorted(seen)[:8]}"
     return f"{len(seen)} distinct RomM endpoints called"
 
 
 def redump():
-    settings("RomM Server")
-    tap("Enable Redump Importer", scroll=8)
-    type_into("LAN Server URL .*8765", f"{LAN}:8765")
-    type_into("API Token .Bearer", "ri_audit")
-    tap("^Save & Test Connection$", scroll=6, wait=4)
+    settings("RomM Server"); enable("Enable Redump", "Redump.* is disabled")
+    type_into("^(Save & )?Test Connection$|^Save & Test", -1, "ri_audit")
+    type_into("Enable Redump", 0, f"{LAN}:8765")
+    shot("redump-filled"); tap("^Save & Test Connection$|^Save & Test", scroll=6, wait=4)
     assert any(e["port"] == 8765 and e["path"] == "/api/auth/me" for e in mock_log()), "no Redump auth call"
-    return wait_text("connected|audit", 10)
 
 
 def jellyfin():
-    settings("Jellyfin Media")
-    if not find("LAN Server URL .*8096"):
-        tap("Enable Jellyfin Media")
-    type_into("LAN Server URL .*8096", f"{LAN}:8096")
-    type_into("^Username", "audit"); type_into("^Password", "wrong")
-    tap("Sign In with Password", scroll=6, wait=3)
-    shot("jellyfin-wrong-password")
-    type_into("^Password", "audit")
+    settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled")
+    type_into("^Connection Mode$", 1, "wrong"); type_into("^Connection Mode$", 0, "audit")
+    settings("Jellyfin Media"); type_into("Enable Jellyfin Media", 0, f"{LAN}:8096")
+    shot("jellyfin-filled"); tap("Sign In with Password", scroll=6, wait=4)
+    shot("jellyfin-wrong-password"); msg = [t for t in texts() if re.search("invalid|incorrect|401|fail|denied|unauth", t, re.I)]
+    settings("Jellyfin Media"); type_into("^Connection Mode$", 1, "audit")
     tap("Sign In with Password", scroll=6, wait=4)
     assert any(e["path"].startswith("/Users/u1/") for e in mock_log()), "signed-in Jellyfin calls never happened"
+    return f"wrong password message: {msg[:2] or 'NONE SHOWN'}"
 
 
 def seerr():
-    settings("Jellyfin Media")
-    tap("Enable Seerr", scroll=10)
-    type_into("LAN Server URL .*5055", f"{LAN}:5055")
-    type_into("API Key .Seerr", "audit-key")
+    settings("Jellyfin Media"); enable("Enable Seerr", "Seerr.* is disabled|Seerr is off")
+    type_into("^Save & Test Connection$", -1, "audit-key")
+    settings("Jellyfin Media"); type_into("Enable Seerr", 0, f"{LAN}:5055")
     tap("^Save & Test Connection$", scroll=6, wait=4)
     assert any(e["port"] == 5055 for e in mock_log()), "no Seerr call"
 
 
 def pc():
-    settings("Remote Play")
-    if not find("PC LAN IP Address"):
-        tap("Enable PC Streaming", scroll=8)
-    type_into("PC LAN IP Address", "10.0.2.2")
-    type_into("6-Digit Playnite Pairing Code", "123456")
+    settings("Remote Play"); enable("Enable PC Streaming", "PC Streaming is disabled")
+    type_into("Test PC Connection", 1, "10.0.2.2"); tap("Save PC Streaming Settings", scroll=8, wait=2)
+    settings("Remote Play"); type_into("Test PC Connection", 0, "123456")
     tap("^Pair PC$", scroll=6, wait=5)
     assert any(e["path"] == "/api/v1/pair" and e["status"] == 200 for e in mock_log()), "pairing request never succeeded"
 
 
 # ---------------------------------------------------------------- navigation
-TABS = ["Home", "All Games", "Systems", "Streaming", "Media", "Discover", "Downloads"]
+TABS = ["Home", "All Games", "Systems", "Remote Play", "Videos", "Discover", "Downloads"]
 
 
 def tab(name):
-    close_all(); key("MODE", wait=1)
-    tap(f"^{name}$", wait=2)
+    """Go to a tab in the rotating header, by touch when it is visible, else with R1."""
+    close_all(); key("MODE", wait=1); seen = []
+    for _ in range(9):
+        root = ui(); top = [n for n in root.walk() if dp(n.b[3]) < 66 and n.text]
+        hit = next((n for n in top if n.text == name), None)
+        if hit:
+            sh("input tap %d %d" % clickable_for(root, hit).c); time.sleep(2); return
+        seen = [n.text for n in top]; key("R1", wait=1)
+    raise AssertionError(f"no tab {name!r}; header shows {seen}")
 
 
 def tab_check(name):
@@ -222,7 +257,7 @@ def download():
 
 # ---------------------------------------------------------------- media
 def media_open():
-    tab("Media"); key("R2", wait=2); shot("media-movies"); root = ui(); ui_audit("media-movies", root)
+    tab("Videos"); key("R2", wait=2); shot("media-movies"); root = ui(); ui_audit("media-movies", root)
     m = [n for n in root.walk() if n.clickable and re.search(r"(Voyager|Circuit|Kingdom|Racer|Labyrinth)", n.deep())]
     assert m, f"no movies; saw {texts(root)[:30]}"
     sh("input tap %d %d" % m[0].c); time.sleep(3); shot("media-detail"); ui_audit("media-detail")
@@ -256,10 +291,8 @@ def settings_page(cat):
             if t == last:
                 break
             last = t
-            box = max((k for k in root.walk() if k.scrollable), key=lambda k: k.w * k.h, default=None)
-            if not box:
+            if not swipe_up(root, 3):
                 break
-            x, y = box.c; sh(f"input swipe {x} {y + box.h // 3} {x} {y - box.h // 3} 400"); time.sleep(0.8)
         with open(OUT / "settings-inventory.jsonl", "a") as fh:
             fh.write(json.dumps({"category": cat, "texts": seen}, ensure_ascii=False) + "\n")
         return f"{len(seen)} labels"
@@ -279,7 +312,7 @@ def main():
         check("tab." + t, tab_check(t))
     check("nav.bumpers", bumper_cycle)
     for b, n, p in (("SELECT", "Settings", "Close Settings"), ("L3", "Apps", "Close App Drawer"), ("START", "Menu", "Close Menu"),
-                    ("R3", "Audio", "Now Playing|Audio|Notification Access|Media")):
+                    ("R3", "Audio", "Notification access needed|^Open Spotify|^Edit$")):
         check("drawer." + n, drawer(b, n, p))
     check("nav.dock", dock_tap)
     check("search.global", search)

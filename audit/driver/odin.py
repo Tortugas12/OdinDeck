@@ -86,6 +86,36 @@ def clickable_for(root, node):
     return best
 
 
+def pane(root):
+    """The scrollable area being worked in: the page beside the settings category list, else the largest one."""
+    back = find("Back to Settings categories", root)
+    c = [k for k in root.walk() if k.scrollable and (not back or k.b[0] >= back.b[0] - 60)]
+    return max(c, key=lambda k: k.w * k.h, default=None)
+
+
+def swipe_up(root, part=4):
+    box = pane(root)
+    if not box:
+        return False
+    x, y = box.c
+    sh(f"input swipe {x} {y + box.h // part} {x} {y - box.h // part} 400"); time.sleep(0.8)
+    return True
+
+
+def dp(px):
+    global DENSITY
+    if DENSITY is None:
+        DENSITY = int(re.findall(r"density: (\d+)", sh("wm density"))[-1]) / 160
+    return px / DENSITY
+
+
+def fields(root):
+    """Text fields. Their labels are missing from the accessibility tree, so they are recognised by shape."""
+    p = pane(root) or root
+    f = [n for n in p.walk() if n.clickable and 58 <= dp(n.h) <= 72 and dp(n.w) > 120 and not n.deep()]
+    return sorted(f, key=lambda n: (n.b[1], n.b[0]))
+
+
 def tap(pat, exact=False, wait=1.0, scroll=0):
     for i in range(scroll + 1):
         root = ui()
@@ -95,9 +125,8 @@ def tap(pat, exact=False, wait=1.0, scroll=0):
             time.sleep(wait)
             return n
         if i < scroll:
-            box = max((k for k in root.walk() if k.scrollable), key=lambda k: k.w * k.h, default=root)
-            x, y = box.c
-            sh(f"input swipe {x} {y + box.h // 4} {x} {y - box.h // 4} 300"); time.sleep(0.6)
+            if not swipe_up(root):
+                break
     raise AssertionError(f"not on screen: {pat!r}; saw {texts(root)[:25]}")
 
 
@@ -142,6 +171,7 @@ class Skip(Exception):
     """The check could not run here; counts as blocked, never as a pass."""
 
 
+DENSITY = None
 _seen = {"crash": 0, "anr": 0}
 
 
@@ -189,14 +219,10 @@ def check(cid, fn, *a, **k):
     return r["status"] == "pass"
 
 
-DENSITY = None
-
-
 def ui_audit(screen, root=None):
     """Static checks on one screen: small touch targets, unlabelled controls, clipped or off-screen text."""
     global DENSITY
-    if DENSITY is None:
-        DENSITY = int(re.findall(r"density: (\d+)", sh("wm density"))[-1]) / 160
+    dp(0)
     root = root or ui()
     W, H = root.kids[0].b[2:] if root.kids else (0, 0)
     issues = []
