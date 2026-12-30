@@ -54,10 +54,15 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setText
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -640,6 +645,8 @@ private fun ConsoleTextFieldInputBox(
             ConsoleTextFieldOverlay(
                 fieldKey = fieldKey,
                 value = value,
+                label = label ?: placeholder,
+                isSecret = isSecret,
                 isEditing = isEditing,
                 overlayMounted = overlayMounted,
                 containerInteraction = containerInteraction,
@@ -724,6 +731,8 @@ private fun handleConsoleTextFieldPreviewKey(
 private fun ConsoleTextFieldOverlay(
     fieldKey: String,
     value: String,
+    label: String?,
+    isSecret: Boolean,
     isEditing: Boolean,
     overlayMounted: Boolean,
     containerInteraction: MutableInteractionSource,
@@ -735,7 +744,16 @@ private fun ConsoleTextFieldOverlay(
     Box(
         modifier =
             modifier
-                .focusProperties { canFocus = !isEditing || overlayMounted }
+                // This box covers the real text field, so it has to speak for it.
+                .semantics {
+                    contentDescription = describeTextField(label, value, isSecret)
+                    editableText = AnnotatedString(if (isSecret) "•".repeat(value.length) else value)
+                    if (isSecret) password()
+                    setText {
+                        onValueChange(it.text)
+                        true
+                    }
+                }.focusProperties { canFocus = !isEditing || overlayMounted }
                 .onPreviewKeyEvent { keyEvent ->
                     val ch = if (!isEditing) extractPrintableChar(keyEvent.nativeKeyEvent) else null
                     if (ch != null) {
@@ -751,6 +769,15 @@ private fun ConsoleTextFieldOverlay(
                     focusRequester = containerRequester,
                 ),
     )
+}
+
+internal fun describeTextField(
+    label: String?,
+    value: String,
+    isSecret: Boolean,
+): String {
+    val shownValue = if (isSecret && value.isNotEmpty()) "hidden, ${value.length} characters" else value
+    return listOf(label.orEmpty(), shownValue).filter { it.isNotBlank() }.joinToString(": ")
 }
 
 private fun extractPrintableChar(native: KeyEvent): Char? {
