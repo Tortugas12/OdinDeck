@@ -1,7 +1,6 @@
 package dev.odindeck.launcher.data.romm
 
 import android.net.Uri
-import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -14,7 +13,6 @@ import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
 import dev.odindeck.launcher.data.db.RomRootDao
 import dev.odindeck.launcher.data.db.RomRootEntity
-import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.flow.first
@@ -130,6 +128,7 @@ class LocalRomScanner {
         if (plan.localGames.isNotEmpty()) {
             gameDao.upsertAll(plan.localGames)
             gameDao.pruneMissingBySource(SourceType.LOCAL.name, plan.localGames.map { it.id })
+        gameDao.saveListing(SourceType.LOCAL.name, plan.localGames, existingLocalGames) { isScanComplete }
         } else {
             gameDao.deleteBySourceType(SourceType.LOCAL.name)
         }
@@ -438,21 +437,12 @@ class LocalRomScanner {
                 isInstalled = true,
                 localPath = primary.documentUri,
                 coverUrl = prev?.coverUrl,
-                heroUrl = prev?.heroUrl,
-                customCoverPath = prev?.customCoverPath,
-                customHeroPath = prev?.customHeroPath,
                 fileSizeBytes = totalBytes,
-                lastPlayedAt = prev?.lastPlayedAt,
-                addedAt = prev?.addedAt ?: now,
-                playCount = prev?.playCount ?: 0,
-                playtimeSeconds = prev?.playtimeSeconds ?: 0L,
+                addedAt = now,
                 controllerSupport = ControllerSupport.FULL.name,
-                isFavorite = prev?.isFavorite ?: false,
-                isHidden = prev?.isHidden ?: false,
-                completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
                 discCount = resolvedDiscCount,
                 updatedAt = now,
-            )
+            ).mergedWithStored(prev)
         }
 
         private fun buildLocalPlatformEntities(

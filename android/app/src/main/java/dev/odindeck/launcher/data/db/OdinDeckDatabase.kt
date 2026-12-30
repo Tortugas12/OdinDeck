@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaySessionEntity::class,
         RomRootEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class OdinDeckDatabase : RoomDatabase() {
@@ -145,6 +145,14 @@ abstract class OdinDeckDatabase : RoomDatabase() {
                     db.execSQL(
                         "CREATE UNIQUE INDEX IF NOT EXISTS `index_rom_roots_treeUri` ON `rom_roots` (`treeUri`)",
                     )
+                }
+            }
+
+        val MIGRATION_4_5: Migration =
+            object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE games ADD COLUMN titleEdited INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE games ADD COLUMN summaryEdited INTEGER NOT NULL DEFAULT 0")
                 }
             }
     }

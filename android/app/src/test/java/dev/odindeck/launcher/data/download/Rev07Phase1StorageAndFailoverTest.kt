@@ -333,6 +333,7 @@ class Rev07Phase1StorageAndFailoverTest {
             val savedGames = slot<List<GameEntity>>()
             coEvery { gameDao.getBySourceType(SourceType.ROMM.name) } returns emptyList()
             coEvery { gameDao.upsertAll(capture(savedGames)) } returns Unit
+            coEvery { gameDao.saveListing(any(), any(), any(), any()) } coAnswers { callOriginal() }
             val platformDao = mockk<PlatformDao>(relaxed = true)
             coEvery { platformDao.getAll() } returns emptyList()
 

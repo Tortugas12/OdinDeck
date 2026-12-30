@@ -39,7 +39,7 @@ data class RommPlatformDto(
 @Serializable
 data class RommPageDto(
     val items: List<RommRomDto> = emptyList(),
-    val total: Int = 0,
+    val total: Int? = null,
     val limit: Int = 100,
     val offset: Int = 0,
 )

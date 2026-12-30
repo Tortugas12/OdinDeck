@@ -1,6 +1,5 @@
 package dev.odindeck.launcher.data.pc
 
-import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.SourceType
@@ -17,7 +16,6 @@ import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
-import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -291,6 +289,7 @@ class PlayniteBridgeClient {
                     val prev = existing[entityId]
                     val displayName = app.name.trim().ifBlank { "Apollo App" }
                     GameEntity(
+        val apps = apolloResponse.apps.filter { it.name.isNotBlank() || it.uuid.isNotBlank() }
                         id = entityId,
                         remoteId = stableKey,
                         platformId = PC_PLATFORM_ID,
@@ -301,20 +300,11 @@ class PlayniteBridgeClient {
                         isInstalled = true,
                         isInstalling = false,
                         coverUrl = prev?.coverUrl,
-                        heroUrl = prev?.heroUrl,
-                        customCoverPath = prev?.customCoverPath,
-                        customHeroPath = prev?.customHeroPath,
-                        lastPlayedAt = prev?.lastPlayedAt,
-                        addedAt = prev?.addedAt ?: now,
-                        playCount = prev?.playCount ?: 0,
-                        playtimeSeconds = prev?.playtimeSeconds ?: 0L,
+                        addedAt = now,
                         controllerSupport = prev?.controllerSupport ?: ControllerSupport.UNKNOWN.name,
                         apolloAppUuid = app.uuid.trim().takeIf { it.isNotBlank() },
                         apolloAppId = app.id?.trim()?.takeIf { it.isNotBlank() },
                         pcSourceStore = APOLLO_FALLBACK_STORE,
-                        isFavorite = prev?.isFavorite ?: false,
-                        isHidden = prev?.isHidden ?: false,
-                        completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
                         updatedAt = now,
                     )
                 }
@@ -333,14 +323,10 @@ class PlayniteBridgeClient {
                 updatedAt = now,
             ),
         )
-        if (entities.isNotEmpty()) {
-            gameDao.upsertAll(entities)
-            gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
-        } else {
-            gameDao.deleteBySourceType(SourceType.PLAYNITE_PC.name)
-        }
+        gameDao.saveListing(SourceType.PLAYNITE_PC.name, entities, existing) { true }
         return entities.size
     }
+                customIconPath = platformDao.getById(PC_PLATFORM_ID)?.customIconPath,
 
     suspend fun triggerRemoteLaunch(playniteGameId: String): Result<PlayniteActionResponse> {
         val (candidates, token) =
@@ -404,7 +390,7 @@ class PlayniteBridgeClient {
         val lastPlayedMs =
             dto.lastActivity?.let {
                 runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
-            } ?: existing?.lastPlayedAt
+            }
 
         return GameEntity(
             id = "pc_${dto.id}",
@@ -417,23 +403,17 @@ class PlayniteBridgeClient {
             isInstalled = dto.isInstalled,
             isInstalling = dto.isInstalling,
             coverUrl = coverUrl,
-            heroUrl = existing?.heroUrl,
-            customCoverPath = existing?.customCoverPath,
-            customHeroPath = existing?.customHeroPath,
             lastPlayedAt = lastPlayedMs,
-            addedAt = existing?.addedAt ?: now,
-            playCount = maxOf(dto.playCount, existing?.playCount ?: 0),
-            playtimeSeconds = maxOf(dto.playtimeSeconds, existing?.playtimeSeconds ?: 0L),
+            addedAt = now,
+            playCount = dto.playCount,
+            playtimeSeconds = dto.playtimeSeconds,
             controllerSupport = support.name,
             steamAppId = dto.steamAppId?.takeIf { it.isNotBlank() },
             apolloAppUuid = matchedApollo?.uuid,
             apolloAppId = matchedApollo?.id,
             pcSourceStore = dto.source,
-            isFavorite = existing?.isFavorite ?: false,
-            isHidden = existing?.isHidden ?: false,
-            completionStatus = existing?.completionStatus ?: CompletionStatus.NONE.name,
             updatedAt = now,
-        )
+        ).mergedWithStored(existing)
     }
 
     private suspend fun persistSyncedGames(
@@ -472,6 +452,7 @@ class PlayniteBridgeClient {
         if (entities.isNotEmpty()) {
             gameDao.upsertAll(entities)
             gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
+                customIconPath = platformDao.getById(PC_PLATFORM_ID)?.customIconPath,
         } else {
             gameDao.deleteBySourceType(SourceType.PLAYNITE_PC.name)
         }

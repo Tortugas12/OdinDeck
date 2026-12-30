@@ -207,17 +207,27 @@ interface GameDao {
     @Query("DELETE FROM games WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
 
-    @Query("DELETE FROM games WHERE sourceType = :sourceType")
-    suspend fun deleteBySourceType(sourceType: String)
-}
-
-suspend fun GameDao.pruneMissingBySource(
-    sourceType: String,
-    keepIds: List<String>,
-) {
-    val keepSet = keepIds.toHashSet()
-    val staleIds = getBySourceType(sourceType).filter { it.id !in keepSet }.map { it.id }
-    staleIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk -> deleteByIds(chunk) }
+    /**
+     * Saves a fresh listing for [sourceType]. The stored rows are read again inside the transaction, so anything the
+     * user did while the listing was loading is kept. [seen] holds the rows the listing was built against.
+     * Stored games the listing lacks are deleted only if [canPrune] allows it.
+     */
+    @Transaction
+    suspend fun saveListing(
+        sourceType: String,
+        listed: List<GameEntity>,
+        seen: Map<String, GameEntity>,
+        canPrune: (GameEntity) -> Boolean,
+    ) {
+        val stored = getBySourceType(sourceType).associateBy { it.id }
+        upsertAll(listed.map { it.mergedWithStored(stored[it.id], seen[it.id]) })
+        val listedIds = listed.mapTo(HashSet(listed.size)) { it.id }
+        stored.values
+            .filter { it.id !in listedIds && canPrune(it) }
+            .map { it.id }
+            .chunked(SQLITE_BIND_CHUNK_SIZE)
+            .forEach { deleteByIds(it) }
+    }
 }
 
 @Dao

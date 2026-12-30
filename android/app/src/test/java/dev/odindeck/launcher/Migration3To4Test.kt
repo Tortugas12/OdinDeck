@@ -60,4 +60,17 @@ class Migration3To4Test {
         assertTrue(json.contains("\"tableName\": \"rom_roots\""), "Schema 4.json missing rom_roots")
         assertTrue(json.contains("\"columnName\": \"clearLogoUrl\""), "Schema 4.json missing clearLogoUrl")
     }
+
+    @Test
+    fun `MIGRATION_4_5 adds the hand-edited markers and matches the exported schema`() {
+        assertEquals(4, OdinDeckDatabase.MIGRATION_4_5.startVersion)
+        assertEquals(5, OdinDeckDatabase.MIGRATION_4_5.endVersion)
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        OdinDeckDatabase.MIGRATION_4_5.migrate(db)
+        val schema = File("schemas/dev.odindeck.launcher.data.db.OdinDeckDatabase/5.json").readText()
+        listOf("titleEdited", "summaryEdited").forEach { column ->
+            verify(exactly = 1) { db.execSQL("ALTER TABLE games ADD COLUMN $column INTEGER NOT NULL DEFAULT 0") }
+            assertTrue(schema.contains("\"columnName\": \"$column\""))
+        }
+    }
 }

@@ -632,6 +632,10 @@ class LauncherViewModel(
                     existing.copy(
                         title = metadata.title,
                         sortTitle = metadata.sortTitle,
+                        titleEdited =
+                            existing.titleEdited ||
+                                metadata.title != existing.title ||
+                                metadata.sortTitle != existing.sortTitle,
                         summary = metadata.summary,
                         completionStatus = metadata.completionStatus.name,
                         developer = metadata.developer,
