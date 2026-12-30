@@ -5,10 +5,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,7 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -302,7 +308,7 @@ private fun TouchSelectablePill(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = modifier.pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+        modifier = modifier.touchOnlyButton { currentOnClick() }.semantics { this.selected = selected },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 9.dp),
@@ -414,7 +420,7 @@ private fun XrControlButton(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+                    .touchOnlyButton { currentOnClick() },
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -491,16 +497,32 @@ private fun StepperRow(
             Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp))
             ConsoleTonalButton(onClick = onPlus) { Text("+") }
         } else {
-            TouchStepperPill("−", onMinus)
+            TouchStepperPill("−", "Decrease $label", onMinus)
             Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp))
-            TouchStepperPill("+", onPlus)
+            TouchStepperPill("+", "Increase $label", onPlus)
         }
     }
 }
 
+/** A button for the companion screen, which must not take focus from the main screen. */
+private fun Modifier.touchOnlyButton(
+    label: String? = null,
+    onClick: () -> Unit,
+): Modifier =
+    sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .semantics(mergeDescendants = true) {
+            role = Role.Button
+            if (label != null) contentDescription = label
+            onClick {
+                onClick()
+                true
+            }
+        }.pointerInput(Unit) { detectTapGestures { onClick() } }
+
 @Composable
 private fun TouchStepperPill(
     symbol: String,
+    label: String,
     onClick: () -> Unit,
 ) {
     val currentOnClick by rememberUpdatedState(onClick)
@@ -508,13 +530,15 @@ private fun TouchStepperPill(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.pointerInput(Unit) { detectTapGestures { currentOnClick() } },
+        modifier = Modifier.touchOnlyButton(label) { currentOnClick() },
     ) {
-        Text(
-            text = symbol,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = symbol,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
     }
 }

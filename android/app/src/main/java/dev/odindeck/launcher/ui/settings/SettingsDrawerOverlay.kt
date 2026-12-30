@@ -314,7 +314,7 @@ private fun SettingsDrawerRailCard(
             Text("Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(32.dp).focusProperties { canFocus = canReceiveFocus },
+                modifier = Modifier.size(48.dp).focusProperties { canFocus = canReceiveFocus },
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close Settings", modifier = Modifier.size(18.dp))
             }

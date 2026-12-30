@@ -183,7 +183,7 @@ private fun CompanionDrawerHeader(onDismiss: () -> Unit) {
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.size(44.dp).focusProperties { canFocus = false },
+                modifier = Modifier.size(48.dp).focusProperties { canFocus = false },
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(

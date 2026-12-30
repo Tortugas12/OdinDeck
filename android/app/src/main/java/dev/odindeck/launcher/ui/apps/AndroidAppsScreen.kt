@@ -39,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -256,7 +255,7 @@ private fun AppDrawerHeader(
                 color = Color.Transparent,
                 border = if (showHiddenFocused) BorderStroke(2.dp, consoleFocusGradientBrush()) else null,
                 interactionSource = showHiddenInteraction,
-                modifier = Modifier.minimumInteractiveComponentSize().size(32.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -269,7 +268,7 @@ private fun AppDrawerHeader(
             }
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.size(32.dp).focusProperties { canFocus = false },
+                modifier = Modifier.size(48.dp).focusProperties { canFocus = false },
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,

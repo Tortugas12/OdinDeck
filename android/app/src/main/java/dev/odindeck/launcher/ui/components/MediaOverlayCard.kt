@@ -732,7 +732,7 @@ private fun MediaTransportRow(
         leftTarget: FocusRequester? = null,
         rightTarget: FocusRequester? = null,
     ): Modifier =
-        Modifier.size(44.dp).focusProperties {
+        Modifier.size(48.dp).focusProperties {
             up = sourceRowFocus
             down = openSourceFocus
             if (leftTarget != null) left = leftTarget

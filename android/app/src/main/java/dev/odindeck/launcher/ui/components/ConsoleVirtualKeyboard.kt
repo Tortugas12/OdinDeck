@@ -572,14 +572,14 @@ private fun OskActionBar(
         ConsoleButton(
             onClick = onSubmit,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1.25f).height(42.dp),
+            modifier = Modifier.weight(1.25f).height(48.dp),
         ) {
             Text("Done", maxLines = 1, softWrap = false)
         }
         ConsoleOutlinedButton(
             onClick = onCancel,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1.25f).height(42.dp),
+            modifier = Modifier.weight(1.25f).height(48.dp),
         ) {
             Text("Cancel", maxLines = 1, softWrap = false)
         }
@@ -613,7 +613,7 @@ private fun OskKeyButton(
         shape = RoundedCornerShape(10.dp),
         color = containerColor,
         border = border,
-        modifier = baseMod.height(42.dp).onFocusChanged { focused = it.isFocused },
+        modifier = baseMod.height(48.dp).onFocusChanged { focused = it.isFocused },
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
             Text(

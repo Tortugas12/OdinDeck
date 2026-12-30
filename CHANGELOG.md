@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A RomM sync that fails partway now says so and changes nothing. **Settings → RomM Server** keeps showing the reason until a sync works.
 - Error messages stay on screen longer, and connection problems are explained in plain words.
 - Passwords, tokens, and API keys are hidden in Settings. A button shows them while you type.
+- Touch buttons that were too small are now easier to hit.
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
