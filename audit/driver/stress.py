@@ -155,6 +155,8 @@ def main():
             if not pid():
                 launch(5)
     if "random" in PARTS:
+        # A downloaded game crashes the app on Play (already reported), so keep downloads from finishing to look past that.
+        mock(rules=[{"match": "/content/", "status": 404}])
         for s in SEEDS:
             check(f"stress.gamepad.{s}", gamepad(s)); check(f"stress.monkey.{s}", monkey(s))
 

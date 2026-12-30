@@ -31,7 +31,9 @@ def to_top():
 def type_into(anchor, nth, value):
     """Type into the nth text field after the anchor text; a negative nth counts back from the anchor."""
     to_top()
-    for i in range(16):
+    for i in range(44):
+        if i == 16:
+            to_top()  # second pass in smaller steps, for short screens
         root = ui(); a = find(anchor, pane(root) or root)
         if a:
             f = [n for n in fields(root) if (n.c[1] >= a.b[1] if nth >= 0 else n.c[1] < a.b[1])]
@@ -40,7 +42,7 @@ def type_into(anchor, nth, value):
                 sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); sh("input text '%s'" % value.replace(" ", "%s"))
                 time.sleep(0.5); sh("input keyevent KEYCODE_ENTER"); time.sleep(0.8)
                 return
-        if not swipe_up(root, 6):
+        if not swipe_up(root, 6 if i < 16 else 12):
             break
     raise AssertionError(f"field {nth} near {anchor!r} not found; saw {texts()[:40]}")
 
@@ -131,7 +133,7 @@ def romm():
 
 def redump():
     settings("RomM Server"); enable("Enable Redump", "Redump.* is disabled")
-    type_into("^(Save & )?Test Connection$|^Save & Test", -1, "ri_audit")
+    type_into("Enable Redump", 2, "ri_audit")
     type_into("Enable Redump", 0, f"{LAN}:8765")
     shot("redump-filled"); tap("^Save & Test Connection$|^Save & Test", scroll=6, wait=4)
     assert any(e["port"] == 8765 and e["path"] == "/api/auth/me" for e in mock_log()), "no Redump auth call"
@@ -310,8 +312,8 @@ def media_open():
 
 def playback():
     media_open(); mock(clear_log=True)
-    if find("^(Play|Resume|Start Over)"):
-        tap("^(Play|Resume)", wait=8)
+    if find("^(Play|Resume|Start Over|Stream)$"):
+        tap("^(Resume|Play|Stream)$", wait=8)
     for i in range(3):
         shot(f"player-{i}"); time.sleep(3)
     log = [e["path"] for e in mock_log()]

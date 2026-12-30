@@ -75,9 +75,10 @@ def main():
     slow = {"rate": 200_000}
     check("download.clean", dl({}, lambda: None))
     check("download.dropped", dl({"truncate": 300_000, "times": 2}, lambda: time.sleep(4)))
-    check("download.app-killed", dl(slow, relaunch))
     check("download.network-lost", dl(slow, lambda: (offline(), time.sleep(6), sh("svc wifi enable; svc data enable"), time.sleep(8))))
     check("download.server-500", dl({"status": 500, "times": 2}, lambda: time.sleep(6)))
+
+    check("download.app-killed", dl(slow, relaunch))
 
     def offline_launch():
         offline(); relaunch(); t = texts(); shot("offline-launch"); sh("svc wifi enable; svc data enable"); time.sleep(6)

@@ -50,6 +50,21 @@ def hotplug():
     return f"PSS MB {[round(x['pss'] / 1024) for x in m]}; activities {[x['activities'] for x in m]}"
 
 
+def leak():
+    """Are the external activities still open, or closed but held in memory? Dump the heap to name the holder."""
+    before = pid()
+    for i in range(8):
+        overlay(LAYOUTS["monitor"], "monitor"); overlay(None)
+    time.sleep(5); m = mem(); time.sleep(5); m = mem(); alive(before)
+    live = len(re.findall(r"\* Hist .*%s" % re.escape(PKG), sh("dumpsys activity activities")))
+    adb("shell", f"am dumpheap {PKG} /data/local/tmp/leak.hprof", timeout=120); time.sleep(20)
+    adb("pull", "/data/local/tmp/leak.hprof", "/tmp/leak.hprof", timeout=200)
+    subprocess.run("cd /tmp && curl -sLo s.zip https://github.com/square/leakcanary/releases/download/v2.14/shark-cli-2.14.zip && unzip -qo s.zip && "
+                   f"timeout 500 $(find /tmp/shark* -name shark-cli -type f | head -1) --hprof /tmp/leak.hprof analyze > {OUT.resolve()}/leak.txt 2>&1", shell=True)
+    assert m["activities"] <= live + 2, f"system has {live} open activities, memory holds {m['activities']}; see leak.txt"
+    return f"{live} open, {m['activities']} in memory"
+
+
 def sbs_switch():
     before = pid()
     for i in range(10):
@@ -63,6 +78,7 @@ def main():
                  ("sbs1200", "viture"), ("xr2d", "xr"), ("sbs1080", "xr")):
         check(f"display.{n}.{k or 'none'}", scenario(n, k)); overlay(None)
     check("display.sbs-switching", sbs_switch); overlay(None)
+    check("display.leak", leak); overlay(None)
     check("display.hotplug-50", hotplug); overlay(None)
     check("settings.Dual-Screen", settings_page("Dual-Screen")); check("settings.External & XR", settings_page("External & XR"))
 

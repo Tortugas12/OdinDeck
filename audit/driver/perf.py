@@ -60,6 +60,15 @@ def trace(name, act):
     adb("pull", f"/data/misc/perfetto-traces/{name}", str(OUT / f"{name}.perfetto"), timeout=120)
 
 
+def idle_after(t):
+    """How long a screen keeps drawing after controller use, and what is focused meanwhile."""
+    def f():
+        tab(t); out = [idle(t + " untouched")]; dpad(); out += [idle(f"{t} after dpad, window {i}") for i in range(4)]
+        trace("after-dpad-" + t, lambda: time.sleep(4)); fo = focus(); shot("after-dpad-" + t)
+        return f"{[int(o.split()[0]) for o in out]} frames per 20s (untouched first); focus {fo.deep()[:60] if fo else 'none'}"
+    return f
+
+
 def idle_cause():
     """Is Home still drawing after a minute, with animations off, and is anything visibly changing?"""
     tab("Home"); time.sleep(60); out = [idle("Home after 60s")]
@@ -100,6 +109,8 @@ def main():
         check("perf.frames." + t, f)
         check("perf.idle." + t, lambda: (tab(t), idle(t))[1])
     check("perf.idle-cause", idle_cause)
+    for t in ("Home", "Systems"):
+        check("perf.idle-after-dpad." + t, idle_after(t))
     check("perf.trace.start", lambda: trace("cold-start", lambda: (stop(), launch(6))))
     check("perf.trace.scroll", lambda: trace("all-games-scroll", lambda: (tab("All Games"), scroll())))
     sh(f"dumpsys batterystats --charged {PKG} > /sdcard/bs.txt"); adb("pull", "/sdcard/bs.txt", str(OUT / "batterystats.txt"))
