@@ -27,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pressing **Play** on a game downloaded without a ROM folder no longer crashes the app.
 - Downloads cut off by a force stop or a crash continue the next time OdinDeck opens.
 - OdinDeck now explains that storage is full instead of crashing at launch.
+- Memory use no longer climbs during long sessions until the app closes, and an idle list no longer keeps the processor busy.
+- Unplugging an external display now frees the memory its screen used.
 
 ## [2.1.0] - 2026-12-29
 
