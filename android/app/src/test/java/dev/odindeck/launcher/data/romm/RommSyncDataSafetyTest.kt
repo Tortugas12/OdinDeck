@@ -212,4 +212,22 @@ class RommSyncDataSafetyTest {
             repo().syncFullCatalog()
             assertNull(table["romm_501"]?.summary)
         }
+
+    @Test
+    fun `a failed sync stays visible until one succeeds`() =
+        runTest {
+            val repo = repo()
+            val good = romsBody
+            for ((body, code) in listOf("<html>" to 200, good to 500)) {
+                romsBody = body
+                romsCode = code
+                assertTrue(repo.syncFullCatalog().isFailure)
+                val status = repo.syncStatus.value
+                assertEquals(false, status.isRunning)
+                assertTrue(status.lastError.orEmpty().startsWith(if (code == 200) "Unexpected response" else "Server returned"), "$status")
+            }
+            romsCode = 200
+            assertTrue(repo.syncFullCatalog().isSuccess)
+            assertNull(repo.syncStatus.value.lastError)
+        }
 }

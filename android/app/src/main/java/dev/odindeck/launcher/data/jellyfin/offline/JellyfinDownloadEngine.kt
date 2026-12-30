@@ -2,6 +2,7 @@ package dev.odindeck.launcher.data.jellyfin.offline
 
 import android.net.Uri
 import dev.odindeck.launcher.core.model.runCatchingCancellable
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.download.Range416Action
 import dev.odindeck.launcher.data.download.decideRangeNotSatisfiableAction
@@ -135,7 +136,7 @@ class JellyfinDownloadEngine
                     onProgress = onProgress,
                 )
             }.onFailure { err ->
-                val msg = err.message ?: "Download failed."
+                val msg = ErrorUnwrapper.unwrap(err).message
                 val targetStatus =
                     if (isTransientJellyfinDownloadError(err)) {
                         JellyfinOfflineDownloadStatus.QUEUED

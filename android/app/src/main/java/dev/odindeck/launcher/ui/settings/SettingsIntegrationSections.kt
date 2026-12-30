@@ -231,9 +231,14 @@ private fun RommStatusBanner(rommState: RommConnectionUiState) {
                     else -> "Not Connected"
                 }
             Text(text = statusText, color = statusColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-            if (rommState.lastSyncAt > 0L) {
+            if (rommState.isSyncing || rommState.lastSyncAt > 0L) {
                 Text(
-                    text = "Synced ${ParsingUtils.formatRelativeTime(rommState.lastSyncAt)}",
+                    text =
+                        if (rommState.isSyncing) {
+                            "Syncing…"
+                        } else {
+                            "Synced ${ParsingUtils.formatRelativeTime(rommState.lastSyncAt)}"
+                        },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

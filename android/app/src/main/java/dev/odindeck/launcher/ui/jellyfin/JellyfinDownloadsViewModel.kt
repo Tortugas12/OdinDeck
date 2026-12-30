@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.odindeck.launcher.core.model.runCatchingCancellable
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackPlan
 import dev.odindeck.launcher.data.jellyfin.JellyfinPlaybackSessionStore
@@ -145,10 +146,10 @@ class JellyfinDownloadsViewModel(
                                 )
                             }
                         }.onFailure { err ->
-                            _uiState.update { it.copy(actionError = err.message ?: "Failed to queue download.") }
+                            _uiState.update { it.copy(actionError = ErrorUnwrapper.unwrap(err).message) }
                         }
                 }.onFailure { err ->
-                    _uiState.update { it.copy(actionError = err.message ?: "Failed to queue download.") }
+                    _uiState.update { it.copy(actionError = ErrorUnwrapper.unwrap(err).message) }
                 }
         }
     }

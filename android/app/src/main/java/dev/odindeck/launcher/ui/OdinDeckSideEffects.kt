@@ -649,7 +649,7 @@ internal fun OdinDeckSideEffects(
     LaunchedEffect(shellState.activeBanner?.id) {
         val banner = shellState.activeBanner ?: return@LaunchedEffect
         if (banner.isError) feedback.onError(rootView, latestPrefs.hapticsEnabled, latestPrefs.sfxEnabled)
-        delay(4_000L)
+        delay(if (banner.isError) ERROR_BANNER_MS else INFO_BANNER_MS)
         clearAllHostBanners(deps)
     }
     JellyfinPendingSyncEffect(deps)
@@ -863,3 +863,8 @@ private fun collectShellConnectivityFlags(deps: HostDeps): Triple<Boolean, Boole
         }.collectAsStateWithLifecycle(initialValue = false)
     return Triple(hasJellyfinDownloads, isJellyfinConnected, isXrAnchorActive)
 }
+
+private const val INFO_BANNER_MS = 4_000L
+
+/** Errors take longer to read, and often appear while the user is looking elsewhere. */
+private const val ERROR_BANNER_MS = 10_000L

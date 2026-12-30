@@ -29,7 +29,11 @@ import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
@@ -88,6 +92,11 @@ class RommSyncRepository {
         this.themeRepository = null
     }
 
+    data class SyncStatus(
+        val isRunning: Boolean = false,
+        val lastError: String? = null,
+    )
+
     data class SyncSummary(
         val platformCount: Int,
         val romCount: Int,
@@ -112,7 +121,22 @@ class RommSyncRepository {
      */
     fun romsRootDir(): File = File(context.filesDir, "roms").apply { mkdirs() }
 
+    private val _syncStatus = MutableStateFlow(SyncStatus())
+
+    /** Whether a sync is running, and why the last one failed. */
+    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
     suspend fun syncFullCatalog(): Result<SyncSummary> {
+        _syncStatus.update { it.copy(isRunning = true) }
+        var error = _syncStatus.value.lastError
+        try {
+            return loadFullCatalog().onSuccess { error = null }.onFailure { error = ErrorUnwrapper.unwrap(it).message }
+        } finally {
+            _syncStatus.value = SyncStatus(isRunning = false, lastError = error)
+        }
+    }
+
+    private suspend fun loadFullCatalog(): Result<SyncSummary> {
         val config =
             serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
                 ?: return Result.failure(IllegalStateException("RomM server is not configured."))

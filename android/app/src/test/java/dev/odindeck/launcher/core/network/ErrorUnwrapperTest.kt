@@ -8,8 +8,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import retrofit2.HttpException
 import retrofit2.Response
+import java.io.EOFException
 import java.io.IOException
 import java.net.ConnectException
+import java.net.ProtocolException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -69,5 +71,17 @@ class ErrorUnwrapperTest {
             ErrorUnwrapper.ErrorCategory.UNREACHABLE_HOST,
             ErrorUnwrapper.unwrap(ConnectException("Connection refused")).category,
         )
+    }
+
+    @Test
+    fun `a reply that breaks off is explained without technical text`() {
+        val cause = EOFException("\\n not found: limit=0 content=…")
+        val endOfStream = IOException("unexpected end of stream on http://10.0.0.5:8080/...", cause)
+        for (err in listOf(endOfStream, IOException("unexpected end of stream"), ProtocolException("unexpected status line"))) {
+            val result = ErrorUnwrapper.unwrap(err)
+            assertEquals(ErrorUnwrapper.ErrorCategory.CONNECTION_RESET, result.category)
+            assertTrue(result.isRetryable)
+            assertTrue(result.message.startsWith("The server closed the connection"), result.message)
+        }
     }
 }

@@ -53,6 +53,7 @@ data class RommConnectionUiState(
     val trustSelfSigned: Boolean = false,
     val lastSyncAt: Long = 0L,
     val isChecking: Boolean = false,
+    val isSyncing: Boolean = false,
     val statusError: String? = null,
 )
 
@@ -198,7 +199,8 @@ class SettingsViewModel(
             serverConfigDao.observeByKey(RommAuthManager.CONFIG_KEY_ROMM),
             rommCheckingFlow,
             rommErrorFlow,
-        ) { config, isChecking, error ->
+            rommSyncRepository.syncStatus,
+        ) { config, isChecking, error, sync ->
             val hasToken = !rommAuthManager.getStoredToken().isNullOrBlank()
             val tailscaleUrl = rommAuthManager.getTailscaleUrl(config)
             val hasEndpoint = config != null && (config.baseUrl.isNotBlank() || tailscaleUrl.isNotBlank())
@@ -211,7 +213,8 @@ class SettingsViewModel(
                 trustSelfSigned = config?.trustSelfSignedCerts ?: false,
                 lastSyncAt = config?.lastSyncAt ?: 0L,
                 isChecking = isChecking,
-                statusError = error,
+                isSyncing = sync.isRunning,
+                statusError = error ?: sync.lastError?.takeIf { connected }?.let { "Last sync failed: $it" },
             )
         }.flowOn(ioDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RommConnectionUiState())
@@ -395,7 +398,7 @@ class SettingsViewModel(
                 .exchangePairingCode(resolvedUrl, code, trustSelfSigned, tailscaleUrl = resolvedTs)
                 .onSuccess { completeRommConnectionFlow(resolvedUrl) }
                 .onFailure { err ->
-                    val msg = err.message ?: "RomM pairing failed."
+                    val msg = ErrorUnwrapper.unwrap(err).message
                     rommErrorFlow.value = msg
                     emitBanner(msg, isError = true)
                 }
@@ -767,9 +770,8 @@ class SettingsViewModel(
                 rommErrorFlow.value = null
                 emitBanner("Connected to RomM$userSuffix • Synced ${summary.romCount} ROMs")
             }.onFailure { err ->
-                val msg = "Connected to $resolvedUrl$userSuffix (sync pending: ${err.message})"
-                rommErrorFlow.value = err.message
-                emitBanner(msg)
+                val reason = ErrorUnwrapper.unwrap(err).message
+                emitBanner("Connected to $resolvedUrl$userSuffix, but the first sync failed: $reason", isError = true)
             }
     }
 

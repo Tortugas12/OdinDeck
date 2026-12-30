@@ -2,8 +2,10 @@ package dev.odindeck.launcher.core.network
 
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
+import java.io.EOFException
 import java.io.IOException
 import java.net.ConnectException
+import java.net.ProtocolException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -67,6 +69,7 @@ object ErrorUnwrapper {
                     isRetryable = true,
                 )
             is SocketException -> mapSocketException(root)
+            is EOFException, is ProtocolException -> incompleteReply()
             is SerializationException ->
                 FriendlyError(
                     category = ErrorCategory.SERIALIZATION,
@@ -113,6 +116,13 @@ object ErrorUnwrapper {
                     httpCode = code,
                     isRetryable = false,
                 )
+            408 ->
+                FriendlyError(
+                    category = ErrorCategory.TIMEOUT,
+                    message = "The server took too long to answer (408). Try again shortly.",
+                    httpCode = code,
+                    isRetryable = true,
+                )
             409 ->
                 FriendlyError(
                     category = ErrorCategory.CONFLICT,
@@ -143,6 +153,13 @@ object ErrorUnwrapper {
                 )
         }
 
+    private fun incompleteReply() =
+        FriendlyError(
+            category = ErrorCategory.CONNECTION_RESET,
+            message = "The server closed the connection before it finished answering. Try again.",
+            isRetryable = true,
+        )
+
     private fun mapSocketException(err: SocketException): FriendlyError {
         val msg = err.message.orEmpty().lowercase()
         return if (msg.contains("reset") || msg.contains("econnreset") || msg.contains("broken pipe")) {
@@ -163,6 +180,7 @@ object ErrorUnwrapper {
     private fun mapIoException(err: IOException): FriendlyError {
         val msg = err.message.orEmpty().lowercase()
         return when {
+            msg.contains("unexpected end of stream") -> incompleteReply()
             msg.contains("enospc") || msg.contains("no space left") ->
                 FriendlyError(
                     category = ErrorCategory.STORAGE,
