@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +60,8 @@ internal fun RedumpTrashTabContent(
     modifier: Modifier = Modifier,
 ) {
     var showEmptyTrashDialog by remember { mutableStateOf(false) }
+    val firstRestorable = state.trashItems.indexOfFirst { it.canRestore }
+    val hasRestorable = firstRestorable >= 0
 
     Column(
         modifier =
@@ -72,8 +74,7 @@ internal fun RedumpTrashTabContent(
             isLoading = state.isTrashLoading,
             canEmptyTrash = state.permissions.canEmptyTrash,
             isBusy = state.busyActionKey != null,
-            headerFirstFocus = headerFirstFocus,
-            primaryFocus = if (state.trashItems.isEmpty()) contentFirstFocus else null,
+            refreshFocus = if (hasRestorable) headerFirstFocus else contentFirstFocus,
             onRefresh = onRefresh,
             onRequestEmptyTrash = { showEmptyTrashDialog = true },
         )
@@ -85,8 +86,8 @@ internal fun RedumpTrashTabContent(
         if (state.trashItems.isEmpty()) {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.DeleteOutline,
-                title = if (state.isTrashLoading) "Loading Trash..." else "Trash Is Empty",
-                message = "Soft-deleted ROMs in /library/.trash appear here until restored or permanently purged.",
+                title = stringResource(if (state.isTrashLoading) R.string.ui_loading_trash else R.string.ui_trash_is_empty),
+                message = stringResource(R.string.ui_trash_help),
             )
         } else {
             val listState = rememberLazyListState()
@@ -112,8 +113,7 @@ internal fun RedumpTrashTabContent(
                         RedumpTrashItemCard(
                             item = item,
                             isBusy = state.busyActionKey != null,
-                            primaryFocus = if (index == 0) contentFirstFocus else null,
-                            upFocus = if (index == 0) headerFirstFocus else null,
+                            primaryFocus = if (index == firstRestorable) contentFirstFocus else null,
                             onRestore = { onRestoreItem(item.id) },
                         )
                     }
@@ -140,8 +140,7 @@ private fun RedumpTrashHeaderRow(
     isLoading: Boolean,
     canEmptyTrash: Boolean,
     isBusy: Boolean,
-    headerFirstFocus: FocusRequester,
-    primaryFocus: FocusRequester?,
+    refreshFocus: FocusRequester,
     onRefresh: () -> Unit,
     onRequestEmptyTrash: () -> Unit,
 ) {
@@ -151,21 +150,19 @@ private fun RedumpTrashHeaderRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = "$itemCount item${if (itemCount == 1) "" else "s"} in Trash",
+            text = pluralStringResource(R.plurals.ui_items_in_trash, itemCount, itemCount),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ConsoleTonalButton(
                 onClick = onRefresh,
-                focusRequester = primaryFocus,
-                modifier = Modifier.focusProperties { up = headerFirstFocus },
+                focusRequester = refreshFocus,
             ) { Text(if (isLoading) stringResource(R.string.ui_refreshing) else stringResource(R.string.ui_refresh)) }
             if (canEmptyTrash && itemCount > 0) {
                 ConsoleOutlinedButton(
                     onClick = onRequestEmptyTrash,
                     enabled = !isBusy,
-                    modifier = Modifier.focusProperties { up = headerFirstFocus },
                 ) { Text(stringResource(R.string.ui_delete_permanently)) }
             }
         }
@@ -177,7 +174,6 @@ private fun RedumpTrashItemCard(
     item: RedumpTrashItemDto,
     isBusy: Boolean,
     primaryFocus: FocusRequester?,
-    upFocus: FocusRequester?,
     onRestore: () -> Unit,
 ) {
     Surface(
@@ -199,22 +195,21 @@ private fun RedumpTrashItemCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val deletedBy = stringResource(R.string.ui_deleted_by)
                 val meta =
                     buildList {
                         if (item.systemSlug.isNotBlank()) add(item.systemSlug.uppercase(Locale.US))
                         add(formatRedumpBytes(item.sizeBytes))
-                        item.deletedByUsername?.takeIf { it.isNotBlank() }?.let { add("By $it") }
+                        item.deletedByUsername?.takeIf { it.isNotBlank() }?.let { add(deletedBy.format(it)) }
                         if (item.timeRemaining.isNotBlank()) add(item.timeRemaining)
                     }.joinToString("  •  ")
                 Text(text = meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (item.canRestore) {
-                val upModifier = if (upFocus != null) Modifier.focusProperties { up = upFocus } else Modifier
                 ConsoleTonalButton(
                     onClick = onRestore,
                     enabled = !isBusy,
                     focusRequester = primaryFocus,
-                    modifier = upModifier,
                 ) { Text(stringResource(R.string.ui_restore)) }
             }
         }
@@ -235,8 +230,7 @@ private fun EmptyTrashConfirmDialog(
         title = { Text(stringResource(R.string.ui_delete_permanently_2)) },
         text = {
             Text(
-                "Permanently delete all $itemCount item${if (itemCount == 1) "" else "s"} in /library/.trash? " +
-                    "This action cannot be undone.",
+                pluralStringResource(R.plurals.ui_empty_trash_question, itemCount, itemCount),
             )
         },
         confirmButton = {

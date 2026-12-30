@@ -482,4 +482,19 @@
     <string name="ui_xr_anchor_recentered">XR Anchor Recentered</string>
     <string name="ui_y_done">%1$s / Y Done</string>
     <string name="ui_zoomed_screenshot">Zoomed screenshot</string>
+    <string name="ui_loading_trash">Loading Trash…</string>
+    <string name="ui_trash_is_empty">Trash Is Empty</string>
+    <string name="ui_trash_help">Deleted ROMs stay here until you restore them or delete them permanently.</string>
+    <string name="ui_deleted_by">By %1$s</string>
+    <string name="ui_decrease">Decrease %1$s</string>
+    <string name="ui_increase">Increase %1$s</string>
+    <string name="ui_search_everything">Search games, apps, cloud, or settings…</string>
+    <plurals name="ui_items_in_trash">
+        <item quantity="one">%1$d item in Trash</item>
+        <item quantity="other">%1$d items in Trash</item>
+    </plurals>
+    <plurals name="ui_empty_trash_question">
+        <item quantity="one">Permanently delete %1$d item in the Trash? This action cannot be undone.</item>
+        <item quantity="other">Permanently delete all %1$d items in the Trash? This action cannot be undone.</item>
+    </plurals>
 </resources>

@@ -356,7 +356,7 @@ internal fun collectShellUiState(
         }.collectAsStateWithLifecycle(initialValue = false)
     val launcherBanner by deps.launcherViewModel.statusBanner.collectAsStateWithLifecycle()
     val settingsBanner by deps.settingsViewModel.statusBanner.collectAsStateWithLifecycle()
-    val (isRedumpConfigured, redumpBanner) = collectRedumpShellSignals(deps)
+    val (isRedumpConfigured, canViewTrash, redumpBanner) = collectRedumpShellSignals(deps)
     val (isSeerrConfigured, seerrBanner) = collectSeerrShellSignals(deps)
     ConnectionTestBannerEffects(deps)
     val localMediaPresence = collectLocalMediaPresence(deps)
@@ -369,6 +369,7 @@ internal fun collectShellUiState(
             prefs = prefs,
             isSeerrConfigured = isSeerrConfigured,
             isRedumpConfigured = isRedumpConfigured,
+            canViewTrash = canViewTrash,
             isJellyfinConnected = isJellyfinConnected,
             hasJellyfinDownloads = hasJellyfinDownloads,
             localMediaPresence = localMediaPresence,
@@ -546,6 +547,7 @@ private fun rememberSubTabCycleContext(
     prefs: LauncherPreferences,
     isSeerrConfigured: Boolean,
     isRedumpConfigured: Boolean,
+    canViewTrash: Boolean,
     isJellyfinConnected: Boolean,
     hasJellyfinDownloads: Boolean,
     localMediaPresence: LocalMediaPresence,
@@ -561,12 +563,13 @@ private fun rememberSubTabCycleContext(
     val isRommEnabled = dev.odindeck.launcher.core.plugin.PluginId.ROMM in prefs.enabledPluginIds
     val isJellyfinEnabled = dev.odindeck.launcher.core.plugin.PluginId.JELLYFIN in prefs.enabledPluginIds
     val visibleDownloadsSubTabs =
-        remember(isRedumpActive, isSeerrActive, isRommEnabled, isJellyfinEnabled) {
+        remember(isRedumpActive, isSeerrActive, isRommEnabled, isJellyfinEnabled, canViewTrash) {
             dev.odindeck.launcher.ui.downloads.resolveVisibleDownloadsSubTabs(
                 isRedumpActive = isRedumpActive,
                 isSeerrActive = isSeerrActive,
                 isRommEnabled = isRommEnabled,
                 isJellyfinEnabled = isJellyfinEnabled,
+                canViewTrash = canViewTrash,
             )
         }
     val visibleMediaSubTabs =
@@ -719,14 +722,14 @@ private fun flushJellyfinSyncIfConnected(deps: HostDeps) {
 }
 
 @Composable
-private fun collectRedumpShellSignals(deps: HostDeps): Pair<Boolean, StatusBanner?> {
-    val isConfigured by
+private fun collectRedumpShellSignals(deps: HostDeps): Triple<Boolean, Boolean, StatusBanner?> {
+    val access by
         remember(deps.redumpImporterViewModel) {
             deps.redumpImporterViewModel
                 ?.uiState
-                ?.map { it.isConfigured }
+                ?.map { it.isConfigured to it.permissions.canViewTrash }
                 ?.distinctUntilChanged()
-        }?.collectAsStateWithLifecycle(initialValue = false) ?: remember { mutableStateOf(false) }
+        }?.collectAsStateWithLifecycle(initialValue = false to false) ?: remember { mutableStateOf(false to false) }
     val banner by
         remember(deps.redumpImporterViewModel) {
             deps.redumpImporterViewModel
@@ -741,7 +744,7 @@ private fun collectRedumpShellSignals(deps: HostDeps): Pair<Boolean, StatusBanne
                     }
                 }?.distinctUntilChanged { old, new -> old?.message == new?.message && old?.isError == new?.isError }
         }?.collectAsStateWithLifecycle(initialValue = null) ?: remember { mutableStateOf<StatusBanner?>(null) }
-    return isConfigured to banner
+    return Triple(access.first, access.second, banner)
 }
 
 @Composable

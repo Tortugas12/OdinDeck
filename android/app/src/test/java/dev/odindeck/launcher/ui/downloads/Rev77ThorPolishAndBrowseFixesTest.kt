@@ -113,6 +113,7 @@ class Rev77ThorPolishAndBrowseFixesTest {
             listOf(
                 DownloadsSubTab.DEVICE,
                 DownloadsSubTab.QBITTORRENT,
+                DownloadsSubTab.TRASH,
             ),
             DownloadsSubTab.entries,
         )

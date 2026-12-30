@@ -13,6 +13,7 @@ enum class DownloadsSubTab(
 ) {
     DEVICE("Device Downloads", "RomM & Jellyfin • Handheld"),
     QBITTORRENT("qBittorrent", "Server Queue • Unraid"),
+    TRASH("Trash", "Deleted ROMs • Server"),
 }
 
 fun resolveVisibleDownloadsSubTabs(
@@ -20,6 +21,7 @@ fun resolveVisibleDownloadsSubTabs(
     isSeerrActive: Boolean = false,
     isRommEnabled: Boolean = true,
     isJellyfinEnabled: Boolean = true,
+    canViewTrash: Boolean = false,
 ): List<DownloadsSubTab> =
     buildList {
         if (isRommEnabled || isJellyfinEnabled) {
@@ -27,6 +29,9 @@ fun resolveVisibleDownloadsSubTabs(
         }
         if (isRedumpActive || isSeerrActive) {
             add(DownloadsSubTab.QBITTORRENT)
+        }
+        if (isRedumpActive && canViewTrash) {
+            add(DownloadsSubTab.TRASH)
         }
     }
 

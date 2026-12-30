@@ -100,12 +100,13 @@ fun DownloadsHubScreen(
     subTabTransitionForward: Boolean = true,
 ) {
     val visibleTabs =
-        remember(isRedumpActive, isSeerrActive, isRommEnabled, isJellyfinEnabled) {
+        remember(isRedumpActive, isSeerrActive, isRommEnabled, isJellyfinEnabled, redumpState.permissions.canViewTrash) {
             resolveVisibleDownloadsSubTabs(
                 isRedumpActive = isRedumpActive,
                 isSeerrActive = isSeerrActive,
                 isRommEnabled = isRommEnabled,
                 isJellyfinEnabled = isJellyfinEnabled,
+                canViewTrash = redumpState.permissions.canViewTrash,
             )
         }
     val visibleTasks = remember(tasks, isRommEnabled) { if (isRommEnabled) tasks else emptyList() }
@@ -319,6 +320,16 @@ private fun DownloadsHubActiveBody(
                 headerContent = headerContent,
                 modifier = modifier,
             )
+        DownloadsSubTab.TRASH ->
+            RedumpTrashTabContent(
+                state = server.redumpState,
+                headerFirstFocus = headerFirstFocus,
+                contentFirstFocus = contentFirstFocus,
+                onRefresh = server.redumpCallbacks.onRefreshTrash,
+                onRestoreItem = server.redumpCallbacks.onRestoreTrash,
+                onEmptyTrash = server.redumpCallbacks.onEmptyTrash,
+                modifier = modifier,
+            )
     }
 }
 
@@ -338,7 +349,10 @@ private fun ServerQueueLifecycleEffects(
     seerrCallbacks: SeerrDownloadsCallbacks,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    // The account decides whether there is a Trash tab, so ask who is signed in as soon as Downloads opens.
+    LaunchedEffect(isRedumpActive) { if (isRedumpActive && !isRedumpConnected) redumpCallbacks.onRefreshSession() }
     LaunchedEffect(lifecycleOwner, isRedumpActive, isSeerrActive, selectedSubTab) {
+        if (selectedSubTab == DownloadsSubTab.TRASH) redumpCallbacks.onRefreshTrash()
         if (selectedSubTab != DownloadsSubTab.QBITTORRENT) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (isRedumpActive) {
@@ -372,7 +386,9 @@ private fun hasSubTabFocusableContent(
 ): Boolean =
     when (selectedSubTab) {
         DownloadsSubTab.DEVICE -> rommTasks.isNotEmpty() || jellyfinState.downloads.isNotEmpty()
-        DownloadsSubTab.QBITTORRENT -> true
+        DownloadsSubTab.QBITTORRENT,
+        DownloadsSubTab.TRASH,
+        -> true
     }
 
 internal fun formatRedumpBytes(bytes: Long): String {
