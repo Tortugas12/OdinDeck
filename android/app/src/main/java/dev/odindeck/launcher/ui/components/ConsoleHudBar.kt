@@ -236,12 +236,12 @@ private fun TabStrip(
     ) {
         HudTouchIconButton(
             icon = Icons.Rounded.Apps,
-            contentDescription = "Apps",
+            contentDescription = stringResource(R.string.ui_apps),
             onClick = onOpenAppDrawer,
         )
         HudTouchIconButton(
             icon = Icons.Rounded.Search,
-            contentDescription = "Search",
+            contentDescription = stringResource(R.string.ui_search),
             onClick = onOpenGlobalSearch,
         )
         Box(
@@ -505,7 +505,7 @@ private fun SystemStatusCluster(
         }
         HudTouchIconButton(
             icon = Icons.Rounded.Tune,
-            contentDescription = "Menu",
+            contentDescription = stringResource(R.string.ui_menu),
             onClick = onOpenQuickDrawer,
         )
     }

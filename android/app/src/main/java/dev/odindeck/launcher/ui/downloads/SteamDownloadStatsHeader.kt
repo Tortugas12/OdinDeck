@@ -129,22 +129,22 @@ internal fun SteamDownloadStatsHeader(
             maxItemsInEachRow = if (hasRoomForFour) 4 else 2,
         ) {
             StatMetric(
-                label = "Current",
+                label = stringResource(R.string.ui_current),
                 value = formatDownloadSpeed(telemetry.currentBytesPerSec),
                 modifier = Modifier.weight(1f),
             )
             StatMetric(
-                label = "Peak",
+                label = stringResource(R.string.ui_peak),
                 value = if (telemetry.peakBytesPerSec > 0L) formatDownloadSpeed(telemetry.peakBytesPerSec) else "--",
                 modifier = Modifier.weight(1f),
             )
             StatMetric(
-                label = "Total",
+                label = stringResource(R.string.ui_total),
                 value = formatDownloadBytes(telemetry.sessionDownloadedBytes),
                 modifier = Modifier.weight(1f),
             )
             StatMetric(
-                label = "Free Storage",
+                label = stringResource(R.string.ui_free_storage),
                 value = String.format(Locale.US, "%.1f GB", freeGb),
                 modifier = Modifier.weight(1f),
             )

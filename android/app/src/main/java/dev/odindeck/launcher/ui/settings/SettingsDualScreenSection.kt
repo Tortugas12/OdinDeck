@@ -49,13 +49,13 @@ internal fun LazyListScope.dualScreenSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.DUAL_SCREEN_COMPANION)
     item(key = "dual_screen_header") {
         SettingsSectionHeader(
-            title = "Dual-Screen",
-            subtitle = "Configure AYN Thor Pro bottom OLED companion, companion app drawer, RetroArch UDP, and auto-yield.",
+            title = stringResource(R.string.settings_category_dual_screen),
+            subtitle = stringResource(R.string.ui_configure_ayn_thor_pro_bottom_oled_companion_companion),
         )
     }
     item(key = "dual_screen_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Dual-Screen Companion",
+            label = stringResource(R.string.ui_enable_dual_screen_companion),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.DUAL_SCREEN_COMPANION, enabled) },
@@ -65,7 +65,7 @@ internal fun LazyListScope.dualScreenSettingsItems(
         item(key = "dual_screen_disabled_notice") {
             PluginDisabledNoticeCard(
                 description =
-                    "Dual-Screen Companion is disabled. Your RetroArch UDP port and auto-yield exclusions are preserved.",
+                    stringResource(R.string.ui_dual_screen_companion_is_disabled_your_retroarch_udp),
             )
         }
         return
@@ -77,22 +77,22 @@ internal fun LazyListScope.dualScreenSettingsItems(
         )
     }
     item(key = "dual_screen_auto_launch") {
-        ConsoleToggleRow("Auto-Launch Companion on Secondary Screen", prefs.dualScreenAutoLaunch) { enabled ->
+        ConsoleToggleRow(stringResource(R.string.ui_auto_launch_companion_on_secondary_screen), prefs.dualScreenAutoLaunch) { enabled ->
             actions.onUpdatePrefs { it.copy(dualScreenAutoLaunch = enabled) }
         }
     }
     item(key = "dual_screen_oled_shift") {
-        ConsoleToggleRow("OLED Anti-Burn-In Pixel Shift", prefs.dualScreenOledShift) { enabled ->
+        ConsoleToggleRow(stringResource(R.string.ui_oled_anti_burn_in_pixel_shift), prefs.dualScreenOledShift) { enabled ->
             actions.onUpdatePrefs { it.copy(dualScreenOledShift = enabled) }
         }
     }
     item(key = "dual_screen_blackout_idle") {
-        ConsoleToggleRow("Blackout Bottom Screen When Idle", prefs.dualScreenBlackoutOnIdle) { enabled ->
+        ConsoleToggleRow(stringResource(R.string.ui_blackout_bottom_screen_when_idle), prefs.dualScreenBlackoutOnIdle) { enabled ->
             actions.onUpdatePrefs { it.copy(dualScreenBlackoutOnIdle = enabled) }
         }
     }
     item(key = "companion_return_pill") {
-        ConsoleToggleRow("Companion Floating Return Pill", prefs.companionReturnPillEnabled) { enabled ->
+        ConsoleToggleRow(stringResource(R.string.ui_companion_floating_return_pill), prefs.companionReturnPillEnabled) { enabled ->
             actions.onUpdatePrefs { it.copy(companionReturnPillEnabled = enabled) }
         }
     }
@@ -137,7 +137,7 @@ private fun CompanionAutoRefocusSetting(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConsoleToggleRow(
-            label = "Auto-Refocus Main Screen After Companion Touch",
+            label = stringResource(R.string.ui_auto_refocus_main_screen_after_companion_touch),
             checked = prefs.companionAutoRefocusGame,
         ) { enabled ->
             actions.onUpdatePrefs { it.copy(companionAutoRefocusGame = enabled) }
@@ -180,9 +180,9 @@ private fun CompanionOverlayPermissionCard(onOpenOverlaySettings: () -> Unit) {
             Text(
                 text =
                     if (hasOverlayPermission) {
-                        "Floating edge pill active over companion apps (drag edge tab to reposition)."
+                        stringResource(R.string.ui_floating_edge_pill_active_over_companion_apps_drag)
                     } else {
-                        "Overlay permission not granted — using ongoing notification fallback."
+                        stringResource(R.string.ui_overlay_permission_not_granted_using_ongoing_notification_fallback)
                     },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -308,7 +308,7 @@ private fun RetroArchUdpSettingsBlock(
             onValueChange = { form.retroArchPortText = it },
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
-            label = "RetroArch UDP Network Command Port",
+            label = stringResource(R.string.ui_retroarch_udp_network_command_port),
             placeholder = LauncherPreferences.DEFAULT_RETROARCH_UDP_PORT.toString(),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -350,8 +350,8 @@ private fun AutoYieldExclusionsBlock(
             onValueChange = { form.exclusionInput = it },
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
-            label = "Add Custom Package or System Slug",
-            placeholder = "e.g. com.example.emu or ps2",
+            label = stringResource(R.string.ui_add_custom_package_or_system_slug),
+            placeholder = stringResource(R.string.ui_e_g_com_example_emu_or_ps2),
             modifier = Modifier.fillMaxWidth(),
         )
         ConsoleTonalButton(

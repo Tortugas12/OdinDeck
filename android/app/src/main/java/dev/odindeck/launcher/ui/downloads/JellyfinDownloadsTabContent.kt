@@ -94,8 +94,8 @@ fun JellyfinDownloadsTabContent(
     if (downloads.isEmpty()) {
         ConsoleEmptyStateCard(
             icon = Icons.Rounded.Download,
-            title = "No Jellyfin offline downloads",
-            message = "Open any movie or episode in Media and choose Download Offline to watch without Wi-Fi.",
+            title = stringResource(R.string.ui_no_jellyfin_offline_downloads),
+            message = stringResource(R.string.ui_open_any_movie_or_episode_in_media_and),
             modifier = modifier,
         )
         return
@@ -309,7 +309,7 @@ private fun DownloadActionButtons(
                 modifier = firstModifier,
                 onFocused = onFocused,
             ) {
-                Text(if (isPausable) stringResource(R.string.ui_pause) else stringResource(R.string.ui_resume))
+                Text(stringResource(if (isPausable) R.string.ui_pause else R.string.ui_resume))
             }
             ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }, onFocused = onFocused) {
                 Text(stringResource(R.string.ui_cancel))

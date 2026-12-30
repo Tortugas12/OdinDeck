@@ -419,7 +419,7 @@ private fun RedumpBrowsePopupHost(
 ) {
     FilterPopupOverlay(
         visible = visible,
-        title = "Filter ROM Catalog",
+        title = stringResource(R.string.ui_filter_rom_catalog),
         matchCountLabel = if (totalItems == 1) "1 title" else "$totalItems titles",
         hasActiveFilters = hasActiveFilters,
         onResetFilters = callbacks.onResetFilters,
@@ -551,8 +551,15 @@ private fun LazyListScope.browseResultsItems(
         item(key = "browse_empty") {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.Search,
-                title = if (state.isBrowseLoading) "Searching Catalog..." else "No Matching Catalog Games",
-                message = "Adjust your search, system, status, or letter filter to browse available Redump titles.",
+                title =
+                    if (state.isBrowseLoading) {
+                        stringResource(
+                            R.string.ui_searching_catalog,
+                        )
+                    } else {
+                        stringResource(R.string.ui_no_matching_catalog_games)
+                    },
+                message = stringResource(R.string.ui_adjust_your_search_system_status_or_letter_filter),
             )
         }
         return
@@ -612,7 +619,7 @@ private fun BrowseSearchRow(
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = callbacks.onRequestEdit,
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            placeholder = "Search Redump catalog...",
+            placeholder = stringResource(R.string.ui_search_redump_catalog),
             imeAction = ImeAction.Search,
             onImeAction = callbacks.onSubmitSearch,
             focusRequester = searchFocusRequester,
@@ -756,7 +763,7 @@ private fun BrowsePaginationRow(
                     focusRequester = filterFocusRequester,
                     modifier = buttonMod,
                     leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                    label = { Text(if (hasActiveFilters) stringResource(R.string.ui_filter) else stringResource(R.string.ui_filter_2)) },
+                    label = { Text(stringResource(if (hasActiveFilters) R.string.ui_filter else R.string.ui_filter_2)) },
                 )
             }
             ConsoleOutlinedButton(

@@ -151,7 +151,7 @@ fun StreamingScreen(
     val headerContent: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
             ConsoleTabHeader(
-                title = "Remote Play",
+                title = stringResource(R.string.settings_category_streaming_services),
                 subtitle = subtitle,
             )
             Spacer(Modifier.height(10.dp))
@@ -206,13 +206,19 @@ private fun StreamingEmptyStateBody(
         headerContent()
         ConsoleEmptyStateCard(
             icon = Icons.Rounded.Cloud,
-            title = "No Remote Play Apps Installed",
+            title = stringResource(R.string.ui_no_remote_play_apps_installed),
             message =
-                "Install Artemis, PXPlay, XBXPlay, Xbox Cloud, or Steam Link and enable them in Remote Play Settings. " +
-                    "Synced PC games live under Systems → PC Streaming.",
-            primaryActionLabel = "Remote Play Settings",
+                stringResource(R.string.ui_install_artemis_pxplay_xbxplay_xbox_cloud_or_steam),
+            primaryActionLabel = stringResource(R.string.ui_remote_play_settings),
             onPrimaryAction = actions.onOpenStreamingSettings,
-            secondaryActionLabel = if (isPcConfigured) "Wake PC" else "PC Streaming Settings",
+            secondaryActionLabel =
+                if (isPcConfigured) {
+                    stringResource(
+                        R.string.ui_wake_pc,
+                    )
+                } else {
+                    stringResource(R.string.ui_pc_streaming_settings)
+                },
             onSecondaryAction = if (isPcConfigured) actions.onWakePc else actions.onOpenPcSettings,
             autoFocusPrimary = true,
         )

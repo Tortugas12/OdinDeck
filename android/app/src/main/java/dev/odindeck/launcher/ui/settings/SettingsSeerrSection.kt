@@ -65,15 +65,14 @@ internal fun LazyListScope.seerrSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.SEERR)
     item(key = "seerr_header") {
         SettingsSectionHeader(
-            title = "Seerr — Movies & TV Discovery",
+            title = stringResource(R.string.ui_seerr_movies_tv_discovery),
             subtitle =
-                "Connect a self-hosted Seerr (Jellyseerr / Overseerr) server to browse, search, and request " +
-                    "Movies & TV in Discover and monitor active downloads in Downloads → qBittorrent.",
+                stringResource(R.string.ui_connect_a_self_hosted_seerr_jellyseerr_overseerr_server),
         )
     }
     item(key = "seerr_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Seerr (Movies/TV)",
+            label = stringResource(R.string.ui_enable_seerr_movies_tv),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = callbacks.onToggleEnabled,
@@ -83,8 +82,7 @@ internal fun LazyListScope.seerrSettingsItems(
         item(key = "seerr_disabled_notice") {
             PluginDisabledNoticeCard(
                 description =
-                    "Seerr is disabled. Stored server URLs and API key are preserved — " +
-                        "enable it anytime to show Discover → Movies/TV.",
+                    stringResource(R.string.ui_seerr_is_disabled_stored_server_urls_and_api),
             )
         }
         return
@@ -106,7 +104,7 @@ private fun LazyListScope.seerrFormItems(
             fieldKey = "seerr_url",
             value = form.url,
             onValueChange = { form.url = it },
-            label = "LAN Server URL (e.g. http://192.168.1.50:5055)",
+            label = stringResource(R.string.ui_lan_server_url_e_g_http_192_168_3),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -117,7 +115,7 @@ private fun LazyListScope.seerrFormItems(
             fieldKey = "seerr_tailscale_url",
             value = form.tailscaleUrl,
             onValueChange = { form.tailscaleUrl = it },
-            label = "Tailscale URL (Optional, e.g. http://100.x.y.z:5055)",
+            label = stringResource(R.string.ui_tailscale_url_optional_e_g_http_100_x_3),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -148,7 +146,7 @@ private fun LazyListScope.seerrFormItems(
         )
     }
     item(key = "seerr_trust") {
-        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) {
+        ConsoleToggleRow(stringResource(R.string.ui_trust_self_signed_lan_certs), form.trustSelfSigned) {
             form.trustSelfSigned = it
             callbacks.onSetTrust(it)
         }

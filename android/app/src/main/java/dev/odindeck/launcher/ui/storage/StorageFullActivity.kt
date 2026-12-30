@@ -78,8 +78,7 @@ internal fun StorageFullScreen(
         ) {
             Text(stringResource(R.string.ui_storage_is_full), style = MaterialTheme.typography.headlineSmall)
             Text(
-                "OdinDeck needs a little free space to open your library. Your games and settings are safe. " +
-                    "Delete something, then try again.",
+                stringResource(R.string.ui_odindeck_needs_a_little_free_space_to_open),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
             )

@@ -52,7 +52,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
 ) {
     item(key = "jellyfin_wifi_only") {
         ConsoleToggleRow(
-            label = "Download Offline on Wi-Fi Only",
+            label = stringResource(R.string.ui_download_offline_on_wi_fi_only),
             checked = prefs.jellyfinDownloadWifiOnly,
         ) { checked ->
             actions.onUpdatePrefs { it.copy(jellyfinDownloadWifiOnly = checked) }
@@ -60,7 +60,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
     }
     item(key = "jellyfin_auto_delete_watched") {
         ConsoleToggleRow(
-            label = "Auto-Delete Watched Offline Episodes",
+            label = stringResource(R.string.ui_auto_delete_watched_offline_episodes),
             checked = prefs.jellyfinAutoDeleteWatchedEpisodes,
         ) { checked ->
             actions.onUpdatePrefs { it.copy(jellyfinAutoDeleteWatchedEpisodes = checked) }
@@ -79,7 +79,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
     }
     item(key = "jellyfin_movies_folder") {
         JellyfinSafFolderPickerRow(
-            title = "Movies SAF Folder",
+            title = stringResource(R.string.ui_movies_saf_folder),
             emptyHint = "Not selected — pick a folder for offline movie downloads and manual local movies.",
             folderUri = prefs.jellyfinMoviesFolderUri,
             legacyFallbackUri = prefs.jellyfinLocalFolderUri,
@@ -90,7 +90,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
     }
     item(key = "jellyfin_tv_folder") {
         JellyfinSafFolderPickerRow(
-            title = "TV Shows SAF Folder",
+            title = stringResource(R.string.ui_tv_shows_saf_folder),
             emptyHint = "Not selected — pick a folder for offline episodes and Show Name / SxxExx TV files.",
             folderUri = prefs.jellyfinTvFolderUri,
             legacyFallbackUri = prefs.jellyfinLocalFolderUri,
@@ -146,7 +146,7 @@ private fun JellyfinSafFolderPickerRow(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ConsoleTonalButton(onClick = { launcher.launch(null) }) {
-                Text(if (folderUri.isNullOrBlank()) stringResource(R.string.ui_pick_folder) else stringResource(R.string.ui_change_folder))
+                Text(stringResource(if (folderUri.isNullOrBlank()) R.string.ui_pick_folder else R.string.ui_change_folder))
             }
             if (!folderUri.isNullOrBlank()) {
                 ConsoleOutlinedButton(onClick = { onFolderPicked(null) }) {

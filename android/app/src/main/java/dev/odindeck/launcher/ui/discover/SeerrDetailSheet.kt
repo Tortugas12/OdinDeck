@@ -373,7 +373,7 @@ private fun SeerrDetailActionButtons(
                 selected = request4k,
                 onClick = { onToggle4k(!request4k) },
             ) {
-                Text(if (request4k) stringResource(R.string.ui_quality_4k_uhd) else stringResource(R.string.ui_quality_1080p))
+                Text(stringResource(if (request4k) R.string.ui_quality_4k_uhd else R.string.ui_quality_1080p))
             }
         }
         if (!canOpenInJellyfin && !canRequest) {

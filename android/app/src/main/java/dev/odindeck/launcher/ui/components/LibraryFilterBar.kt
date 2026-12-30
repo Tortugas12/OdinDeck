@@ -227,7 +227,7 @@ private fun FilterQuickRow(
                 activeEditingFieldKey = resolvedEditingKey,
                 onRequestEdit = onRequestEdit,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = "Search games...",
+                placeholder = stringResource(R.string.ui_search_games),
                 focusRequester = searchFocusRequester,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -258,7 +258,7 @@ private fun FilterQuickRow(
                 activeEditingFieldKey = resolvedEditingKey,
                 onRequestEdit = onRequestEdit,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = "Search games...",
+                placeholder = stringResource(R.string.ui_search_games),
                 focusRequester = searchFocusRequester,
                 modifier = Modifier.weight(1f),
             )
@@ -371,7 +371,7 @@ private fun FilterAdvancedSections(
     onFilterChange: (FilterState) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        LabeledFilterRow(label = "Collections") {
+        LabeledFilterRow(label = stringResource(R.string.ui_collections_2)) {
             items(SmartCollectionType.entries, key = { "smart:${it.id}" }) { smart ->
                 ConsoleFilterChip(
                     selected = filter.collectionId == smart.id,
@@ -402,7 +402,7 @@ private fun FilterAdvancedSections(
                 }
             }
         }
-        LabeledFilterRow(label = "Status") {
+        LabeledFilterRow(label = stringResource(R.string.ui_status)) {
             items(CompletionStatus.entries.filter { it != CompletionStatus.NONE }, key = { it.name }) { status ->
                 ConsoleFilterChip(
                     selected = filter.completionFilter == status,
@@ -414,7 +414,7 @@ private fun FilterAdvancedSections(
                 )
             }
         }
-        LabeledFilterRow(label = "Controller") {
+        LabeledFilterRow(label = stringResource(R.string.ui_controller_2)) {
             items(ControllerFilter.entries, key = { it.name }) { ctrl ->
                 ConsoleFilterChip(
                     selected = filter.controllerFilter == ctrl,

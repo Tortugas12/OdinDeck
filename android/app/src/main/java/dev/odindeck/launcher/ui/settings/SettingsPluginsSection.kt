@@ -42,7 +42,7 @@ internal fun LazyListScope.externalPluginsSettingsItems(
 ) {
     item(key = "plugins_header") {
         SettingsSectionHeader(
-            title = "External Plugins",
+            title = stringResource(R.string.settings_category_external_plugins),
             subtitle = "Companion APK plugins (dev.odindeck.PLUGIN) that extend ${BrandConfig.appName} over a bound-service bridge.",
         )
     }
@@ -59,8 +59,7 @@ internal fun LazyListScope.externalPluginsSettingsItems(
         item(key = "plugins_external_empty") {
             PluginDisabledNoticeCard(
                 description =
-                    "No external plugin APKs installed. Companion plugins (such as VITURE Beast XR Plugin) " +
-                        "appear here automatically once installed.",
+                    stringResource(R.string.ui_no_external_plugin_apks_installed_companion_plugins_such),
             )
         }
     } else {

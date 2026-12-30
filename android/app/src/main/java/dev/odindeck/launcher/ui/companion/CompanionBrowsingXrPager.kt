@@ -184,7 +184,12 @@ private fun BrowsingMediaQuickSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.ui_audio_controls), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TouchCircleIconButton(Icons.Rounded.Close, "Close Audio", highlighted = false, onClick = onDismiss)
+                TouchCircleIconButton(
+                    Icons.Rounded.Close,
+                    stringResource(R.string.ui_close_audio),
+                    highlighted = false,
+                    onClick = onDismiss,
+                )
             }
             CompanionMediaTab(
                 snapshot = mediaSnapshot,

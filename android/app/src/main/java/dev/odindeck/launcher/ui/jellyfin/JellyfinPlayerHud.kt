@@ -300,10 +300,10 @@ private fun PlayerTransportButtons(
             ) {
                 Icon(
                     imageVector = if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (displayIsPlaying) stringResource(R.string.ui_pause) else stringResource(R.string.ui_play),
+                    contentDescription = stringResource(if (displayIsPlaying) R.string.ui_pause else R.string.ui_play),
                 )
                 Spacer(Modifier.size(6.dp))
-                Text(if (displayIsPlaying) stringResource(R.string.ui_pause) else stringResource(R.string.ui_play))
+                Text(stringResource(if (displayIsPlaying) R.string.ui_pause else R.string.ui_play))
             }
             ConsoleTonalButton(
                 onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
@@ -512,7 +512,7 @@ private fun TrackPickerModalContent(
         Spacer(Modifier.height(4.dp))
         Text(stringResource(R.string.ui_subtitles), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         TrackChoiceButton(
-            label = "Off",
+            label = stringResource(R.string.ui_off),
             selected = subtitlesDisabled,
             focusRequester = if (initialFocusKey == "subtitle_off") initialFocus else null,
             onClick = { onSelectSubtitle(null) },

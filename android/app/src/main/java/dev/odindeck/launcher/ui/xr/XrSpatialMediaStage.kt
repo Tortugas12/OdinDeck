@@ -176,8 +176,8 @@ internal fun SpatialMediaStage(
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
             SpatialEmptyGlassCard(
-                title = "Connect your Jellyfin server",
-                actionLabel = "Configure Jellyfin",
+                title = stringResource(R.string.ui_connect_your_jellyfin_server),
+                actionLabel = stringResource(R.string.ui_configure_jellyfin),
                 onAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -384,8 +384,22 @@ private fun SpatialMediaCatalogLayer(
     if (activeItems.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             SpatialEmptyGlassCard(
-                title = if (isFilterActive) "No matching movies or shows" else "Your Jellyfin library is empty",
-                actionLabel = if (isFilterActive) "Reset Filters" else "Refresh Library",
+                title =
+                    if (isFilterActive) {
+                        stringResource(
+                            R.string.ui_no_matching_movies_or_shows,
+                        )
+                    } else {
+                        stringResource(R.string.ui_your_jellyfin_library_is_empty)
+                    },
+                actionLabel =
+                    if (isFilterActive) {
+                        stringResource(
+                            R.string.ui_reset_filters,
+                        )
+                    } else {
+                        stringResource(R.string.ui_refresh_library)
+                    },
                 onAction = onEmptyAction,
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -417,7 +431,7 @@ private fun SpatialMediaOverlays(
         }
     FilterPopupOverlay(
         visible = model.showFilterBar,
-        title = "Filter Media",
+        title = stringResource(R.string.ui_filter_media),
         matchCountLabel = if (matchCount == 1) "1 item" else "$matchCount items",
         hasActiveFilters = model.filterState.isActive,
         onResetFilters = { jellyfinVm?.mediaFilterState?.value = MediaFilterState() },

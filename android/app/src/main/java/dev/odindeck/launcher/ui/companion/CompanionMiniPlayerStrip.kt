@@ -37,9 +37,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
@@ -149,15 +151,20 @@ private fun ExpandedMiniPlayerBar(
                     }
                 }
             }
-            TouchCircleIconButton(Icons.Rounded.SkipPrevious, "Previous", highlighted = false, onClick = onPrev)
+            TouchCircleIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.ui_previous), highlighted = false, onClick = onPrev)
             TouchCircleIconButton(
                 icon = if (session.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                description = if (session.isPlaying) "Pause" else "Play",
+                description = stringResource(if (session.isPlaying) R.string.ui_pause else R.string.ui_play),
                 highlighted = true,
                 onClick = onTogglePlay,
             )
-            TouchCircleIconButton(Icons.Rounded.SkipNext, "Next", highlighted = false, onClick = onNext)
-            TouchCircleIconButton(Icons.Rounded.KeyboardArrowDown, "Collapse", highlighted = false, onClick = onCollapse)
+            TouchCircleIconButton(Icons.Rounded.SkipNext, stringResource(R.string.ui_next), highlighted = false, onClick = onNext)
+            TouchCircleIconButton(
+                Icons.Rounded.KeyboardArrowDown,
+                stringResource(R.string.ui_collapse_2),
+                highlighted = false,
+                onClick = onCollapse,
+            )
         }
     }
 }
@@ -193,11 +200,16 @@ private fun CollapsedMiniPlayerPill(
             )
             TouchCircleIconButton(
                 icon = if (session.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                description = if (session.isPlaying) "Pause" else "Play",
+                description = stringResource(if (session.isPlaying) R.string.ui_pause else R.string.ui_play),
                 highlighted = true,
                 onClick = onTogglePlay,
             )
-            TouchCircleIconButton(Icons.Rounded.KeyboardArrowUp, "Expand", highlighted = false, onClick = onExpand)
+            TouchCircleIconButton(
+                Icons.Rounded.KeyboardArrowUp,
+                stringResource(R.string.ui_expand_2),
+                highlighted = false,
+                onClick = onExpand,
+            )
         }
     }
 }

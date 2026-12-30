@@ -48,13 +48,13 @@ internal fun LazyListScope.jellyfinSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.JELLYFIN)
     item(key = "jellyfin_header") {
         SettingsSectionHeader(
-            title = "Jellyfin Media",
-            subtitle = "Connect your self-hosted Jellyfin server via Quick Connect or password to stream Movies and TV Shows.",
+            title = stringResource(R.string.settings_category_jellyfin),
+            subtitle = stringResource(R.string.ui_connect_your_self_hosted_jellyfin_server_via_quick),
         )
     }
     item(key = "jellyfin_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Jellyfin Media",
+            label = stringResource(R.string.ui_enable_jellyfin_media),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.JELLYFIN, enabled) },
@@ -63,7 +63,7 @@ internal fun LazyListScope.jellyfinSettingsItems(
     if (!isEnabled) {
         item(key = "jellyfin_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "Jellyfin Media is disabled. Sign in or enable it here to show the Videos tab and Continue Watching.",
+                description = stringResource(R.string.ui_jellyfin_media_is_disabled_sign_in_or_enable),
             )
         }
         jellyfinOfflineSettingsItems(prefs, actions)
@@ -89,29 +89,32 @@ private fun LazyListScope.jellyfinEnabledItems(
             leftKey = "jellyfin_username",
             leftValue = form.username,
             onLeftChange = { form.username = it },
-            leftLabel = "Username",
+            leftLabel = stringResource(R.string.ui_username),
             rightKey = "jellyfin_password",
             isRightSecret = true,
             rightValue = form.password,
             onRightChange = { form.password = it },
-            rightLabel = "Password",
+            rightLabel = stringResource(R.string.ui_password),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestTextEdit = onRequestTextEdit,
         )
     }
     item(key = "jellyfin_trust") {
-        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) {
+        ConsoleToggleRow(stringResource(R.string.ui_trust_self_signed_lan_certs), form.trustSelfSigned) {
             form.trustSelfSigned = it
             actions.onSetServerTrust(JellyfinAuthManager.CONFIG_KEY_JELLYFIN, it)
         }
     }
     item(key = "jellyfin_home_cw") {
-        ConsoleToggleRow("Show Continue Watching on Home", prefs.jellyfinShowContinueWatchingOnHome) { checked ->
+        ConsoleToggleRow(stringResource(R.string.ui_show_continue_watching_on_home), prefs.jellyfinShowContinueWatchingOnHome) { checked ->
             actions.onUpdatePrefs { it.copy(jellyfinShowContinueWatchingOnHome = checked) }
         }
     }
     item(key = "jellyfin_external_player") {
-        ConsoleToggleRow("External Player Fallback (MPV / VLC / Findroid)", prefs.jellyfinUseExternalPlayer) { checked ->
+        ConsoleToggleRow(
+            stringResource(R.string.ui_external_player_fallback_mpv_vlc_findroid),
+            prefs.jellyfinUseExternalPlayer,
+        ) { checked ->
             actions.onUpdatePrefs { it.copy(jellyfinUseExternalPlayer = checked) }
         }
     }
@@ -128,7 +131,7 @@ private fun LazyListScope.jellyfinEndpointItems(
             fieldKey = "jellyfin_url",
             value = form.url,
             onValueChange = { form.url = it },
-            label = "LAN Server URL (e.g. http://192.168.1.50:8096)",
+            label = stringResource(R.string.ui_lan_server_url_e_g_http_192_168),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -139,7 +142,7 @@ private fun LazyListScope.jellyfinEndpointItems(
             fieldKey = "jellyfin_tailscale_url",
             value = form.tailscaleUrl,
             onValueChange = { form.tailscaleUrl = it },
-            label = "Tailscale URL (Optional, e.g. http://100.x.y.z:8096)",
+            label = stringResource(R.string.ui_tailscale_url_optional_e_g_http_100_x),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),

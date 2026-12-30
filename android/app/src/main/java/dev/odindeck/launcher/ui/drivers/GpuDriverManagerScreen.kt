@@ -157,8 +157,8 @@ private fun DriverHeaderSection(
     refreshFocusRequester: FocusRequester?,
 ) {
     ConsoleTabHeader(
-        title = "GPU Driver Manager",
-        subtitle = "Vulkan / AdrenoTools releases • ETag cached",
+        title = stringResource(R.string.ui_gpu_driver_manager),
+        subtitle = stringResource(R.string.ui_vulkan_adrenotools_releases_etag_cached),
         onBack = actions.onBack,
         trailingContent = {
             if (!largeFontScale) {
@@ -166,7 +166,7 @@ private fun DriverHeaderSection(
             }
             ConsoleHeaderIconButton(
                 icon = Icons.Rounded.Refresh,
-                contentDescription = "Refresh Drivers",
+                contentDescription = stringResource(R.string.ui_refresh_drivers),
                 onClick = actions.onRefresh,
                 modifier = refreshFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
             )
@@ -368,7 +368,7 @@ private fun DriverReleaseCard(
                     Text(stringResource(R.string.ui_download))
                 }
                 ConsoleButton(onClick = onInstall, enabled = !isBusy, focusRequester = primaryFocusRequester) {
-                    Text(if (isBusy) stringResource(R.string.ui_working) else stringResource(R.string.ui_install_2))
+                    Text(stringResource(if (isBusy) R.string.ui_working else R.string.ui_install_2))
                 }
             }
         }

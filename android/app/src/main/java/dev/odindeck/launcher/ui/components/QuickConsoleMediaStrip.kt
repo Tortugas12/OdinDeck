@@ -181,7 +181,7 @@ private fun ActiveQuickMediaRow(
             ConsoleButton(onClick = onTogglePlay) {
                 Icon(
                     imageVector = if (session.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (session.isPlaying) stringResource(R.string.ui_pause) else stringResource(R.string.ui_play),
+                    contentDescription = stringResource(if (session.isPlaying) R.string.ui_pause else R.string.ui_play),
                     modifier = Modifier.size(16.dp),
                 )
             }

@@ -417,11 +417,10 @@ private fun HomeHeroOverviewRow(
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.SportsEsports,
-                title = "Connect RomM, Local ROMs, or PC Streaming",
+                title = stringResource(R.string.ui_connect_romm_local_roms_or_pc_streaming),
                 message =
-                    "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings " +
-                        "to build your console library.",
-                primaryActionLabel = "Setup",
+                    stringResource(R.string.ui_pick_your_base_rom_folder_via_android_saf),
+                primaryActionLabel = stringResource(R.string.ui_setup_2),
                 onPrimaryAction = actions.onOpenSettings,
                 scrollable = false,
                 fillViewport = false,
@@ -451,7 +450,7 @@ private fun ContinuePlayingSection(
 ) {
     val couchModeActive = LocalCouchModeActive.current
     Column {
-        SectionTitle("Continue Playing")
+        SectionTitle(stringResource(R.string.ui_continue_playing))
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = HomeCarouselRowPadding,
@@ -480,7 +479,7 @@ private fun ContinueWatchingMediaSection(
 ) {
     val couchModeActive = LocalCouchModeActive.current
     Column {
-        SectionTitle("Continue Watching")
+        SectionTitle(stringResource(R.string.ui_continue_watching_2))
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = HomeCarouselRowPadding,
@@ -561,7 +560,7 @@ private fun CompactLibraryOverviewPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SectionTitle("Library Overview")
+            SectionTitle(stringResource(R.string.ui_library_overview))
             OverviewHeaderActions(
                 isSyncing = isSyncing,
                 compactSyncLabel = true,
@@ -578,7 +577,7 @@ private fun CompactLibraryOverviewPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StatTile(
-                label = "Total Playtime",
+                label = stringResource(R.string.ui_total_playtime),
                 value = playtimeText,
                 icon = Icons.Rounded.Schedule,
                 accent = MaterialTheme.colorScheme.primary,
@@ -586,7 +585,7 @@ private fun CompactLibraryOverviewPanel(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             StatTile(
-                label = "Installed",
+                label = stringResource(R.string.ui_installed),
                 value = stats.installedCount.toString(),
                 icon = Icons.Rounded.DownloadDone,
                 accent = MaterialTheme.colorScheme.secondary,
@@ -599,7 +598,7 @@ private fun CompactLibraryOverviewPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StatTile(
-                label = "Total Library",
+                label = stringResource(R.string.ui_total_library),
                 value = stats.totalGamesCount.toString(),
                 icon = Icons.Rounded.SportsEsports,
                 accent = MaterialTheme.colorScheme.tertiary,
@@ -607,7 +606,7 @@ private fun CompactLibraryOverviewPanel(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             StatTile(
-                label = "Favorites",
+                label = stringResource(R.string.ui_favorites),
                 value = stats.totalFavoritesCount.toString(),
                 icon = Icons.Rounded.Favorite,
                 accent = FavoriteHeartColor,
@@ -643,7 +642,7 @@ private fun ConsoleStatsBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SectionTitle("Library Overview")
+            SectionTitle(stringResource(R.string.ui_library_overview))
             OverviewHeaderActions(
                 isSyncing = isSyncing,
                 compactSyncLabel = isCompactPortrait,
@@ -673,7 +672,7 @@ private fun CompactStatsTwoByTwoGrid(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StatTile(
-            label = "Total Playtime",
+            label = stringResource(R.string.ui_total_playtime),
             value = playtimeText,
             icon = Icons.Rounded.Schedule,
             accent = MaterialTheme.colorScheme.primary,
@@ -681,7 +680,7 @@ private fun CompactStatsTwoByTwoGrid(
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Installed",
+            label = stringResource(R.string.ui_installed),
             value = stats.installedCount.toString(),
             icon = Icons.Rounded.DownloadDone,
             accent = MaterialTheme.colorScheme.secondary,
@@ -694,7 +693,7 @@ private fun CompactStatsTwoByTwoGrid(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StatTile(
-            label = "Total Library",
+            label = stringResource(R.string.ui_total_library),
             value = stats.totalGamesCount.toString(),
             icon = Icons.Rounded.SportsEsports,
             accent = MaterialTheme.colorScheme.tertiary,
@@ -702,7 +701,7 @@ private fun CompactStatsTwoByTwoGrid(
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Favorites",
+            label = stringResource(R.string.ui_favorites),
             value = stats.totalFavoritesCount.toString(),
             icon = Icons.Rounded.Favorite,
             accent = FavoriteHeartColor,
@@ -722,28 +721,28 @@ private fun LandscapeStatsFourColumnRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StatTile(
-            label = "Total Playtime",
+            label = stringResource(R.string.ui_total_playtime),
             value = playtimeText,
             icon = Icons.Rounded.Schedule,
             accent = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Installed Games",
+            label = stringResource(R.string.ui_installed_games),
             value = stats.installedCount.toString(),
             icon = Icons.Rounded.DownloadDone,
             accent = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Total Library",
+            label = stringResource(R.string.ui_total_library),
             value = stats.totalGamesCount.toString(),
             icon = Icons.Rounded.SportsEsports,
             accent = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Favorites",
+            label = stringResource(R.string.ui_favorites),
             value = stats.totalFavoritesCount.toString(),
             icon = Icons.Rounded.Favorite,
             accent = FavoriteHeartColor,
@@ -814,7 +813,7 @@ private fun FavoritesHubSection(
     onFocusApp: (InstalledAppItem) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("Favorites")
+        SectionTitle(stringResource(R.string.ui_favorites))
         if (favoriteGames.isNotEmpty()) {
             val couchModeActive = LocalCouchModeActive.current
             LazyRow(
@@ -982,7 +981,7 @@ private fun SpotlightQuickResumeBanner(
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (game.isInstalled) stringResource(R.string.ui_quick_resume) else stringResource(R.string.ui_download),
+                            stringResource(if (game.isInstalled) R.string.ui_quick_resume else R.string.ui_download),
                             maxLines = 1,
                         )
                     }
@@ -1188,7 +1187,7 @@ private fun HomeCollectionsShelf(
         modifier = Modifier.padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionTitle("Collections")
+        SectionTitle(stringResource(R.string.ui_collections_2))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -266,9 +266,9 @@ internal fun OnboardingDefaultHomeStep(
                 Text(
                     text =
                         if (isDefaultHome) {
-                            "Pressing the Home button will always return cleanly to your console dashboard."
+                            stringResource(R.string.ui_pressing_the_home_button_will_always_return_cleanly)
                         } else {
-                            "Recommended for dedicated handhelds. You can still open Android apps anytime from the Apps drawer."
+                            stringResource(R.string.ui_recommended_for_dedicated_handhelds_you_can_still_open)
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -278,7 +278,7 @@ internal fun OnboardingDefaultHomeStep(
                 onClick = onRequestHomeRole,
                 focusRequester = firstFocus,
             ) {
-                Text(if (isDefaultHome) stringResource(R.string.ui_verified) else stringResource(R.string.ui_set_home))
+                Text(stringResource(if (isDefaultHome) R.string.ui_verified else R.string.ui_set_home))
             }
         }
     }
@@ -302,7 +302,7 @@ internal fun OnboardingStorageStep(
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Folder,
-            title = "ROMs Folder",
+            title = stringResource(R.string.ui_roms_folder),
             subtitle =
                 if (checklist.hasRomFolder) {
                     checklist.selectedRomFolder.ifBlank { "ROM folder selected" }
@@ -310,13 +310,13 @@ internal fun OnboardingStorageStep(
                     "Pick your root ROMs folder (subfolders per console)"
                 },
             completed = checklist.hasRomFolder,
-            actionLabel = if (checklist.hasRomFolder) "Change" else "Pick",
+            actionLabel = stringResource(if (checklist.hasRomFolder) R.string.ui_change else R.string.ui_pick),
             focusRequester = firstFocus,
             onClick = onPickRomFolder,
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Folder,
-            title = "BIOS Folder (Optional)",
+            title = stringResource(R.string.ui_bios_folder_optional),
             subtitle =
                 if (checklist.hasBiosFolder) {
                     checklist.selectedBiosFolder.ifBlank { "BIOS folder selected" }
@@ -324,7 +324,7 @@ internal fun OnboardingStorageStep(
                     "Pick your BIOS folder for PS1, PS2, Dreamcast & Saturn"
                 },
             completed = checklist.hasBiosFolder,
-            actionLabel = if (checklist.hasBiosFolder) "Change" else "Pick",
+            actionLabel = stringResource(if (checklist.hasBiosFolder) R.string.ui_change else R.string.ui_pick),
             onClick = onPickBiosFolder,
         )
         val scanLabel =
@@ -354,27 +354,27 @@ internal fun OnboardingServicesStep(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OnboardingActionCard(
             icon = Icons.Rounded.Cloud,
-            title = "RomM Game Server",
+            title = stringResource(R.string.ui_romm_game_server),
             subtitle = checklist.serverSummary.ifBlank { "Cloud ROM library, saves, BIOS & Redump Importer" },
             completed = checklist.isServerPaired,
-            actionLabel = "Configure",
+            actionLabel = stringResource(R.string.ui_configure),
             focusRequester = firstFocus,
             onClick = { onOpenSettingsSection(ConsoleNavState.SECTION_ROMM) },
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Movie,
-            title = "Jellyfin Media + Seerr",
-            subtitle = "Stream movies, TV shows, offline downloads & media requests",
+            title = stringResource(R.string.ui_jellyfin_media_seerr),
+            subtitle = stringResource(R.string.ui_stream_movies_tv_shows_offline_downloads_media_requests),
             completed = checklist.isJellyfinPaired,
-            actionLabel = "Configure",
+            actionLabel = stringResource(R.string.ui_configure),
             onClick = { onOpenSettingsSection(ConsoleNavState.SECTION_JELLYFIN) },
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Computer,
-            title = "Playnite & PC Streaming",
-            subtitle = "Apollo / Artemis / Moonlight PC game streaming & Wake-on-LAN",
+            title = stringResource(R.string.ui_playnite_pc_streaming),
+            subtitle = stringResource(R.string.ui_apollo_artemis_moonlight_pc_game_streaming_wake_on),
             completed = checklist.isPcPaired,
-            actionLabel = "Configure",
+            actionLabel = stringResource(R.string.ui_configure),
             onClick = { onOpenSettingsSection(ConsoleNavState.SECTION_PC_STREAMING) },
         )
     }

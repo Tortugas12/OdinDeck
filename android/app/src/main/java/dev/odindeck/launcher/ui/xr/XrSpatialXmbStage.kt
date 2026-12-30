@@ -197,7 +197,7 @@ private fun SpatialXmbFilterOverlay(
 ) {
     FilterPopupOverlay(
         visible = true,
-        title = "Filter & Sort",
+        title = stringResource(R.string.ui_filter_sort),
         matchCountLabel = if (state.games.size == 1) "1 game" else "${state.games.size} games",
         hasActiveFilters = state.filter.hasActiveFilters,
         onResetFilters = { actions.onFilterChange(FilterState()) },
@@ -233,7 +233,7 @@ private fun SpatialXmbFilterPill(
     ) {
         Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
         Text(
-            text = if (hasActiveFilters) stringResource(R.string.ui_filter) else stringResource(R.string.ui_filter_2),
+            text = stringResource(if (hasActiveFilters) R.string.ui_filter else R.string.ui_filter_2),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

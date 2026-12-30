@@ -199,7 +199,7 @@ private fun EmulatorOverrideDialogBody(
     ) {
         item(key = "system_default", contentType = "emulator_option") {
             EmulatorOptionRow(
-                title = "Use System Default",
+                title = stringResource(R.string.ui_use_system_default),
                 subtitle = "Auto ($defaultName)",
                 isInstalled = state.defaultEmulator?.isInstalled == true,
                 isSelected = !state.isGameOverride,
@@ -297,7 +297,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_core",
             value = form.retroArchCore,
             onValueChange = { form.retroArchCore = it },
-            label = "RetroArch Core (.so)",
+            label = stringResource(R.string.ui_retroarch_core_so),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -305,7 +305,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_save_dir",
             value = form.customSaveDir,
             onValueChange = { form.customSaveDir = it },
-            label = "Custom Save Directory",
+            label = stringResource(R.string.ui_custom_save_directory),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -313,7 +313,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_pkg",
             value = form.customPackage,
             onValueChange = { form.customPackage = it },
-            label = "Custom Emulator Package",
+            label = stringResource(R.string.ui_custom_emulator_package),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -321,7 +321,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_activity",
             value = form.customActivity,
             onValueChange = { form.customActivity = it },
-            label = "Custom Activity (optional)",
+            label = stringResource(R.string.ui_custom_activity_optional),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -329,7 +329,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_action",
             value = form.customAction,
             onValueChange = { form.customAction = it },
-            label = "Intent Action (optional)",
+            label = stringResource(R.string.ui_intent_action_optional),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )

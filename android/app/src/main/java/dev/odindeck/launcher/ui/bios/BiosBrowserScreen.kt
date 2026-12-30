@@ -112,7 +112,7 @@ fun BiosBrowserScreen(
                 }
                 ConsoleHeaderIconButton(
                     icon = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh BIOS List",
+                    contentDescription = stringResource(R.string.ui_refresh_bios_list),
                     onClick = actions.onRefresh,
                 )
             },
@@ -237,22 +237,22 @@ private fun BiosContentList(
         !errorMessage.isNullOrBlank() && filtered.isEmpty() -> {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.Memory,
-                title = "BIOS List Unavailable",
+                title = stringResource(R.string.ui_bios_list_unavailable),
                 message = errorMessage,
-                primaryActionLabel = "Retry",
+                primaryActionLabel = stringResource(R.string.ui_retry),
                 onPrimaryAction = onRefresh,
-                secondaryActionLabel = "Open Settings",
+                secondaryActionLabel = stringResource(R.string.ui_open_settings),
                 onSecondaryAction = onOpenSettings,
             )
         }
         filtered.isEmpty() -> {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.Memory,
-                title = "No BIOS Files",
-                message = "No BIOS firmware files were reported by RomM. Connect RomM in Settings or tap Refresh to check again.",
-                primaryActionLabel = "Refresh",
+                title = stringResource(R.string.ui_no_bios_files),
+                message = stringResource(R.string.ui_no_bios_firmware_files_were_reported_by_romm),
+                primaryActionLabel = stringResource(R.string.ui_refresh),
                 onPrimaryAction = onRefresh,
-                secondaryActionLabel = "Open Settings",
+                secondaryActionLabel = stringResource(R.string.ui_open_settings),
                 onSecondaryAction = onOpenSettings,
             )
         }

@@ -109,12 +109,12 @@ fun SystemsScreen(
     val headerContent: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
             ConsoleTabHeader(
-                title = "Systems",
+                title = stringResource(R.string.ui_systems),
                 subtitle = "${platforms.size} platforms • Press X or long-press a system for favorite, icon & artwork options",
                 trailingContent = {
                     ConsoleHeaderIconButton(
                         icon = Icons.Rounded.Sync,
-                        contentDescription = "Sync Libraries",
+                        contentDescription = stringResource(R.string.ui_sync_libraries),
                         onClick = onSyncNow,
                     )
                 },
@@ -191,9 +191,9 @@ private fun SystemsBodyContent(
             headerContent()
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.SportsEsports,
-                title = "No Systems Detected",
-                message = "Connect RomM or select a Base ROM Folder via Android SAF in Settings to populate your console systems.",
-                primaryActionLabel = "Sync Libraries",
+                title = stringResource(R.string.ui_no_systems_detected),
+                message = stringResource(R.string.ui_connect_romm_or_select_a_base_rom_folder),
+                primaryActionLabel = stringResource(R.string.ui_sync_libraries),
                 onPrimaryAction = onSyncNow,
                 secondaryActionLabel = if (onOpenSettings != null) "Open Settings" else null,
                 onSecondaryAction = onOpenSettings,
@@ -439,7 +439,7 @@ internal fun SystemIconActionDialog(
                         tint = if (platform.isFavorite) FavoriteHeartColor else LocalContentColor.current,
                     )
                     Spacer(Modifier.width(8.dp))
-                    OneLineText(if (platform.isFavorite) stringResource(R.string.ui_favorited) else stringResource(R.string.ui_favorite))
+                    OneLineText(stringResource(if (platform.isFavorite) R.string.ui_favorited else R.string.ui_favorite))
                 }
                 ConsoleTonalButton(
                     onClick = onPickCustom,

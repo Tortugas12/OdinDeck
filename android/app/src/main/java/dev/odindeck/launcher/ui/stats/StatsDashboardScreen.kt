@@ -103,7 +103,7 @@ fun StatsDashboardScreen(
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
         ConsoleTabHeader(
-            title = "Playtime & Achievements",
+            title = stringResource(R.string.ui_playtime_achievements),
             subtitle = formatStatsDashboardSubtitle(snapshot.totalGames, snapshot.totalPlaytimeSeconds),
             onBack = onBack,
         )
@@ -112,9 +112,9 @@ fun StatsDashboardScreen(
         if (snapshot.totalGames == 0) {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.SportsEsports,
-                title = "No Activity Yet",
-                message = "Sync your libraries or play a game to populate playtime and achievement stats.",
-                primaryActionLabel = "Sync Libraries",
+                title = stringResource(R.string.ui_no_activity_yet),
+                message = stringResource(R.string.ui_sync_your_libraries_or_play_a_game_to),
+                primaryActionLabel = stringResource(R.string.ui_sync_libraries),
                 onPrimaryAction = onSyncNow,
             )
             return
@@ -234,19 +234,23 @@ private fun StatsSummaryGrid(snapshot: StatsDashboardSnapshot) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         val playtimeLabel = if (snapshot.totalPlaytimeSeconds > 0L) ParsingUtils.formatPlaytime(snapshot.totalPlaytimeSeconds) else "0m"
-        StatsMetricCard(title = "Total Playtime", value = playtimeLabel, accent = MaterialTheme.colorScheme.primary)
         StatsMetricCard(
-            title = "Installed / Library",
+            title = stringResource(R.string.ui_total_playtime),
+            value = playtimeLabel,
+            accent = MaterialTheme.colorScheme.primary,
+        )
+        StatsMetricCard(
+            title = stringResource(R.string.ui_installed_library),
             value = "${snapshot.installedGames} / ${snapshot.totalGames}",
             accent = MaterialTheme.colorScheme.secondary,
         )
         StatsMetricCard(
-            title = "Beaten / 100%",
+            title = stringResource(R.string.ui_beaten_100),
             value = snapshot.completedGames.toString(),
             accent = semanticColors.statusCompleted,
         )
         StatsMetricCard(
-            title = "RetroAchievements",
+            title = stringResource(R.string.settings_category_retroachievements),
             value = "${snapshot.totalRaEarned} / ${snapshot.totalRaPossible}",
             accent = semanticColors.trophyGold,
         )

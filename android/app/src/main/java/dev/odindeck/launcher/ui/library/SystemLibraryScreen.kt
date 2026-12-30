@@ -38,8 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.core.model.FilterState
 import dev.odindeck.launcher.core.model.GameCollection
@@ -163,7 +165,7 @@ fun SystemLibraryScreen(
         )
         FilterPopupOverlay(
             visible = showFilterBar,
-            title = "Filter & Sort",
+            title = stringResource(R.string.ui_filter_sort),
             matchCountLabel = if (games.size == 1) "1 game" else "${games.size} games",
             hasActiveFilters = filter.hasActiveFilters,
             onResetFilters = { onFilterChange(FilterState()) },
@@ -351,7 +353,7 @@ private fun LibraryHeaderBlock(
             }
         } else {
             ConsoleTabHeader(
-                title = "All Games",
+                title = stringResource(R.string.ui_all_games),
                 subtitle = subtitle,
                 onBack = if (showBackButton) onBack else null,
                 modifier = Modifier.blockFocusEntry(showFilterBar),
@@ -413,7 +415,14 @@ private fun LibraryEmptyState(
         icon = Icons.Rounded.SportsEsports,
         title = emptyTitle,
         message = emptyMessage,
-        primaryActionLabel = if (filter.hasActiveFilters) "Reset Filters" else "Sync Libraries",
+        primaryActionLabel =
+            if (filter.hasActiveFilters) {
+                stringResource(
+                    R.string.ui_reset_filters,
+                )
+            } else {
+                stringResource(R.string.ui_sync_libraries)
+            },
         onPrimaryAction = if (filter.hasActiveFilters) ({ onFilterChange(FilterState()) }) else onSyncNow,
         secondaryActionLabel = if (filter.hasActiveFilters) "Sync Libraries" else null,
         onSecondaryAction = if (filter.hasActiveFilters) onSyncNow else null,
@@ -434,7 +443,14 @@ private fun LibraryHeaderActions(
     if (platform != null && onToggleFavoritePlatform != null) {
         ConsoleHeaderIconButton(
             icon = Icons.Rounded.Favorite,
-            contentDescription = if (platform.isFavorite) "Favorited System" else "Favorite System",
+            contentDescription =
+                if (platform.isFavorite) {
+                    stringResource(
+                        R.string.ui_favorited_system,
+                    )
+                } else {
+                    stringResource(R.string.ui_favorite_system)
+                },
             tint = if (platform.isFavorite) FavoriteHeartColor else Color.Unspecified,
             onClick = onToggleFavoritePlatform,
         )
@@ -442,25 +458,25 @@ private fun LibraryHeaderActions(
     if (platform?.sourceType == SourceType.PLAYNITE_PC && onWakePc != null) {
         ConsoleHeaderIconButton(
             icon = Icons.Rounded.PowerSettingsNew,
-            contentDescription = "Wake PC",
+            contentDescription = stringResource(R.string.ui_wake_pc),
             onClick = onWakePc,
         )
     }
     if (platform != null && onScrapeSystemArtwork != null) {
         ConsoleHeaderIconButton(
             icon = Icons.Rounded.ImageSearch,
-            contentDescription = "Scrape System Artwork",
+            contentDescription = stringResource(R.string.ui_scrape_system_artwork),
             onClick = onScrapeSystemArtwork,
         )
     }
     ConsoleHeaderIconButton(
         icon = Icons.Rounded.FilterList,
-        contentDescription = "Filter & Sort",
+        contentDescription = stringResource(R.string.ui_filter_sort),
         onClick = onToggleFilterBar,
     )
     ConsoleHeaderIconButton(
         icon = Icons.Rounded.Sync,
-        contentDescription = "Sync",
+        contentDescription = stringResource(R.string.ui_sync),
         onClick = onSyncNow,
     )
 }

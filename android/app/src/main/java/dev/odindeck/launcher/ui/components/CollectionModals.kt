@@ -130,7 +130,7 @@ private fun AssignCollectionsBody(
                 fieldKey = "col_quick_create",
                 value = newName,
                 onValueChange = onNewNameChange,
-                placeholder = "New collection name...",
+                placeholder = stringResource(R.string.ui_new_collection_name),
                 activeEditingFieldKey = editingKey,
                 onRequestEdit = onEditingKeyChange,
                 focusRequester =
@@ -224,7 +224,7 @@ fun ManageCollectionsDialog(
                         fieldKey = "col_create_name",
                         value = newName,
                         onValueChange = { newName = it },
-                        placeholder = "Collection name...",
+                        placeholder = stringResource(R.string.ui_collection_name),
                         activeEditingFieldKey = editingFieldKey,
                         onRequestEdit = { editingFieldKey = it },
                         focusRequester = if (collections.isEmpty()) primaryFocus else null,
@@ -319,10 +319,10 @@ private fun ManageCollectionsList(
                             modifier = Modifier.weight(1f),
                         )
                         ConsoleTonalButton(onClick = { onConfirmRename(col.id) }) {
-                            Icon(Icons.Rounded.Check, "Save", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Check, stringResource(R.string.ui_save), modifier = Modifier.size(16.dp))
                         }
                         ConsoleOutlinedButton(onClick = onCancelRename) {
-                            Icon(Icons.Rounded.Close, "Cancel", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Close, stringResource(R.string.ui_cancel), modifier = Modifier.size(16.dp))
                         }
                     }
                 } else {
@@ -343,10 +343,15 @@ private fun ManageCollectionsList(
                             onClick = { onStartRename(col) },
                             focusRequester = if (index == 0) primaryFocus else null,
                         ) {
-                            Icon(Icons.Rounded.Edit, "Rename", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Edit, stringResource(R.string.ui_rename), modifier = Modifier.size(16.dp))
                         }
                         ConsoleOutlinedButton(onClick = { onDeleteCollection(col.id) }) {
-                            Icon(Icons.Rounded.Delete, "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Rounded.Delete,
+                                stringResource(R.string.ui_delete),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
                 }

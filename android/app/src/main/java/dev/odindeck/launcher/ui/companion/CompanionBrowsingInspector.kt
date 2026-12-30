@@ -500,7 +500,7 @@ private fun BrowsingActionRow(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (canLaunchDirectly) stringResource(R.string.ui_launch) else stringResource(R.string.ui_download),
+                text = stringResource(if (canLaunchDirectly) R.string.ui_launch else R.string.ui_download),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -519,7 +519,7 @@ private fun BrowsingActionRow(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (game.isFavorite) stringResource(R.string.ui_favorited) else stringResource(R.string.ui_favorite),
+                text = stringResource(if (game.isFavorite) R.string.ui_favorited else R.string.ui_favorite),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -556,7 +556,7 @@ internal fun CompanionPowerPills(
         ) {
             Icon(Icons.Rounded.Brightness6, contentDescription = stringResource(R.string.ui_dim), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
-            Text(if (isDimmed) stringResource(R.string.ui_bright) else stringResource(R.string.ui_dim), maxLines = 1, softWrap = false)
+            Text(stringResource(if (isDimmed) R.string.ui_bright else R.string.ui_dim), maxLines = 1, softWrap = false)
         }
         ConsoleOutlinedButton(
             onClick = { onCommand(CompanionCommand.ToggleBlackout) },

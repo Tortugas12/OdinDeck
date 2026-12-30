@@ -146,8 +146,8 @@ fun DownloadQueueScreen(
             item(key = "device_downloads_empty") {
                 ConsoleEmptyStateCard(
                     icon = Icons.Rounded.Download,
-                    title = "No Active Downloads",
-                    message = "Download ROMs from RomM or offline movies/episodes from Jellyfin to track progress here.",
+                    title = stringResource(R.string.ui_no_active_downloads),
+                    message = stringResource(R.string.ui_download_roms_from_romm_or_offline_movies_episodes),
                 )
             }
         } else {
@@ -293,7 +293,7 @@ private fun DownloadTaskCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                DeviceSourceBadge(label = "RomM", isJellyfin = false)
+                DeviceSourceBadge(label = stringResource(R.string.ui_romm), isJellyfin = false)
             }
             Text(
                 text = statusLabel,
@@ -425,7 +425,7 @@ private fun DownloadPauseOrResumeButton(
             onClick = if (canPause) onPause else onResume,
             focusRequester = buttonFocus,
             modifier = upModifier,
-        ) { Text(if (canPause) stringResource(R.string.ui_pause) else stringResource(R.string.ui_resume)) }
+        ) { Text(stringResource(if (canPause) R.string.ui_pause else R.string.ui_resume)) }
     }
 }
 

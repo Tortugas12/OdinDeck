@@ -157,7 +157,7 @@ internal fun XrBeastControlsList(
             // Only the main screen gives feedback of its own; the companion screen just sends the command.
             val onRecenterXrAnchor = LocalXrAnchorRecenter.current ?: { onCommand(XrCommandDto(XrCommandDto.RECENTER_DOF)) }
             XrControlButton(
-                label = "Recenter Anchor",
+                label = stringResource(R.string.ui_recenter_anchor),
                 onClick = { onRecenterXrAnchor() },
                 touchOnly = touchOnly,
             )
@@ -170,7 +170,7 @@ internal fun XrBeastControlsList(
         )
         if (state.is3dSbsActive) {
             StepperRow(
-                label = "3D SBS Depth",
+                label = stringResource(R.string.ui_3d_sbs_depth),
                 value = sbsDepthLabel(sbsDepthStep),
                 onMinus = { onSetSbsDepthStep(stepSbsDepth(sbsDepthStep, -1)) },
                 onPlus = { onSetSbsDepthStep(stepSbsDepth(sbsDepthStep, 1)) },
@@ -178,7 +178,7 @@ internal fun XrBeastControlsList(
             )
         }
         XrControlToggle(
-            label = "UltraWide 32:9",
+            label = stringResource(R.string.ui_ultrawide_32_9),
             checked = ultraWideEnabled,
             onCheckedChange = onToggleUltraWide,
             touchOnly = touchOnly,
@@ -336,7 +336,7 @@ private fun XrScreenSizeControls(
     touchOnly: Boolean,
 ) {
     StepperRow(
-        label = "Display Size",
+        label = stringResource(R.string.ui_display_size),
         value = displaySizeLabel(state.displaySizePercent),
         onMinus = {
             onCommand(XrCommandDto(XrCommandDto.SET_DISPLAY_SIZE, intValue = stepDisplaySizePercent(state.displaySizePercent, -1)))
@@ -347,7 +347,7 @@ private fun XrScreenSizeControls(
         touchOnly = touchOnly,
     )
     StepperRow(
-        label = "Distance",
+        label = stringResource(R.string.ui_distance),
         value = "${state.displayDistanceLevel}",
         onMinus = {
             val level = (state.displayDistanceLevel - 1).coerceAtLeast(DISTANCE_MIN)
@@ -370,13 +370,20 @@ private fun XrLensTintControls(
     touchOnly: Boolean,
 ) {
     XrControlToggle(
-        label = "Auto-Transparency (Glance-Down)",
+        label = stringResource(R.string.ui_auto_transparency_glance_down),
         checked = glanceDownEnabled,
         onCheckedChange = onToggleGlanceDown,
         touchOnly = touchOnly,
     )
     XrControlButton(
-        label = if (state.isManualTransparent) "Restore Lens Tint" else "Instant Clear Lenses",
+        label =
+            if (state.isManualTransparent) {
+                stringResource(
+                    R.string.ui_restore_lens_tint,
+                )
+            } else {
+                stringResource(R.string.ui_instant_clear_lenses)
+            },
         onClick = { onCommand(XrCommandDto(XrCommandDto.SET_MANUAL_TRANSPARENT, boolValue = !state.isManualTransparent)) },
         touchOnly = touchOnly,
     )

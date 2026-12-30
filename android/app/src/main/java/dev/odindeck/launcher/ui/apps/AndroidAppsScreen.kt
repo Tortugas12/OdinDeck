@@ -166,7 +166,7 @@ fun AppDrawerContent(
                     ConsoleEmptyStateCard(
                         icon = Icons.Rounded.Apps,
                         title = "No Apps in $heading",
-                        message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
+                        message = stringResource(R.string.ui_no_installed_apps_match_this_category_switch_filters),
                         primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
                         onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
                     )
@@ -567,10 +567,10 @@ internal fun AppOptionsDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ConsoleOutlinedButton(onClick = onTogglePin, focusRequester = primaryFocus) {
-                        Text(if (app.isPinned) stringResource(R.string.ui_unpin_from_home) else stringResource(R.string.ui_pin_to_home))
+                        Text(stringResource(if (app.isPinned) R.string.ui_unpin_from_home else R.string.ui_pin_to_home))
                     }
                     ConsoleOutlinedButton(onClick = onToggleHidden) {
-                        Text(if (app.isHidden) stringResource(R.string.ui_unhide) else stringResource(R.string.ui_hide))
+                        Text(stringResource(if (app.isHidden) R.string.ui_unhide else R.string.ui_hide))
                     }
                 }
             }

@@ -606,7 +606,7 @@ private fun QuickDrawerIconFooter(
     ) {
         FooterIconButton(
             icon = Icons.Rounded.CloudDownload,
-            label = "Downloads",
+            label = stringResource(R.string.ui_downloads),
             badgeCount = activeDownloadCount,
             onClick = {
                 callbacks.onDismiss()
@@ -615,7 +615,7 @@ private fun QuickDrawerIconFooter(
         )
         FooterIconButton(
             icon = Icons.Rounded.BarChart,
-            label = "Stats",
+            label = stringResource(R.string.ui_stats),
             onClick = {
                 callbacks.onDismiss()
                 callbacks.onOpenStats()
@@ -623,12 +623,12 @@ private fun QuickDrawerIconFooter(
         )
         FooterIconButton(
             icon = Icons.Rounded.PowerSettingsNew,
-            label = "Power Menu",
+            label = stringResource(R.string.ui_power_menu),
             onClick = onOpenPowerMenu,
         )
         FooterIconButton(
             icon = Icons.Rounded.Android,
-            label = "Android Device Settings",
+            label = stringResource(R.string.ui_android_device_settings),
             onClick = {
                 callbacks.onDismiss()
                 callbacks.onOpenDeviceSettings()

@@ -582,7 +582,7 @@ private fun GameDetailSecondaryButtons(
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            if (game.isFavorite) stringResource(R.string.ui_favorited) else stringResource(R.string.ui_favorite),
+            stringResource(if (game.isFavorite) R.string.ui_favorited else R.string.ui_favorite),
             maxLines = 1,
             softWrap = false,
         )
@@ -615,7 +615,7 @@ private fun GameDetailSecondaryButtons(
     ConsoleOutlinedButton(onClick = actions.onToggleHidden) {
         Icon(Icons.Rounded.VisibilityOff, null)
         Spacer(Modifier.width(6.dp))
-        Text(if (game.isHidden) stringResource(R.string.ui_unhide) else stringResource(R.string.ui_hide), maxLines = 1, softWrap = false)
+        Text(stringResource(if (game.isHidden) R.string.ui_unhide else R.string.ui_hide), maxLines = 1, softWrap = false)
     }
     if (hasManagedLocalRom) {
         ConsoleOutlinedButton(onClick = onRequestDeleteLocal) {
@@ -636,7 +636,7 @@ private fun GameDetailPrimaryButton(
         ConsoleButton(onClick = actions.onLaunchViaArtemis, focusRequester = primaryFocusRequester) {
             Icon(Icons.Rounded.PlayArrow, null)
             Spacer(Modifier.width(6.dp))
-            Text(if (game.isInstalled) stringResource(R.string.ui_launch_via_artemis) else stringResource(R.string.ui_install_stream))
+            Text(stringResource(if (game.isInstalled) R.string.ui_launch_via_artemis else R.string.ui_install_stream))
         }
     } else {
         ConsoleButton(onClick = actions.onPrimaryAction, focusRequester = primaryFocusRequester) {
@@ -720,7 +720,7 @@ private fun GameDetailArtworkMenuDialog(
                         actions.onToggleHidden()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (game.isHidden) stringResource(R.string.ui_unhide_game) else stringResource(R.string.ui_hide_game)) }
+                ) { Text(stringResource(if (game.isHidden) R.string.ui_unhide_game else R.string.ui_hide_game)) }
                 if (managedLocalRom != null) {
                     ConsoleOutlinedButton(
                         onClick = {
@@ -862,7 +862,7 @@ private fun DetailMetadataBadges(game: GameItem) {
     ) {
         Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
             Text(
-                text = if (game.isInstalled) stringResource(R.string.ui_installed) else stringResource(R.string.ui_not_installed),
+                text = stringResource(if (game.isInstalled) R.string.ui_installed else R.string.ui_not_installed),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.SemiBold,
@@ -1008,7 +1008,7 @@ private fun EmulatorSelectorCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = if (isInstalled) stringResource(R.string.ui_installed) else stringResource(R.string.ui_not_installed),
+                        text = stringResource(if (isInstalled) R.string.ui_installed else R.string.ui_not_installed),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1074,7 +1074,7 @@ internal fun EmulatorOptionRow(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = if (isInstalled) stringResource(R.string.ui_installed) else stringResource(R.string.ui_not_installed),
+                        text = stringResource(if (isInstalled) R.string.ui_installed else R.string.ui_not_installed),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isInstalled) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,

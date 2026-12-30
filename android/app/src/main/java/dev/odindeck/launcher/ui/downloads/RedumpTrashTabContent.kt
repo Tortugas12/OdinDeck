@@ -158,7 +158,7 @@ private fun RedumpTrashHeaderRow(
             ConsoleTonalButton(
                 onClick = onRefresh,
                 focusRequester = refreshFocus,
-            ) { Text(if (isLoading) stringResource(R.string.ui_refreshing) else stringResource(R.string.ui_refresh)) }
+            ) { Text(stringResource(if (isLoading) R.string.ui_refreshing else R.string.ui_refresh)) }
             if (canEmptyTrash && itemCount > 0) {
                 ConsoleOutlinedButton(
                     onClick = onRequestEmptyTrash,

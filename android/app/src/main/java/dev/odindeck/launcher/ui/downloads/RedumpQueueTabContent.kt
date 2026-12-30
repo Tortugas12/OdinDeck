@@ -192,8 +192,15 @@ private fun LazyListScope.serverQueueBodyItems(
         item(key = "qbittorrent_empty_state") {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.CloudDownload,
-                title = if (isLoading) "Loading Server Downloads..." else "No Active Server Downloads",
-                message = "Request Movies/TV or queue ROMs in the Discover tab to monitor server downloads here.",
+                title =
+                    if (isLoading) {
+                        stringResource(
+                            R.string.ui_loading_server_downloads,
+                        )
+                    } else {
+                        stringResource(R.string.ui_no_active_server_downloads)
+                    },
+                message = stringResource(R.string.ui_request_movies_tv_or_queue_roms_in_the),
             )
         }
         return
@@ -283,7 +290,7 @@ private fun ServerQueueSummaryRow(
             onClick = onRefresh,
             focusRequester = refreshFocus,
             modifier = upModifier,
-        ) { Text(if (isLoading) stringResource(R.string.ui_refreshing) else stringResource(R.string.ui_refresh)) }
+        ) { Text(stringResource(if (isLoading) R.string.ui_refreshing else R.string.ui_refresh)) }
     }
 }
 

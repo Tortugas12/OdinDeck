@@ -328,8 +328,8 @@ private fun DiscoverRequestsEmptyState(
         }
     ConsoleEmptyStateCard(
         icon = Icons.Rounded.Inbox,
-        title = "No Active Requests",
-        message = "Requested Movies, TV shows, and downloading ROMs appear here until they are ready.",
+        title = stringResource(R.string.ui_no_active_requests),
+        message = stringResource(R.string.ui_requested_movies_tv_shows_and_downloading_roms_appear),
         primaryActionLabel = label,
         onPrimaryAction = onBrowseMoviesTv ?: onBrowseRoms,
     )

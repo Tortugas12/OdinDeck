@@ -81,7 +81,7 @@ internal fun QuickConsolePcStreamingCard(
     showUsbAnywhere: Boolean,
     callbacks: QuickConsoleDrawerCallbacks,
 ) {
-    QuickDrawerSectionCard("PC Streaming") {
+    QuickDrawerSectionCard(stringResource(R.string.ui_pc_streaming)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             if (showWakePc) {
                 ConsoleButton(
@@ -122,7 +122,7 @@ internal fun QuickConsoleDisplaysCard(
     callbacks: QuickConsoleDrawerCallbacks,
     isHandheldLockedBlack: Boolean = false,
 ) {
-    QuickDrawerSectionCard("Displays") {
+    QuickDrawerSectionCard(stringResource(R.string.ui_displays)) {
         if (showHandheldToggle) {
             ConsoleTonalButton(
                 onClick = callbacks.onToggleHandheldScreen,
@@ -148,7 +148,7 @@ internal fun QuickConsoleDisplaysCard(
                 Icon(Icons.Rounded.Brightness3, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (isCompanionBlackedOut) stringResource(R.string.ui_wake_bottom) else stringResource(R.string.ui_blackout_bottom),
+                    stringResource(if (isCompanionBlackedOut) R.string.ui_wake_bottom else R.string.ui_blackout_bottom),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

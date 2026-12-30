@@ -149,7 +149,14 @@ private fun LocalMediaEmptyState(
             icon = if (isScanError) Icons.Rounded.FolderOff else Icons.Rounded.Movie,
             title = title,
             message = message,
-            primaryActionLabel = if (isScanError) "Open Jellyfin Settings" else "Rescan Folder",
+            primaryActionLabel =
+                if (isScanError) {
+                    stringResource(
+                        R.string.ui_open_jellyfin_settings,
+                    )
+                } else {
+                    stringResource(R.string.ui_rescan_folder)
+                },
             onPrimaryAction = if (isScanError) onOpenSettings else onRefreshLocal,
         )
     }
@@ -181,7 +188,7 @@ private fun LocalVideoCard(
                         },
                 ) {
                     Text(
-                        text = if (video.isFromJellyfin) stringResource(R.string.ui_jellyfin) else stringResource(R.string.ui_local_file),
+                        text = stringResource(if (video.isFromJellyfin) R.string.ui_jellyfin else R.string.ui_local_file),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )

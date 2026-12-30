@@ -119,7 +119,7 @@ fun MediaFilterBar(
             )
             AnimatedVisibility(visible = showAdvanced) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MediaLabeledFilterRow(label = "Source") {
+                    MediaLabeledFilterRow(label = stringResource(R.string.ui_source)) {
                         items(MediaSourceFilter.entries, key = { it.name }) { source ->
                             ConsoleFilterChip(
                                 selected = filter.sourceFilter == source,
@@ -251,7 +251,7 @@ private fun MediaFilterQuickRow(
                 } else {
                     null
                 },
-            placeholder = "Search movies & shows...",
+            placeholder = stringResource(R.string.ui_search_movies_shows),
             focusRequester = searchFocusRequester,
             modifier = fieldModifier,
         )
@@ -341,7 +341,7 @@ private fun MediaFilterAdvancedSections(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showTypeFilter) {
-            MediaLabeledFilterRow(label = "Type") {
+            MediaLabeledFilterRow(label = stringResource(R.string.ui_type)) {
                 items(MediaTypeFilter.entries, key = { it.name }) { type ->
                     ConsoleFilterChip(
                         selected = filter.typeFilter == type,
@@ -352,7 +352,7 @@ private fun MediaFilterAdvancedSections(
             }
         }
         if (availableGenres.isNotEmpty()) {
-            MediaLabeledFilterRow(label = "Genre") {
+            MediaLabeledFilterRow(label = stringResource(R.string.ui_genre)) {
                 item(key = "genre_all") {
                     ConsoleFilterChip(
                         selected = filter.selectedGenre == null,

@@ -519,7 +519,7 @@ private fun OskHeaderRow(
         }
         if (isSecret) {
             ConsoleTextButton(onClick = { isRevealed = !isRevealed }) {
-                Text(if (isRevealed) stringResource(R.string.ui_hide) else stringResource(R.string.ui_show), maxLines = 1, softWrap = false)
+                Text(stringResource(if (isRevealed) R.string.ui_hide else R.string.ui_show), maxLines = 1, softWrap = false)
             }
         }
         if (allowSystemImeSwitch) {
@@ -546,7 +546,7 @@ private fun OskActionBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         OskKeyButton(
-            label = if (oskState.shift) "SHIFT ●" else "Shift (L2)",
+            label = if (oskState.shift) "SHIFT ●" else stringResource(R.string.ui_shift_l2),
             active = oskState.shift,
             onClick = onToggleShift,
             modifier = Modifier.weight(1.25f),
@@ -558,7 +558,7 @@ private fun OskActionBar(
             modifier = Modifier.weight(1.15f),
         )
         OskKeyButton(
-            label = "Space (Y)",
+            label = stringResource(R.string.ui_space_y),
             onClick = onSpace,
             modifier = Modifier.weight(2.0f),
         )
@@ -568,7 +568,7 @@ private fun OskActionBar(
             modifier = Modifier.weight(1.15f),
         )
         OskKeyButton(
-            label = "Clear",
+            label = stringResource(R.string.ui_clear),
             onClick = onClear,
             modifier = Modifier.weight(0.95f),
         )

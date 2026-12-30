@@ -106,8 +106,22 @@ internal fun SpatialDiscoverBodyRibbon(
         DiscoverSubTab.MOVIES_TV ->
             if (moviesTvItems.isEmpty()) {
                 SpatialDiscoverEmpty(
-                    title = if (isFilterActive) "No matching movies or TV shows" else "No Seerr discovery items loaded",
-                    actionLabel = if (isFilterActive) "Clear Search" else "Refresh",
+                    title =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_no_matching_movies_or_tv_shows_2,
+                            )
+                        } else {
+                            stringResource(R.string.ui_no_seerr_discovery_items_loaded)
+                        },
+                    actionLabel =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_clear_search_2,
+                            )
+                        } else {
+                            stringResource(R.string.ui_refresh)
+                        },
                     onAction = onEmptyAction,
                 )
             } else {
@@ -116,8 +130,22 @@ internal fun SpatialDiscoverBodyRibbon(
         DiscoverSubTab.ROMS ->
             if (romItems.isEmpty()) {
                 SpatialDiscoverEmpty(
-                    title = if (isFilterActive) "No matching ROMs" else "No Redump ROMs loaded",
-                    actionLabel = if (isFilterActive) "Clear Filters" else "Refresh",
+                    title =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_no_matching_roms,
+                            )
+                        } else {
+                            stringResource(R.string.ui_no_redump_roms_loaded)
+                        },
+                    actionLabel =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_clear_filters,
+                            )
+                        } else {
+                            stringResource(R.string.ui_refresh)
+                        },
                     onAction = onEmptyAction,
                 )
             } else {
@@ -126,8 +154,8 @@ internal fun SpatialDiscoverBodyRibbon(
         DiscoverSubTab.REQUESTS ->
             if (requestEntries.isEmpty()) {
                 SpatialDiscoverEmpty(
-                    title = "No active requests or downloading ROMs",
-                    actionLabel = "Browse Discover",
+                    title = stringResource(R.string.ui_no_active_requests_or_downloading_roms),
+                    actionLabel = stringResource(R.string.ui_browse_discover),
                     onAction = onEmptyAction,
                 )
             } else {
@@ -561,7 +589,7 @@ internal fun SpatialDiscoverFilterOverlay(
         }
     FilterPopupOverlay(
         visible = true,
-        title = if (isSeerr) "Search Movies & TV" else "Filter ROM Catalog",
+        title = stringResource(if (isSeerr) R.string.ui_search_movies_tv else R.string.ui_filter_rom_catalog),
         matchCountLabel = if (matchCount == 1) "1 title" else "$matchCount titles",
         hasActiveFilters = hasActive,
         onResetFilters = {
@@ -643,7 +671,7 @@ private fun SpatialRedumpFilterBar(
                     activeEditingFieldKey = activeEditingFieldKey,
                     onRequestEdit = onRequestEdit,
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    placeholder = "Search Redump catalog...",
+                    placeholder = stringResource(R.string.ui_search_redump_catalog),
                     imeAction = ImeAction.Search,
                     onImeAction = { onApply(draft, redumpState.browseStatus) },
                     focusRequester = searchFocus,

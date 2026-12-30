@@ -55,9 +55,9 @@ fun MultiTargetEmulatorPickerDialog(
                 Text(
                     text =
                         if (hasPrivilegedAccess) {
-                            "Select installed emulators for direct driver injection:"
+                            stringResource(R.string.ui_select_installed_emulators_for_direct_driver_injection)
                         } else {
-                            "Root/Shizuku inactive — OdinDeck will export to SAF Drivers/ for 1-tap emulator handoff."
+                            stringResource(R.string.ui_root_shizuku_inactive_odindeck_will_export_to_saf)
                         },
                     style = MaterialTheme.typography.bodyMedium,
                 )

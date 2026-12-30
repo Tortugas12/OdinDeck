@@ -787,7 +787,7 @@ private fun MediaTransportRow(
         ) {
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) stringResource(R.string.ui_pause) else stringResource(R.string.ui_play),
+                contentDescription = stringResource(if (isPlaying) R.string.ui_pause else R.string.ui_play),
                 tint = if (playPauseFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )

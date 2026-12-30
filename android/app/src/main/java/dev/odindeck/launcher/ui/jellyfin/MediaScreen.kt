@@ -363,7 +363,7 @@ private fun MediaFilterPopupHost(
 ) {
     FilterPopupOverlay(
         visible = filterConfig.showFilterBar,
-        title = "Filter Videos",
+        title = stringResource(R.string.ui_filter_videos),
         matchCountLabel = if (matchCount == 1) "1 item" else "$matchCount items",
         hasActiveFilters = filterActive,
         onResetFilters = { filterConfig.onFilterChange(MediaFilterState()) },
@@ -577,9 +577,9 @@ private fun MediaDiscoverContent(
     if (shelves.isEmpty() && !libraryState.isLoading) {
         MediaEmptyStateBody(
             headerContent = headerContent,
-            title = "Your video library is empty",
-            message = "Connect to Jellyfin or add local files to your Movies / TV SAF folders, then tap Refresh.",
-            primaryActionLabel = "Refresh Library",
+            title = stringResource(R.string.ui_your_video_library_is_empty),
+            message = stringResource(R.string.ui_connect_to_jellyfin_or_add_local_files_to),
+            primaryActionLabel = stringResource(R.string.ui_refresh_library),
             onPrimaryAction = onRefresh,
             modifier = modifier,
         )
@@ -693,9 +693,9 @@ private fun MediaPosterGrid(
             title = emptyTitle,
             message =
                 if (onResetFilters != null) {
-                    "Try clearing or adjusting your active search and filters."
+                    stringResource(R.string.ui_try_clearing_or_adjusting_your_active_search_and)
                 } else {
-                    "Try refreshing your library or pick Movies / TV SAF folders in Settings."
+                    stringResource(R.string.ui_try_refreshing_your_library_or_pick_movies_tv)
                 },
             primaryActionLabel = if (onResetFilters != null) "Reset Filters" else null,
             onPrimaryAction = onResetFilters,
@@ -843,9 +843,9 @@ private fun MediaDisconnectedEmptyState(
 ) {
     ConsoleEmptyStateCard(
         icon = Icons.Rounded.Movie,
-        title = "Connect your Jellyfin server",
-        message = "Sign in with Quick Connect or username & password in Settings -> Jellyfin Media, or pick Movies / TV SAF Folders.",
-        primaryActionLabel = "Configure Jellyfin",
+        title = stringResource(R.string.ui_connect_your_jellyfin_server),
+        message = stringResource(R.string.ui_sign_in_with_quick_connect_or_username_password),
+        primaryActionLabel = stringResource(R.string.ui_configure_jellyfin),
         onPrimaryAction = onOpenSettings,
         modifier = modifier,
     )

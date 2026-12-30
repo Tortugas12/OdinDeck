@@ -24,10 +24,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.ui.ConsoleNavReducer
 import dev.odindeck.launcher.ui.ConsoleNavState
@@ -172,8 +174,8 @@ internal fun SpatialDiscoverStage(
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().sbsDepthPlane(SbsDepthPlane.BACKDROP).background(Color.Black))
             SpatialEmptyGlassCard(
-                title = "Connect Seerr or Redump Importer",
-                actionLabel = "Jellyfin & Seerr Settings",
+                title = stringResource(R.string.ui_connect_seerr_or_redump_importer),
+                actionLabel = stringResource(R.string.ui_jellyfin_seerr_settings),
                 onAction = { onUpdateNav(ConsoleNavReducer.openSettings(navState, ConsoleNavState.SECTION_JELLYFIN)) },
                 modifier = Modifier.align(Alignment.Center),
             )

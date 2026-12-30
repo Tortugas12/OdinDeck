@@ -499,13 +499,13 @@ private fun TelemetryDashboardCard(
     ) {
         Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TelemetryTile(
-                title = "Power & Thermal",
+                title = stringResource(R.string.ui_power_thermal),
                 primary = String.format(Locale.US, "%.1f W", telemetry.watts),
                 secondary = "${telemetry.batteryPercent}% • ${String.format(Locale.US, "%.1f°C", telemetry.batteryTempC)}",
                 modifier = Modifier.weight(1f).fillMaxSize(),
             )
             TelemetryTile(
-                title = "CPU Clusters",
+                title = stringResource(R.string.ui_cpu_clusters),
                 primary = telemetry.cpuFreqMhz.maxOrNull()?.let { "$it MHz max" } ?: "Restricted",
                 secondary =
                     if (telemetry.cpuFreqMhz.isNotEmpty()) {
@@ -518,7 +518,7 @@ private fun TelemetryDashboardCard(
         }
         Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TelemetryTile(
-                title = "Memory",
+                title = stringResource(R.string.ui_memory),
                 primary = "${telemetry.ramUsedMb} MB",
                 secondary = "of ${telemetry.ramTotalMb} MB RAM",
                 modifier = Modifier.weight(1f).fillMaxSize(),
@@ -647,9 +647,9 @@ private fun UnearnedRaChecklistCard(
                     Text(
                         text =
                             if (game?.raGameId == null) {
-                                "No RetroAchievements set linked for this game."
+                                stringResource(R.string.ui_no_retroachievements_set_linked_for_this_game)
                             } else {
-                                "All tracked achievements earned!"
+                                stringResource(R.string.ui_all_tracked_achievements_earned)
                             },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -780,9 +780,9 @@ private fun PcStreamingControlsPanel(
         Text(
             text =
                 if (pcInputReady) {
-                    "PC Trackpad & Hotkeys (Playnite Bridge Ready)"
+                    stringResource(R.string.ui_pc_trackpad_hotkeys_playnite_bridge_ready)
                 } else {
-                    "PC Streaming Companion (Pair Playnite Bridge for Trackpad & Hotkeys)"
+                    stringResource(R.string.ui_pc_streaming_companion_pair_playnite_bridge_for_trackpad)
                 },
             style = MaterialTheme.typography.labelSmall,
             color = if (pcInputReady) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,

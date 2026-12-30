@@ -222,7 +222,7 @@ private fun SeerrFilterPopupOverlay(
 ) {
     FilterPopupOverlay(
         visible = visible,
-        title = "Search Movies & TV",
+        title = stringResource(R.string.ui_search_movies_tv),
         matchCountLabel = if (matchCount == 1) "1 title" else "$matchCount titles",
         hasActiveFilters = isSearchActive || searchTypeFilter != SeerrSearchTypeFilter.ALL,
         onResetFilters = {
@@ -374,7 +374,7 @@ internal fun SeerrSearchFilterBar(
                     activeEditingFieldKey = activeEditingFieldKey,
                     onRequestEdit = onRequestEdit,
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    placeholder = "Search movies & TV shows...",
+                    placeholder = stringResource(R.string.ui_search_movies_tv_shows),
                     imeAction = ImeAction.Search,
                     onImeAction = onSubmitSearch,
                     focusRequester = searchFocusRequester,
@@ -508,9 +508,9 @@ private fun SeerrBrowseShelvesContent(
             item(key = "seerr_browse_empty") {
                 ConsoleEmptyStateCard(
                     icon = Icons.Rounded.Explore,
-                    title = "No Discovery Items Loaded",
-                    message = "Tap Refresh or verify your Seerr connection in Settings → Jellyfin Media.",
-                    primaryActionLabel = "Refresh",
+                    title = stringResource(R.string.ui_no_discovery_items_loaded),
+                    message = stringResource(R.string.ui_tap_refresh_or_verify_your_seerr_connection_in),
+                    primaryActionLabel = stringResource(R.string.ui_refresh),
                     onPrimaryAction = { callbacks.onRefreshBrowse(true) },
                 )
             }
@@ -628,9 +628,9 @@ private fun SeerrSearchGridContent(
             item(key = "seerr_search_empty", span = { GridItemSpan(maxLineSpan) }) {
                 ConsoleEmptyStateCard(
                     icon = Icons.Rounded.Search,
-                    title = "No Matching Movies or TV Shows",
-                    message = "Try a different search query or switch the Movie / TV filter.",
-                    primaryActionLabel = "Clear Search",
+                    title = stringResource(R.string.ui_no_matching_movies_or_tv_shows),
+                    message = stringResource(R.string.ui_try_a_different_search_query_or_switch_the),
+                    primaryActionLabel = stringResource(R.string.ui_clear_search_2),
                     onPrimaryAction = callbacks.onClearSearch,
                 )
             }

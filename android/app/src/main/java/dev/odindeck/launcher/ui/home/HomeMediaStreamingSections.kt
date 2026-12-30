@@ -98,9 +98,9 @@ internal fun shouldShowHomeCollectionsSection(
 internal fun HomeGenericEmptyStateCard(onOpenSettings: () -> Unit) {
     ConsoleEmptyStateCard(
         icon = Icons.Rounded.Home,
-        title = "Your Home is empty",
-        message = "Connect a service or pin your favorite apps in Settings to personalize your Home screen.",
-        primaryActionLabel = "Open Settings",
+        title = stringResource(R.string.ui_your_home_is_empty),
+        message = stringResource(R.string.ui_connect_a_service_or_pin_your_favorite_apps),
+        primaryActionLabel = stringResource(R.string.ui_open_settings),
         onPrimaryAction = onOpenSettings,
         scrollable = false,
         fillViewport = false,
@@ -271,7 +271,7 @@ private fun MediaSpotlightHeroBanner(
                     ConsoleButton(onClick = onResume, focusRequester = primaryFocusRequester, onFocused = onFocused) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (progress > 0f) stringResource(R.string.ui_resume) else stringResource(R.string.ui_play), maxLines = 1)
+                        Text(stringResource(if (progress > 0f) R.string.ui_resume else R.string.ui_play), maxLines = 1)
                     }
                     ConsoleTonalButton(onClick = onDetails, onFocused = onFocused) {
                         Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))

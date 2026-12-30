@@ -168,7 +168,7 @@ internal fun QuickTogglesSectionCard(
 ) {
     val tailscaleIcon = remember { buildTailscaleMarkIcon() }
     val grid = resolveQuickToggleGrid(aynState.isSupported)
-    QuickDrawerSectionCard("Quick Toggles") {
+    QuickDrawerSectionCard(stringResource(R.string.ui_quick_toggles)) {
         grid.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { toggleId ->
@@ -215,7 +215,7 @@ private fun QuickToggleGridItem(
         QuickToggleId.WIFI ->
             QuickTileButton(
                 Icons.Rounded.Wifi,
-                "Wi-Fi",
+                stringResource(R.string.ui_wi_fi),
                 deviceState.wifiConnected,
                 actions.onOpenWifi,
                 modifier,
@@ -223,7 +223,13 @@ private fun QuickToggleGridItem(
                 onFocused = onFirstFocused,
             )
         QuickToggleId.BLUETOOTH ->
-            QuickTileButton(Icons.Rounded.Bluetooth, "Bluetooth", deviceState.bluetoothEnabled, actions.onOpenBluetooth, modifier)
+            QuickTileButton(
+                Icons.Rounded.Bluetooth,
+                stringResource(R.string.ui_bluetooth),
+                deviceState.bluetoothEnabled,
+                actions.onOpenBluetooth,
+                modifier,
+            )
         QuickToggleId.VPN_OR_TAILSCALE ->
             if (deviceState.tailscaleInstalled) {
                 QuickTileButton(
@@ -253,7 +259,7 @@ private fun QuickToggleGridItem(
                 modifier,
             )
         QuickToggleId.CAST ->
-            QuickTileButton(Icons.Rounded.Cast, "Cast", deviceState.castActive, actions.onOpenCast, modifier)
+            QuickTileButton(Icons.Rounded.Cast, stringResource(R.string.ui_cast), deviceState.castActive, actions.onOpenCast, modifier)
         QuickToggleId.DND ->
             QuickTileButton(Icons.Rounded.DoNotDisturbOn, "DND", deviceState.dndEnabled, actions.onToggleDnd, modifier)
         QuickToggleId.AYN_PERF ->
@@ -346,7 +352,7 @@ internal fun CollapsibleDisplayAudioCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     SteppedSliderRow(
                         icon = Icons.Rounded.Brightness6,
-                        label = "Brightness",
+                        label = stringResource(R.string.ui_brightness),
                         value = deviceState.brightness,
                         badgeText = if (!deviceState.canWriteSystemSettings) "App" else null,
                         onBadgeClick = actions.onRequestWriteSettings,
@@ -355,7 +361,7 @@ internal fun CollapsibleDisplayAudioCard(
                     )
                     SteppedSliderRow(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        label = "Volume",
+                        label = stringResource(R.string.ui_volume),
                         value = deviceState.volume,
                         badgeText = null,
                         onBadgeClick = null,

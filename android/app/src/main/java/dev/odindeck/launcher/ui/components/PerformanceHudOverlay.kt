@@ -81,8 +81,7 @@ internal fun PowerMenuDialog(
                 if (availableActions.isEmpty()) {
                     Text(
                         text =
-                            "Direct Sleep, Reboot, and Power Off require Root or Shizuku permissions. " +
-                                "Enable Root or Shizuku in Settings → Root & Shizuku to unlock hardware power controls.",
+                            stringResource(R.string.ui_direct_sleep_reboot_and_power_off_require_root),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

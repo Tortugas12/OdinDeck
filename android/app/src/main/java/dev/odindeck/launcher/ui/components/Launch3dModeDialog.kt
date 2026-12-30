@@ -88,7 +88,7 @@ fun Launch3dModeDialog(
                     Text(stringResource(R.string.ui_launch_in_3d_sbs, sbsResolutionLabel))
                 }
                 ConsoleToggleRow(
-                    label = "Remember choice for this game",
+                    label = stringResource(R.string.ui_remember_choice_for_this_game),
                     checked = rememberChoice,
                     onCheckedChange = { rememberChoice = it },
                 )

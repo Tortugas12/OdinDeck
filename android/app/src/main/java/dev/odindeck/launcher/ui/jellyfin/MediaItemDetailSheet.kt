@@ -478,7 +478,7 @@ private fun DetailSecondaryActionRow(
             leadingIcon = {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
             },
-            label = { Text(if (item.isPlayed) stringResource(R.string.ui_watched) else stringResource(R.string.ui_unwatched)) },
+            label = { Text(stringResource(if (item.isPlayed) R.string.ui_watched else R.string.ui_unwatched)) },
         )
         if (isPlayable) {
             ConsoleOutlinedButton(

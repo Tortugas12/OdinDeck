@@ -593,7 +593,7 @@ private fun ConsoleTextFieldInputBox(
         IconButton(onClick = { isRevealed = !isRevealed }) {
             Icon(
                 imageVector = if (isRevealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                contentDescription = if (isRevealed) stringResource(R.string.ui_hide_text) else stringResource(R.string.ui_show_text),
+                contentDescription = stringResource(if (isRevealed) R.string.ui_hide_text else R.string.ui_show_text),
             )
         }
     }

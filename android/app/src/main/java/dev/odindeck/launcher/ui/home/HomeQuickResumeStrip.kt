@@ -50,7 +50,7 @@ internal fun QuickResumeStrip(
         if (!lastArtemisHostLabel.isNullOrBlank()) {
             QuickResumeCard(
                 icon = Icons.Rounded.Computer,
-                label = "Artemis Host",
+                label = stringResource(R.string.ui_artemis_host),
                 title = lastArtemisHostLabel,
                 onClick = onWakePc,
                 modifier = Modifier.weight(1f),
@@ -62,7 +62,7 @@ internal fun QuickResumeStrip(
                     ?: latestMediaItem.title
             QuickResumeCard(
                 icon = Icons.Rounded.LiveTv,
-                label = "Continue Watching",
+                label = stringResource(R.string.ui_continue_watching_2),
                 title = mediaTitle,
                 onClick = { onOpenMediaItem(latestMediaItem) },
                 modifier = Modifier.weight(1f),
