@@ -87,6 +87,7 @@ internal fun ShellOverlays(
         state.activeConflict?.let { conflict ->
             SaveConflictDialog(
                 conflict = conflict,
+                problem = state.activeBanner?.takeIf { it.isError }?.message,
                 onResolve = { res ->
                     deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves, conflict, res)
                 },

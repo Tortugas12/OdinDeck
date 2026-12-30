@@ -3,6 +3,7 @@ package dev.odindeck.launcher.ui
 import android.content.Intent
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +18,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.R
@@ -394,6 +398,7 @@ fun selectLatestBanner(
 @Composable
 internal fun SaveConflictDialog(
     conflict: SaveConflict,
+    problem: String?,
     onResolve: (ConflictResolution) -> Unit,
     onPostpone: () -> Unit,
 ) {
@@ -404,10 +409,20 @@ internal fun SaveConflictDialog(
         modifier = Modifier.consoleDialogKeys(swapNintendo, onPostpone),
         title = { Text(stringResource(R.string.ui_save_sync_conflict_detected)) },
         text = {
-            Text(
-                "Local and server saves diverged for slot '${conflict.slot}'. " +
-                    "Rolling local backups are preserved automatically. Choose which version to keep:",
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Local and server saves diverged for slot '${conflict.slot}'. " +
+                        "Rolling local backups are preserved automatically. Choose which version to keep:",
+                )
+                // The banner is dimmed behind this dialog, so say here why the last choice did not work.
+                problem?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
         },
         confirmButton = {
             ConsoleButton(

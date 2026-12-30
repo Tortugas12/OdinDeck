@@ -892,7 +892,7 @@ internal fun formatSaveSyncBanner(
         SaveSyncOutcome.UpToDate -> "$gameTitle saves are up to date." to false
         is SaveSyncOutcome.Uploaded -> "Uploaded cloud save for $gameTitle." to false
         is SaveSyncOutcome.Downloaded -> "Downloaded latest cloud save for $gameTitle." to false
-        is SaveSyncOutcome.ConflictDetected -> "Save conflict detected for $gameTitle." to true
+        is SaveSyncOutcome.ConflictDetected -> "Save conflict detected for $gameTitle." to false
         is SaveSyncOutcome.QueuedOffline -> "$gameTitle save will upload at the next sync. ${outcome.reason}" to false
         is SaveSyncOutcome.BlockedByHardcore -> outcome.reason to true
         is SaveSyncOutcome.Failed -> outcome.message to true
