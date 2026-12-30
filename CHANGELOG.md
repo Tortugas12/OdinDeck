@@ -38,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A ROM folder that can't be read during **Sync** is now reported.
 - The setup guide names the right buttons for filtering (**Y**) and Global Search (**L1 + R1**).
 - Opening **Settings → Jellyfin Media** or **System & Device** on some external displays no longer crashes the app.
+- A list pulled past its end no longer keeps the processor busy afterwards.
 - Screen readers now announce switches as switches, and whether they are on.
 - Screen readers now read the name and contents of text fields.
 - Home, **Downloads**, and the dock on a phone now fit large text.

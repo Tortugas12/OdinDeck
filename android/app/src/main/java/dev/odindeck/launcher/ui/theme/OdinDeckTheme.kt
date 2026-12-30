@@ -4,6 +4,7 @@ package dev.odindeck.launcher.ui.theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -12,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -285,8 +287,11 @@ fun OdinDeckTheme(
             Density(baseDensity.density, baseDensity.fontScale * themePack.fontScale)
         }
     val semanticColors = if (themePack.isDark) DarkOdinSemanticColors else LightOdinSemanticColors
+    val systemOverscroll = LocalOverscrollFactory.current
+    val overscroll = remember(systemOverscroll) { systemOverscroll?.let(::ReleasingOverscrollFactory) }
     CompositionLocalProvider(
         LocalThemePack provides themePack,
+        LocalOverscrollFactory provides overscroll,
         LocalDensity provides density,
         LocalOdinSemanticColors provides semanticColors,
     ) {

@@ -70,8 +70,8 @@ class OdinDeckApp :
 
     /**
      * Compose 1.13 gives a list item that is prepared ahead of scrolling at most one frame, even when the app is idle.
-     * An item that needs longer never finishes: it asks for a new frame forever, and while it is half composed it
-     * keeps every state change in the app until memory runs out. The earlier idle check gives it all the time it needs.
+     * An item that needs longer never finishes, and while it is half composed it keeps every state change in the app
+     * until memory runs out. The earlier idle check gives it all the time it needs.
      */
     @OptIn(ExperimentalFoundationApi::class)
     private fun finishSlowListPrefetches() {
