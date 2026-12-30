@@ -16,6 +16,7 @@ import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import retrofit2.HttpException
 import retrofit2.Response
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -377,7 +378,7 @@ class JellyfinAuthManager(
     ): JellyfinSession {
         val body = response.body()
         if (!response.isSuccessful || body == null || body.accessToken.isBlank()) {
-            error(ErrorUnwrapper.mapHttpCode(response.code()).message)
+            throw HttpException(response)
         }
         val userId =
             body.user

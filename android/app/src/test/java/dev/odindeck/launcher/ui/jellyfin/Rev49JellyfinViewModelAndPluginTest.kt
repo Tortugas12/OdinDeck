@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -268,5 +269,24 @@ class Rev49JellyfinViewModelAndPluginTest {
             assertNull(vm.activePlaybackPlan.value)
             vm.clearSeriesDetail()
             assertNull(vm.libraryState.value.selectedSeries)
+        }
+
+    @Test
+    fun `a wrong password is never reported as a bad API token, not even for a moment`() =
+        runBlocking {
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setResponseCode(401).setBody("{}")
+                }
+            val vm = JellyfinViewModel(authManager, repository, themeRepository, Dispatchers.IO)
+            val shown = mutableListOf<String>()
+            val collector =
+                launch(testDispatcher) {
+                    vm.connectionState.collect { state -> if (!state.isBusy) state.errorMessage?.let(shown::add) }
+                }
+            vm.connectWithPassword(baseUrl(), "audit", "wrong")
+            withTimeout(5_000) { vm.connectionState.first { !it.isBusy && it.errorMessage != null } }
+            collector.cancel()
+            assertEquals(listOf(WRONG_PASSWORD_MESSAGE), shown.distinct())
         }
 }
