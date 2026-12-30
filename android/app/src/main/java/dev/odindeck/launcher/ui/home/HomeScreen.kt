@@ -390,7 +390,13 @@ private fun HomeHeroOverviewRow(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 spotlightBanner(Modifier.fillMaxWidth().heightIn(min = 162.dp))
-                overviewPanel(Modifier.fillMaxWidth().heightIn(min = 156.dp))
+                overviewPanel(
+                    // The tiles share the height that is left, so ask for enough to fit their text.
+                    Modifier
+                        .fillMaxWidth()
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .heightIn(min = 156.dp),
+                )
             }
         } else {
             Row(
@@ -785,7 +791,7 @@ private fun StatTile(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -913,6 +919,7 @@ private fun FavoriteSystemChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpotlightQuickResumeBanner(
     game: GameItem,
@@ -960,7 +967,10 @@ private fun SpotlightQuickResumeBanner(
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 SpotlightMetadataHeader(game = game)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ConsoleButton(
                         onClick = onQuickResume,
                         focusRequester = primaryFocusRequester,

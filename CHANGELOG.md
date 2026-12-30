@@ -38,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Opening **Settings → Jellyfin Media** or **System & Device** on some external displays no longer crashes the app.
 - Screen readers now announce switches as switches, and whether they are on.
 - Screen readers now read the name and contents of text fields.
+- Home, **Downloads**, and the dock on a phone now fit large text.
 
 ## [2.1.0] - 2026-12-29
 

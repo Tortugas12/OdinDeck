@@ -305,7 +305,7 @@ fun ConsoleToggleRow(
                         )
                     }
                 } else {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
                 }
                 Switch(
                     checked = checked,
