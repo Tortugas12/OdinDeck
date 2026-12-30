@@ -43,12 +43,27 @@ def sweep(tag):
         check(f"{tag}.tab.{t}", tab_touch(t, tag))
 
 
+def big_text():
+    """At 200% text, Home and Downloads must still show every number and button in full."""
+    tap_tab("Home"); r = ui(); shot("big-text-home"); low = []
+    for label in ("^Details$", "^Stats$", "^Sync$", "^Total Playtime$", "^Installed$", "^Total Library$", "^Favorites$"):
+        n = find(label, r)
+        if not n or dp(n.h) < 20:
+            low.append(label)
+    assert not low, f"missing or squashed: {low}"
+    dock = [find(f"^{x}$", r) for x in ("Settings", "Apps", "Menu", "Audio")]; assert all(dock), "the dock lost a button"
+    tap_tab("Downloads"); r = ui(); shot("big-text-downloads"); W = max(n.b[2] for n in r.walk())
+    assert all((n := find(x, r)) and n.b[2] < W - 8 for x in ("^Peak$", "^Free Storage$")), "a number runs off the screen"
+
+
 def main():
     bootstrap(); sweep("touch")
     check("touch.pull-refresh", pull_refresh); check("touch.drawers", drawer_swipe); check("touch.search", search)
     check("touch.media-detail", media_open)
     for s in ("1.3", "2.0"):
         sh(f"settings put system font_scale {s}"); stop(); launch(5); sweep(f"font{s}")
+        if s == "2.0":
+            check("fix11.big-text", big_text)
     sh("settings put system font_scale 1.0")
     sh("settings put global debug.force_rtl 1; setprop debug.force_rtl 1; settings put global force_rtl_layout_all_locales 1")
     stop(); launch(5); sweep("rtl"); sh("settings put global debug.force_rtl 0; setprop debug.force_rtl 0"); stop(); launch(5)

@@ -111,9 +111,12 @@ def dp(px):
 
 
 def fields(root):
-    """Text fields. Their labels are missing from the accessibility tree, so they are recognised by shape."""
+    """Text fields, from top left to bottom right."""
     p = pane(root) or root
-    f = [n for n in p.walk() if n.clickable and 50 <= dp(n.h) <= 92 and dp(n.w) > 120 and not n.deep()]
+    f = [n for n in p.walk() if n.cls.endswith("EditText") and n.w > 0 and n.h > 0]
+    f = [n for i, n in enumerate(f) if not any(n.b == o.b for o in f[:i])]
+    # Builds older than the labelled fields: recognise them by shape.
+    f = f or [n for n in p.walk() if n.clickable and 50 <= dp(n.h) <= 92 and dp(n.w) > 120 and not n.deep()]
     return sorted(f, key=lambda n: (n.b[1], n.b[0]))
 
 

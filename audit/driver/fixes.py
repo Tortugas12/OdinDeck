@@ -360,6 +360,78 @@ def phase4():
     check("fix15.unreadable-folder-on-sync", unreadable_on_sync)
     check("fix19.setup-guide", guide_text)
 
+# ---------------------------------------------------------------- phase 5: accessibility and backup
+def switch(label, scroll=10):
+    """The switch row with this label, and whether it is on."""
+    for _ in range(scroll):
+        root = ui(); n = find(label, root)
+        if n:
+            row = clickable_for(root, n); return row, row.checkable, row.checked
+        if not swipe_up(root):
+            break
+    raise AssertionError(f"no switch {label!r}; saw {texts()[:30]}")
+
+
+def named_controls(cat):
+    """Every text field on a settings page has a name, and every switch says that it is one."""
+    def f():
+        settings(cat); to_top(); found, last = {}, None
+        for _ in range(12):
+            root = ui(); area = pane(root) or root
+            for n in area.walk():
+                if n.cls.endswith("EditText"):
+                    found[n.desc or n.b] = ("field", bool(n.desc))
+                if n.checkable:
+                    found[n.deep() or n.b] = ("switch", bool(n.deep()))
+            if texts(root) == last or not swipe_up(root, 6):
+                break
+            last = texts(root)
+        assert found, "no fields or switches recognised"
+        bad = [k for k, (_, ok) in found.items() if not ok]; assert not bad, f"without a name: {bad}"
+        return str({k: sum(v[0] == k for v in found.values()) for k in ("field", "switch")})
+    return f
+
+
+def hidden_secret():
+    """A token must not be readable on screen, unless the user asks to see it."""
+    settings("RomM Server"); enable("Enable RomM Server", "RomM Server is disabled"); type_into("Download ROMs on Wi-Fi Only", 2, "topsecret9"); time.sleep(1); shot("secret-typed")
+    t = " ".join(n.text + n.desc for n in nodes()); assert "topsecret9" not in t, "the token is readable"
+    assert re.search("hidden, 10 characters|\u2022{10}", t), f"no sign of the hidden token; saw {texts()[:40]}"
+    sh("input tap %d %d" % next(n for n in fields(ui()) if "Token" in n.deep()).c); time.sleep(2)
+    tap("^Show text$|^Show$", wait=1); shot("secret-shown"); assert "topsecret9" in " ".join(n.text for n in nodes()), "Show text did not show it"
+    close_all()
+
+
+def backup_round_trip():
+    """Export the settings through the system picker, change two of them, import the file, and expect the old values."""
+    sh("find /sdcard -name 'odindeck_*' -delete"); label = "Download ROMs on Wi-Fi Only"
+    settings("RomM Server"); row, is_switch, was = switch(label); assert is_switch, "the row is not a switch"
+    settings("System & Device"); tap("^Export Settings$", scroll=10, wait=4); shot("backup-save"); tap("^Save$", wait=4)
+    said = [t for t in texts() if "xport" in t]; made = sh("find /sdcard -name 'odindeck_settings*'").split(); assert made, f"no file; app said {said}"
+    data = json.loads(sh(f"cat '{made[0]}'")); assert len(data["settings"]) > 50, f"only {len(data['settings'])} settings"
+    leaked = [w for w in ("audit-token", "content://", "topsecret9") if w in json.dumps(data)]; assert not leaked, f"in the file: {leaked}"
+    settings("RomM Server"); row, _, _ = switch(label); sh("input tap %d %d" % row.c); time.sleep(2)
+    assert switch(label)[2] != was, "the switch did not change"
+    settings("System & Device"); tap("^Import Settings$", scroll=10, wait=4); shot("backup-open"); tap("^odindeck_settings", scroll=4, wait=4)
+    told = [t for t in texts() if "import" in t.lower()]; settings("RomM Server"); now = switch(label)[2]; shot("backup-restored")
+    assert now == was, f"after the import: {now}, wanted {was}; app said {told}"
+    settings("System & Device"); tap("^Export Diagnostics$", scroll=10, wait=4); tap("^Save$", wait=4)
+    assert sh("find /sdcard -name 'odindeck_diagnostics*'").strip(), "no diagnostics file"
+    return f"{len(data['settings'])} settings; said {said[:2]} {told[:2]}"
+
+
+def wrong_backup():
+    """A file that is not a backup must be refused, and change nothing."""
+    sh("echo hello > /sdcard/Download/odindeck_wrong.json"); settings("System & Device"); tap("^Import Settings$", scroll=10, wait=4)
+    tap("^odindeck_wrong", scroll=4, wait=4); assert find("not an OdinDeck settings backup"), f"no message; saw {texts()[-20:]}"
+
+
+def phase5():
+    for c in ("RomM Server", "Jellyfin Media", "Remote Play", "Artwork Scrapers", "Appearance & Audio", "Dual-Screen"):
+        check("fix20-21.named-controls." + c, named_controls(c))
+    check("fix22.hidden-secret", hidden_secret)
+    check("fix18.backup-round-trip", backup_round_trip); check("fix18.wrong-file", wrong_backup)
+
 
 def main():
     bootstrap(("romm",))
