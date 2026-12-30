@@ -57,6 +57,7 @@ class ExternalMainPresentation(
         window?.let {
             dev.odindeck.launcher.ui.input
                 .installImmersiveInsetsGuard(it)
+            it.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         }
         val view =
             ComposeView(context).apply {
@@ -71,6 +72,7 @@ class ExternalMainPresentation(
                         LocalExternalPresentationHost provides true,
                         LocalOnBackPressedDispatcherOwner provides hostActivity,
                     ) {
+                        val screen: @Composable () -> Unit = { window?.let { TransientImeWindow(it, content) } }
                         if (sessionBus != null) {
                             val companionState by sessionBus.state.collectAsStateWithLifecycle()
                             LaunchedEffect(companionState.isInGameOnExternalDisplay) {
@@ -88,10 +90,10 @@ class ExternalMainPresentation(
                                     ),
                                 depthStep = companionState.xrSbsUiDepthStep,
                             ) {
-                                content()
+                                screen()
                             }
                         } else {
-                            content()
+                            screen()
                         }
                     }
                 }

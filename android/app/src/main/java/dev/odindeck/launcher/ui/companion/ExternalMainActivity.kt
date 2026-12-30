@@ -191,6 +191,7 @@ class ExternalMainActivity : ComponentActivity() {
             return
         }
         didAttachToExternalDisplay = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         configureImmersiveEdgeToEdge(this)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
@@ -226,29 +227,31 @@ class ExternalMainActivity : ComponentActivity() {
                     LocalPlayerTriggerEvents provides playerTriggerEvents,
                     LocalSetMediaPlayerActive provides ::setMediaPlayerActive,
                 ) {
-                    OdinDeckAppHost(
-                        gamepadActions = gamepadActions,
-                        resumeEvents = resumeEvents,
-                        focusRecoveryEvents = focusRecoveryEvents,
-                        onLaunchIntent = ::launchExternalIntentSafely,
-                        onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
-                        onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
-                        onOpenOverlayPermissionSettings = {
-                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                            runCatching { startActivity(intent) }
-                        },
-                        onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                        onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                        onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                        onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
-                        onPickSystemIcon = { platformId, slug ->
-                            pendingSystemIconTarget = platformId to slug
-                            pickSystemIconLauncher.launch(arrayOf("image/*"))
-                        },
-                        launcherViewModel = launcherViewModel,
-                        settingsViewModel = settingsViewModel,
-                        streamingServicesViewModel = streamingServicesViewModel,
-                    )
+                    TransientImeWindow(window) {
+                        OdinDeckAppHost(
+                            gamepadActions = gamepadActions,
+                            resumeEvents = resumeEvents,
+                            focusRecoveryEvents = focusRecoveryEvents,
+                            onLaunchIntent = ::launchExternalIntentSafely,
+                            onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
+                            onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
+                            onOpenOverlayPermissionSettings = {
+                                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                                runCatching { startActivity(intent) }
+                            },
+                            onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                            onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                            onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                            onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
+                            onPickSystemIcon = { platformId, slug ->
+                                pendingSystemIconTarget = platformId to slug
+                                pickSystemIconLauncher.launch(arrayOf("image/*"))
+                            },
+                            launcherViewModel = launcherViewModel,
+                            settingsViewModel = settingsViewModel,
+                            streamingServicesViewModel = streamingServicesViewModel,
+                        )
+                    }
                 }
             }
         }
