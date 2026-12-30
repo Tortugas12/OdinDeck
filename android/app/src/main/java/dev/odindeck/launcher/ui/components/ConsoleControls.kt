@@ -744,6 +744,8 @@ private fun ConsoleTextFieldOverlay(
     onRequestEdit: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Several keys can arrive before the next frame brings the new value.
+    var typed by remember(value) { mutableStateOf(value) }
     Box(
         modifier =
             modifier
@@ -760,7 +762,8 @@ private fun ConsoleTextFieldOverlay(
                 .onPreviewKeyEvent { keyEvent ->
                     val ch = if (!isEditing) extractPrintableChar(keyEvent.nativeKeyEvent) else null
                     if (ch != null) {
-                        onValueChange(value + ch)
+                        typed += ch
+                        onValueChange(typed)
                         onRequestEdit(fieldKey)
                         true
                     } else {

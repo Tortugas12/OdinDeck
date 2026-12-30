@@ -366,7 +366,6 @@ private fun ConsoleVirtualKeyboardSheet(
         mutableStateOf(OskState(text = request.initialValue, cursor = request.initialValue.length))
     }
     val latestRequest by rememberUpdatedState(request)
-    val latestState by rememberUpdatedState(oskState)
     val firstKeyFocus = remember(request.fieldKey, request.sessionId) { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
@@ -386,14 +385,14 @@ private fun ConsoleVirtualKeyboardSheet(
     }
 
     fun cancelAndRevert() {
-        if (latestState.text != originalValue) {
+        if (oskState.text != originalValue) {
             latestRequest.onValueChange(originalValue)
         }
         latestRequest.onCancel()
     }
 
     fun dispatchOskAction(action: GamepadAction) {
-        val (nextState, outcome) = applyOskGamepadAction(action, latestState)
+        val (nextState, outcome) = applyOskGamepadAction(action, oskState)
         when (outcome) {
             OskActionOutcome.SUBMIT -> latestRequest.onSubmit()
             OskActionOutcome.CANCEL -> cancelAndRevert()
@@ -426,7 +425,7 @@ private fun ConsoleVirtualKeyboardSheet(
                     }
                     handleOskPhysicalKey(
                         native = ev.nativeKeyEvent,
-                        state = latestState,
+                        state = oskState,
                         onCommit = ::commit,
                         onCancel = ::cancelAndRevert,
                     )
@@ -452,7 +451,7 @@ private fun ConsoleVirtualKeyboardSheet(
                         OskKeyButton(
                             label = keyLabel,
                             focusRequester = if (rowIdx == 1 && colIdx == 0) firstKeyFocus else null,
-                            onClick = { commit(ConsoleOskReducer.insertText(latestState, keyLabel)) },
+                            onClick = { commit(ConsoleOskReducer.insertText(oskState, keyLabel)) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -460,11 +459,11 @@ private fun ConsoleVirtualKeyboardSheet(
             }
             OskActionBar(
                 oskState = oskState,
-                onToggleShift = { oskState = ConsoleOskReducer.toggleShift(latestState) },
-                onToggleMode = { oskState = ConsoleOskReducer.toggleMode(latestState) },
-                onSpace = { commit(ConsoleOskReducer.insertSpace(latestState)) },
-                onBackspace = { commit(ConsoleOskReducer.backspace(latestState)) },
-                onClear = { commit(ConsoleOskReducer.clear(latestState)) },
+                onToggleShift = { oskState = ConsoleOskReducer.toggleShift(oskState) },
+                onToggleMode = { oskState = ConsoleOskReducer.toggleMode(oskState) },
+                onSpace = { commit(ConsoleOskReducer.insertSpace(oskState)) },
+                onBackspace = { commit(ConsoleOskReducer.backspace(oskState)) },
+                onClear = { commit(ConsoleOskReducer.clear(oskState)) },
                 onSubmit = { latestRequest.onSubmit() },
                 onCancel = ::cancelAndRevert,
             )
