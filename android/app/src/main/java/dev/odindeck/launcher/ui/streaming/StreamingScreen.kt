@@ -208,7 +208,7 @@ private fun StreamingEmptyStateBody(
             icon = Icons.Rounded.Cloud,
             title = stringResource(R.string.ui_no_remote_play_apps_installed),
             message =
-                stringResource(R.string.ui_install_artemis_pxplay_xbxplay_xbox_cloud_or_steam),
+                stringResource(R.string.pc_streaming_empty_hint),
             primaryActionLabel = stringResource(R.string.ui_remote_play_settings),
             onPrimaryAction = actions.onOpenStreamingSettings,
             secondaryActionLabel =

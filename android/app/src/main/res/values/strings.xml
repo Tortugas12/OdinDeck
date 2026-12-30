@@ -218,7 +218,6 @@
     <string name="ui_launch_in_2d_default">Launch in 2D (Default)</string>
     <string name="ui_launch_in_3d_sbs">Launch in 3D SBS (%1$s)</string>
     <string name="ui_launch_in_3d_sbs_2">Launch in 3D SBS</string>
-    <string name="ui_launch_via_artemis">Launch via Artemis</string>
     <string name="ui_launch_x_options_l3_close">%1$s Launch · X Options · L3 / %2$s Close</string>
     <string name="ui_library_density">Library Density</string>
     <string name="ui_library_layout">Library Layout</string>
@@ -583,7 +582,6 @@
     <string name="ui_refresh_drivers">Refresh Drivers</string>
     <string name="ui_your_home_is_empty">Your Home is empty</string>
     <string name="ui_connect_a_service_or_pin_your_favorite_apps">Connect a service or pin your favorite apps in Settings to personalize your Home screen.</string>
-    <string name="ui_artemis_host">Artemis Host</string>
     <string name="ui_continue_watching_2">Continue Watching</string>
     <string name="ui_connect_romm_local_roms_or_pc_streaming">Connect RomM, Local ROMs, or PC Streaming</string>
     <string name="ui_pick_your_base_rom_folder_via_android_saf">Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings to build your console library.</string>
@@ -755,7 +753,7 @@
     <string name="ui_beaten_100">Beaten / 100%</string>
     <string name="ui_odindeck_needs_a_little_free_space_to_open">OdinDeck needs a little free space to open your library. Your games and settings are safe. Delete something, then try again.</string>
     <string name="ui_no_remote_play_apps_installed">No Remote Play Apps Installed</string>
-    <string name="ui_install_artemis_pxplay_xbxplay_xbox_cloud_or_steam">Install Artemis, PXPlay, XBXPlay, Xbox Cloud, or Steam Link and enable them in Remote Play Settings. Synced PC games live under Systems → PC Streaming.</string>
+    <string name="pc_streaming_empty_hint">Install a PC streaming client such as Artemis or Moonlight, PXPlay, XBXPlay, Xbox Cloud, or Steam Link and enable them in Remote Play Settings. Synced PC games live under Systems → PC Streaming.</string>
     <string name="ui_remote_play_settings">Remote Play Settings</string>
     <string name="ui_systems">Systems</string>
     <string name="ui_no_systems_detected">No Systems Detected</string>
@@ -783,6 +781,8 @@
 
     <!-- PC Streaming 7-Client Registry (Phase 2a) -->
     <string name="pc_streaming_label_generic">PC Stream</string>
+    <string name="pc_streaming_launch_via">Launch via PC Stream</string>
+    <string name="pc_streaming_host">PC Stream Host</string>
     <string name="pc_streaming_client_selector_title">Default PC Streaming Client</string>
     <string name="pc_streaming_client_selector_subtitle">Choose which installed Moonlight / Apollo client launches PC games.</string>
     <string name="pc_streaming_client_auto">Auto</string>

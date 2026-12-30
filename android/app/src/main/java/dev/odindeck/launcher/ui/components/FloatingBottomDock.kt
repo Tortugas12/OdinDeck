@@ -62,7 +62,6 @@ private const val BANNER_MIN_BOTTOM_PADDING_DP = 48
 
 internal data class FloatingDockEntry(
     val drawer: ActiveDrawer,
-    val label: String,
     @StringRes val labelRes: Int,
     val icon: ImageVector,
 )
@@ -86,25 +85,21 @@ internal val FloatingDockEntries: List<FloatingDockEntry> =
     listOf(
         FloatingDockEntry(
             drawer = ActiveDrawer.SETTINGS,
-            label = "Settings",
             labelRes = R.string.hud_dock_settings,
             icon = Icons.Rounded.Settings,
         ),
         FloatingDockEntry(
             drawer = ActiveDrawer.APPS,
-            label = "Apps",
             labelRes = R.string.hud_dock_apps,
             icon = Icons.Rounded.Apps,
         ),
         FloatingDockEntry(
             drawer = ActiveDrawer.QUICK_CONSOLE,
-            label = "Menu",
             labelRes = R.string.hud_dock_menu,
             icon = Icons.Rounded.Tune,
         ),
         FloatingDockEntry(
             drawer = ActiveDrawer.MEDIA,
-            label = "Audio",
             labelRes = R.string.hud_dock_audio,
             icon = Icons.Rounded.MusicNote,
         ),
