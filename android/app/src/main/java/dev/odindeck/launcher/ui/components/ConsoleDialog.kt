@@ -59,7 +59,7 @@ import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 
-val LocalXrAnchorRecenter = staticCompositionLocalOf<() -> Unit> { {} }
+val LocalXrAnchorRecenter = staticCompositionLocalOf<(() -> Unit)?> { null }
 val LocalIsXrAnchorActive = staticCompositionLocalOf { false }
 
 /**
@@ -91,7 +91,7 @@ fun Modifier.consoleDialogKeys(
             if (isXrAnchorActive) {
                 when (thumbstickChord.onKeyEvent(native.keyCode, native.action, native.repeatCount, chordEnabled = true)) {
                     is ChordKeyOutcome.EmitAndConsume -> {
-                        if (native.action == android.view.KeyEvent.ACTION_DOWN) recenterXr()
+                        if (native.action == android.view.KeyEvent.ACTION_DOWN) recenterXr?.invoke()
                         return@onPreviewKeyEvent true
                     }
                     ChordKeyOutcome.Consume -> return@onPreviewKeyEvent true

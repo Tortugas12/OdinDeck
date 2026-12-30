@@ -152,7 +152,8 @@ internal fun XrBeastControlsList(
             firstFocus = firstFocus,
         )
         if (state.threeDofMode == Xr3DofMode.ANCHOR) {
-            val onRecenterXrAnchor = LocalXrAnchorRecenter.current
+            // Only the main screen gives feedback of its own; the companion screen just sends the command.
+            val onRecenterXrAnchor = LocalXrAnchorRecenter.current ?: { onCommand(XrCommandDto(XrCommandDto.RECENTER_DOF)) }
             XrControlButton(
                 label = "Recenter Anchor",
                 onClick = { onRecenterXrAnchor() },

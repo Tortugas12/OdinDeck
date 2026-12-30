@@ -203,7 +203,7 @@ class XrConnectedUiTest {
         assertEquals(listOf(false to false), launches)
 
         composeTestRule.onNodeWithText("Remember choice for this game").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithText("Launch in 3D SBS (3840×1080)").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Launch in 3D SBS (3840×1200)").assertIsDisplayed().performClick()
         assertEquals(listOf(false to false, true to true), launches)
 
         composeTestRule.onNodeWithText("Cancel").assertIsDisplayed().performClick()
