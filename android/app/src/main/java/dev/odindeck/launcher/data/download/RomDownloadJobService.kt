@@ -74,7 +74,7 @@ class RomDownloadJobService : JobService() {
     lateinit var downloadQueueManager: DownloadQueueManager
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val activeJobs = ActiveDownloadJobs()
+    private val activeJobs get() = downloadQueueManager.activeJobs
 
     override fun onStartJob(params: JobParameters): Boolean {
         val taskId = params.extras.getString(EXTRA_TASK_ID) ?: return false
@@ -82,6 +82,7 @@ class RomDownloadJobService : JobService() {
         val knownTitle = params.extras.getString(EXTRA_TITLE).orEmpty()
         postProgress(params, taskId, knownTitle, 0, indeterminate = true, removeWhenDone = true)
         val stopCause = { SystemPreemptionCancellationException("RomDownloadJobService restarted") }
+        downloadQueueManager.onTaskStarted(taskId)
         activeJobs.start(serviceScope, taskId, stopCause) { runTask(params, taskId) }
         return true
     }
@@ -93,7 +94,6 @@ class RomDownloadJobService : JobService() {
         var shouldCallFinished = false
         val transferLocks = acquireTransferLocks(this, serviceScope)
         try {
-            downloadQueueManager.onTaskStarted(taskId)
             val task = downloadTaskDao.getById(taskId)
             if (task == null || !isRommTaskRunnableStatus(task.status)) {
                 shouldCallFinished = true
@@ -231,6 +231,8 @@ class DownloadQueueManager
         @Volatile
         private var prioritizedTaskId: String? = null
         private val queuePumpMutex = Mutex()
+        internal val activeJobs = ActiveDownloadJobs()
+        private val waitingWatch = WaitingDownloadWatch(fallbackScope, isWaiting = ::isWaitingForJob, startAgain = ::startAgain)
         private val prefs by lazy {
             context.getSharedPreferences(PREFS_NAME_ROMM_DOWNLOADS, Context.MODE_PRIVATE)
         }
@@ -260,10 +262,23 @@ class DownloadQueueManager
         suspend fun onTaskStoppedForRetry(taskId: String) {
             scheduledOrRunningTaskIds.remove(taskId)
             backoffPendingTaskIds.add(taskId)
+            waitingWatch.watch(taskId)
+            pumpQueue()
+        }
+
+        private suspend fun isWaitingForJob(taskId: String): Boolean =
+            !activeJobs.isRunning(taskId) &&
+                activeFallbackJobs[taskId]?.isActive != true &&
+                downloadTaskDao.getById(taskId)?.status == DownloadStatus.QUEUED.name
+
+        private suspend fun startAgain(taskId: String) {
+            backoffPendingTaskIds.remove(taskId)
+            scheduledOrRunningTaskIds.remove(taskId)
             pumpQueue()
         }
 
         suspend fun onTaskFinished(taskId: String) {
+            waitingWatch.forget(taskId)
             backoffPendingTaskIds.remove(taskId)
             scheduledOrRunningTaskIds.remove(taskId)
             pumpQueue()
@@ -308,6 +323,7 @@ class DownloadQueueManager
                 for (nextTask in toStart) {
                     scheduledOrRunningTaskIds.add(nextTask.taskId)
                     scheduleUidtJob(nextTask, wifiOnly)
+                    waitingWatch.watch(nextTask.taskId)
                 }
             }
         }
@@ -389,6 +405,7 @@ class DownloadQueueManager
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
+            waitingWatch.forget(taskId)
             backoffPendingTaskIds.remove(taskId)
             scheduledOrRunningTaskIds.remove(taskId)
             pumpQueue()
@@ -443,6 +460,7 @@ class DownloadQueueManager
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(taskId))
             activeFallbackJobs.remove(taskId)?.cancel()
+            waitingWatch.forget(taskId)
             backoffPendingTaskIds.remove(taskId)
             scheduledOrRunningTaskIds.remove(taskId)
             pumpQueue()

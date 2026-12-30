@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Titles and summaries edited by hand, scraped details, playtime, and favorites set during a sync now survive the sync.
 - Pressing **Play** on a game downloaded without a ROM folder no longer crashes the app.
 - Downloads cut off by a force stop or a crash continue the next time OdinDeck opens.
+- A download that lost its connection tries again within a minute or two while OdinDeck is open, instead of waiting until Android allows it.
 - Android no longer closes OdinDeck when a download picks up again after the app was killed.
 - If a choice in a save conflict fails, the question itself now says why.
 - OdinDeck now explains that storage is full instead of crashing at launch.

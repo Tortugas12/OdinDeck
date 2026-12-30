@@ -32,6 +32,7 @@ import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.data.download.ActiveDownloadJobs
+import dev.odindeck.launcher.data.download.WaitingDownloadWatch
 import dev.odindeck.launcher.data.jellyfin.JellyfinAuthHeaderBuilder
 import dev.odindeck.launcher.data.jellyfin.JellyfinAuthManager
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
@@ -242,7 +243,7 @@ class JellyfinDownloadJobService : JobService() {
     lateinit var queueManager: JellyfinDownloadQueueManager
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val activeJobs = ActiveDownloadJobs()
+    private val activeJobs get() = queueManager.activeJobs
     private val retryTracker: JellyfinRetryTracker by lazy {
         val prefs = getSharedPreferences(RETRY_PREFS_NAME, Context.MODE_PRIVATE)
         JellyfinRetryTracker(SharedPrefsRetryCountStore(prefs))
@@ -253,6 +254,7 @@ class JellyfinDownloadJobService : JobService() {
         // Android ends the whole app if this is not shown within ten seconds, so it cannot wait for the queue or the store.
         val knownTitle = params.extras.getString(EXTRA_TITLE).orEmpty()
         postNotification(params, downloadId, knownTitle, 0, true, isPaused = false, removeWhenDone = true)
+        queueManager.onDownloadStarted(downloadId)
         activeJobs.start(serviceScope, downloadId, { CancellationException("restarted") }) { runJob(params, downloadId) }
         return true
     }
@@ -264,7 +266,6 @@ class JellyfinDownloadJobService : JobService() {
         var shouldCallFinished = false
         val transferLocks = acquireJellyfinTransferLocks(this, serviceScope)
         try {
-            queueManager.onDownloadStarted(downloadId)
             val record = store.getDownload(downloadId)
             if (record == null || !record.isActiveOrQueued) {
                 shouldCallFinished = true
@@ -547,6 +548,8 @@ class JellyfinDownloadQueueManager
         private val scheduledOrRunningIds = ConcurrentHashMap.newKeySet<String>()
         private val backoffPendingIds = ConcurrentHashMap.newKeySet<String>()
         private val queuePumpMutex = Mutex()
+        internal val activeJobs = ActiveDownloadJobs()
+        private val waitingWatch = WaitingDownloadWatch(fallbackScope, isWaiting = ::isWaitingForJob, startAgain = ::startAgain)
 
         fun onDownloadStarted(downloadId: String) {
             backoffPendingIds.remove(downloadId)
@@ -556,10 +559,23 @@ class JellyfinDownloadQueueManager
         suspend fun onDownloadStoppedForRetry(downloadId: String) {
             scheduledOrRunningIds.remove(downloadId)
             backoffPendingIds.add(downloadId)
+            waitingWatch.watch(downloadId)
+            pumpQueue()
+        }
+
+        private suspend fun isWaitingForJob(downloadId: String): Boolean =
+            !activeJobs.isRunning(downloadId) &&
+                activeFallbackJobs[downloadId]?.isActive != true &&
+                store.getDownload(downloadId)?.isActiveOrQueued == true
+
+        private suspend fun startAgain(downloadId: String) {
+            backoffPendingIds.remove(downloadId)
+            scheduledOrRunningIds.remove(downloadId)
             pumpQueue()
         }
 
         suspend fun onDownloadFinished(downloadId: String) {
+            waitingWatch.forget(downloadId)
             backoffPendingIds.remove(downloadId)
             scheduledOrRunningIds.remove(downloadId)
             val prefs = runCatchingCancellable { themeRepository.observePreferences().first() }.getOrNull()
@@ -601,6 +617,7 @@ class JellyfinDownloadQueueManager
                 for (nextRecord in toStart) {
                     scheduledOrRunningIds.add(nextRecord.id)
                     scheduleUidtJob(nextRecord, wifiOnly)
+                    waitingWatch.watch(nextRecord.id)
                 }
             }
         }
@@ -660,6 +677,7 @@ class JellyfinDownloadQueueManager
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(downloadId))
             activeFallbackJobs.remove(downloadId)?.cancel()
+            waitingWatch.forget(downloadId)
             backoffPendingIds.remove(downloadId)
             scheduledOrRunningIds.remove(downloadId)
             pumpQueue()
@@ -677,6 +695,7 @@ class JellyfinDownloadQueueManager
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(downloadId))
             activeFallbackJobs.remove(downloadId)?.cancel()
+            waitingWatch.forget(downloadId)
             backoffPendingIds.remove(downloadId)
             scheduledOrRunningIds.remove(downloadId)
             pumpQueue()
@@ -689,6 +708,7 @@ class JellyfinDownloadQueueManager
             val scheduler = context.getSystemService(JobScheduler::class.java)
             scheduler?.cancel(jobIdFor(downloadId))
             activeFallbackJobs.remove(downloadId)?.cancel()
+            waitingWatch.forget(downloadId)
             backoffPendingIds.remove(downloadId)
             scheduledOrRunningIds.remove(downloadId)
             val removed = store.removeDownload(downloadId) ?: return
