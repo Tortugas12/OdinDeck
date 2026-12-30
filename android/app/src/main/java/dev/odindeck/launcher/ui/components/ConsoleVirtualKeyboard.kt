@@ -95,6 +95,7 @@ data class ConsoleOskRequest(
     val onSwitchToSystemIme: () -> Unit,
     val onCancel: () -> Unit,
     val sessionId: Long = 0L,
+    val isSecret: Boolean = false,
 )
 
 @Stable
@@ -434,6 +435,7 @@ private fun ConsoleVirtualKeyboardSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OskHeaderRow(
+                isSecret = request.isSecret,
                 label = request.label,
                 oskState = oskState,
                 allowSystemImeSwitch = request.allowSystemImeSwitch,
@@ -471,10 +473,12 @@ private fun ConsoleVirtualKeyboardSheet(
 @Composable
 private fun OskHeaderRow(
     label: String?,
+    isSecret: Boolean,
     oskState: OskState,
     allowSystemImeSwitch: Boolean,
     onSwitchToSystemIme: () -> Unit,
 ) {
+    var isRevealed by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -492,7 +496,8 @@ private fun OskHeaderRow(
                 )
             }
             val pos = oskState.cursor.coerceIn(0, oskState.text.length)
-            val preview = oskState.text.substring(0, pos) + "▏" + oskState.text.substring(pos)
+            val shown = if (isSecret && !isRevealed) "•".repeat(oskState.text.length) else oskState.text
+            val preview = shown.substring(0, pos) + "▏" + shown.substring(pos)
             Box(
                 modifier =
                     Modifier
@@ -507,6 +512,11 @@ private fun OskHeaderRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+        if (isSecret) {
+            ConsoleTextButton(onClick = { isRevealed = !isRevealed }) {
+                Text(if (isRevealed) "Hide" else "Show", maxLines = 1, softWrap = false)
             }
         }
         if (allowSystemImeSwitch) {

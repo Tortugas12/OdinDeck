@@ -123,6 +123,7 @@ private fun LazyListScope.redumpImporterFormItems(
             }
         ConsoleTextField(
             fieldKey = "redump_token",
+            isSecret = true,
             value = form.token,
             onValueChange = { form.token = it },
             label = tokenLabel,

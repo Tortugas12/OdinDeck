@@ -91,6 +91,7 @@ private fun LazyListScope.jellyfinEnabledItems(
             onLeftChange = { form.username = it },
             leftLabel = "Username",
             rightKey = "jellyfin_password",
+            isRightSecret = true,
             rightValue = form.password,
             onRightChange = { form.password = it },
             rightLabel = "Password",

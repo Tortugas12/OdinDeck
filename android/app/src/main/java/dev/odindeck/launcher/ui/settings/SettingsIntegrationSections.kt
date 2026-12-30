@@ -64,6 +64,7 @@ internal fun SettingsDualFieldRow(
     rightLabel: String,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
+    isRightSecret: Boolean = false,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         ConsoleTextField(
@@ -77,6 +78,7 @@ internal fun SettingsDualFieldRow(
         )
         ConsoleTextField(
             fieldKey = rightKey,
+            isSecret = isRightSecret,
             value = rightValue,
             onValueChange = onRightChange,
             label = rightLabel,
@@ -164,6 +166,7 @@ private fun LazyListScope.rommEnabledFields(
     item(key = "romm_token") {
         ConsoleTextField(
             fieldKey = "romm_token",
+            isSecret = true,
             value = form.token,
             onValueChange = { form.token = it },
             label = if (rommState.isConnected) "API Token (saved — leave blank to keep)" else "Client API Token",

@@ -135,6 +135,7 @@ private fun LazyListScope.seerrFormItems(
             }
         ConsoleTextField(
             fieldKey = "seerr_api_key",
+            isSecret = true,
             value = form.apiKey,
             onValueChange = { form.apiKey = it },
             label = keyLabel,

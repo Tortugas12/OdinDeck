@@ -72,6 +72,7 @@ internal fun LazyListScope.scrapersSettingsItems(
         item(key = "scr_sgdb_key") {
             ConsoleTextField(
                 fieldKey = "sgdb_key",
+                isSecret = true,
                 value = form.sgdbKey,
                 onValueChange = { form.sgdbKey = it },
                 label = if (scraperState.hasSgdbKey) "SteamGridDB API Key (saved)" else "SteamGridDB API Key",
@@ -128,6 +129,7 @@ private fun LazyListScope.screenScraperCredentialItems(
             onLeftChange = { form.ssUser = it },
             leftLabel = "ScreenScraper Username",
             rightKey = "ss_pass",
+            isRightSecret = true,
             rightValue = form.ssPass,
             onRightChange = { form.ssPass = it },
             rightLabel = if (scraperState.hasSsPassword) "ScreenScraper Password (saved)" else "ScreenScraper Password",
@@ -142,6 +144,7 @@ private fun LazyListScope.screenScraperCredentialItems(
             onLeftChange = { form.ssDevId = it },
             leftLabel = if (scraperState.hasSsDevId) "ScreenScraper Dev ID (saved)" else "ScreenScraper Dev ID",
             rightKey = "ss_dev_pass",
+            isRightSecret = true,
             rightValue = form.ssDevPass,
             onRightChange = { form.ssDevPass = it },
             rightLabel = if (scraperState.hasSsDevPassword) "ScreenScraper Dev Password (saved)" else "ScreenScraper Dev Password",
@@ -177,6 +180,7 @@ private fun LazyListScope.igdbAndLibretroItems(
                 onLeftChange = { form.igdbClientId = it },
                 leftLabel = "Twitch / IGDB Client ID",
                 rightKey = "igdb_client_secret",
+                isRightSecret = true,
                 rightValue = form.igdbClientSecret,
                 onRightChange = { form.igdbClientSecret = it },
                 rightLabel = if (scraperState.hasIgdbClientSecret) "IGDB Client Secret (saved)" else "IGDB Client Secret",
@@ -346,6 +350,7 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
     item(key = "ra_key") {
         ConsoleTextField(
             fieldKey = "ra_key",
+            isSecret = true,
             value = form.raKey,
             onValueChange = { form.raKey = it },
             label = if (raState.hasRaKey) "Web API Key (saved)" else "Web API Key",

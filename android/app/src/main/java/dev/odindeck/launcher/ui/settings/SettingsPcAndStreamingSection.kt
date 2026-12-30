@@ -249,6 +249,7 @@ private fun LazyListScope.pcManualConfigItems(
             onLeftChange = { form.apolloUser = it },
             leftLabel = "Apollo Username",
             rightKey = "pc_apollo_pass",
+            isRightSecret = true,
             rightValue = form.apolloPass,
             onRightChange = { form.apolloPass = it },
             rightLabel = apolloPassLabel,
@@ -259,6 +260,7 @@ private fun LazyListScope.pcManualConfigItems(
     item(key = "pc_playnite_token") {
         ConsoleTextField(
             fieldKey = "pc_playnite_token",
+            isSecret = true,
             value = form.playniteToken,
             onValueChange = { form.playniteToken = it },
             label = bridgeTokenLabel,

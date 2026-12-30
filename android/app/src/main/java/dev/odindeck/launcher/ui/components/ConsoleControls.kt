@@ -15,9 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +59,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
@@ -363,6 +371,7 @@ fun ConsoleTextField(
     imeAction: ImeAction = ImeAction.Done,
     onImeAction: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    isSecret: Boolean = false,
 ) {
     val isEditing = activeEditingFieldKey == fieldKey
     val containerRequester = focusRequester ?: remember { FocusRequester() }
@@ -416,6 +425,7 @@ fun ConsoleTextField(
         fieldKey = fieldKey,
         value = value,
         label = label ?: placeholder,
+        isSecret = isSecret,
         useGamepadOsk = useGamepadOsk,
         isExitingToNone = editMode == TextFieldEditMode.NONE,
         insideDialogWindow = insideDialogWindow,
@@ -437,6 +447,7 @@ fun ConsoleTextField(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         singleLine = singleLine,
+        isSecret = isSecret,
         imeAction = imeAction,
         onImeAction = onImeAction,
         isEditing = isEditing,
@@ -459,6 +470,7 @@ private fun ConsoleTextFieldOskHostEffect(
     fieldKey: String,
     value: String,
     label: String?,
+    isSecret: Boolean,
     useGamepadOsk: Boolean,
     isExitingToNone: Boolean,
     insideDialogWindow: Boolean,
@@ -481,6 +493,7 @@ private fun ConsoleTextFieldOskHostEffect(
             fieldKey = fieldKey,
             initialValue = latestValue,
             label = label,
+            isSecret = isSecret,
             allowSystemImeSwitch = !sbsStereoActive,
             onValueChange = { latestOnValueChange(it) },
             onSubmit = {
@@ -539,6 +552,7 @@ private fun ConsoleTextFieldInputBox(
     leadingIcon: (@Composable () -> Unit)?,
     trailingIcon: (@Composable () -> Unit)?,
     singleLine: Boolean,
+    isSecret: Boolean,
     imeAction: ImeAction,
     onImeAction: (() -> Unit)?,
     isEditing: Boolean,
@@ -554,6 +568,17 @@ private fun ConsoleTextFieldInputBox(
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    // Shown only at the user's request, and hidden again once editing ends.
+    var isRevealed by remember(fieldKey, useSystemIme) { mutableStateOf(false) }
+    val isHidden = isSecret && !isRevealed
+    val revealButton: @Composable () -> Unit = {
+        IconButton(onClick = { isRevealed = !isRevealed }) {
+            Icon(
+                imageVector = if (isRevealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (isRevealed) "Hide text" else "Show text",
+            )
+        }
+    }
     Box(
         modifier =
             modifier
@@ -574,11 +599,16 @@ private fun ConsoleTextFieldInputBox(
                 placeholder?.let { { Text(it) } }
                     ?: if (containerFocused && !isEditing) ({ Text("Press A to type") }) else null,
             leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
+            trailingIcon = if (isSecret && useSystemIme) revealButton else trailingIcon,
+            visualTransformation = if (isHidden) PasswordVisualTransformation() else VisualTransformation.None,
             singleLine = singleLine,
             readOnly = !useSystemIme,
             shape = RoundedCornerShape(RowCornerRadius),
-            keyboardOptions = KeyboardOptions(imeAction = imeAction),
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = if (isSecret) KeyboardType.Password else KeyboardType.Unspecified,
+                    imeAction = imeAction,
+                ),
             keyboardActions =
                 KeyboardActions(
                     onDone = {
