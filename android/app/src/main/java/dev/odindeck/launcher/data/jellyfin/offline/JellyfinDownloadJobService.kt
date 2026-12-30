@@ -31,16 +31,19 @@ import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.data.download.ActiveDownloadJobs
 import dev.odindeck.launcher.data.jellyfin.JellyfinAuthHeaderBuilder
 import dev.odindeck.launcher.data.jellyfin.JellyfinAuthManager
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -239,7 +242,7 @@ class JellyfinDownloadJobService : JobService() {
     lateinit var queueManager: JellyfinDownloadQueueManager
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val activeJobs = ActiveDownloadJobs()
     private val retryTracker: JellyfinRetryTracker by lazy {
         val prefs = getSharedPreferences(RETRY_PREFS_NAME, Context.MODE_PRIVATE)
         JellyfinRetryTracker(SharedPrefsRetryCountStore(prefs))
@@ -247,76 +250,74 @@ class JellyfinDownloadJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val downloadId = params.extras.getString(EXTRA_DOWNLOAD_ID) ?: return false
-        if (activeJobs[downloadId]?.isActive == true) {
-            return true
-        }
-        val job =
-            serviceScope.launch {
-                var shouldCallFinished = false
-                val transferLocks = acquireJellyfinTransferLocks(this@JellyfinDownloadJobService, serviceScope)
-                try {
-                    queueManager.onDownloadStarted(downloadId)
-                    val record = store.getDownload(downloadId)
-                    if (record == null || !record.isActiveOrQueued) {
-                        shouldCallFinished = true
-                        jobFinished(params, false)
-                        return@launch
-                    }
-                    postNotification(params, record.id, record.title, 0, true, isPaused = false)
-                    val result = runDownload(params, record)
-                    val attemptCount =
-                        if (result.isFailure) {
-                            retryTracker.recordFailure(downloadId)
-                        } else {
-                            retryTracker.clear(downloadId)
-                            0
-                        }
-                    val currentStatus = store.getDownload(downloadId)?.status
-                    val shouldReschedule =
-                        shouldRescheduleJellyfinDownloadJob(
-                            isFailure = result.isFailure,
-                            currentStatus = currentStatus,
-                            attemptCount = attemptCount,
-                        )
-                    if (!shouldReschedule && result.isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED) {
-                        retryTracker.clear(downloadId)
-                        store.updateDownloadStatus(
-                            id = downloadId,
-                            status = JellyfinOfflineDownloadStatus.FAILED,
-                            errorMessage = "Download failed after $attemptCount transient network retries.",
-                        )
-                    }
-                    shouldCallFinished = !shouldReschedule
-                    jobFinished(params, shouldReschedule)
-                } finally {
-                    transferLocks.release()
-                    activeJobs.remove(downloadId)
-                    withContext(NonCancellable) {
-                        if (shouldCallFinished) {
-                            queueManager.onDownloadFinished(downloadId)
-                        } else {
-                            queueManager.onDownloadStoppedForRetry(downloadId)
-                        }
-                    }
+        // Android ends the whole app if this is not shown within ten seconds, so it cannot wait for the queue or the store.
+        val knownTitle = params.extras.getString(EXTRA_TITLE).orEmpty()
+        postNotification(params, downloadId, knownTitle, 0, true, isPaused = false, removeWhenDone = true)
+        activeJobs.start(serviceScope, downloadId, { CancellationException("restarted") }) { runJob(params, downloadId) }
+        return true
+    }
+
+    private suspend fun runJob(
+        params: JobParameters,
+        downloadId: String,
+    ) {
+        var shouldCallFinished = false
+        val transferLocks = acquireJellyfinTransferLocks(this, serviceScope)
+        try {
+            queueManager.onDownloadStarted(downloadId)
+            val record = store.getDownload(downloadId)
+            if (record == null || !record.isActiveOrQueued) {
+                shouldCallFinished = true
+                jobFinished(params, false)
+                return
+            }
+            postNotification(params, record.id, record.title, 0, true, isPaused = false)
+            val result = runDownload(params, record)
+            val attemptCount =
+                if (result.isFailure) {
+                    retryTracker.recordFailure(downloadId)
+                } else {
+                    retryTracker.clear(downloadId)
+                    0
+                }
+            val currentStatus = store.getDownload(downloadId)?.status
+            val shouldReschedule =
+                shouldRescheduleJellyfinDownloadJob(
+                    isFailure = result.isFailure,
+                    currentStatus = currentStatus,
+                    attemptCount = attemptCount,
+                )
+            if (!shouldReschedule && result.isFailure && currentStatus == JellyfinOfflineDownloadStatus.QUEUED) {
+                retryTracker.clear(downloadId)
+                store.updateDownloadStatus(
+                    id = downloadId,
+                    status = JellyfinOfflineDownloadStatus.FAILED,
+                    errorMessage = "Download failed after $attemptCount transient network retries.",
+                )
+            }
+            shouldCallFinished = !shouldReschedule
+            jobFinished(params, shouldReschedule)
+        } finally {
+            transferLocks.release()
+            val isLatestRun = activeJobs.finish(downloadId, currentCoroutineContext()[Job])
+            withContext(NonCancellable) {
+                if (!isLatestRun) return@withContext
+                if (shouldCallFinished) {
+                    queueManager.onDownloadFinished(downloadId)
+                } else {
+                    queueManager.onDownloadStoppedForRetry(downloadId)
                 }
             }
-        activeJobs[downloadId] = job
-        return true
+        }
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         val downloadId = params.extras.getString(EXTRA_DOWNLOAD_ID)
-        if (downloadId != null) {
-            activeJobs.remove(downloadId)?.cancel()
-        } else {
-            activeJobs.values.forEach { it.cancel() }
-            activeJobs.clear()
-        }
+        activeJobs.stop(downloadId, CancellationException("stopped"))
         return true
     }
 
     override fun onDestroy() {
-        activeJobs.clear()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -439,13 +440,14 @@ class JellyfinDownloadJobService : JobService() {
         percent: Int,
         indeterminate: Boolean,
         isPaused: Boolean,
+        removeWhenDone: Boolean = false,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             setNotification(
                 params,
                 NOTIFICATION_ID_BASE + (downloadId.hashCode() and 0x0FFF),
                 buildProgressNotification(downloadId, title, percent, indeterminate, isPaused),
-                JOB_END_NOTIFICATION_POLICY_DETACH,
+                if (removeWhenDone) JOB_END_NOTIFICATION_POLICY_REMOVE else JOB_END_NOTIFICATION_POLICY_DETACH,
             )
         }
     }
@@ -494,6 +496,7 @@ class JellyfinDownloadJobService : JobService() {
 
     companion object {
         const val EXTRA_DOWNLOAD_ID = "extra_jellyfin_download_id"
+        const val EXTRA_TITLE = "extra_title"
         const val ACTION_PAUSE = "dev.odindeck.launcher.action.JELLYFIN_PAUSE"
         const val ACTION_RESUME = "dev.odindeck.launcher.action.JELLYFIN_RESUME"
         const val ACTION_CANCEL = "dev.odindeck.launcher.action.JELLYFIN_CANCEL"
@@ -710,6 +713,7 @@ class JellyfinDownloadQueueManager
             val extras =
                 PersistableBundle().apply {
                     putString(JellyfinDownloadJobService.EXTRA_DOWNLOAD_ID, record.id)
+                    putString(JellyfinDownloadJobService.EXTRA_TITLE, record.title)
                 }
             val networkRequestBuilder =
                 NetworkRequest
