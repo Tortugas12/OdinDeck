@@ -504,7 +504,7 @@ private fun NotificationAccessBanner(onGrantAccess: () -> Unit) {
                 text = "Notification access needed for live track controls",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -590,7 +590,7 @@ private fun MediaHeroSection(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -812,10 +812,9 @@ private fun MediaFooterRow(
     playPauseFocus: FocusRequester,
     onOpenSource: () -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ConsoleGlassPill(
             selected = false,
@@ -828,7 +827,6 @@ private fun MediaFooterRow(
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
             Text("Open $activeLabel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
-        Spacer(Modifier.width(8.dp))
         val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
         val confirmGlyph = resolveHintButtonLabel("CONFIRM", swapNintendo)
         val backGlyph = resolveHintButtonLabel("BACK", swapNintendo)
@@ -836,8 +834,6 @@ private fun MediaFooterRow(
             text = "L1/R1 Track · $confirmGlyph Play/Pause · R3/$backGlyph Close",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
