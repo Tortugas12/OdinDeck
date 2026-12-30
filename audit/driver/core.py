@@ -1,5 +1,6 @@
 """Core feature pass: onboarding, service setup, tabs, overlays, search, library, media, settings persistence."""
-import sys, time
+import time
+import odin
 from odin import *
 
 LAN = "http://10.0.2.2"
@@ -77,7 +78,7 @@ def settings(cat):
     if not find("Close Settings", root):
         raise AssertionError(f"SELECT did not open Settings; saw {texts(root)[:15]}")
     # Search only the category list: page titles and the dimmed tab bar can carry the same words.
-    for turn in range(14):
+    for turn in range(30):
         root = ui(); back = find("Back to Settings categories", root)
         # The screen behind the drawer is still in the tree, so require the list to hold several category names.
         lists = [k for k in root.walk() if k.scrollable and sum(bool(find(f"^{re.escape(c)}$", k)) for c in CATS) >= 3]
@@ -87,7 +88,7 @@ def settings(cat):
         box = min(lists, key=lambda k: k.w * k.h); n = find(f"^{re.escape(cat)}$", box)
         if n and n.h > 0:
             sh("input tap %d %d" % clickable_for(root, n).c); time.sleep(1.2); return
-        x, y = box.c; d = box.h // 4 * (1 if 4 <= turn < 9 else -1)
+        x, y = box.c; d = box.h // 4 * (1 if 4 <= turn < 14 else -1)
         sh(f"input swipe {x} {y + d} {x} {y - d} 400"); time.sleep(0.7)
     raise AssertionError(f"category {cat!r} not found")
 
@@ -417,8 +418,14 @@ def main():
     check("onboarding.process-death", onboarding_kill)
     if not check("onboarding.walkthrough", onboarding) and find("Skip Setup"):
         tap("Skip Setup", wait=2)
+    W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); real = re.findall(r"density: (\d+)", sh("wm density"))[-1]
+    short = dp(min(W, H)) < 480 and W > H
+    if short:  # a phone on its side shows too little of a form for the script to fill in, so zoom out for this part
+        odin.DENSITY = None; sh("wm density 240"); stop(); launch(8)
     for n, f in (("romm", romm), ("redump", redump), ("jellyfin", jellyfin), ("seerr", seerr), ("pc", pc)):
         check("service." + n, f)
+    if short:
+        odin.DENSITY = None; sh(f"wm density {real}"); stop(); launch(8)
     close_all(); time.sleep(5)
     for t in TABS:
         check("tab." + t, tab_check(t))

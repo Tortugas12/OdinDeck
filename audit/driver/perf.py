@@ -99,7 +99,7 @@ def main():
     launch(4)
     check("setup.romm", romm); time.sleep(20 + size // 100)
     check("perf.library-sync", sync_time)
-    check("setup.jellyfin", jellyfin); close_all()
+    check("setup.jellyfin", jellyfin); check("setup.seerr", seerr); close_all()
     record("memory", label=f"{size} games", **(mem() or {}))
     check(f"perf.cold-start.{size}", cold, f"{size} games")
     check(f"perf.warm-start.{size}", warm, f"{size} games")
