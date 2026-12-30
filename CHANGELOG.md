@@ -13,7 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A save conflict can be left for later with **Decide Later**.
 
 ### Changed
-- A RomM sync that fails partway now says so and changes nothing.
+- A RomM sync that fails partway now says so and changes nothing. **Settings → RomM Server** keeps showing the reason until a sync works.
+- Error messages stay on screen longer, and connection problems are explained in plain words.
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
@@ -29,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - OdinDeck now explains that storage is full instead of crashing at launch.
 - Memory use no longer climbs during long sessions until the app closes, and an idle list no longer keeps the processor busy.
 - Unplugging an external display now frees the memory its screen used.
+- A save that the RomM server could not accept because it was busy or failing is uploaded at the next sync instead of being dropped.
+- A ROM folder that can't be read during **Sync** is now reported.
+- The setup guide names the right buttons for filtering (**Y**) and Global Search (**L1 + R1**).
 
 ## [2.1.0] - 2026-12-29
 
