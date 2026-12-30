@@ -90,7 +90,7 @@ class LocalRomScanner {
                 additionalRoots = registeredRoots,
             )
         if (rootUris.isEmpty()) {
-            return Result.failure(IllegalStateException("Select a Base ROM Folder in Settings first."))
+            return Result.failure(NoRomFolderException())
         }
         val allowedExts =
             emulatorRegistry
@@ -480,3 +480,6 @@ class LocalRomScanner {
             }
     }
 }
+
+/** No ROM folder has been chosen yet, which is only worth mentioning when the user asked for a local scan. */
+class NoRomFolderException : IllegalStateException("Select a Base ROM Folder in Settings first.")

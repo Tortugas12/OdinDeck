@@ -7,6 +7,7 @@ import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.romm.LocalRomScanner
+import dev.odindeck.launcher.data.romm.NoRomFolderException
 import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.saves.SaveSyncEngine
 import dev.odindeck.launcher.data.scraper.ArtworkCandidate
@@ -98,6 +99,12 @@ internal suspend fun runSyncWork(
     localRomScanner
         .scanBaseRomFolder()
         .onSuccess { if (it.scannedFiles > 0) messages.add("Local: ${it.scannedFiles} ROMs") }
+        .onFailure {
+            if (it !is NoRomFolderException) {
+                hadError = true
+                messages.add("Local: ${ErrorUnwrapper.unwrap(it).message}")
+            }
+        }
     if (pcEnabled) {
         val pcConfigured = launchCoordinator.isPcStreamingConfigured()
         launchCoordinator
