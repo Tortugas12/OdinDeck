@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - OdinDeck asks for a ROM folder before the first game download. Games that older versions kept in private storage move there too.
 - A save conflict can be left for later with **Decide Later**.
 - **Settings → System & Device** can export the settings to a file and import them again. Passwords, tokens, and folders are left out.
+- **Downloads → Trash** lists ROMs deleted from the Redump Importer server. Restore them, or empty the Trash, if your account may.
 
 ### Changed
 - A RomM sync that fails partway now says so and changes nothing. **Settings → RomM Server** keeps showing the reason until a sync works.
@@ -19,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Passwords, tokens, and API keys are hidden in Settings. A button shows them while you type.
 - Touch buttons that were too small are now easier to hit.
 - The accent colors of the **Light** and **Famicom Classic** themes are easier to read.
+- The certificate switches in Settings apply at once to a server that is already connected.
+- The result of an export, import, or update check scrolls into view.
+- Most labels can now be translated.
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
@@ -56,6 +60,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Jellyfin Quick Connect code now appears next to its button instead of out of sight at the top of the page.
 - Typing on a physical keyboard now works while the on-screen keyboard is open, and no longer loses letters. **Enter** then finishes the text.
 - Exported diagnostics leave out server addresses, tokens, and file paths.
+- A download that Android stopped before it began no longer stays stuck until OdinDeck is restarted.
+- An unfinished list item can no longer hold on to memory after another app covers OdinDeck.
+- Play time from games played offline now reaches RomM at the next sync.
+- Fetched game details no longer replace a developer, publisher, year, genre, or logo you entered by hand.
+- Movies that sit in their own folder inside the Movies folder are found.
+- Search results stay visible above the on-screen keyboard on a phone held sideways.
+- TalkBack reads the − and + buttons as what they change.
 
 ## [2.1.0] - 2026-12-29
 
