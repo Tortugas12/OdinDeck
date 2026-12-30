@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.util.Log
+import androidx.compose.foundation.AndroidComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -57,12 +59,23 @@ class OdinDeckApp :
 
     override fun onCreate() {
         super.onCreate()
+        finishSlowListPrefetches()
         StorageReserve.prepare(this)
         dev.odindeck.launcher.core.diagnostics.CrashLogManager
             .installUncaughtExceptionHandler(this)
         createNotificationChannels()
         dev.odindeck.launcher.data.seerr.SeerrRequestStatusWorker
             .schedule(this)
+    }
+
+    /**
+     * Compose 1.13 gives a list item that is prepared ahead of scrolling at most one frame, even when the app is idle.
+     * An item that needs longer never finishes: it asks for a new frame forever, and while it is half composed it
+     * keeps every state change in the app until memory runs out. The earlier idle check gives it all the time it needs.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun finishSlowListPrefetches() {
+        AndroidComposeFoundationFlags.isPrefetchSchedulerLateFrameDetectionEnabled = false
     }
 
     private fun createNotificationChannels() {
