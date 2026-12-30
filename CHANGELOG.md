@@ -41,10 +41,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Screen readers now announce switches as switches, and whether they are on.
 - Screen readers now read the name and contents of text fields.
 - Home, **Downloads**, and the dock on a phone now fit large text.
-- The highlight of a selected or pressed item follows its rounded corners.
 - Home no longer says "Ready to play" about a game that still has to be downloaded.
-- The Audio card shows its hints in full.
 - **Recenter Anchor** now works from the companion screen.
+- The Audio card shows its hints in full.
+- The highlight of a selected or pressed item follows its rounded corners.
 - Screen readers no longer read the screen behind an open panel.
 - A wrong Jellyfin password is now reported as one.
 - Exported diagnostics leave out server addresses, tokens, and file paths.
