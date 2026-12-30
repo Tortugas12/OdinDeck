@@ -112,6 +112,9 @@ interface GameDao {
         updatedAt: Long,
     )
 
+    @Query("SELECT * FROM games WHERE isInstalled = 1 AND substr(localPath, 1, length(:pathPrefix)) = :pathPrefix")
+    suspend fun getInstalledUnder(pathPrefix: String): List<GameEntity>
+
     @Transaction
     suspend fun updateInstallStatesBatch(
         updates: Map<String, String>,

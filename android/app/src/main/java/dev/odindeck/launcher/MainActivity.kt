@@ -43,8 +43,8 @@ import dev.odindeck.launcher.core.display.shouldPreserveExternalSessionOnHomeInt
 import dev.odindeck.launcher.core.display.verifyExternalGameStillActive
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
-import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.core.storage.StorageReserve
+import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.download.DownloadQueueManager
@@ -80,11 +80,11 @@ import dev.odindeck.launcher.ui.jellyfin.PlayerTrigger
 import dev.odindeck.launcher.ui.jellyfin.PlayerTriggerEvent
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerFallbackKeyCode
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
+import dev.odindeck.launcher.ui.onRomFolderPicked
+import dev.odindeck.launcher.ui.storage.StorageFullActivity
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import dev.odindeck.plugin.Xr3DofMode
-import dev.odindeck.launcher.ui.onRomFolderPicked
-import dev.odindeck.launcher.ui.storage.StorageFullActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -201,7 +201,10 @@ class MainActivity : ComponentActivity() {
                     themePackRepository.updatePreferences {
                         it.copy(baseRomTreeUri = uri.toString(), baseRomDisplayName = displayName)
                     }
+                    launcherViewModel.onRomFolderPicked(chosen = true)
                 }
+            } else {
+                launcherViewModel.onRomFolderPicked(chosen = false)
             }
         }
 
@@ -270,6 +273,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!StorageReserve.hasRoomForDatabase(this)) {
+            startActivity(Intent(this, StorageFullActivity::class.java))
+            finish()
+            return
+        }
         configureImmersiveEdgeToEdge(this)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
@@ -283,17 +291,12 @@ class MainActivity : ComponentActivity() {
             homeKeyReceiver,
             closeSystemDialogsFilter,
             ContextCompat.RECEIVER_EXPORTED,
-        if (!StorageReserve.hasRoomForDatabase(this)) {
-            startActivity(Intent(this, StorageFullActivity::class.java))
-            finish()
-            return
-        }
         )
 
+        resumeInterruptedDownloads()
         lifecycleScope.launch {
             val rawCadence = themePackRepository.observePreferences().first().gpuDriverUpdateCadence
             val cadence =
-        resumeInterruptedDownloads()
                 GpuDriverUpdateCadence.entries.firstOrNull {
                     it.name.equals(rawCadence, ignoreCase = true)
                 } ?: GpuDriverUpdateCadence.DAILY
@@ -359,9 +362,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun registerPresentationFactories() {
-        companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
-            SecondaryDisplayPresentation(
     private fun resumeInterruptedDownloads() {
         lifecycleScope.launch {
             // Downloads cut off by a force stop or a crash have no job left to continue them. Starting
@@ -374,6 +374,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun registerPresentationFactories() {
+        companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
+            SecondaryDisplayPresentation(
                 context = ctx,
                 display = display,
                 sessionBus = companionRuntime.sessionBus,

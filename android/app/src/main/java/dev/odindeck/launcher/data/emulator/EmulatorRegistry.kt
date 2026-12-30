@@ -352,11 +352,10 @@ class EmulatorIntentBuilder
                 if (isContentUri) {
                     Uri.parse(romPathOrUri)
                 } else {
-                    FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        romFile!!,
-                    )
+                    // Throws for files outside res/xml/file_paths.xml, which can't be shared with the emulator.
+                    runCatching {
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", romFile!!)
+                    }.getOrNull() ?: return null
                 }
 
             val intent =

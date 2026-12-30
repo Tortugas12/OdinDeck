@@ -444,7 +444,9 @@ class SafDirectoryHelper
             return if (file.exists()) file.deleteRecursively() else true
         }
 
-        fun stagingDirForTask(taskId: String): File = File(File(context.filesDir, "download_staging"), taskId).apply { mkdirs() }
+        fun stagingRoot(): File = File(context.filesDir, "download_staging")
+
+        fun stagingDirForTask(taskId: String): File = File(stagingRoot(), taskId).apply { mkdirs() }
 
         private fun createSubfolderDocument(
             treeUri: Uri,

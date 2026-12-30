@@ -224,6 +224,19 @@ private fun HostDialogOverlays(
             onDismiss = xrSession::clearPrompt,
         )
     }
+    val romFolderRequest by deps.launcherViewModel.romFolderPrompt.request
+        .collectAsStateWithLifecycle()
+    romFolderRequest?.let { request ->
+        RomFolderDialog(
+            gameTitle = request.game.title,
+            isDownloaded = request.game.isInstalled,
+            onChoose = {
+                deps.launcherViewModel.romFolderPrompt.accept()
+                deps.onPickRomFolder()
+            },
+            onDismiss = deps.launcherViewModel.romFolderPrompt::dismiss,
+        )
+    }
     state.modalState.assignCollectionsGame?.let { target ->
         AssignGameCollectionsDialog(
             game = target,

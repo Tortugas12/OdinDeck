@@ -206,6 +206,8 @@ private fun OdinDeckLoadedHost(
 ) {
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
     val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
+    val romFolderRequest by deps.launcherViewModel.romFolderPrompt.request
+        .collectAsStateWithLifecycle()
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val (activePlaybackPlan, activePlaybackItem) = collectActiveJellyfinPlayback(deps.jellyfinViewModel)
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
@@ -223,7 +225,7 @@ private fun OdinDeckLoadedHost(
     val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { ui.fromPcStream = true }) }
     val effectiveModalState =
         ui.modalState.copy(
-            hasPending3dDialog = pending3dGame != null,
+            hasPendingLaunchDialog = pending3dGame != null || romFolderRequest != null,
             hasActiveConflict = activeConflict != null,
             hasActiveMediaPlayer = activePlaybackPlan != null,
         )
@@ -730,7 +732,8 @@ private fun dismissHostModal(
     currentModal: HostModalState,
     onModalChanged: (HostModalState) -> Unit,
 ) {
-    if (currentModal.hasPending3dDialog) {
+    if (currentModal.hasPendingLaunchDialog) {
+        deps.launcherViewModel.romFolderPrompt.dismiss()
         deps.launcherViewModel.companionRuntime.xrSession
             .clearPrompt()
         return

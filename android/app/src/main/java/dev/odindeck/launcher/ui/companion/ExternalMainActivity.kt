@@ -60,6 +60,7 @@ import dev.odindeck.launcher.ui.jellyfin.PlayerTrigger
 import dev.odindeck.launcher.ui.jellyfin.PlayerTriggerEvent
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerFallbackKeyCode
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
+import dev.odindeck.launcher.ui.onRomFolderPicked
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import dev.odindeck.plugin.Xr3DofMode
@@ -141,7 +142,11 @@ class ExternalMainActivity : ComponentActivity() {
 
     private val pickRomFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) persistFolderChoice(uri, isRom = true)
+            if (uri != null) {
+                persistFolderChoice(uri, isRom = true)
+            } else {
+                launcherViewModel.onRomFolderPicked(chosen = false)
+            }
         }
 
     private val pickBiosFolderLauncher =
@@ -496,6 +501,7 @@ class ExternalMainActivity : ComponentActivity() {
                     it.copy(baseBiosTreeUri = uri.toString(), baseBiosDisplayName = displayName)
                 }
             }
+            if (isRom) launcherViewModel.onRomFolderPicked(chosen = true)
         }
     }
 

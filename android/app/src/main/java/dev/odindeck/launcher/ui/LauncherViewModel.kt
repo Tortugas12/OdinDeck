@@ -102,7 +102,7 @@ class LauncherViewModel(
     db: OdinDeckDatabase,
     private val rommSyncRepository: RommSyncRepository,
     private val localRomScanner: LocalRomScanner,
-    private val launchCoordinator: GameLaunchCoordinator,
+    internal val launchCoordinator: GameLaunchCoordinator,
     private val playSessionTracker: PlaySessionTracker,
     private val downloadEngine: RomDownloadEngine,
     private val saveSyncEngine: SaveSyncEngine,
@@ -147,6 +147,8 @@ class LauncherViewModel(
         Dispatchers.IO,
         Dispatchers.Default,
     )
+
+    internal val romFolderPrompt = RomFolderPrompt()
 
     private val platformDao = db.platformDao()
     private val gameDao = db.gameDao()
@@ -536,6 +538,9 @@ class LauncherViewModel(
                 }
             val ultraWideUuid = if (use3d) null else xr.ultraWideAppUuidOrNull()
             val prefs = themeRepository.observePreferences().first()
+            if (prefs.baseRomTreeUri != null && launchCoordinator.privateRomMover.isPrivate(game.localPath)) {
+                postBanner("Moving ${game.title} to your ROM folder...")
+            }
             when (
                 val result =
                     launchCoordinator.launchGame(
@@ -559,6 +564,7 @@ class LauncherViewModel(
                 }
                 is LaunchActionResult.Info -> postBanner(result.message)
                 is LaunchActionResult.Error -> postBanner(result.message, isError = true)
+                LaunchActionResult.NeedsRomFolder -> romFolderPrompt.request(game, launchIn3dSbs)
             }
         }
     }
@@ -808,7 +814,7 @@ class LauncherViewModel(
             when (val res = launchCoordinator.wakePcHost()) {
                 is LaunchActionResult.Info -> postBanner(res.message)
                 is LaunchActionResult.Error -> postBanner(res.message, isError = true)
-                is LaunchActionResult.LaunchIntent -> Unit
+                is LaunchActionResult.LaunchIntent, LaunchActionResult.NeedsRomFolder -> Unit
             }
         }
     }
