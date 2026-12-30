@@ -201,4 +201,22 @@ class SaveConflictSafetyTest {
             assertTrue(outcome is SaveSyncOutcome.Failed, "outcome: $outcome")
             assertNotNull(engine.activeConflict.value, "conflict dismissed although resolving it failed")
         }
+
+    @Test
+    fun `an upload the server could not take right now is queued`() =
+        runTest {
+            for (code in listOf(500, 503, 429)) {
+                uploadCodes.add(code)
+                val outcome = engine().syncGameSave("romm_42", 42L, "retroarch", save().absolutePath, "autosave")
+                assertTrue(outcome is SaveSyncOutcome.QueuedOffline, "HTTP $code: $outcome")
+            }
+        }
+
+    @Test
+    fun `an upload the server refuses is reported instead of queued`() =
+        runTest {
+            uploadCodes.add(403)
+            val outcome = engine().syncGameSave("romm_42", 42L, "retroarch", save().absolutePath, "autosave")
+            assertTrue(outcome is SaveSyncOutcome.Failed, "outcome: $outcome")
+        }
 }

@@ -558,10 +558,13 @@ class SaveSyncEngine
             if (resp.code() == 409) {
                 return emitConflictState(ctx, md5, null, null)
             }
-            if (!resp.isSuccessful || resp.body() == null) {
-                return SaveSyncOutcome.Failed(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            val uploaded = resp.body()
+            if (!resp.isSuccessful || uploaded == null) {
+                val error = ErrorUnwrapper.mapHttpCode(resp.code())
+                // A failed answer to a conflict stays an open conflict; only an ordinary upload waits its turn.
+                if (overwrite || !(error.isRetryable || resp.isSuccessful)) return SaveSyncOutcome.Failed(error.message)
+                return queueOfflineSave(ctx.gameId, ctx.romId, ctx.slot, ctx.emulatorId, ctx.localFilePath, md5, error.message)
             }
-            val uploaded = resp.body()!!
             saveSyncDao.upsert(
                 SaveSyncStateEntity(
                     id = "${ctx.gameId}:${ctx.slot}",
