@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import dagger.hilt.android.AndroidEntryPoint
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.DisplayOrchestrator
@@ -46,8 +47,10 @@ import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.core.storage.StorageReserve
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
+import dev.odindeck.launcher.data.download.DownloadQueueManager
 import dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence
 import dev.odindeck.launcher.data.drivers.GpuDriverUpdateWorker
+import dev.odindeck.launcher.data.jellyfin.offline.JellyfinDownloadQueueManager
 import dev.odindeck.launcher.data.telemetry.DeviceTelemetryReader
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.LauncherViewModel
@@ -88,6 +91,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -119,6 +123,12 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var installedAppsRepository: InstalledAppsRepository
+
+    @Inject
+    lateinit var downloadQueueManager: DownloadQueueManager
+
+    @Inject
+    lateinit var jellyfinDownloadQueueManager: JellyfinDownloadQueueManager
 
     private val launcherViewModel: LauncherViewModel by viewModels()
     private val settingsViewModel: SettingsViewModel by viewModels()
@@ -283,6 +293,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val rawCadence = themePackRepository.observePreferences().first().gpuDriverUpdateCadence
             val cadence =
+        resumeInterruptedDownloads()
                 GpuDriverUpdateCadence.entries.firstOrNull {
                     it.name.equals(rawCadence, ignoreCase = true)
                 } ?: GpuDriverUpdateCadence.DAILY
@@ -351,6 +362,18 @@ class MainActivity : ComponentActivity() {
     private fun registerPresentationFactories() {
         companionRuntime.orchestrator.registerPresentationFactory { ctx, display ->
             SecondaryDisplayPresentation(
+    private fun resumeInterruptedDownloads() {
+        lifecycleScope.launch {
+            // Downloads cut off by a force stop or a crash have no job left to continue them. Starting
+            // one needs the app on screen, so wait until it is.
+            withResumed { }
+            withContext(Dispatchers.IO) {
+                downloadQueueManager.resumeInterrupted()
+                jellyfinDownloadQueueManager.pumpQueue()
+            }
+        }
+    }
+
                 context = ctx,
                 display = display,
                 sessionBus = companionRuntime.sessionBus,

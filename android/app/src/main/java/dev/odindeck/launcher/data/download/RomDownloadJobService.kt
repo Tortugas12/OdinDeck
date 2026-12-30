@@ -266,6 +266,26 @@ class DownloadQueueManager
             pumpQueue()
         }
 
+        /**
+         * Puts downloads that claim to be running, but that nothing in this process is working on,
+         * back in the queue. A force stop also removes their JobScheduler job, so without this they
+         * would stay at "Downloading" forever.
+         */
+        suspend fun resumeInterrupted() {
+            val now = System.currentTimeMillis()
+            downloadTaskDao
+                .observeActive()
+                .first()
+                .filter {
+                    (it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.EXTRACTING.name) &&
+                        !isInProgressHere(it.taskId)
+                }.forEach { downloadTaskDao.updateStatus(it.taskId, DownloadStatus.QUEUED.name, null, now) }
+            pumpQueue()
+        }
+
+        private fun isInProgressHere(taskId: String): Boolean =
+            taskId in scheduledOrRunningTaskIds || activeFallbackJobs[taskId]?.isActive == true
+
         suspend fun pumpQueue() {
             queuePumpMutex.withLock {
                 val activeAndQueued =
@@ -295,7 +315,7 @@ class DownloadQueueManager
         ): Result<DownloadTaskEntity> {
             val existingActive = downloadTaskDao.getActiveForGame(game.id)
             if (existingActive != null) {
-                if (existingActive.status == DownloadStatus.PAUSED.name) {
+                if (existingActive.status == DownloadStatus.PAUSED.name || !isInProgressHere(existingActive.taskId)) {
                     resumeTask(existingActive.taskId)
                 }
                 return Result.success(existingActive)
