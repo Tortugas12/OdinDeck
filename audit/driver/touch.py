@@ -7,6 +7,11 @@ def tap_tab(name):
     for _ in range(4):
         if find("Close (Settings|Menu|App Drawer)"):
             sh("input keyevent KEYCODE_BACK"); time.sleep(0.6)
+    W, _ = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    for way in (1, 1, 1, -1, -1, -1, -1, -1):  # with large text only two tabs fit beside each other
+        if [n for n in nodes() if n.text == name and dp(n.b[3]) < 100]:
+            break
+        a, b = (W // 3, W * 2 // 3) if way > 0 else (W * 2 // 3, W // 3); sh(f"input swipe {a} 120 {b} 120 250"); time.sleep(1)
     tap(f"^{name}$", wait=2)
 
 

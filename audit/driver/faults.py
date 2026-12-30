@@ -38,7 +38,7 @@ def open_detail():
 
 
 def files():
-    return sh("find /sdcard /data/data/%s /data/media/0/Android/data/%s -type f -size +500k 2>/dev/null | grep -iv 'cache\\|dex\\|/code\\|media/0/Download/clip'" % (PKG, PKG)).split("\n")
+    return sh("find /sdcard/ /data/data/%s /data/media/0/Android/data/%s -type f -size +500k 2>/dev/null | grep -iv 'cache\\|dex\\|/code\\|media/0/Download/clip'" % (PKG, PKG)).split("\n")
 
 
 def dl(fault_rule, action):

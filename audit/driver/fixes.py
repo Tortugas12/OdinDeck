@@ -155,6 +155,22 @@ def download_and_play():
     wait_download(); return play_downloaded()
 
 
+def picker_bounce(times=25):
+    """Open Android's folder picker from a question in the app and come straight back, over and over. Rare freezes showed up here."""
+    def f():
+        open_game(installed=False); root = ui(); a = clickable_for(root, find("^Download", root)).c; tap("^Download", wait=2)
+        root = ui(); n = find("^Choose Folder$", root); assert n, f"no question; saw {texts(root)[:20]}"; b = clickable_for(root, n).c; key("BACK", wait=1.5)
+        before, froze = pid(), 0
+        for i in range(times):
+            sh("input tap %d %d" % a); time.sleep(.6); sh("input tap %d %d" % b); time.sleep((.1, .4, .9)[i % 3]); key("BACK", wait=.4)
+            if find("^Choose Folder$|^use this folder$|isn.t responding"):
+                key("BACK", wait=1)
+            froze += "ANR" in health()
+            assert pid() == before, f"the app went away at turn {i + 1}, {froze} freezes"
+        shot("picker-bounce"); assert not froze, f"{froze} freezes in {times} turns"; return f"{times} turns, no freeze"
+    return f
+
+
 def resumes(kind):
     f = app.stuck(kind)
 
@@ -191,7 +207,7 @@ def full(reserve):
 
 def phase2():
     check("fix02.ask-before-download", ask_first)
-    check("fix02.cancel-picker", cancel_picker)
+    check("fix02.cancel-picker", cancel_picker); check("picker-bounce", picker_bounce())
     check("fix02.old-private-games", old_private)
     check("fix02.download-and-play", download_and_play)
     check("fix02.download-and-play-again", download_and_play)
@@ -358,7 +374,7 @@ def unreadable_on_sync():
     sh(f"mv {ROMS} /sdcard/ROMs_unplugged")
     try:
         settings("RomM Server"); tap("^Sync Now$", scroll=8, wait=0); said = watch(14); shot("sync-no-folder")
-        close_all(); tab("All Games"); tap("^Sync$", wait=0); said += watch(14); shot("sync-no-folder-2")
+        close_all(); tab("All Games"); to_top(); tap("^Sync$", wait=0); said += watch(14); shot("sync-no-folder-2")
     finally:
         sh(f"mv /sdcard/ROMs_unplugged {ROMS}")
     got = [t for t in said if re.search("read your ROM folder", t)]; assert got, f"nothing said about the folder; saw {said[-25:]}"

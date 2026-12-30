@@ -112,11 +112,17 @@ def dp(px):
     return px / DENSITY
 
 
+def cut_off(n, box):
+    """Its middle is so close to the bottom of the page that a tap could land outside the panel."""
+    return box is not None and (n.b[3] >= box.b[3] - 2 or dp(box.b[3] - n.c[1]) < 32) and n.b[1] > box.c[1]
+
+
 def fields(root):
     """Text fields, from top left to bottom right."""
     p = pane(root) or root
     # A sliver at the edge of the page is no use: its middle can lie outside the panel, and a tap there closes it.
-    f = [n for n in p.walk() if n.cls.endswith("EditText") and n.w > 0 and dp(n.h) >= 44]
+    f = [n for n in p.walk() if n.cls.endswith("EditText") and n.w > 0 and dp(n.h) >= 44 and not cut_off(n, p)]
+    f = sorted(f, key=lambda n: -len(n.deep()))  # of two on the same spot, keep the one that says its name
     f = [n for i, n in enumerate(f) if not any(n.b == o.b for o in f[:i])]
     # Builds older than the labelled fields: recognise them by shape.
     f = f or [n for n in p.walk() if n.clickable and 50 <= dp(n.h) <= 92 and dp(n.w) > 120 and not n.deep()]
@@ -129,7 +135,7 @@ def tap(pat, exact=False, wait=1.0, scroll=0):
         n = find(pat, root, exact)
         if n and n.w > 0 and n.h > 0:
             box = pane(root) if scroll else None; c = clickable_for(root, n)
-            if box and i < scroll and c.b[3] >= box.b[3] - 2 and c.b[1] > box.c[1]:
+            if i < scroll and cut_off(c, box):
                 swipe_up(root, 6); continue  # cut off at the bottom edge: bring it fully into view first
             sh("input tap %d %d" % c.c)
             time.sleep(wait)

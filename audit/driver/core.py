@@ -64,7 +64,9 @@ def enable(label, notice):
                 n = find(label, root); again = ui(); m = find(label, again)
                 if not find(notice, root):
                     return
-                if n and m and n.b == m.b:  # tap only once the list has stopped moving
+                if m and cut_off(m, pane(again)):
+                    swipe_up(again, 12)
+                elif n and m and n.b == m.b:  # tap only once the list has stopped moving
                     sh("input tap %d %d" % clickable_for(again, m).c); time.sleep(1.5)
                 root = ui()
             assert not find(notice, root), f"{label!r} did not turn on"
@@ -156,7 +158,7 @@ def jellyfin():
     type_into("^Connection Mode$", 1, "wrong"); type_into("^Connection Mode$", 0, "audit")
     type_into("Enable Jellyfin Media", 0, f"{LAN}:8096")
     shot("jellyfin-filled"); tap("Sign In with Password", scroll=6, wait=4)
-    shot("jellyfin-wrong-password"); msg = [t for t in texts() if re.search("invalid|incorrect|401|fail|denied|unauth", t, re.I)]
+    shot("jellyfin-wrong-password"); msg = [t for t in texts() if re.search("wrong|invalid|incorrect|401|fail|denied|unauth", t, re.I)]
     type_into("^Connection Mode$", 1, "audit")
     tap("Sign In with Password", scroll=6, wait=4)
     assert any(e["path"].startswith("/Users/u1/") for e in mock_log()), "signed-in Jellyfin calls never happened"
@@ -263,14 +265,16 @@ def library():
 def tile(rom=True, installed=None):
     """First visible RomM game tile (rom=True) or PC game tile, scrolling if needed."""
     tab("All Games")
-    for _ in range(8):
-        root = ui()
+    for turn in range(16):
+        root = ui(); H = max(n.b[3] for n in root.walk())
         for n in root.walk():
             d = n.deep()
-            if n.clickable and dp(n.b[1]) > 66 and dp(n.h) > 70 and re.search(r" \d+(:|$| )", d) and ("PC " in d) != rom and (
+            if n.clickable and dp(n.b[1]) > 66 and dp(n.h) > 70 and n.c[1] < H * .84 and re.search(r" \d+(:|$| )", d) and ("PC " in d) != rom and (
                     installed is None or ("Not Installed" not in d) == installed):
                 return n
-        if not swipe_up(root):
+        if turn == 7:
+            to_top()  # the tab remembers how far down it was
+        elif not swipe_up(root):
             break
     raise AssertionError(f"no {'RomM' if rom else 'PC'} tile; saw {texts()[:30]}")
 

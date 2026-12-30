@@ -47,7 +47,7 @@ def stuck(kind):
         if kind == "force-stop":
             stop()
         elif kind == "crash":
-            sh(f"am crash {PKG}"); time.sleep(3)
+            sh(f"am crash {PKG}"); time.sleep(3); health()  # this one is ours
         else:
             sh(f"kill -9 {pid()}"); time.sleep(1)
         mock(clear=True, clear_log=True); launch(6); time.sleep(75); b = tasks()
