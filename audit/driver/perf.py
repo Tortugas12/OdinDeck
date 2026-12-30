@@ -18,7 +18,7 @@ def warm(label):
     for _ in range(N):
         key("HOME", wait=1.5)
         m = re.search(r"TotalTime: (\d+)", sh(f"am start -W -n {ACT}"))
-        v.append(int(m.group(1)) if m else 0); time.sleep(1)
+        m and int(m.group(1)) and v.append(int(m.group(1))); time.sleep(1)
     s = summary(v); record("warm_start_ms", label=label, runs=v, **s); return s
 
 
@@ -60,6 +60,16 @@ def trace(name, act):
     adb("pull", f"/data/misc/perfetto-traces/{name}", str(OUT / f"{name}.perfetto"), timeout=120)
 
 
+def idle_cause():
+    """Is Home still drawing after a minute, with animations off, and is anything visibly changing?"""
+    tab("Home"); time.sleep(60); out = [idle("Home after 60s")]
+    a, b = (adb("exec-out", "screencap", "-p", binary=True), time.sleep(2) or adb("exec-out", "screencap", "-p", binary=True))
+    out.append("screen identical 2s apart" if a == b else "screen changed within 2s")
+    sh("settings put global animator_duration_scale 0"); tab("All Games"); tab("Home"); out.append("animations off: " + idle("Home, animations off"))
+    sh("settings put global animator_duration_scale 1"); trace("home-idle", lambda: time.sleep(5))
+    return "; ".join(out)
+
+
 def sync_time():
     """Time from connecting to the last library page being fetched."""
     log = [e for e in mock_log() if e["path"].startswith("/api/roms")]
@@ -89,6 +99,7 @@ def main():
             tab(t); d = frames(t + " touch scroll", scroll); e = frames(t + " dpad", dpad); return f"touch {d} / dpad {e}"
         check("perf.frames." + t, f)
         check("perf.idle." + t, lambda: (tab(t), idle(t))[1])
+    check("perf.idle-cause", idle_cause)
     check("perf.trace.start", lambda: trace("cold-start", lambda: (stop(), launch(6))))
     check("perf.trace.scroll", lambda: trace("all-games-scroll", lambda: (tab("All Games"), scroll())))
     sh(f"dumpsys batterystats --charged {PKG} > /sdcard/bs.txt"); adb("pull", "/sdcard/bs.txt", str(OUT / "batterystats.txt"))

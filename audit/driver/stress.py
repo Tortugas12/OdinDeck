@@ -95,7 +95,7 @@ def disk_full():
     sh(f"fallocate -l {(free - 60_000)}K /data/local/tmp/fill", timeout=300)
     try:
         stop(); launch(6); assert texts(), "blank with little storage"
-        open_game(); tap("^(Download|Install)", wait=6)
+        open_game(installed=False); tap("^(Download|Install)", wait=6)
         shot("disk-full-download"); return f"screen says: {[t for t in texts() if re.search('space|storage|fail', t, re.I)][:4]}"
     finally:
         sh("rm -f /data/local/tmp/fill")
@@ -150,7 +150,7 @@ def main():
         cycles("launch-return", 50, return_step)
     if "lifecycle" in PARTS:
         for n, f in (("rotation", rotate), ("process-death", kill_restore), ("dont-keep-activities", dont_keep), ("low-memory", low_memory),
-                     ("config-changes", config_changes), ("clock-change", clock), ("disk-full", disk_full), ("permissions-revoked", permissions)):
+                     ("config-changes", config_changes), ("clock-change", clock), ("disk-full", disk_full), ("disk-full-again", disk_full), ("permissions-revoked", permissions)):
             check("stress." + n, f)
             if not pid():
                 launch(5)

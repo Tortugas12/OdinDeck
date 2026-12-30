@@ -30,7 +30,7 @@ def sync_now():
 
 
 def open_detail():
-    open_game()
+    open_game(installed=False)
 
 
 def files():

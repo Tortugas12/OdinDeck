@@ -64,16 +64,17 @@ def settings(cat):
     close_all()
     key("SELECT", wait=1.2)
     root = ui()
-    if not find("^Settings$", root):
+    if not find("Close Settings", root):
         raise AssertionError(f"SELECT did not open Settings; saw {texts(root)[:15]}")
     # Search only the category list: page titles and the dimmed tab bar can carry the same words.
     for turn in range(14):
         root = ui(); back = find("Back to Settings categories", root)
-        lists = [k for k in root.walk() if k.scrollable and dp(k.b[1]) > 60 and (not back or k.b[2] <= back.b[0] + 4)]
+        # The screen behind the drawer is still in the tree, so require the list to hold several category names.
+        lists = [k for k in root.walk() if k.scrollable and sum(bool(find(f"^{re.escape(c)}$", k)) for c in CATS) >= 3]
         if not lists:
             assert back, f"no settings category list; saw {texts(root)[:20]}"
             sh("input tap %d %d" % clickable_for(root, back).c); time.sleep(1); continue
-        box = max(lists, key=lambda k: k.w * k.h); n = find(f"^{re.escape(cat)}$", box)
+        box = min(lists, key=lambda k: k.w * k.h); n = find(f"^{re.escape(cat)}$", box)
         if n and n.h > 0:
             sh("input tap %d %d" % clickable_for(root, n).c); time.sleep(1.2); return
         x, y = box.c; d = box.h // 4 * (1 if 4 <= turn < 9 else -1)
@@ -233,7 +234,7 @@ def search():
     sh("input text Voyager"); time.sleep(2); root = ui(); shot("search-results"); ui_audit("search", root)
     assert not find("Quick Jumps", root), "typed text did not reach the search box"
     hits = [t for t in texts(root) if "Voyager" in t and t != "Voyager"]
-    assert hits and not find("^Search games", root), f"no results for 'Voyager'; saw {texts(root)[:25]}"
+    assert hits and find(r"\d+ results?", root), f"no results for 'Voyager'; saw {texts(root)[:25]}"
     return f"{len(hits)} hits; initial focus {f.deep()[:40] if f else 'none'}"
 
 
@@ -245,23 +246,24 @@ def library():
     return f"{len(games)} tiles visible"
 
 
-def tile(rom=True):
+def tile(rom=True, installed=None):
     """First visible RomM game tile (rom=True) or PC game tile, scrolling if needed."""
     tab("All Games")
     for _ in range(8):
         root = ui()
         for n in root.walk():
             d = n.deep()
-            if n.clickable and dp(n.b[1]) > 66 and dp(n.h) > 70 and re.search(r" \d+(:|$| )", d) and ("PC " in d) != rom:
+            if n.clickable and dp(n.b[1]) > 66 and dp(n.h) > 70 and re.search(r" \d+(:|$| )", d) and ("PC " in d) != rom and (
+                    installed is None or ("Not Installed" not in d) == installed):
                 return n
         if not swipe_up(root):
             break
     raise AssertionError(f"no {'RomM' if rom else 'PC'} tile; saw {texts()[:30]}")
 
 
-def open_game(rom=True):
+def open_game(rom=True, installed=None):
     """Open the game sheet with a long press."""
-    n = tile(rom); sh("input swipe %d %d %d %d 900" % (*n.c, *n.c)); time.sleep(2); root = ui()
+    n = tile(rom, installed); sh("input swipe %d %d %d %d 900" % (*n.c, *n.c)); time.sleep(2); root = ui()
     assert find("^Favorite$|^Favorited$|^Unfavorite$", root), f"long press did not open the game sheet; saw {texts(root)[:25]}"
     return root
 
@@ -282,11 +284,20 @@ def detail():
 
 
 def download():
-    mock(clear_log=True); open_game(); tap("^(Download|Install)", wait=6)
+    mock(clear_log=True); open_game(installed=False); tap("^(Download|Install)", wait=6)
     c = [e for e in mock_log() if "/content/" in e["path"]]
     shot("after-download")
     assert c, f"no ROM content request; screen: {texts()[:25]}"
     return f"{c[0]['status']} {c[0]['path'][:80]}"
+
+
+def play_downloaded():
+    """Play a game downloaded with no ROM folder chosen, as a new user would have it."""
+    before = pid(); adb("logcat", "-b", "main", "-c"); open_game(installed=True); tap("^Play$", wait=6)
+    log = adb("logcat", "-d", "-s", "STUB_LAUNCH"); got = [l for l in log.splitlines() if "STUB_LAUNCH" in l]
+    shot("after-play"); assert pid() == before, "the app process died when Play was pressed"
+    assert got, f"no emulator was launched; screen {texts()[:20]}"
+    return got[-1][:300]
 
 
 # ---------------------------------------------------------------- media
@@ -350,8 +361,11 @@ def main():
         check("drawer." + n, drawer(b, n, p))
     check("nav.dock", dock_tap)
     check("search.global", search)
-    for n, f in (("library", library), ("quick-actions", quick_actions), ("detail", detail), ("download", download)):
+    for n, f in (("library", library), ("quick-actions", quick_actions), ("detail", detail), ("download", download),
+                 ("play-downloaded", play_downloaded), ("play-downloaded-again", play_downloaded)):
         check("games." + n, f)
+        if not pid():
+            launch(6)
     check("media.open", media_open); check("media.playback", playback)
     for c in CATS:
         check("settings." + c, settings_page(c))

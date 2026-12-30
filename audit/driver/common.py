@@ -32,9 +32,9 @@ def cpu_ticks():
     return int(f[11]) + int(f[12])
 
 
-def record(name, **kw):
+def record(metric, **kw):
     with open(OUT / "metrics.jsonl", "a") as f:
-        f.write(json.dumps({"metric": name, "profile": os.environ.get("PROFILE", ""), **kw}) + "\n")
+        f.write(json.dumps({"metric": metric, "profile": os.environ.get("PROFILE", ""), **kw}) + "\n")
 
 
 def summary(v):

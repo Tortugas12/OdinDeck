@@ -178,6 +178,8 @@ _seen = {"crash": 0, "anr": 0}
 def health():
     """New crashes or ANRs since the last call."""
     crash = adb("logcat", "-b", "crash", "-d")
+    if len(crash) < 200:
+        _seen["crash"] = 0  # buffer was cleared
     n = len(re.findall(r"FATAL EXCEPTION[\s\S]{0,200}?Process: " + re.escape(PKG), crash))
     a = len([l for l in adb("logcat", "-b", "events", "-d").splitlines() if "am_anr" in l and PKG in l])
     bad = []

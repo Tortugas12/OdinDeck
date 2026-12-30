@@ -27,6 +27,6 @@ trap 'adb emu kill >/dev/null 2>&1 || kill $EMU || true' EXIT
 timeout 300 adb wait-for-device
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
 adb root >/dev/null; adb wait-for-device
-adb shell settings put global hide_error_dialogs 0
+adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent 82
 "$@"

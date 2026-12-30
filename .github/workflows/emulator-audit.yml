@@ -95,7 +95,7 @@ jobs:
   emulate:
     needs: [build]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -105,15 +105,28 @@ jobs:
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: displays}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: cycles, vars: 'PARTS=cycles'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: lifecycle, vars: 'PARTS=lifecycle'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed11, vars: 'PARTS=random SEEDS=11'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed11, vars: 'PARTS=random SEEDS=11', limit: 4500}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed22, vars: 'PARTS=random SEEDS=22', limit: 4500}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed33, vars: 'PARTS=random SEEDS=33', limit: 4500}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s50, size: 50, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s10000, size: 10000, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: touch}
+          - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: core}
+          - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: displays}
+          - {profile: tv, api: 35, w: 1920, h: 1080, dpi: 240, suite: core}
+          - {profile: xr, api: 35, w: 1920, h: 1200, dpi: 240, suite: core}
+          - {profile: phone, api: 29, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api29}
+          - {profile: phone, api: 36, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api36}
+          - {profile: phone-land, api: 36, w: 2400, h: 1080, dpi: 420, suite: core}
+          - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: touch}
+          - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: core}
     env:
       PROFILE: ${{ matrix.profile }}
       API: ${{ matrix.api }}
       WIDTH: ${{ matrix.w }}
       HEIGHT: ${{ matrix.h }}
       DPI: ${{ matrix.dpi }}
+      LIMIT: ${{ matrix.limit || 3300 }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
