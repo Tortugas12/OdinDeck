@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
@@ -71,6 +72,7 @@ class ExternalMainPresentation(
                     CompositionLocalProvider(
                         LocalExternalPresentationHost provides true,
                         LocalOnBackPressedDispatcherOwner provides hostActivity,
+                        LocalActivityResultRegistryOwner provides hostActivity,
                     ) {
                         val screen: @Composable () -> Unit = { window?.let { TransientImeWindow(it, content) } }
                         if (sessionBus != null) {

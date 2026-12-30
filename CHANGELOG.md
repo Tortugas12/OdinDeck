@@ -34,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A save that the RomM server could not accept because it was busy or failing is uploaded at the next sync instead of being dropped.
 - A ROM folder that can't be read during **Sync** is now reported.
 - The setup guide names the right buttons for filtering (**Y**) and Global Search (**L1 + R1**).
+- Opening **Settings → Jellyfin Media** or **System & Device** on some external displays no longer crashes the app.
 
 ## [2.1.0] - 2026-12-29
 
