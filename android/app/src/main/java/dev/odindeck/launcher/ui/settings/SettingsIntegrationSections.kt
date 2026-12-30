@@ -26,6 +26,7 @@ import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.network.TailscaleRoutingMode
 import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.RommConnectionUiState
 import dev.odindeck.launcher.ui.SettingsActions
@@ -189,7 +190,10 @@ private fun LazyListScope.rommEnabledFields(
         )
     }
     item(key = "romm_trust") {
-        ConsoleToggleRow("Trust Self-Signed Local Certificates", form.trustSelfSigned) { form.trustSelfSigned = it }
+        ConsoleToggleRow("Trust Self-Signed Local Certificates", form.trustSelfSigned) {
+            form.trustSelfSigned = it
+            actions.onSetServerTrust(RommAuthManager.CONFIG_KEY_ROMM, it)
+        }
     }
     item(key = "romm_actions") {
         FlowRow(

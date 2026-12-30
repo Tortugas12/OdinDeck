@@ -43,6 +43,7 @@ internal class RedumpImporterFormState(
 internal data class RedumpSettingsCallbacks(
     val onToggleEnabled: (Boolean) -> Unit,
     val onSave: (url: String, token: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit,
+    val onSetTrust: (Boolean) -> Unit,
     val onTest: () -> Unit,
     val onDisconnect: () -> Unit,
 )
@@ -135,7 +136,10 @@ private fun LazyListScope.redumpImporterFormItems(
         )
     }
     item(key = "redump_trust") {
-        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) { form.trustSelfSigned = it }
+        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) {
+            form.trustSelfSigned = it
+            callbacks.onSetTrust(it)
+        }
     }
     item(key = "redump_actions") {
         FlowRow(

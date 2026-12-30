@@ -47,6 +47,7 @@ internal class SeerrFormState(
 internal data class SeerrSettingsCallbacks(
     val onToggleEnabled: (Boolean) -> Unit,
     val onSave: (url: String, apiKey: String, trustSelfSigned: Boolean, tailscaleUrl: String, connectionMode: String) -> Unit,
+    val onSetTrust: (Boolean) -> Unit,
     val onTest: () -> Unit,
     val onDisconnect: () -> Unit,
 )
@@ -147,7 +148,10 @@ private fun LazyListScope.seerrFormItems(
         )
     }
     item(key = "seerr_trust") {
-        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) { form.trustSelfSigned = it }
+        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) {
+            form.trustSelfSigned = it
+            callbacks.onSetTrust(it)
+        }
     }
     item(key = "seerr_actions") {
         FlowRow(

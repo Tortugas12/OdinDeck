@@ -430,6 +430,17 @@ class SettingsViewModel(
         }
     }
 
+    /** Applies at once to a server that is already set up. For a new one, Save & Connect stores it with the rest. */
+    fun setServerTrust(
+        configKey: String,
+        trustSelfSigned: Boolean,
+    ) {
+        viewModelScope.launch(ioDispatcher) {
+            val config = serverConfigDao.getByKey(configKey) ?: return@launch
+            serverConfigDao.upsert(config.copy(trustSelfSignedCerts = trustSelfSigned, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
     fun disconnectRomm() {
         viewModelScope.launch(ioDispatcher) {
             rommAuthManager.disconnect()
@@ -600,7 +611,7 @@ class SettingsViewModel(
             scraperRepository.saveScreenScraperCredentials(ssUser, ssPass, ssDevId, ssDevPass)
             scraperRepository.saveIgdbCredentials(igdbClientId, igdbClientSecret)
             secretRevisionFlow.value += 1
-            verifyScrapersAndRa(includeScrapers = true, includeRa = false)
+            testScraperAndRaConnections(includeRa = false)
         }
     }
 
@@ -613,37 +624,33 @@ class SettingsViewModel(
             if (raUser.isNotBlank() || effectiveKey.isNotBlank()) {
                 raRepository.saveCredentials(raUser, effectiveKey)
                 secretRevisionFlow.value += 1
-                verifyScrapersAndRa(includeScrapers = false, includeRa = true)
+                testScraperAndRaConnections(includeScrapers = false)
             } else {
                 emitBanner("Enter a RetroAchievements username or API key.", isError = true)
             }
         }
     }
 
-    fun testScraperAndRaConnections() {
-        viewModelScope.launch(ioDispatcher) {
-            verifyScrapersAndRa(includeScrapers = true, includeRa = true)
-        }
-    }
-
-    private suspend fun verifyScrapersAndRa(
-        includeScrapers: Boolean,
-        includeRa: Boolean,
+    fun testScraperAndRaConnections(
+        includeScrapers: Boolean = true,
+        includeRa: Boolean = true,
     ) {
-        val (updated, tested) =
-            verifyConfiguredScraperAndRaProviders(
-                current = _scraperConnectionStates.value,
-                includeScrapers = includeScrapers,
-                includeRa = includeRa,
-                scraperRepository = scraperRepository,
-                raRepository = raRepository,
-                secretStore = secretStore,
-                serverConfigDao = serverConfigDao,
-                fallbackRaUser = raState.value.raUsername,
-            )
-        _scraperConnectionStates.value = updated
-        val (msg, isError) = formatProviderVerificationBanner(tested)
-        emitBanner(msg, isError = isError)
+        viewModelScope.launch(ioDispatcher) {
+            val (updated, tested) =
+                verifyConfiguredScraperAndRaProviders(
+                    current = _scraperConnectionStates.value,
+                    includeScrapers = includeScrapers,
+                    includeRa = includeRa,
+                    scraperRepository = scraperRepository,
+                    raRepository = raRepository,
+                    secretStore = secretStore,
+                    serverConfigDao = serverConfigDao,
+                    fallbackRaUser = raState.value.raUsername,
+                )
+            _scraperConnectionStates.value = updated
+            val (msg, isError) = formatProviderVerificationBanner(tested)
+            emitBanner(msg, isError = isError)
+        }
     }
 
     fun observeGameEmulatorState(

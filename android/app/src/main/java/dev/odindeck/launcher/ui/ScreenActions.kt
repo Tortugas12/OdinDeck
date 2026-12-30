@@ -124,6 +124,7 @@ data class SettingsActions(
     ) -> Unit = { _, _, _, _, _ -> },
     val onTestSeerr: () -> Unit = {},
     val onDisconnectSeerr: () -> Unit = {},
+    val onSetServerTrust: (configKey: String, trustSelfSigned: Boolean) -> Unit = { _, _ -> },
     val onSavePcStreaming: (
         hostIp: String,
         tailscaleHost: String,

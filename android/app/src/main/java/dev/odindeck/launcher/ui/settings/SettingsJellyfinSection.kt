@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.data.jellyfin.JellyfinAuthManager
 import dev.odindeck.launcher.data.jellyfin.JellyfinExtraConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
@@ -99,7 +100,10 @@ private fun LazyListScope.jellyfinEnabledItems(
         )
     }
     item(key = "jellyfin_trust") {
-        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) { form.trustSelfSigned = it }
+        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) {
+            form.trustSelfSigned = it
+            actions.onSetServerTrust(JellyfinAuthManager.CONFIG_KEY_JELLYFIN, it)
+        }
     }
     item(key = "jellyfin_home_cw") {
         ConsoleToggleRow("Show Continue Watching on Home", prefs.jellyfinShowContinueWatchingOnHome) { checked ->

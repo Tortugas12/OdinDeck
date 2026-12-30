@@ -472,6 +472,7 @@ internal fun buildHostSettingsActions(
         onDisconnectRedumpImporter = { deps.redumpImporterViewModel?.disconnect() },
         onSaveSeerr = { u, key, trust, ts, mode -> deps.seerrViewModel?.saveAndTestConnection(u, key, trust, ts, mode) },
         onTestSeerr = { deps.seerrViewModel?.testConnection() },
+        onSetServerTrust = settingsVm::setServerTrust,
         onDisconnectSeerr = { deps.seerrViewModel?.disconnect() },
         onSavePcStreaming = settingsVm::savePcStreamingConfig,
         onDiscoverPc = settingsVm::discoverPcOnLan,

@@ -79,8 +79,10 @@ import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
+import dev.odindeck.launcher.data.redump.RedumpAuthManager
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.scraper.ScraperConnectionStatus
+import dev.odindeck.launcher.data.seerr.SeerrAuthManager
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
 import dev.odindeck.launcher.ui.PcStreamingUiState
@@ -243,8 +245,9 @@ internal data class SettingsFormStates(
 
 @Composable
 internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormStates {
+    // The certificate switches save themselves. Rebuilding a form for one would throw away what was typed in it.
     val rommForm =
-        remember(data.rommState.baseUrl, data.rommState.tailscaleUrl, data.rommState.trustSelfSigned) {
+        remember(data.rommState.baseUrl, data.rommState.tailscaleUrl) {
             RommFormState(data.rommState.baseUrl, data.rommState.tailscaleUrl, data.rommState.trustSelfSigned)
         }
     val pcForm =
@@ -269,7 +272,6 @@ internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormS
             data.jellyfinState.tailscaleUrl,
             data.jellyfinState.connectionMode,
             data.jellyfinState.username,
-            data.jellyfinState.trustSelfSigned,
         ) {
             JellyfinFormState(
                 data.jellyfinState.baseUrl,
@@ -284,7 +286,6 @@ internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormS
             data.seerrState.baseUrl,
             data.seerrState.tailscaleUrl,
             data.seerrState.connectionMode,
-            data.seerrState.trustSelfSigned,
         ) {
             SeerrFormState(
                 data.seerrState.baseUrl,
@@ -297,7 +298,6 @@ internal fun rememberSettingsFormStates(data: SettingsScreenData): SettingsFormS
         remember(
             data.redumpImporterState.baseUrl,
             data.redumpImporterState.tailscaleUrl,
-            data.redumpImporterState.trustSelfSigned,
         ) {
             RedumpImporterFormState(
                 data.redumpImporterState.baseUrl,
@@ -713,6 +713,7 @@ private fun LazyListScope.rommWithRedumpSettingsItems(
                 RedumpSettingsCallbacks(
                     onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.REDUMP_IMPORTER, enabled) },
                     onSave = actions.onSaveRedumpImporter,
+                    onSetTrust = { actions.onSetServerTrust(RedumpAuthManager.CONFIG_KEY_REDUMP_IMPORTER, it) },
                     onTest = actions.onTestRedumpImporter,
                     onDisconnect = actions.onDisconnectRedumpImporter,
                 ),
@@ -749,6 +750,7 @@ private fun LazyListScope.jellyfinWithSeerrSettingsItems(
                 SeerrSettingsCallbacks(
                     onToggleEnabled = { enabled -> actions.onTogglePlugin(PluginId.SEERR, enabled) },
                     onSave = actions.onSaveSeerr,
+                    onSetTrust = { actions.onSetServerTrust(SeerrAuthManager.CONFIG_KEY_SEERR, it) },
                     onTest = actions.onTestSeerr,
                     onDisconnect = actions.onDisconnectSeerr,
                 ),
