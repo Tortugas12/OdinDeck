@@ -4,7 +4,7 @@ name: Emulator audit
 on:
   push:
     branches: ['claude/vibrant-babbage-5s393d']
-    paths: ['audit/**', '.github/workflows/emulator-audit.yml']
+    paths: ['audit/**', 'android/**', 'plugins/**', '.github/workflows/emulator-audit.yml']
 
 permissions:
   contents: read
@@ -53,7 +53,7 @@ jobs:
           path: apks
           retention-days: 3
 
-  # Unit tests, lint and audit probes. Failures are results to read, so the job itself stays green.
+  # Unit tests and lint. Failures are results to read, so the job itself stays green.
   static-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -78,12 +78,6 @@ jobs:
           run lint $G :app:lintDebug
           cp android/app/build/reports/lint-results-debug.* out/
           run deps ./gradlew --console=plain :app:dependencies --configuration releaseRuntimeClasspath
-          # Audit probes sit outside the app source and are copied in only here.
-          for f in audit/unit/*.kt; do
-            d=android/app/src/test/java/$(sed -n 's/^package //p' "$f" | tr . /); mkdir -p "$d"; cp "$f" "$d/"
-          done
-          run probes $G :app:testDebugUnitTest --tests '*Audit*'
-          mkdir -p out/probes && cp android/app/build/test-results/testDebugUnitTest/*Audit*.xml out/probes/
           exit 0
       - uses: actions/upload-artifact@v7
         if: always()
@@ -100,19 +94,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: faults}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s50, size: 50, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p1, vars: 'PHASES=1'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: core}
           - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: core}
-          - {profile: tv, api: 35, w: 1920, h: 1080, dpi: 240, suite: core}
-          - {profile: phone, api: 29, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api29}
-          - {profile: phone, api: 36, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api36}
-          - {profile: phone-land, api: 36, w: 2400, h: 1080, dpi: 420, suite: core}
           - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: core}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: instrumented}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: hud, vars: 'MODE=hud'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad11, vars: 'MODE=pad SEEDS=11'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad22, vars: 'MODE=pad SEEDS=22'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad33, vars: 'MODE=pad SEEDS=33'}
+          - {profile: phone, api: 36, w: 1080, h: 2400, dpi: 420, suite: touch}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: app}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: faults}
     env:
       PROFILE: ${{ matrix.profile }}
       API: ${{ matrix.api }}

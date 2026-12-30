@@ -6,7 +6,7 @@ Control:  POST /__ctl {"size": 2000, "rules": [{"match": "regex", "status": 500,
           "drop": true, "truncate": 1000, "garbage": true, "times": 3}], "clear": true}
           GET /__log  -> requests seen (method, port, path, status, auth present, body prefix)
 """
-import argparse, hashlib, json, os, re, struct, sys, threading, time, zlib
+import argparse, hashlib, json, os, re, ssl, struct, subprocess, sys, tempfile, threading, time, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -255,6 +255,9 @@ class H(BaseHTTPRequestHandler):
             return self.out(200, {"session_id": "s1", "decisions": [
                 {"rom_id": s["rom_id"], "slot": s.get("slot", "autosave"), "action": acts[s["rom_id"] % 4], "save_id": s["rom_id"]}
                 for s in b.get("saves", [])]})
+        if p == "/api/saves" and m == "GET":
+            r = int(q.get("rom_id", 0))
+            return self.out(200, [{"id": r, "rom_id": r, "slot": q.get("slot", "autosave"), "updated_at": "2026-12-01T00:00:00Z"}])
         if p == "/api/saves":
             return self.out(200, {"id": 1, "rom_id": int(q.get("rom_id", 0)), "file_size_bytes": len(raw)})
         if g(r"/api/saves/\d+/content"):
@@ -428,6 +431,13 @@ if __name__ == "__main__":
     o = a.parse_args()
     S["size"], MEDIA = o.size, o.media
     for name, port in PORTS.items():
-        threading.Thread(target=Server((o.host, port), H).serve_forever, daemon=True).start()
+        srv = Server((o.host, port), H)
+        if name == "apollo":  # Apollo's admin page is HTTPS with a self-signed certificate
+            pem = tempfile.mkdtemp() + "/apollo.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=10.0.2.2",
+                            "-addext", "subjectAltName=IP:10.0.2.2", "-keyout", pem, "-out", pem + ".crt"], check=True, capture_output=True)
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(pem + ".crt", pem)
+            srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
     print("mock ready", PORTS, flush=True)
     threading.Event().wait()
