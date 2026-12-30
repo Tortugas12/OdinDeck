@@ -135,7 +135,7 @@ class LocalVideoScanner
                     )
             val folderName = safHelper.resolveTreeDisplayName(treeUri)
             val rootChildren =
-                runCatchingCancellable { safHelper.listChildren(treeUri) }.getOrNull()
+                safHelper.readChildren(treeUri)
                     ?: return SingleFolderScanOutcome(
                         status = LocalFolderScanStatus.FOLDER_UNAVAILABLE,
                         folderDisplayName = folderName,

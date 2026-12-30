@@ -320,7 +320,7 @@ class Rev07Phase1StorageAndFailoverTest {
 
             val gcUri = "content://saf/SD/gc/Wind%20Waker%20(USA).rvz"
             val safHelper = mockk<SafDirectoryHelper>(relaxed = true)
-            every { safHelper.listChildren(any(), null) } returns
+            every { safHelper.readChildren(any(), null) } returns
                 listOf(SafEntry("SD:ROMs/gc", "content://saf/SD/gc", "gc", DocumentsContract.Document.MIME_TYPE_DIR, 0L, 0L))
             every { safHelper.listChildren(any(), "SD:ROMs/gc") } returns
                 listOf(SafEntry("SD:ROMs/gc/ww.rvz", gcUri, "Wind Waker (USA).rvz", "application/octet-stream", 1200L, 0L))

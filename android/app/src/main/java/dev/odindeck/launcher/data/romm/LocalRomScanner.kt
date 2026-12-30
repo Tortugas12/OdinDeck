@@ -99,10 +99,13 @@ class LocalRomScanner {
                 .map { it.lowercase() }
                 .toSet() + DEFAULT_ROM_EXTENSIONS
 
-        val scanned =
-            rootUris
-                .flatMap { uriStr -> collectLocalFiles(Uri.parse(uriStr), allowedExts) }
-                .distinctBy { it.documentUri }
+        val rootScans = rootUris.map { uriStr -> collectLocalFiles(Uri.parse(uriStr), allowedExts) }
+        if (rootScans.none { it.isRootReadable }) {
+            return Result.failure(IllegalStateException(UNREADABLE_FOLDER_MESSAGE))
+        }
+        // A folder that can't be read says nothing about its games, so nothing is removed unless every folder was read.
+        val isScanComplete = rootScans.all { it.isComplete }
+        val scanned = rootScans.flatMap { it.files }.distinctBy { it.documentUri }
         val existingRommGames = gameDao.getBySourceType(SourceType.ROMM.name)
         val existingLocalGames = gameDao.getBySourceType(SourceType.LOCAL.name).associateBy { it.id }
         val existingPlatformsById = platformDao.getAll().associateBy { it.id }
@@ -121,17 +124,11 @@ class LocalRomScanner {
                     if (prevIcon.isNullOrBlank()) platform else platform.copy(customIconPath = prevIcon)
                 }
             platformDao.upsertAll(platformsWithIcons)
-            platformDao.pruneMissingBySource(SourceType.LOCAL.name, platformsWithIcons.map { it.id })
-        } else {
-            platformDao.deleteBySourceType(SourceType.LOCAL.name)
         }
-        if (plan.localGames.isNotEmpty()) {
-            gameDao.upsertAll(plan.localGames)
-            gameDao.pruneMissingBySource(SourceType.LOCAL.name, plan.localGames.map { it.id })
+        if (isScanComplete) {
+            platformDao.pruneMissingBySource(SourceType.LOCAL.name, plan.localPlatforms.map { it.id })
+        }
         gameDao.saveListing(SourceType.LOCAL.name, plan.localGames, existingLocalGames) { isScanComplete }
-        } else {
-            gameDao.deleteBySourceType(SourceType.LOCAL.name)
-        }
         platformDao.refreshInstalledCounts()
 
         return Result.success(
@@ -144,20 +141,31 @@ class LocalRomScanner {
         )
     }
 
+    private class RootScan(
+        val files: List<ScannedLocalFile>,
+        val isRootReadable: Boolean,
+        val isComplete: Boolean,
+    )
+
     private fun collectLocalFiles(
         treeUri: Uri,
         allowedExts: Set<String>,
-    ): List<ScannedLocalFile> {
+    ): RootScan {
+        val topLevel = safHelper.readChildren(treeUri) ?: return RootScan(emptyList(), isRootReadable = false, isComplete = false)
         val results = mutableListOf<ScannedLocalFile>()
-        val topLevelDirs = safHelper.listChildren(treeUri).filter { it.isDirectory }
-        for (dir in topLevelDirs) {
+        var isComplete = true
+        for (dir in topLevel.filter { it.isDirectory }) {
             val slug = resolvePlatformSlug(dir.name)
-            val children = safHelper.listChildren(treeUri, dir.documentId)
-            collectFilesFromPlatformDir(treeUri, dir.documentId, dir.name, slug, children, allowedExts, results)
+            val children = safHelper.readChildren(treeUri, dir.documentId)
+            val isDirComplete =
+                children != null &&
+                    collectFilesFromPlatformDir(treeUri, dir.documentId, dir.name, slug, children, allowedExts, results)
+            if (!isDirComplete) isComplete = false
         }
-        return results
+        return RootScan(results, isRootReadable = true, isComplete = isComplete)
     }
 
+    /** Returns false if a subfolder couldn't be read. */
     private fun collectFilesFromPlatformDir(
         treeUri: Uri,
         platformDocId: String,
@@ -166,12 +174,14 @@ class LocalRomScanner {
         children: List<SafEntry>,
         allowedExts: Set<String>,
         out: MutableList<ScannedLocalFile>,
-    ) {
+    ): Boolean {
+        var isComplete = true
         val flatFiles = mutableListOf<SafEntry>()
         for (entry in children) {
             if (entry.isDirectory) {
-                val nested = safHelper.listChildren(treeUri, entry.documentId)
-                val preferred = pickPreferredSubfolderEntry(nested, allowedExts)
+                val nested = safHelper.readChildren(treeUri, entry.documentId)
+                if (nested == null) isComplete = false
+                val preferred = pickPreferredSubfolderEntry(nested.orEmpty(), allowedExts)
                 if (preferred != null) {
                     out.add(ScannedLocalFile(folderName, slug, preferred.name, preferred.uri, preferred.sizeBytes))
                 }
@@ -184,6 +194,7 @@ class LocalRomScanner {
         flatFiles.forEach { entry ->
             out.add(ScannedLocalFile(folderName, slug, entry.name, entry.uri, entry.sizeBytes))
         }
+        return isComplete
     }
 
     private fun generateMissingMultiDiscPlaylists(
@@ -261,6 +272,9 @@ class LocalRomScanner {
     )
 
     companion object {
+        private const val UNREADABLE_FOLDER_MESSAGE =
+            "Can't read your ROM folder. Reconnect the storage, or pick the folder again in Settings."
+
         private val DEFAULT_ROM_EXTENSIONS =
             setOf(
                 "chd",

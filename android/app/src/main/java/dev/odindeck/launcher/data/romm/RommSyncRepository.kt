@@ -104,6 +104,7 @@ class RommSyncRepository {
     private data class SafRomIndex(
         val byCanonicalSlug: Map<String, List<SafIndexedRom>> = emptyMap(),
         val allUris: Set<String> = emptySet(),
+        val isFolderReadable: Boolean = true,
     )
 
     /**
@@ -152,8 +153,8 @@ class RommSyncRepository {
                 }
             // Everything is fetched before anything is written, so a failed page leaves the library untouched.
             val semaphore = Semaphore(permits = 4)
-            val allGameEntities =
             var isCatalogComplete = true
+            val allGameEntities =
                 coroutineScope {
                     remotePlatforms
                         .map { platform ->
@@ -162,8 +163,8 @@ class RommSyncRepository {
                                     semaphore.withPermit {
                                         fetchAllPlatformRoms(service, authHeader, platform.id, baseUrl, config.trustSelfSignedCerts)
                                     }
-                                val grouped = multiDiscManager.consolidateCatalogRoms(roms)
                                 if (!isComplete) isCatalogComplete = false
+                                val grouped = multiDiscManager.consolidateCatalogRoms(roms)
                                 val fsSlug = platform.fsSlug.ifBlank { platform.slug }
                                 grouped.map { entry ->
                                     mapRomToEntity(
@@ -302,11 +303,11 @@ class RommSyncRepository {
         )
     }
 
-    private suspend fun fetchAllPlatformRoms(
     /**
      * Loads every page for one platform. Throws on any failed page. The flag is false when the server ran out of
      * games before reaching its own total, in which case missing games must not be treated as deleted.
      */
+    private suspend fun fetchAllPlatformRoms(
         service: RommApiService,
         authHeader: String,
         platformId: Long,
@@ -328,11 +329,11 @@ class RommSyncRepository {
                 authManager.verifyAuthAfterHttpError(baseUrl, resp.code(), trustSelfSigned)
                 error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
             }
-        }
             val page = resp.body() ?: error("RomM sent an empty reply.")
             collected.addAll(page.items)
             val hasEverything = page.total != null && collected.size >= page.total
             if (hasEverything || page.total == null || page.items.isEmpty()) return collected to hasEverything
+        }
     }
 
     private fun mapRomToEntity(
@@ -385,7 +386,8 @@ class RommSyncRepository {
         val bySlug = mutableMapOf<String, MutableList<SafIndexedRom>>()
         val allUris = mutableSetOf<String>()
 
-        for (dir in safHelper.listChildren(treeUri).filter { it.isDirectory }) {
+        val topLevel = safHelper.readChildren(treeUri) ?: return SafRomIndex(isFolderReadable = false)
+        for (dir in topLevel.filter { it.isDirectory }) {
             val canonicalSlug = PlatformCanonicalizer.canonicalSlug(dir.name)
             val bucket = bySlug.getOrPut(canonicalSlug) { mutableListOf() }
             for (child in safHelper.listChildren(treeUri, dir.documentId)) {
@@ -460,7 +462,9 @@ class RommSyncRepository {
     ): String? {
         if (existingPath.isNullOrBlank()) return null
         return if (existingPath.startsWith("content://", ignoreCase = true)) {
-            val stillPresent = existingPath in safIndex.allUris || safHelper.documentExists(existingPath)
+            // With the storage unplugged there is no telling, so the game stays marked as installed.
+            val stillPresent =
+                !safIndex.isFolderReadable || existingPath in safIndex.allUris || safHelper.documentExists(existingPath)
             if (stillPresent) existingPath else null
         } else if (File(existingPath).exists()) {
             existingPath
@@ -508,11 +512,11 @@ class RommSyncRepository {
     }
 
     companion object {
+        private const val ROM_PAGE_SIZE = 100
         private const val UNIQUE_SYNC_WORK_NAME = "odindeck_romm_periodic_sync"
     }
 }
 
-        private const val ROM_PAGE_SIZE = 100
 @HiltWorker
 class RommSyncWorker
     @AssistedInject

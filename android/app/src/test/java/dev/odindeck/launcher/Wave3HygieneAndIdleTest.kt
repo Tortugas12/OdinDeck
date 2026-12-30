@@ -126,7 +126,7 @@ class Wave3HygieneAndIdleTest {
             every { themeRepository.observePreferences() } returns
                 flowOf(LauncherPreferences(baseRomTreeUri = "content://tree/roms"))
             every { emulatorRegistry.getAllSpecs() } returns emptyList()
-            every { safHelper.listChildren(any()) } returns
+            every { safHelper.readChildren(any()) } returns
                 listOf(
                     SafEntry(
                         documentId = "doc_ps2",
@@ -137,7 +137,7 @@ class Wave3HygieneAndIdleTest {
                         lastModifiedMs = 0L,
                     ),
                 )
-            every { safHelper.listChildren(any(), "doc_ps2") } returns
+            every { safHelper.readChildren(any(), "doc_ps2") } returns
                 listOf(
                     SafEntry("doc_1", "content://tree/roms/ps2/GameOne.iso", "GameOne.iso", "application/octet-stream", 100L, 0L),
                     SafEntry("doc_2", "content://tree/roms/ps2/GameTwo.iso", "GameTwo.iso", "application/octet-stream", 200L, 0L),
