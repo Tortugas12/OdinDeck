@@ -425,6 +425,7 @@ private fun CleanAppTile(
                     scaleX = scale
                     scaleY = scale
                 }.consoleClickable(
+                    cornerRadius = 15.dp,
                     interactionSource = interactionSource,
                     onClick = onLaunch,
                     onLongClick = onOpenOptions,

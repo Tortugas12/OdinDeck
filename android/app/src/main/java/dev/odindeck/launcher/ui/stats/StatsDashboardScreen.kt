@@ -391,6 +391,7 @@ private fun SystemPlaytimeBarRow(
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
                 ).consoleClickable(
+                    cornerRadius = 12.dp,
                     interactionSource = interactionSource,
                     onClick = onClick,
                 ),

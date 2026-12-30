@@ -879,6 +879,7 @@ private fun FavoriteSystemChip(
     Box(
         modifier =
             Modifier.consoleClickable(
+                cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                 interactionSource = interactionSource,
                 onClick = onClick,
                 focusRequester = focusRequester,
@@ -1089,6 +1090,7 @@ private fun PinnedAppChip(
     Box(
         modifier =
             Modifier.consoleClickable(
+                cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                 interactionSource = interactionSource,
                 onClick = onClick,
                 focusRequester = focusRequester,

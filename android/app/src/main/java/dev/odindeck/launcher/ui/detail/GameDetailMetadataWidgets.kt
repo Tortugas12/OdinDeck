@@ -235,7 +235,7 @@ private fun ScreenshotThumbCard(
             Modifier
                 .width(220.dp)
                 .aspectRatio(16f / 9f)
-                .consoleClickable(interactionSource = interaction, onClick = onClick),
+                .consoleClickable(cornerRadius = 12.dp, interactionSource = interaction, onClick = onClick),
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),

@@ -978,6 +978,7 @@ private fun SettingsRailItem(
                         false
                     }
                 }.consoleClickable(
+                    cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                     interactionSource = interactionSource,
                     onClick = onActivate,
                     focusRequester = focusRequester,

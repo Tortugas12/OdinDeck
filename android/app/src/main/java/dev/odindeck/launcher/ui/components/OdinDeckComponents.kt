@@ -242,6 +242,7 @@ fun SquareGameTile(
                         }
                     }
                 }.consoleClickable(
+                    cornerRadius = cornerRadius,
                     interactionSource = interactionSource,
                     onClick = onClick,
                     onLongClick = onLongClick,
@@ -588,6 +589,7 @@ fun SystemIconTile(
                     scaleX = scale
                     scaleY = scale
                 }.consoleClickable(
+                    cornerRadius = cornerRadius,
                     interactionSource = interactionSource,
                     onClick = onClick,
                     onLongClick = onEditIcon,

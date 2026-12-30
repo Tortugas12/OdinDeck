@@ -268,6 +268,7 @@ fun ConsoleToggleRow(
                 .fillMaxWidth()
                 .switchSemantics(checked)
                 .consoleClickable(
+                    cornerRadius = RowCornerRadius,
                     interactionSource = interactionSource,
                     onClick = { onCheckedChange(!checked) },
                     focusRequester = focusRequester,
@@ -764,6 +765,7 @@ private fun ConsoleTextFieldOverlay(
                         false
                     }
                 }.consoleClickable(
+                    cornerRadius = RowCornerRadius,
                     interactionSource = containerInteraction,
                     onClick = { if (!isEditing) onRequestEdit(fieldKey) },
                     focusRequester = containerRequester,

@@ -313,6 +313,7 @@ private fun BiosFileRow(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = cornerRadius,
                     interactionSource = interactionSource,
                     onClick = rowAction,
                     focusRequester = focusRequester,

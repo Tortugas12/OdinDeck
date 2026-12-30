@@ -80,6 +80,7 @@ internal fun MediaPosterCard(
     Column(
         modifier =
             modifier.consoleClickable(
+                cornerRadius = cornerRadius,
                 interactionSource = interactionSource,
                 onClick = onClick,
                 onLongClick = onLongClick,

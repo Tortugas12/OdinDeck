@@ -99,6 +99,7 @@ fun Modifier.consoleFocusRing(
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.consoleClickable(
     interactionSource: MutableInteractionSource,
+    cornerRadius: Dp,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
@@ -107,7 +108,7 @@ fun Modifier.consoleClickable(
         .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
         .combinedClickable(
             interactionSource = interactionSource,
-            indication = ripple(bounded = true, color = Color.White.copy(alpha = 0.22f)),
+            indication = RoundedHighlight(cornerRadius),
             onClick = onClick,
             onLongClick = onLongClick,
         )

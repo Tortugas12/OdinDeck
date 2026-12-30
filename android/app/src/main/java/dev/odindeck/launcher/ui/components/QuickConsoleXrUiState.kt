@@ -267,6 +267,7 @@ private fun FocusableSelectablePill(
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
                 ).consoleClickable(
+                    cornerRadius = 14.dp,
                     interactionSource = interactionSource,
                     onClick = onClick,
                     focusRequester = focusRequester,

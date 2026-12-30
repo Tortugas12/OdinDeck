@@ -92,7 +92,7 @@ private fun QuickResumeCard(
                     cornerRadius = 16.dp,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(interactionSource = interactionSource, onClick = onClick),
+                ).consoleClickable(cornerRadius = 16.dp, interactionSource = interactionSource, onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

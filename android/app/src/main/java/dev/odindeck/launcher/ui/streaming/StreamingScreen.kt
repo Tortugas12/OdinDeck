@@ -342,6 +342,7 @@ private fun StreamingServiceTile(
                     scaleX = scale
                     scaleY = scale
                 }.consoleClickable(
+                    cornerRadius = cornerRadius,
                     interactionSource = interactionSource,
                     onClick = onClick,
                     focusRequester = focusRequester,

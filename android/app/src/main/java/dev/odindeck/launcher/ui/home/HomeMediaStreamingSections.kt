@@ -399,7 +399,7 @@ private fun HomeStreamingServiceCard(
         border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         modifier =
             modifier
-                .consoleClickable(interactionSource = interactionSource, onClick = onClick, focusRequester = focusRequester)
+                .consoleClickable(cornerRadius = ConsoleScreenChrome.CardCornerRadius, interactionSource = interactionSource, onClick = onClick, focusRequester = focusRequester)
                 .consoleFocusRing(
                     isFocused = focused,
                     cornerRadius = ConsoleScreenChrome.CardCornerRadius,
@@ -490,7 +490,7 @@ private fun HomeMediaPinnedAppsRow(
                     modifier =
                         Modifier
                             .width(84.dp)
-                            .consoleClickable(interactionSource = interactionSource, onClick = { onLaunchApp(app.packageName) })
+                            .consoleClickable(cornerRadius = 14.dp, interactionSource = interactionSource, onClick = { onLaunchApp(app.packageName) })
                             .consoleFocusRing(
                                 isFocused = focused,
                                 cornerRadius = 14.dp,

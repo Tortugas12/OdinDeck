@@ -373,6 +373,7 @@ private fun ConsoleCategoryHeaderRow(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = 12.dp,
                     interactionSource = interactionSource,
                     onClick = onToggle,
                 ),
@@ -438,6 +439,7 @@ private fun EmulatorStatusRow(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = 12.dp,
                     interactionSource = interactionSource,
                     onClick = {
                         context.packageManager.getLaunchIntentForPackage(launchPackage)?.let { intent ->

@@ -521,7 +521,7 @@ private fun EpisodeRow(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .onFocusChanged { if (it.hasFocus) onFocused() }
-                .consoleClickable(interactionSource = interaction, onClick = primaryAction)
+                .consoleClickable(cornerRadius = 10.dp, interactionSource = interaction, onClick = primaryAction)
                 .consoleFocusRing(focused, 10.dp, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

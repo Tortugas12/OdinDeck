@@ -463,7 +463,7 @@ private fun CompletionStatusPill(
             },
         modifier =
             Modifier
-                .consoleClickable(interactionSource = interactionSource, onClick = onClick)
+                .consoleClickable(cornerRadius = 999.dp, interactionSource = interactionSource, onClick = onClick)
                 .consoleFocusRing(
                     isFocused = focused,
                     cornerRadius = 999.dp,
@@ -793,6 +793,7 @@ private fun ArtworkPickerRow(
                         Modifier
                             .width(tileWidth)
                             .consoleClickable(
+                                cornerRadius = 12.dp,
                                 interactionSource = interactionSource,
                                 onClick = { onSelectArtwork(candidate) },
                             ),
@@ -937,6 +938,7 @@ private fun EmulatorSelectorCard(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = 16.dp,
                     interactionSource = interactionSource,
                     onClick = onClick,
                 ),
@@ -1009,6 +1011,7 @@ internal fun EmulatorOptionRow(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = 12.dp,
                     interactionSource = interactionSource,
                     onClick = onClick,
                     focusRequester = focusRequester,

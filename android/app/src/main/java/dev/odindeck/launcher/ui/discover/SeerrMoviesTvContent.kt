@@ -692,7 +692,7 @@ internal fun SeerrPosterCard(
             }.joinToString("·")
         }
     Column(
-        modifier = modifier.consoleClickable(interactionSource = interactionSource, onClick = onClick),
+        modifier = modifier.consoleClickable(cornerRadius = cornerRadius, interactionSource = interactionSource, onClick = onClick),
     ) {
         Surface(
             shape = RoundedCornerShape(cornerRadius),
