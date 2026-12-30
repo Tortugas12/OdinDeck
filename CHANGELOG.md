@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The certificate switches in Settings apply at once to a server that is already connected.
 - The result of an export, import, or update check scrolls into view.
 - Most labels can now be translated.
+- PC games start through the client chosen in **Settings → Remote Play**: Artemis, Artemis-Dual-Screen, Artemide, Nightjar, DELOS, Starwire, or Moonlight. **Auto** picks an installed one.
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
@@ -37,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Downloads cut off by a force stop or a crash continue the next time OdinDeck opens.
 - A download that lost its connection tries again within a minute or two while OdinDeck is open, instead of waiting until Android allows it.
 - Android no longer closes OdinDeck when a download picks up again after the app was killed.
+- A PC game that cannot be streamed now says why, and no longer starts or installs anything on the PC first.
 - If a choice in a save conflict fails, the question itself now says why.
 - OdinDeck now explains that storage is full instead of crashing at launch.
 - Memory use no longer climbs during long sessions until the app closes, and an idle list no longer keeps the processor busy.

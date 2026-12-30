@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
@@ -31,6 +33,9 @@ class StreamingServicesViewModel
         private val _pcStreamingClientState = MutableStateFlow(PcStreamingClientUiState())
         val pcStreamingClientState: StateFlow<PcStreamingClientUiState> = _pcStreamingClientState.asStateFlow()
 
+        /** One at a time, so a refresh that began before a new choice cannot put the old one back. */
+        private val refreshMutex = Mutex()
+
         private val _isRefreshing = MutableStateFlow(false)
         val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
@@ -42,24 +47,24 @@ class StreamingServicesViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 _isRefreshing.value = true
                 try {
-                    val extra = apolloClient.getExtraConfig()
-                    val selectedId =
-                        extra.pcStreamingClientId
-                            .trim()
-                            .ifBlank { PcStreamingClientRegistry.CLIENT_AUTO }
-                    val installedClients = artemisLauncher.detectInstalledClients(extra.artemisPackageOverride)
-                    val resolution = artemisLauncher.resolveActiveClient(extra)
-                    _pcStreamingClientState.value =
-                        PcStreamingClientUiState(
-                            selectedClientId = selectedId,
-                            installedClients = installedClients,
-                            resolution = resolution,
-                        )
-                    _services.value = registry.resolveServices(activePcClient = resolution)
+                    refreshMutex.withLock { loadClientsAndServices() }
                 } finally {
                     _isRefreshing.value = false
                 }
             }
+        }
+
+        private suspend fun loadClientsAndServices() {
+            val extra = apolloClient.getExtraConfig()
+            val resolution = artemisLauncher.resolveActiveClient(extra)
+            _pcStreamingClientState.value =
+                PcStreamingClientUiState(
+                    selectedClientId = extra.pcStreamingClientId.trim().ifBlank { PcStreamingClientRegistry.CLIENT_AUTO },
+                    installedClients = artemisLauncher.detectInstalledClients(extra.artemisPackageOverride),
+                    autoClient = artemisLauncher.resolveAutoClient(extra),
+                    resolution = resolution,
+                )
+            _services.value = registry.resolveServices(activePcClient = resolution)
         }
 
         fun selectPcStreamingClient(clientId: String) {

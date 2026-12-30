@@ -1,6 +1,7 @@
 package dev.odindeck.launcher.data.pc
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import dev.odindeck.launcher.core.display.PcHotkey
@@ -12,6 +13,7 @@ import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -404,6 +406,7 @@ class PcStreamingTest {
             val pm = mockk<PackageManager>()
             every { pm.getPackageInfo(any<String>(), any<Int>()) } throws PackageManager.NameNotFoundException("not installed")
             every { pm.getPackageInfo("com.limelight", any<Int>()) } returns PackageInfo()
+            every { pm.getActivityInfo(any(), any<Int>()) } returns ActivityInfo().apply { exported = true }
 
             val context = mockk<Context>(relaxed = true)
             every { context.packageManager } returns pm
@@ -488,5 +491,46 @@ class PcStreamingTest {
             val uwError = launcher.preparePcGameLaunch(game, ultraWideConfiguredUuid = "uuid-uw")
             assertTrue(uwError is ArtemisLauncher.PcLaunchResult.Error)
             assertTrue((uwError as ArtemisLauncher.PcLaunchResult.Error).message.contains("AppId"))
+        }
+
+    @Test
+    fun `a PC launch that cannot work neither starts nor installs anything on the PC`() =
+        runTest {
+            val trampoline = ActivityInfo().apply { exported = true }
+            val pm = mockk<PackageManager>()
+            every { pm.getPackageInfo(any<String>(), any<Int>()) } throws PackageManager.NameNotFoundException("not installed")
+            every { pm.getPackageInfo("com.limelight", any<Int>()) } returns PackageInfo()
+            every { pm.getActivityInfo(any(), any<Int>()) } returns trampoline
+            val context = mockk<Context>(relaxed = true)
+            every { context.packageManager } returns pm
+            val apolloClient = mockk<ApolloAdminClient>(relaxed = true)
+            coEvery { apolloClient.getExtraConfig() } returns ApolloAdminClient.ApolloExtraConfig(hostUuid = "HOST-1")
+            val playniteClient = mockk<PlayniteBridgeClient>(relaxed = true)
+            val launcher = ArtemisLauncher(context, apolloClient, playniteClient, mockk(relaxed = true))
+            val game =
+                GameItem(
+                    id = "pc_1",
+                    remoteId = "remote_1",
+                    platformId = "pc",
+                    platformSlug = "pc_streaming",
+                    sourceType = SourceType.PLAYNITE_PC,
+                    title = "Hades II",
+                    sortTitle = "Hades II",
+                    isInstalled = true,
+                    apolloAppUuid = "uuid-hades",
+                )
+
+            coEvery { apolloClient.fetchApps() } returns Result.success(ApolloAppsResponse(hostUuid = "HOST-1", hostName = "Gaming-PC"))
+            val notInstalled = launcher.preparePcGameLaunch(game.copy(isInstalled = false, apolloAppUuid = null))
+            val viaPlaynite = launcher.preparePcGameLaunch(game.copy(apolloAppUuid = null))
+            assertTrue(notInstalled is ArtemisLauncher.PcLaunchResult.Error)
+            assertTrue(viaPlaynite is ArtemisLauncher.PcLaunchResult.Error)
+            coVerify(exactly = 0) { playniteClient.triggerRemoteInstall(any()) }
+            coVerify(exactly = 0) { playniteClient.triggerRemoteLaunch(any()) }
+
+            // The client is installed, but other apps may not start its shortcut entry point
+            trampoline.exported = false
+            val closed = launcher.preparePcGameLaunch(game.copy(apolloAppId = "1042"))
+            assertTrue((closed as ArtemisLauncher.PcLaunchResult.Error).message.contains("Could not launch Moonlight"))
         }
 }

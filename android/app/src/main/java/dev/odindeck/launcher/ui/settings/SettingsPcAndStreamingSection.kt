@@ -82,7 +82,7 @@ private fun LazyListScope.pcClientSelectorItem(
 ) {
     item(key = "pc_streaming_client_selector") {
         val isAutoSelected = pcClientState.selectedClientId == PcStreamingClientRegistry.CLIENT_AUTO
-        val autoResolvedClient = pcClientState.installedClients.firstOrNull()
+        val autoResolvedClient = pcClientState.autoClient
         val autoLabel =
             if (autoResolvedClient != null) {
                 stringResource(

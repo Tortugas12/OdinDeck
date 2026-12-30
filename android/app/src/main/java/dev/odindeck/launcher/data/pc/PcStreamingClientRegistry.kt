@@ -42,6 +42,7 @@ sealed interface PcClientResolution {
 data class PcStreamingClientUiState(
     val selectedClientId: String = PcStreamingClientRegistry.CLIENT_AUTO,
     val installedClients: List<InstalledPcStreamingClient> = emptyList(),
+    val autoClient: InstalledPcStreamingClient? = null,
     val resolution: PcClientResolution = PcClientResolution.NoneInstalled,
 ) {
     val activeClientDisplayName: String?
