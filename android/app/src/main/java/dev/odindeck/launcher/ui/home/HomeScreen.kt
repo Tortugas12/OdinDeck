@@ -996,13 +996,24 @@ private fun SpotlightQuickResumeBanner(
     }
 }
 
+/** Has to agree with the button below it, which offers a download for games that are not on the device. */
+internal fun spotlightLabel(
+    isInstalled: Boolean,
+    wasPlayed: Boolean,
+): String =
+    when {
+        !isInstalled -> "NOT DOWNLOADED"
+        wasPlayed -> "QUICK RESUME"
+        else -> "READY TO PLAY"
+    }
+
 @Composable
 private fun SpotlightMetadataHeader(game: GameItem) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val lastPlayed = game.lastPlayedAt ?: 0L
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SpotlightPill(
-                text = if (lastPlayed > 0L) "QUICK RESUME" else "READY TO PLAY",
+                text = spotlightLabel(isInstalled = game.isInstalled, wasPlayed = lastPlayed > 0L),
                 container = MaterialTheme.colorScheme.primaryContainer,
                 content = MaterialTheme.colorScheme.onPrimaryContainer,
             )
