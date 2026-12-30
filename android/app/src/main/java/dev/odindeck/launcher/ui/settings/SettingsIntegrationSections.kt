@@ -18,12 +18,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.network.TailscaleRoutingMode
 import dev.odindeck.launcher.core.network.TailscaleStatus
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.data.romm.RommAuthManager
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.RommConnectionUiState
 import dev.odindeck.launcher.ui.SettingsActions
@@ -64,6 +67,7 @@ internal fun SettingsDualFieldRow(
     rightLabel: String,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
+    isRightSecret: Boolean = false,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         ConsoleTextField(
@@ -77,6 +81,7 @@ internal fun SettingsDualFieldRow(
         )
         ConsoleTextField(
             fieldKey = rightKey,
+            isSecret = isRightSecret,
             value = rightValue,
             onValueChange = onRightChange,
             label = rightLabel,
@@ -100,13 +105,13 @@ internal fun LazyListScope.rommSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.ROMM)
     item(key = "romm_header") {
         SettingsSectionHeader(
-            title = "RomM Server",
-            subtitle = "Connect your RomM server to sync ROM catalogs, artwork, and BIOS firmware.",
+            title = stringResource(R.string.settings_category_romm),
+            subtitle = stringResource(R.string.ui_connect_your_romm_server_to_sync_rom_catalogs),
         )
     }
     item(key = "romm_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable RomM Server",
+            label = stringResource(R.string.ui_enable_romm_server),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.ROMM, enabled) },
@@ -114,7 +119,7 @@ internal fun LazyListScope.rommSettingsItems(
     }
     item(key = "romm_download_wifi_only") {
         ConsoleToggleRow(
-            label = "Download ROMs on Wi-Fi Only",
+            label = stringResource(R.string.ui_download_roms_on_wi_fi_only),
             checked = prefs.romDownloadWifiOnly,
             onCheckedChange = { checked -> actions.onUpdatePrefs { it.copy(romDownloadWifiOnly = checked) } },
         )
@@ -122,7 +127,7 @@ internal fun LazyListScope.rommSettingsItems(
     if (!isEnabled) {
         item(key = "romm_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "RomM Server is disabled. Your server address, API token, and synced metadata are preserved.",
+                description = stringResource(R.string.ui_romm_server_is_disabled_your_server_address_api),
             )
         }
         return
@@ -144,7 +149,7 @@ private fun LazyListScope.rommEnabledFields(
             fieldKey = "romm_url",
             value = form.url,
             onValueChange = { form.url = it },
-            label = "Server Address or LAN IP",
+            label = stringResource(R.string.ui_server_address_or_lan_ip),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -155,7 +160,7 @@ private fun LazyListScope.rommEnabledFields(
             fieldKey = "romm_tailscale_url",
             value = form.tailscaleUrl,
             onValueChange = { form.tailscaleUrl = it },
-            label = "Tailscale Address (Optional)",
+            label = stringResource(R.string.ui_tailscale_address_optional),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -164,9 +169,17 @@ private fun LazyListScope.rommEnabledFields(
     item(key = "romm_token") {
         ConsoleTextField(
             fieldKey = "romm_token",
+            isSecret = true,
             value = form.token,
             onValueChange = { form.token = it },
-            label = if (rommState.isConnected) "API Token (saved — leave blank to keep)" else "Client API Token",
+            label =
+                if (rommState.isConnected) {
+                    stringResource(
+                        R.string.ui_api_token_saved_leave_blank_to_keep,
+                    )
+                } else {
+                    stringResource(R.string.ui_client_api_token)
+                },
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -177,14 +190,17 @@ private fun LazyListScope.rommEnabledFields(
             fieldKey = "romm_pairing_code",
             value = form.pairingCode,
             onValueChange = { form.pairingCode = it },
-            label = "Or 8-Digit Pairing Code",
+            label = stringResource(R.string.ui_or_8_digit_pairing_code),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
         )
     }
     item(key = "romm_trust") {
-        ConsoleToggleRow("Trust Self-Signed Local Certificates", form.trustSelfSigned) { form.trustSelfSigned = it }
+        ConsoleToggleRow(stringResource(R.string.ui_trust_self_signed_local_certificates), form.trustSelfSigned) {
+            form.trustSelfSigned = it
+            actions.onSetServerTrust(RommAuthManager.CONFIG_KEY_ROMM, it)
+        }
     }
     item(key = "romm_actions") {
         FlowRow(
@@ -193,11 +209,11 @@ private fun LazyListScope.rommEnabledFields(
         ) {
             ConsoleButton(
                 onClick = { actions.onSaveRomm(form.url, form.token, form.trustSelfSigned, form.tailscaleUrl) },
-            ) { Text("Save & Connect") }
+            ) { Text(stringResource(R.string.ui_save_connect)) }
             ConsoleTonalButton(
                 onClick = { actions.onPairRommCode(form.url, form.pairingCode, form.trustSelfSigned, form.tailscaleUrl) },
-            ) { Text("Pair with Code") }
-            ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Open BIOS Manager") }
+            ) { Text(stringResource(R.string.ui_pair_with_code)) }
+            ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text(stringResource(R.string.ui_open_bios_manager)) }
         }
     }
     if (rommState.isConnected) {
@@ -206,9 +222,9 @@ private fun LazyListScope.rommEnabledFields(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConsoleTonalButton(onClick = actions.onSyncRommNow) { Text("Sync Now") }
-                ConsoleTonalButton(onClick = actions.onTestRomm) { Text("Test Connection") }
-                ConsoleOutlinedButton(onClick = actions.onDisconnectRomm) { Text("Disconnect") }
+                ConsoleTonalButton(onClick = actions.onSyncRommNow) { Text(stringResource(R.string.ui_sync_now)) }
+                ConsoleTonalButton(onClick = actions.onTestRomm) { Text(stringResource(R.string.ui_test_connection)) }
+                ConsoleOutlinedButton(onClick = actions.onDisconnectRomm) { Text(stringResource(R.string.ui_disconnect)) }
             }
         }
     }
@@ -231,9 +247,14 @@ private fun RommStatusBanner(rommState: RommConnectionUiState) {
                     else -> "Not Connected"
                 }
             Text(text = statusText, color = statusColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-            if (rommState.lastSyncAt > 0L) {
+            if (rommState.isSyncing || rommState.lastSyncAt > 0L) {
                 Text(
-                    text = "Synced ${ParsingUtils.formatRelativeTime(rommState.lastSyncAt)}",
+                    text =
+                        if (rommState.isSyncing) {
+                            "Syncing…"
+                        } else {
+                            "Synced ${ParsingUtils.formatRelativeTime(rommState.lastSyncAt)}"
+                        },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -255,13 +276,13 @@ internal fun LazyListScope.tailscaleSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.TAILSCALE)
     item(key = "ts_header") {
         SettingsSectionHeader(
-            title = "Tailscale VPN",
-            subtitle = "Automatically switch between home LAN and remote Tailscale connections.",
+            title = stringResource(R.string.settings_category_tailscale),
+            subtitle = stringResource(R.string.ui_automatically_switch_between_home_lan_and_remote_tailscale),
         )
     }
     item(key = "ts_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Tailscale VPN",
+            label = stringResource(R.string.ui_enable_tailscale_vpn),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.TAILSCALE, enabled) },
@@ -270,7 +291,7 @@ internal fun LazyListScope.tailscaleSettingsItems(
     if (!isEnabled) {
         item(key = "ts_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "Tailscale VPN is disabled. Your routing mode preference is preserved.",
+                description = stringResource(R.string.ui_tailscale_vpn_is_disabled_your_routing_mode_preference),
             )
         }
         return
@@ -289,7 +310,11 @@ internal fun LazyListScope.tailscaleSettingsItems(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = "VPN Status", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = stringResource(R.string.ui_vpn_status),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             Text(text = statusText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = statusColor)
         }
     }
@@ -299,15 +324,15 @@ internal fun LazyListScope.tailscaleSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ConsoleTonalButton(onClick = actions.onConnectTailscale) {
-                Text("Connect Tailscale")
+                Text(stringResource(R.string.ui_connect_tailscale))
             }
-            ConsoleOutlinedButton(onClick = actions.onDisconnectTailscale) { Text("Disconnect") }
-            ConsoleTonalButton(onClick = actions.onOpenTailscaleApp) { Text("Open Tailscale App") }
+            ConsoleOutlinedButton(onClick = actions.onDisconnectTailscale) { Text(stringResource(R.string.ui_disconnect)) }
+            ConsoleTonalButton(onClick = actions.onOpenTailscaleApp) { Text(stringResource(R.string.ui_open_tailscale_app)) }
         }
     }
     item(key = "ts_routing_label") {
         Text(
-            text = "Connection Routing Mode",
+            text = stringResource(R.string.ui_connection_routing_mode),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
         )

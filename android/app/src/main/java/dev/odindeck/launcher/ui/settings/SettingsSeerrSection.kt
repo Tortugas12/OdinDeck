@@ -17,8 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.seerr.SeerrExtraConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
@@ -45,6 +47,7 @@ internal class SeerrFormState(
 internal data class SeerrSettingsCallbacks(
     val onToggleEnabled: (Boolean) -> Unit,
     val onSave: (url: String, apiKey: String, trustSelfSigned: Boolean, tailscaleUrl: String, connectionMode: String) -> Unit,
+    val onSetTrust: (Boolean) -> Unit,
     val onTest: () -> Unit,
     val onDisconnect: () -> Unit,
 )
@@ -62,15 +65,14 @@ internal fun LazyListScope.seerrSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.SEERR)
     item(key = "seerr_header") {
         SettingsSectionHeader(
-            title = "Seerr — Movies & TV Discovery",
+            title = stringResource(R.string.ui_seerr_movies_tv_discovery),
             subtitle =
-                "Connect a self-hosted Seerr (Jellyseerr / Overseerr) server to browse, search, and request " +
-                    "Movies & TV in Discover and monitor active downloads in Downloads → qBittorrent.",
+                stringResource(R.string.ui_connect_a_self_hosted_seerr_jellyseerr_overseerr_server),
         )
     }
     item(key = "seerr_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Seerr (Movies/TV)",
+            label = stringResource(R.string.ui_enable_seerr_movies_tv),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = callbacks.onToggleEnabled,
@@ -80,8 +82,7 @@ internal fun LazyListScope.seerrSettingsItems(
         item(key = "seerr_disabled_notice") {
             PluginDisabledNoticeCard(
                 description =
-                    "Seerr is disabled. Stored server URLs and API key are preserved — " +
-                        "enable it anytime to show Discover → Movies/TV.",
+                    stringResource(R.string.ui_seerr_is_disabled_stored_server_urls_and_api),
             )
         }
         return
@@ -103,7 +104,7 @@ private fun LazyListScope.seerrFormItems(
             fieldKey = "seerr_url",
             value = form.url,
             onValueChange = { form.url = it },
-            label = "LAN Server URL (e.g. http://192.168.1.50:5055)",
+            label = stringResource(R.string.ui_lan_server_url_e_g_http_192_168_3),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -114,7 +115,7 @@ private fun LazyListScope.seerrFormItems(
             fieldKey = "seerr_tailscale_url",
             value = form.tailscaleUrl,
             onValueChange = { form.tailscaleUrl = it },
-            label = "Tailscale URL (Optional, e.g. http://100.x.y.z:5055)",
+            label = stringResource(R.string.ui_tailscale_url_optional_e_g_http_100_x_3),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -135,6 +136,7 @@ private fun LazyListScope.seerrFormItems(
             }
         ConsoleTextField(
             fieldKey = "seerr_api_key",
+            isSecret = true,
             value = form.apiKey,
             onValueChange = { form.apiKey = it },
             label = keyLabel,
@@ -144,7 +146,10 @@ private fun LazyListScope.seerrFormItems(
         )
     }
     item(key = "seerr_trust") {
-        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) { form.trustSelfSigned = it }
+        ConsoleToggleRow(stringResource(R.string.ui_trust_self_signed_lan_certs), form.trustSelfSigned) {
+            form.trustSelfSigned = it
+            callbacks.onSetTrust(it)
+        }
     }
     item(key = "seerr_actions") {
         FlowRow(
@@ -158,11 +163,13 @@ private fun LazyListScope.seerrFormItems(
                         form.apiKey = ""
                     }
                 },
-            ) { Text(if (state.isTestingConnection) "Testing..." else "Save & Test Connection") }
+            ) {
+                Text(stringResource(if (state.isTestingConnection) R.string.ui_testing else R.string.ui_save_test_connection))
+            }
             if (state.isConfigured) {
                 ConsoleTonalButton(
                     onClick = { if (!state.isTestingConnection) callbacks.onTest() },
-                ) { Text("Test Connection") }
+                ) { Text(stringResource(R.string.ui_test_connection)) }
                 ConsoleOutlinedButton(
                     onClick = {
                         if (!state.isTestingConnection) {
@@ -172,7 +179,7 @@ private fun LazyListScope.seerrFormItems(
                             callbacks.onDisconnect()
                         }
                     },
-                ) { Text("Disconnect") }
+                ) { Text(stringResource(R.string.ui_disconnect)) }
             }
         }
     }
@@ -193,7 +200,7 @@ private fun SeerrConnectionModeRow(
     val normalized = SeerrExtraConfig.normalizeConnectionMode(selectedMode)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Connection Mode",
+            text = stringResource(R.string.ui_connection_mode),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

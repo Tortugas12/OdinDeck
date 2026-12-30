@@ -15,9 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +53,24 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.password
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setText
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -248,7 +269,9 @@ fun ConsoleToggleRow(
         modifier =
             modifier
                 .fillMaxWidth()
+                .switchSemantics(checked)
                 .consoleClickable(
+                    cornerRadius = RowCornerRadius,
                     interactionSource = interactionSource,
                     onClick = { onCheckedChange(!checked) },
                     focusRequester = focusRequester,
@@ -286,7 +309,7 @@ fun ConsoleToggleRow(
                         )
                     }
                 } else {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
                 }
                 Switch(
                     checked = checked,
@@ -297,6 +320,13 @@ fun ConsoleToggleRow(
         }
     }
 }
+
+/** Tells accessibility services that a clickable row is a switch, and whether it is on. */
+internal fun Modifier.switchSemantics(checked: Boolean): Modifier =
+    semantics {
+        role = Role.Switch
+        toggleableState = ToggleableState(checked)
+    }
 
 @Composable
 fun ConsoleStepperRow(
@@ -315,13 +345,22 @@ fun ConsoleStepperRow(
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConsoleTonalButton(onClick = onDecrement, focusRequester = firstFocusRequester) { Text("-") }
-                ConsoleTonalButton(onClick = onIncrement) { Text("+") }
+                ConsoleTonalButton(onClick = onDecrement, focusRequester = firstFocusRequester) {
+                    StepperSymbol("−", stringResource(R.string.ui_decrease, label))
+                }
+                ConsoleTonalButton(onClick = onIncrement) { StepperSymbol("+", stringResource(R.string.ui_increase, label)) }
             }
         }
         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
     }
 }
+
+/** A − or + on a button, read out as what it does. */
+@Composable
+internal fun StepperSymbol(
+    symbol: String,
+    description: String,
+) = Text(symbol, modifier = Modifier.clearAndSetSemantics { contentDescription = description })
 
 private enum class TextFieldEditMode {
     NONE,
@@ -350,6 +389,7 @@ fun ConsoleTextField(
     imeAction: ImeAction = ImeAction.Done,
     onImeAction: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    isSecret: Boolean = false,
 ) {
     val isEditing = activeEditingFieldKey == fieldKey
     val containerRequester = focusRequester ?: remember { FocusRequester() }
@@ -403,6 +443,7 @@ fun ConsoleTextField(
         fieldKey = fieldKey,
         value = value,
         label = label ?: placeholder,
+        isSecret = isSecret,
         useGamepadOsk = useGamepadOsk,
         isExitingToNone = editMode == TextFieldEditMode.NONE,
         insideDialogWindow = insideDialogWindow,
@@ -424,6 +465,7 @@ fun ConsoleTextField(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         singleLine = singleLine,
+        isSecret = isSecret,
         imeAction = imeAction,
         onImeAction = onImeAction,
         isEditing = isEditing,
@@ -446,6 +488,7 @@ private fun ConsoleTextFieldOskHostEffect(
     fieldKey: String,
     value: String,
     label: String?,
+    isSecret: Boolean,
     useGamepadOsk: Boolean,
     isExitingToNone: Boolean,
     insideDialogWindow: Boolean,
@@ -468,6 +511,7 @@ private fun ConsoleTextFieldOskHostEffect(
             fieldKey = fieldKey,
             initialValue = latestValue,
             label = label,
+            isSecret = isSecret,
             allowSystemImeSwitch = !sbsStereoActive,
             onValueChange = { latestOnValueChange(it) },
             onSubmit = {
@@ -526,6 +570,7 @@ private fun ConsoleTextFieldInputBox(
     leadingIcon: (@Composable () -> Unit)?,
     trailingIcon: (@Composable () -> Unit)?,
     singleLine: Boolean,
+    isSecret: Boolean,
     imeAction: ImeAction,
     onImeAction: (() -> Unit)?,
     isEditing: Boolean,
@@ -541,6 +586,17 @@ private fun ConsoleTextFieldInputBox(
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    // Shown only at the user's request, and hidden again once editing ends.
+    var isRevealed by remember(fieldKey, useSystemIme) { mutableStateOf(false) }
+    val isHidden = isSecret && !isRevealed
+    val revealButton: @Composable () -> Unit = {
+        IconButton(onClick = { isRevealed = !isRevealed }) {
+            Icon(
+                imageVector = if (isRevealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = stringResource(if (isRevealed) R.string.ui_hide_text else R.string.ui_show_text),
+            )
+        }
+    }
     Box(
         modifier =
             modifier
@@ -559,13 +615,18 @@ private fun ConsoleTextFieldInputBox(
             label = label?.let { { Text(it) } },
             placeholder =
                 placeholder?.let { { Text(it) } }
-                    ?: if (containerFocused && !isEditing) ({ Text("Press A to type") }) else null,
+                    ?: if (containerFocused && !isEditing) ({ Text(stringResource(R.string.ui_press_a_to_type)) }) else null,
             leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
+            trailingIcon = if (isSecret && useSystemIme) revealButton else trailingIcon,
+            visualTransformation = if (isHidden) PasswordVisualTransformation() else VisualTransformation.None,
             singleLine = singleLine,
             readOnly = !useSystemIme,
             shape = RoundedCornerShape(RowCornerRadius),
-            keyboardOptions = KeyboardOptions(imeAction = imeAction),
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = if (isSecret) KeyboardType.Password else KeyboardType.Unspecified,
+                    imeAction = imeAction,
+                ),
             keyboardActions =
                 KeyboardActions(
                     onDone = {
@@ -597,6 +658,8 @@ private fun ConsoleTextFieldInputBox(
             ConsoleTextFieldOverlay(
                 fieldKey = fieldKey,
                 value = value,
+                label = label ?: placeholder,
+                isSecret = isSecret,
                 isEditing = isEditing,
                 overlayMounted = overlayMounted,
                 containerInteraction = containerInteraction,
@@ -681,6 +744,8 @@ private fun handleConsoleTextFieldPreviewKey(
 private fun ConsoleTextFieldOverlay(
     fieldKey: String,
     value: String,
+    label: String?,
+    isSecret: Boolean,
     isEditing: Boolean,
     overlayMounted: Boolean,
     containerInteraction: MutableInteractionSource,
@@ -689,20 +754,33 @@ private fun ConsoleTextFieldOverlay(
     onRequestEdit: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Several keys can arrive before the next frame brings the new value.
+    var typed by remember(value) { mutableStateOf(value) }
     Box(
         modifier =
             modifier
-                .focusProperties { canFocus = !isEditing || overlayMounted }
+                // This box covers the real text field, so it has to speak for it.
+                .semantics {
+                    contentDescription = describeTextField(label, value, isSecret)
+                    editableText = AnnotatedString(if (isSecret) "•".repeat(value.length) else value)
+                    if (isSecret) password()
+                    setText {
+                        onValueChange(it.text)
+                        true
+                    }
+                }.focusProperties { canFocus = !isEditing || overlayMounted }
                 .onPreviewKeyEvent { keyEvent ->
                     val ch = if (!isEditing) extractPrintableChar(keyEvent.nativeKeyEvent) else null
                     if (ch != null) {
-                        onValueChange(value + ch)
+                        typed += ch
+                        onValueChange(typed)
                         onRequestEdit(fieldKey)
                         true
                     } else {
                         false
                     }
                 }.consoleClickable(
+                    cornerRadius = RowCornerRadius,
                     interactionSource = containerInteraction,
                     onClick = { if (!isEditing) onRequestEdit(fieldKey) },
                     focusRequester = containerRequester,
@@ -710,7 +788,16 @@ private fun ConsoleTextFieldOverlay(
     )
 }
 
-private fun extractPrintableChar(native: KeyEvent): Char? {
+internal fun describeTextField(
+    label: String?,
+    value: String,
+    isSecret: Boolean,
+): String {
+    val shownValue = if (isSecret && value.isNotEmpty()) "hidden, ${value.length} characters" else value
+    return listOf(label.orEmpty(), shownValue).filter { it.isNotBlank() }.joinToString(": ")
+}
+
+internal fun extractPrintableChar(native: KeyEvent): Char? {
     val isPrintableDown =
         native.action == KeyEvent.ACTION_DOWN &&
             native.unicodeChar != 0 &&

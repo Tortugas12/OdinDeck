@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,10 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
@@ -73,8 +77,8 @@ internal fun hasEnabledGamingSources(
 ): Boolean {
     val rommEnabled = dev.odindeck.launcher.core.plugin.PluginId.ROMM in enabledPluginIds
     val pcStreamingEnabled =
-        dev.odindeck.launcher.core.plugin.PluginId.STREAMING_HUB in enabledPluginIds &&
-            dev.odindeck.launcher.core.plugin.PluginId.PC_STREAMING in enabledPluginIds
+        dev.odindeck.launcher.core.plugin.PluginRegistry
+            .isPcStreamingActive(enabledPluginIds)
     val hasRomFolder = !baseRomTreeUri.isNullOrBlank()
     return rommEnabled || pcStreamingEnabled || hasRomFolder || totalGamesCount > 0
 }
@@ -94,9 +98,9 @@ internal fun shouldShowHomeCollectionsSection(
 internal fun HomeGenericEmptyStateCard(onOpenSettings: () -> Unit) {
     ConsoleEmptyStateCard(
         icon = Icons.Rounded.Home,
-        title = "Your Home is empty",
-        message = "Connect a service or pin your favorite apps in Settings to personalize your Home screen.",
-        primaryActionLabel = "Open Settings",
+        title = stringResource(R.string.ui_your_home_is_empty),
+        message = stringResource(R.string.ui_connect_a_service_or_pin_your_favorite_apps),
+        primaryActionLabel = stringResource(R.string.ui_open_settings),
         onPrimaryAction = onOpenSettings,
         scrollable = false,
         fillViewport = false,
@@ -209,6 +213,7 @@ internal fun HomeMediaStreamingList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MediaSpotlightHeroBanner(
     item: JellyfinMediaItem,
@@ -259,16 +264,19 @@ private fun MediaSpotlightHeroBanner(
             ) {
                 MediaSpotlightHeroMetadata(item = item, subtitle = subtitle, progress = progress)
                 Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ConsoleButton(onClick = onResume, focusRequester = primaryFocusRequester, onFocused = onFocused) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (progress > 0f) "Resume" else "Play", maxLines = 1)
+                        Text(stringResource(if (progress > 0f) R.string.ui_resume else R.string.ui_play), maxLines = 1)
                     }
                     ConsoleTonalButton(onClick = onDetails, onFocused = onFocused) {
                         Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Details", maxLines = 1)
+                        Text(stringResource(R.string.ui_details), maxLines = 1)
                     }
                 }
             }
@@ -286,7 +294,7 @@ private fun MediaSpotlightHeroMetadata(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Text(
-                    text = "CONTINUE WATCHING",
+                    text = stringResource(R.string.ui_continue_watching),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -346,7 +354,7 @@ private fun HomeStreamingQuickLaunchSection(
     val rows = remember(streamingServices, columns) { streamingServices.chunked(columns) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "Remote Play",
+            text = stringResource(R.string.ui_remote_play),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -393,8 +401,12 @@ private fun HomeStreamingServiceCard(
         border = if (!focused) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         modifier =
             modifier
-                .consoleClickable(interactionSource = interactionSource, onClick = onClick, focusRequester = focusRequester)
-                .consoleFocusRing(
+                .consoleClickable(
+                    cornerRadius = ConsoleScreenChrome.CardCornerRadius,
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    focusRequester = focusRequester,
+                ).consoleFocusRing(
                     isFocused = focused,
                     cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                     primaryColor = MaterialTheme.colorScheme.primary,
@@ -438,7 +450,7 @@ private fun HomeMoreContinueWatchingRow(
     val tileWidthDp = if (isWideTablet) 156 else 132
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "More Continue Watching",
+            text = stringResource(R.string.ui_more_continue_watching),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -467,7 +479,7 @@ private fun HomeMediaPinnedAppsRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "Pinned Apps",
+            text = stringResource(R.string.ui_pinned_apps),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -484,8 +496,11 @@ private fun HomeMediaPinnedAppsRow(
                     modifier =
                         Modifier
                             .width(84.dp)
-                            .consoleClickable(interactionSource = interactionSource, onClick = { onLaunchApp(app.packageName) })
-                            .consoleFocusRing(
+                            .consoleClickable(
+                                cornerRadius = 14.dp,
+                                interactionSource = interactionSource,
+                                onClick = { onLaunchApp(app.packageName) },
+                            ).consoleFocusRing(
                                 isFocused = focused,
                                 cornerRadius = 14.dp,
                                 primaryColor = MaterialTheme.colorScheme.primary,

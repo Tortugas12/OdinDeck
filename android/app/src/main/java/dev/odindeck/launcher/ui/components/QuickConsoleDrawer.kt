@@ -57,9 +57,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.device.AynHardwareController
 import dev.odindeck.launcher.core.device.AynHardwareState
 import dev.odindeck.launcher.core.device.DeviceCapabilities
@@ -563,7 +565,7 @@ private fun QuickDrawerHeaderBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Menu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ui_menu), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 text = "$clock · ${batteryPct?.let { "$it%" } ?: "--%"}$extraMeta",
                 style = MaterialTheme.typography.labelSmall,
@@ -582,10 +584,10 @@ private fun QuickDrawerHeaderBar(
                     modifier = Modifier.size(14.dp),
                     tint = ConsoleGlassTokens.primaryAccent(),
                 )
-                Text("Settings", style = MaterialTheme.typography.labelSmall)
+                Text(stringResource(R.string.ui_settings), style = MaterialTheme.typography.labelSmall)
             }
             ConsoleTextButton(onClick = onDismiss) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close Menu", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_close_menu), modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -604,7 +606,7 @@ private fun QuickDrawerIconFooter(
     ) {
         FooterIconButton(
             icon = Icons.Rounded.CloudDownload,
-            label = "Downloads",
+            label = stringResource(R.string.ui_downloads),
             badgeCount = activeDownloadCount,
             onClick = {
                 callbacks.onDismiss()
@@ -613,7 +615,7 @@ private fun QuickDrawerIconFooter(
         )
         FooterIconButton(
             icon = Icons.Rounded.BarChart,
-            label = "Stats",
+            label = stringResource(R.string.ui_stats),
             onClick = {
                 callbacks.onDismiss()
                 callbacks.onOpenStats()
@@ -621,12 +623,12 @@ private fun QuickDrawerIconFooter(
         )
         FooterIconButton(
             icon = Icons.Rounded.PowerSettingsNew,
-            label = "Power Menu",
+            label = stringResource(R.string.ui_power_menu),
             onClick = onOpenPowerMenu,
         )
         FooterIconButton(
             icon = Icons.Rounded.Android,
-            label = "Android Device Settings",
+            label = stringResource(R.string.ui_android_device_settings),
             onClick = {
                 callbacks.onDismiss()
                 callbacks.onOpenDeviceSettings()

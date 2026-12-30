@@ -7,6 +7,7 @@ import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.data.db.GameDao
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.download.DownloadQueueManager
+import dev.odindeck.launcher.data.download.PrivateRomMover
 import dev.odindeck.launcher.data.emulator.EmulatorIntentBuilder
 import dev.odindeck.launcher.data.emulator.EmulatorRegistryRepository
 import dev.odindeck.launcher.data.pc.ApolloAdminClient
@@ -39,6 +40,9 @@ sealed interface LaunchActionResult {
     data class Error(
         val message: String,
     ) : LaunchActionResult
+
+    /** The game can't be downloaded or opened until the user has chosen a ROM folder. */
+    data object NeedsRomFolder : LaunchActionResult
 }
 
 /**
@@ -59,6 +63,7 @@ class GameLaunchCoordinator
         private val emulatorRegistry: EmulatorRegistryRepository,
         private val emulatorIntentBuilder: EmulatorIntentBuilder,
         private val saveSyncEngine: SaveSyncEngine,
+        val privateRomMover: PrivateRomMover,
     ) {
         suspend fun launchGame(
             game: GameItem,
@@ -159,28 +164,56 @@ class GameLaunchCoordinator
             allowShizukuSaves: Boolean = false,
             isRaHardcoreActive: Boolean = false,
         ): LaunchActionResult {
-            if (!game.isInstalled || game.localPath.isNullOrBlank()) {
-                val entity = gameDao.getById(game.id) ?: return LaunchActionResult.Error("Game not found.")
-                return downloadQueueManager
-                    .enqueueRomDownload(entity)
-                    .fold(
-                        onSuccess = { LaunchActionResult.Info("Queued download: ${game.title}") },
-                        onFailure = { LaunchActionResult.Error(it.message ?: "Download failed to queue.") },
-                    )
+            val isDownloaded = game.isInstalled && !game.localPath.isNullOrBlank()
+            val needsMove = isDownloaded && privateRomMover.isPrivate(game.localPath)
+            if ((!isDownloaded || needsMove) && privateRomMover.romFolder() == null) {
+                return LaunchActionResult.NeedsRomFolder
             }
+            return if (isDownloaded) {
+                playRom(game, needsMove, allowRootSaves, allowShizukuSaves, isRaHardcoreActive)
+            } else {
+                queueDownload(game)
+            }
+        }
+
+        private suspend fun queueDownload(game: GameItem): LaunchActionResult {
+            val entity = gameDao.getById(game.id) ?: return LaunchActionResult.Error("Game not found.")
+            return downloadQueueManager
+                .enqueueRomDownload(entity)
+                .fold(
+                    onSuccess = { LaunchActionResult.Info("Queued download: ${game.title}") },
+                    onFailure = { LaunchActionResult.Error(it.message ?: "Download failed to queue.") },
+                )
+        }
+
+        private suspend fun playRom(
+            game: GameItem,
+            needsMove: Boolean,
+            allowRootSaves: Boolean,
+            allowShizukuSaves: Boolean,
+            isRaHardcoreActive: Boolean,
+        ): LaunchActionResult {
             val resolved = emulatorRegistry.resolveForGame(game.platformSlug, game.id)
             if (resolved == null || !resolved.isInstalled) {
                 return LaunchActionResult.Error(
                     "No installed emulator found for ${game.platformSlug}. Configure in Settings.",
                 )
             }
+            val romPath =
+                if (needsMove) {
+                    privateRomMover.move(game.id).getOrElse {
+                        return LaunchActionResult.Error(it.message ?: "Couldn't move ${game.title} to your ROM folder.")
+                    }
+                } else {
+                    game.localPath.orEmpty()
+                }
             val preLaunchBanner =
                 runPreLaunchSaveSync(game, allowRootSaves, allowShizukuSaves, isRaHardcoreActive)
             val titleId = extractTitleId(game)
             val intent =
                 emulatorIntentBuilder.buildLaunchIntent(
                     resolved = resolved,
-                    romPathOrUri = game.localPath,
+                    romPathOrUri = romPath,
                     platformSlug = game.platformSlug,
                     titleId = titleId,
                 )

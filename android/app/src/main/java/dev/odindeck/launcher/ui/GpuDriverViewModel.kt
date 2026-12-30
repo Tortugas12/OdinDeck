@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.data.drivers.DriverCompatibility
 import dev.odindeck.launcher.data.drivers.DriverInstallResult
 import dev.odindeck.launcher.data.drivers.EmulatorDriverTarget
@@ -236,7 +237,7 @@ class GpuDriverViewModel(
             val zipFile =
                 feedRepository.downloadDriverZip(release, destZip).getOrElse { err ->
                     mutableState.update {
-                        it.copy(busyReleaseId = null, statusMessage = err.message ?: "Download failed")
+                        it.copy(busyReleaseId = null, statusMessage = ErrorUnwrapper.unwrap(err).message)
                     }
                     return@launch
                 }
@@ -276,7 +277,7 @@ class GpuDriverViewModel(
             val zipFile =
                 downloadResult.getOrElse { err ->
                     mutableState.update {
-                        it.copy(busyReleaseId = null, statusMessage = err.message ?: "Download failed")
+                        it.copy(busyReleaseId = null, statusMessage = ErrorUnwrapper.unwrap(err).message)
                     }
                     return@launch
                 }

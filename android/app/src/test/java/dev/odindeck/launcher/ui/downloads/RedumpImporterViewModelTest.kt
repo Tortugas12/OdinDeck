@@ -39,6 +39,14 @@ class RedumpImporterViewModelTest {
             resolveVisibleDownloadsSubTabs(isRedumpActive = true),
         )
         assertEquals(
+            listOf(DownloadsSubTab.DEVICE, DownloadsSubTab.QBITTORRENT, DownloadsSubTab.TRASH),
+            resolveVisibleDownloadsSubTabs(isRedumpActive = true, canViewTrash = true),
+        )
+        assertEquals(
+            listOf(DownloadsSubTab.DEVICE),
+            resolveVisibleDownloadsSubTabs(isRedumpActive = false, canViewTrash = true),
+        )
+        assertEquals(
             DownloadsSubTab.DEVICE,
             sanitizeSelectedDownloadsSubTab(DownloadsSubTab.QBITTORRENT, listOf(DownloadsSubTab.DEVICE)),
         )
@@ -166,7 +174,7 @@ class RedumpImporterViewModelTest {
             assertTrue(state.permissions.canViewTrash)
             assertTrue(state.permissions.canEmptyTrash)
             assertEquals(listOf("gc", "ps2"), state.availableSystems)
-            assertEquals(2, state.visibleSubTabs.size)
+            assertEquals(3, state.visibleSubTabs.size)
         }
 
     @Test

@@ -6,6 +6,68 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Pull down to refresh on **All Games**, system catalogs, **Discover → Movies/TV**, and **Discover → ROMs**.
+- Swipe an open drawer back toward its edge to close it.
+- OdinDeck asks for a ROM folder before the first game download. Games that older versions kept in private storage move there too.
+- A save conflict can be left for later with **Decide Later**.
+- **Settings → System & Device** can export the settings to a file and import them again. Passwords, tokens, and folders are left out.
+- **Downloads → Trash** lists ROMs deleted from the Redump Importer server. Restore them, or empty the Trash, if your account may.
+
+### Changed
+- A RomM sync that fails partway now says so and changes nothing. **Settings → RomM Server** keeps showing the reason until a sync works.
+- Error messages stay on screen longer, and connection problems are explained in plain words.
+- Passwords, tokens, and API keys are hidden in Settings. A button shows them while you type.
+- Touch buttons that were too small are now easier to hit.
+- The accent colors of the **Light** and **Famicom Classic** themes are easier to read.
+- The certificate switches in Settings apply at once to a server that is already connected.
+- The result of an export, import, or update check scrolls into view.
+- Most labels can now be translated.
+
+### Fixed
+- The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
+- Turning off **Remote Play** now also turns off **PC Streaming**: its games, system folder, sync, and Menu drawer controls.
+- Swiping left or right inside a console folder now switches tabs.
+- A RomM server error during a sync no longer empties the library.
+- A ROM folder that can't be read (SD card removed, access revoked) no longer counts as an empty one, so its games stay in the library.
+- Playnite games stay when only Apollo can be reached.
+- Server saves are backed up before they are replaced, and a save conflict no longer disappears before it is resolved.
+- Titles and summaries edited by hand, scraped details, playtime, and favorites set during a sync now survive the sync.
+- Pressing **Play** on a game downloaded without a ROM folder no longer crashes the app.
+- Downloads cut off by a force stop or a crash continue the next time OdinDeck opens.
+- A download that lost its connection tries again within a minute or two while OdinDeck is open, instead of waiting until Android allows it.
+- Android no longer closes OdinDeck when a download picks up again after the app was killed.
+- If a choice in a save conflict fails, the question itself now says why.
+- OdinDeck now explains that storage is full instead of crashing at launch.
+- Memory use no longer climbs during long sessions until the app closes, and an idle list no longer keeps the processor busy.
+- Unplugging an external display now frees the memory its screen used.
+- A save that the RomM server could not accept because it was busy or failing is uploaded at the next sync instead of being dropped.
+- A ROM folder that can't be read during **Sync** is now reported.
+- The setup guide names the right buttons for filtering (**Y**) and Global Search (**L1 + R1**).
+- Opening **Settings → Jellyfin Media** or **System & Device** on some external displays no longer crashes the app.
+- OdinDeck no longer crashes on external displays that don't let apps start their own screens.
+- Messages at the bottom of the screen are no longer hidden behind the dock.
+- A list pulled past its end no longer keeps the processor busy afterwards.
+- Screen readers now announce switches as switches, and whether they are on.
+- Screen readers now read the name and contents of text fields.
+- Home, **Downloads**, and the dock on a phone now fit large text.
+- Home no longer says "Ready to play" about a game that still has to be downloaded.
+- **Recenter Anchor** now works from the companion screen.
+- The Audio card shows its hints in full.
+- The highlight of a selected or pressed item follows its rounded corners.
+- Screen readers no longer read the screen behind an open panel.
+- A wrong Jellyfin password is now reported as one.
+- The Jellyfin Quick Connect code now appears next to its button instead of out of sight at the top of the page.
+- Typing on a physical keyboard now works while the on-screen keyboard is open, and no longer loses letters. **Enter** then finishes the text.
+- Exported diagnostics leave out server addresses, tokens, and file paths.
+- A download that Android stopped before it began no longer stays stuck until OdinDeck is restarted.
+- An unfinished list item can no longer hold on to memory after another app covers OdinDeck.
+- Play time from games played offline now reaches RomM at the next sync.
+- Fetched game details no longer replace a developer, publisher, year, genre, or logo you entered by hand.
+- Movies that sit in their own folder inside the Movies folder are found.
+- Search results stay visible above the on-screen keyboard on a phone held sideways.
+- TalkBack reads the − and + buttons as what they change.
+
 ## [2.1.0] - 2026-12-29
 
 `:app` **`v2.1.0`** / `versionCode 31`. `:viture-beast-plugin` (**`v1.5.0`** / `versionCode 5`) and `playnite-bridge` (**`v1.0.0`**) are unchanged since `v2.0.0`.

@@ -16,8 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
 import dev.odindeck.launcher.data.scraper.ScraperConnectionStatus
@@ -51,8 +53,8 @@ internal fun LazyListScope.scrapersSettingsItems(
 
     item(key = "scr_header") {
         SettingsSectionHeader(
-            title = "Artwork Scrapers",
-            subtitle = "Enable artwork sources, verify API keys live, and scrape covers/heroes across your library.",
+            title = stringResource(R.string.settings_category_scrapers),
+            subtitle = stringResource(R.string.ui_enable_artwork_sources_verify_api_keys_live_and),
         )
     }
     if (data.scraperConnectionStates.isNotEmpty()) {
@@ -62,7 +64,7 @@ internal fun LazyListScope.scrapersSettingsItems(
     }
     item(key = "scr_toggle_sgdb") {
         ConsoleToggleRow(
-            label = "SteamGridDB (Covers & Heroes)",
+            label = stringResource(R.string.ui_steamgriddb_covers_heroes),
             checked = sgdbEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { toggleScraper("steamgriddb", it) },
@@ -72,9 +74,17 @@ internal fun LazyListScope.scrapersSettingsItems(
         item(key = "scr_sgdb_key") {
             ConsoleTextField(
                 fieldKey = "sgdb_key",
+                isSecret = true,
                 value = form.sgdbKey,
                 onValueChange = { form.sgdbKey = it },
-                label = if (scraperState.hasSgdbKey) "SteamGridDB API Key (saved)" else "SteamGridDB API Key",
+                label =
+                    if (scraperState.hasSgdbKey) {
+                        stringResource(
+                            R.string.ui_steamgriddb_api_key_saved,
+                        )
+                    } else {
+                        stringResource(R.string.ui_steamgriddb_api_key)
+                    },
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.fillMaxWidth(),
@@ -115,7 +125,7 @@ private fun LazyListScope.screenScraperCredentialItems(
     val ssEnabled = "screenscraper" in prefs.enabledScraperIds
     item(key = "scr_toggle_ss") {
         ConsoleToggleRow(
-            label = "ScreenScraper (Retro Box Art & Fanart)",
+            label = stringResource(R.string.ui_screenscraper_retro_box_art_fanart),
             checked = ssEnabled,
             onCheckedChange = { toggleScraper("screenscraper", it) },
         )
@@ -126,11 +136,19 @@ private fun LazyListScope.screenScraperCredentialItems(
             leftKey = "ss_user",
             leftValue = form.ssUser,
             onLeftChange = { form.ssUser = it },
-            leftLabel = "ScreenScraper Username",
+            leftLabel = stringResource(R.string.ui_screenscraper_username),
             rightKey = "ss_pass",
+            isRightSecret = true,
             rightValue = form.ssPass,
             onRightChange = { form.ssPass = it },
-            rightLabel = if (scraperState.hasSsPassword) "ScreenScraper Password (saved)" else "ScreenScraper Password",
+            rightLabel =
+                if (scraperState.hasSsPassword) {
+                    stringResource(
+                        R.string.ui_screenscraper_password_saved,
+                    )
+                } else {
+                    stringResource(R.string.ui_screenscraper_password)
+                },
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestTextEdit = onRequestTextEdit,
         )
@@ -140,11 +158,26 @@ private fun LazyListScope.screenScraperCredentialItems(
             leftKey = "ss_dev_id",
             leftValue = form.ssDevId,
             onLeftChange = { form.ssDevId = it },
-            leftLabel = if (scraperState.hasSsDevId) "ScreenScraper Dev ID (saved)" else "ScreenScraper Dev ID",
+            leftLabel =
+                if (scraperState.hasSsDevId) {
+                    stringResource(
+                        R.string.ui_screenscraper_dev_id_saved,
+                    )
+                } else {
+                    stringResource(R.string.ui_screenscraper_dev_id)
+                },
             rightKey = "ss_dev_pass",
+            isRightSecret = true,
             rightValue = form.ssDevPass,
             onRightChange = { form.ssDevPass = it },
-            rightLabel = if (scraperState.hasSsDevPassword) "ScreenScraper Dev Password (saved)" else "ScreenScraper Dev Password",
+            rightLabel =
+                if (scraperState.hasSsDevPassword) {
+                    stringResource(
+                        R.string.ui_screenscraper_dev_password_saved,
+                    )
+                } else {
+                    stringResource(R.string.ui_screenscraper_dev_password)
+                },
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestTextEdit = onRequestTextEdit,
         )
@@ -164,7 +197,7 @@ private fun LazyListScope.igdbAndLibretroItems(
     val igdbEnabled = "igdb" in prefs.enabledScraperIds
     item(key = "scr_toggle_igdb") {
         ConsoleToggleRow(
-            label = "IGDB (Twitch API Credentials)",
+            label = stringResource(R.string.ui_igdb_twitch_api_credentials),
             checked = igdbEnabled,
             onCheckedChange = { toggleScraper("igdb", it) },
         )
@@ -175,11 +208,19 @@ private fun LazyListScope.igdbAndLibretroItems(
                 leftKey = "igdb_client_id",
                 leftValue = form.igdbClientId,
                 onLeftChange = { form.igdbClientId = it },
-                leftLabel = "Twitch / IGDB Client ID",
+                leftLabel = stringResource(R.string.ui_twitch_igdb_client_id),
                 rightKey = "igdb_client_secret",
+                isRightSecret = true,
                 rightValue = form.igdbClientSecret,
                 onRightChange = { form.igdbClientSecret = it },
-                rightLabel = if (scraperState.hasIgdbClientSecret) "IGDB Client Secret (saved)" else "IGDB Client Secret",
+                rightLabel =
+                    if (scraperState.hasIgdbClientSecret) {
+                        stringResource(
+                            R.string.ui_igdb_client_secret_saved,
+                        )
+                    } else {
+                        stringResource(R.string.ui_igdb_client_secret)
+                    },
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestTextEdit = onRequestTextEdit,
             )
@@ -187,7 +228,7 @@ private fun LazyListScope.igdbAndLibretroItems(
     }
     item(key = "scr_toggle_libretro") {
         ConsoleToggleRow(
-            label = "Libretro Thumbnails (Built-in, No Key Needed)",
+            label = stringResource(R.string.ui_libretro_thumbnails_built_in_no_key_needed),
             checked = "libretro" in prefs.enabledScraperIds,
             onCheckedChange = { toggleScraper("libretro", it) },
         )
@@ -209,9 +250,9 @@ private fun LazyListScope.igdbAndLibretroItems(
                         form.igdbClientSecret,
                     )
                 },
-            ) { Text("Save & Verify Keys") }
+            ) { Text(stringResource(R.string.ui_save_verify_keys)) }
             ConsoleTonalButton(onClick = actions.onTestScraperConnections) {
-                Text("Test Connections")
+                Text(stringResource(R.string.ui_test_connections))
             }
         }
     }
@@ -224,8 +265,8 @@ private fun LazyListScope.libraryScrapeItems(
 ) {
     item(key = "scr_library_header") {
         SettingsSectionHeader(
-            title = "Library Artwork Scraper",
-            subtitle = "Fetch missing covers and heroes for your entire library, or force a full re-scrape.",
+            title = stringResource(R.string.ui_library_artwork_scraper),
+            subtitle = stringResource(R.string.ui_fetch_missing_covers_and_heroes_for_your_entire),
         )
     }
     if (progress.isRunning) {
@@ -247,7 +288,7 @@ private fun LazyListScope.libraryScrapeItems(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                 ) {
                     Text(
-                        text = "Scraping ${progress.current} / ${progress.total} — ${progress.currentTitle}",
+                        text = stringResource(R.string.ui_scraping, progress.current, progress.total, progress.currentTitle),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -256,7 +297,7 @@ private fun LazyListScope.libraryScrapeItems(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        text = "${progress.updatedCount} updated • ${progress.failedCount} skipped/failed",
+                        text = stringResource(R.string.ui_updated_skipped_failed, progress.updatedCount, progress.failedCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -272,14 +313,14 @@ private fun LazyListScope.libraryScrapeItems(
             ConsoleButton(
                 onClick = { actions.onStartLibraryScrape(false) },
                 enabled = !progress.isRunning,
-            ) { Text("Scrape Missing Artwork") }
+            ) { Text(stringResource(R.string.ui_scrape_missing_artwork)) }
             ConsoleOutlinedButton(
                 onClick = { actions.onStartLibraryScrape(true) },
                 enabled = !progress.isRunning,
-            ) { Text("Re-Scrape Entire Library") }
+            ) { Text(stringResource(R.string.ui_re_scrape_entire_library)) }
             if (progress.isRunning) {
                 ConsoleOutlinedButton(onClick = actions.onCancelLibraryScrape) {
-                    Text("Cancel Scrape")
+                    Text(stringResource(R.string.ui_cancel_scrape))
                 }
             }
         }
@@ -302,13 +343,13 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
 
     item(key = "ra_header") {
         SettingsSectionHeader(
-            title = "RetroAchievements",
-            subtitle = "Track achievements across supported retro consoles and protect Hardcore sessions.",
+            title = stringResource(R.string.settings_category_retroachievements),
+            subtitle = stringResource(R.string.ui_track_achievements_across_supported_retro_consoles_and_protect),
         )
     }
     item(key = "ra_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable RetroAchievements",
+            label = stringResource(R.string.ui_enable_retroachievements),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.RETROACHIEVEMENTS, enabled) },
@@ -317,7 +358,7 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
     if (!isEnabled) {
         item(key = "ra_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "RetroAchievements is disabled. Your username, API key, and Hardcore guard setting are preserved.",
+                description = stringResource(R.string.ui_retroachievements_is_disabled_your_username_api_key_and),
             )
         }
         return
@@ -337,7 +378,7 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
             fieldKey = "ra_user",
             value = form.raUser,
             onValueChange = { form.raUser = it },
-            label = "RetroAchievements Username",
+            label = stringResource(R.string.ui_retroachievements_username),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -346,16 +387,17 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
     item(key = "ra_key") {
         ConsoleTextField(
             fieldKey = "ra_key",
+            isSecret = true,
             value = form.raKey,
             onValueChange = { form.raKey = it },
-            label = if (raState.hasRaKey) "Web API Key (saved)" else "Web API Key",
+            label = stringResource(if (raState.hasRaKey) R.string.ui_web_api_key_saved else R.string.ui_web_api_key),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
         )
     }
     item(key = "ra_hardcore") {
-        ConsoleToggleRow("Hardcore Save Guard", prefs.raHardcoreGuard) { v ->
+        ConsoleToggleRow(stringResource(R.string.ui_hardcore_save_guard), prefs.raHardcoreGuard) { v ->
             actions.onUpdatePrefs { it.copy(raHardcoreGuard = v) }
         }
     }
@@ -365,10 +407,10 @@ internal fun LazyListScope.retroAchievementsSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ConsoleButton(onClick = { actions.onSaveRa(form.raUser, form.raKey) }) {
-                Text("Save & Verify Keys")
+                Text(stringResource(R.string.ui_save_verify_keys))
             }
             ConsoleTonalButton(onClick = actions.onTestScraperConnections) {
-                Text("Test Connections")
+                Text(stringResource(R.string.ui_test_connections))
             }
         }
     }

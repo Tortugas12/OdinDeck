@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +60,7 @@ import dev.odindeck.launcher.ui.components.LocalIsXrAnchorActive
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
 import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.components.XrRecenterToastOverlay
+import dev.odindeck.launcher.ui.components.resolveBannerBottomPaddingDp
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.InputModalityTracker
@@ -70,6 +72,7 @@ import dev.odindeck.launcher.ui.input.LocalStageFocusRestoreEpoch
 import dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons
 import dev.odindeck.launcher.ui.input.LocalSystemIconPack
 import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.horizontalTabSwipeGesture
 import dev.odindeck.launcher.ui.input.mainStageFocusBarrier
 import dev.odindeck.launcher.ui.input.rememberHasPhysicalGamepad
 import dev.odindeck.launcher.ui.input.rememberStageFocusRestoreEpoch
@@ -205,6 +208,8 @@ private fun OdinDeckLoadedHost(
 ) {
     val xrSession = deps.launcherViewModel.companionRuntime.xrSession
     val pending3dGame by xrSession.pendingGame.collectAsStateWithLifecycle()
+    val romFolderRequest by deps.launcherViewModel.romFolderPrompt.request
+        .collectAsStateWithLifecycle()
     val activeConflict by deps.launcherViewModel.activeSaveConflict.collectAsStateWithLifecycle()
     val (activePlaybackPlan, activePlaybackItem) = collectActiveJellyfinPlayback(deps.jellyfinViewModel)
     val feedback = deps.launcherViewModel.companionRuntime.feedbackManager
@@ -222,7 +227,7 @@ private fun OdinDeckLoadedHost(
     val trackedDeps = remember(deps) { deps.copy(onMarkPcStreamLaunch = { ui.fromPcStream = true }) }
     val effectiveModalState =
         ui.modalState.copy(
-            hasPending3dDialog = pending3dGame != null,
+            hasPendingLaunchDialog = pending3dGame != null || romFolderRequest != null,
             hasActiveConflict = activeConflict != null,
             hasActiveMediaPlayer = activePlaybackPlan != null,
         )
@@ -450,6 +455,12 @@ private fun DisableDefaultFocusHighlight() {
     }
 }
 
+/** Behind an open panel, the main screen can neither take focus nor be read by a screen reader. */
+private fun Modifier.behindPanel(
+    isPanelOpen: Boolean,
+    onFocusChanged: (Boolean) -> Unit,
+): Modifier = mainStageFocusBarrier(isPanelOpen, onFocusChanged).then(if (isPanelOpen) Modifier.clearAndSetSemantics { } else Modifier)
+
 @Composable
 private fun OdinDeckShell(
     deps: HostDeps,
@@ -501,7 +512,7 @@ private fun OdinDeckShell(
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
             val (hudDisplayState, onPagerTabChanged) = rememberHudDisplayTab(navState.activeTab, navState.lastTransitionForward)
             CompositionLocalProvider(LocalBottomDockClearanceDp provides dockMetrics.clearanceDp) {
-                Column(Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
+                Column(Modifier.fillMaxSize().then(frameMod).behindPanel(blockMain, setters.onMainStageFocusChanged)) {
                     if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                         ShellHudBar(
                             navState = navState,
@@ -576,6 +587,7 @@ private fun BoxScope.ShellOverlayAndToastLayer(
             onFocusApp = setters.onFocusApp,
             onDismissModal = { dismissHostModal(deps, state.modalState, setters.onModalChanged) },
             onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+            bannerBottomPaddingDp = resolveBannerBottomPaddingDp(dockMetrics.clearanceDp),
         )
     }
     dev.odindeck.launcher.ui.components.ConsoleOskOverlay(
@@ -693,6 +705,13 @@ private fun ShellAnimatedStage(
             }
         }
     } else {
+        val catalogSwipeMod =
+            Modifier.horizontalTabSwipeGesture(
+                enabled =
+                    shouldEnableCatalogTabSwipe(state.visibleTabs.size, navState, state.modalState.hasAnyOpen, spatial3dActive),
+                onPrevTab = { cb.onGamepadAction(GamepadAction.PREV_TAB) },
+                onNextTab = { cb.onGamepadAction(GamepadAction.NEXT_TAB) },
+            )
         AnimatedContent(
             targetState = navState,
             contentKey = { it.screenKey },
@@ -710,7 +729,7 @@ private fun ShellAnimatedStage(
                 }
             },
             label = "console_screen_stage",
-            modifier = modifier,
+            modifier = modifier.then(catalogSwipeMod),
         ) { stageNavState ->
             RenderStageForNavState(stageNavState, state, deps, cb, setters, spatial3dActive)
         }
@@ -722,7 +741,8 @@ private fun dismissHostModal(
     currentModal: HostModalState,
     onModalChanged: (HostModalState) -> Unit,
 ) {
-    if (currentModal.hasPending3dDialog) {
+    if (currentModal.hasPendingLaunchDialog) {
+        deps.launcherViewModel.romFolderPrompt.dismiss()
         deps.launcherViewModel.companionRuntime.xrSession
             .clearPrompt()
         return

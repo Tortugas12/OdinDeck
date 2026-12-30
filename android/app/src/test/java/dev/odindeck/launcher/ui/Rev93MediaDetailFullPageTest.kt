@@ -83,7 +83,7 @@ class Rev93MediaDetailFullPageTest {
                 HostModalState(editingPlatform = samplePlatform),
                 HostModalState(menuApp = sampleApp),
                 HostModalState(showGlobalSearch = true),
-                HostModalState(hasPending3dDialog = true),
+                HostModalState(hasPendingLaunchDialog = true),
                 HostModalState(hasActiveConflict = true),
                 HostModalState(hasActiveMediaPlayer = true),
             )

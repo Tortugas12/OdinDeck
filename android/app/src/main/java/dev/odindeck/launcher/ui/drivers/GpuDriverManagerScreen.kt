@@ -34,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.drivers.DriverCompatibility
 import dev.odindeck.launcher.data.drivers.GpuDriverInstallRecord
 import dev.odindeck.launcher.data.drivers.GpuDriverRelease
@@ -155,8 +157,8 @@ private fun DriverHeaderSection(
     refreshFocusRequester: FocusRequester?,
 ) {
     ConsoleTabHeader(
-        title = "GPU Driver Manager",
-        subtitle = "Vulkan / AdrenoTools releases • ETag cached",
+        title = stringResource(R.string.ui_gpu_driver_manager),
+        subtitle = stringResource(R.string.ui_vulkan_adrenotools_releases_etag_cached),
         onBack = actions.onBack,
         trailingContent = {
             if (!largeFontScale) {
@@ -164,7 +166,7 @@ private fun DriverHeaderSection(
             }
             ConsoleHeaderIconButton(
                 icon = Icons.Rounded.Refresh,
-                contentDescription = "Refresh Drivers",
+                contentDescription = stringResource(R.string.ui_refresh_drivers),
                 onClick = actions.onRefresh,
                 modifier = refreshFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
             )
@@ -184,13 +186,13 @@ private fun DriverHeaderSection(
 @Composable
 private fun DriverSecondaryActionButtons(actions: GpuDriverActions) {
     ConsoleOutlinedButton(onClick = actions.onPickDriversFolder) {
-        Text("Drivers Folder")
+        Text(stringResource(R.string.ui_drivers_folder))
     }
     ConsoleOutlinedButton(onClick = actions.onOpenFeedsEditor) {
-        Text("GitHub Feeds")
+        Text(stringResource(R.string.ui_github_feeds))
     }
     ConsoleOutlinedButton(onClick = actions.onPruneOld) {
-        Text("Prune Old")
+        Text(stringResource(R.string.ui_prune_old))
     }
 }
 
@@ -227,7 +229,7 @@ private fun GpuDetectionBanner(
             }
             if (rateLimited) {
                 Text(
-                    text = "GitHub Rate Limited (Cached)",
+                    text = stringResource(R.string.ui_github_rate_limited_cached),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -257,7 +259,7 @@ private fun DriverFilterBar(
             ConsoleFilterChip(
                 selected = state.showUntaggedExperimental,
                 onClick = actions.onToggleUntagged,
-                label = { Text("Show Untagged / Experimental") },
+                label = { Text(stringResource(R.string.ui_show_untagged_experimental)) },
             )
         }
     }
@@ -273,7 +275,7 @@ private fun DriverReleaseList(
 ) {
     if (releases.isEmpty()) {
         Text(
-            text = "No matching GPU drivers found for this filter.",
+            text = stringResource(R.string.ui_no_matching_gpu_drivers_found_for_this),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp),
@@ -358,15 +360,15 @@ private fun DriverReleaseCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (installedRecord != null) {
                     if (installedRecord.rollbackZipPath != null) {
-                        ConsoleOutlinedButton(onClick = onRollback) { Text("Rollback") }
+                        ConsoleOutlinedButton(onClick = onRollback) { Text(stringResource(R.string.ui_rollback)) }
                     }
-                    ConsoleTonalButton(onClick = onUninstall) { Text("Uninstall") }
+                    ConsoleTonalButton(onClick = onUninstall) { Text(stringResource(R.string.ui_uninstall)) }
                 }
                 ConsoleOutlinedButton(onClick = onDownloadOnly, enabled = !isBusy) {
-                    Text("Download")
+                    Text(stringResource(R.string.ui_download))
                 }
                 ConsoleButton(onClick = onInstall, enabled = !isBusy, focusRequester = primaryFocusRequester) {
-                    Text(if (isBusy) "Working..." else "Install")
+                    Text(stringResource(if (isBusy) R.string.ui_working else R.string.ui_install_2))
                 }
             }
         }

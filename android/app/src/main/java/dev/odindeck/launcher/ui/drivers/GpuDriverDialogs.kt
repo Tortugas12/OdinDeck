@@ -18,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.drivers.DriverInstallResult
 import dev.odindeck.launcher.data.drivers.EmulatorDriverTarget
 import dev.odindeck.launcher.data.drivers.GpuDriverFeed
@@ -47,21 +49,21 @@ fun MultiTargetEmulatorPickerDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Install ${release.tagName}") },
+        title = { Text(stringResource(R.string.ui_install, release.tagName)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text =
                         if (hasPrivilegedAccess) {
-                            "Select installed emulators for direct driver injection:"
+                            stringResource(R.string.ui_select_installed_emulators_for_direct_driver_injection)
                         } else {
-                            "Root/Shizuku inactive — OdinDeck will export to SAF Drivers/ for 1-tap emulator handoff."
+                            stringResource(R.string.ui_root_shizuku_inactive_odindeck_will_export_to_saf)
                         },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (installedTargets.isEmpty()) {
                     Text(
-                        text = "No supported emulators detected. You can still export the .zip to Drivers/.",
+                        text = stringResource(R.string.ui_no_supported_emulators_detected_you_can),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -96,12 +98,18 @@ fun MultiTargetEmulatorPickerDialog(
                     onConfirm(chosen)
                 },
             ) {
-                Text(if (hasPrivilegedAccess) "Install Selected" else "Export to Drivers/")
+                Text(
+                    if (hasPrivilegedAccess) {
+                        stringResource(R.string.ui_install_selected)
+                    } else {
+                        stringResource(R.string.ui_export_to_drivers)
+                    },
+                )
             }
         },
         dismissButton = {
             ConsoleOutlinedButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.ui_cancel))
             }
         },
     )
@@ -118,15 +126,15 @@ fun SafDriversHandoffDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Saved to Drivers/") },
+        title = { Text(stringResource(R.string.ui_saved_to_drivers)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "${handoff.safFileName} has been exported to your shared Drivers/ folder.",
+                    text = stringResource(R.string.ui_has_been_exported_to_your_shared_drivers, handoff.safFileName),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    text = "Open your emulator's GPU Driver Manager and select this .zip archive.",
+                    text = stringResource(R.string.ui_open_your_emulators_gpu_driver_manager_and),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -140,11 +148,11 @@ fun SafDriversHandoffDialog(
                         onDismiss()
                     },
                 ) {
-                    Text("Open ${handoff.targetEmulator.displayName}")
+                    Text(stringResource(R.string.ui_open, handoff.targetEmulator.displayName))
                 }
             } else {
                 ConsoleButton(onClick = onDismiss) {
-                    Text("Done")
+                    Text(stringResource(R.string.ui_done))
                 }
             }
         },
@@ -152,7 +160,7 @@ fun SafDriversHandoffDialog(
             if (targetPkg != null) {
                 {
                     ConsoleOutlinedButton(onClick = onDismiss) {
-                        Text("Close")
+                        Text(stringResource(R.string.ui_close))
                     }
                 }
             } else {
@@ -178,7 +186,7 @@ fun GpuDriverFeedsDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("GitHub Driver Feeds & Updates") },
+        title = { Text(stringResource(R.string.ui_github_driver_feeds_updates)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 UpdateCadenceSelectorRow(
@@ -203,7 +211,7 @@ fun GpuDriverFeedsDialog(
                             )
                             if (!feed.isBuiltIn) {
                                 ConsoleOutlinedButton(onClick = { onRemoveFeed(feed.id) }) {
-                                    Text("Remove")
+                                    Text(stringResource(R.string.ui_remove))
                                 }
                             }
                         }
@@ -233,14 +241,14 @@ fun GpuDriverFeedsDialog(
                             }
                         },
                     ) {
-                        Text("Add")
+                        Text(stringResource(R.string.ui_add))
                     }
                 }
             }
         },
         confirmButton = {
             ConsoleButton(onClick = onDismiss) {
-                Text("Done")
+                Text(stringResource(R.string.ui_done))
             }
         },
     )
@@ -252,7 +260,7 @@ private fun UpdateCadenceSelectorRow(
     onSelectUpdateCadence: (dev.odindeck.launcher.data.drivers.GpuDriverUpdateCadence) -> Unit,
 ) {
     Text(
-        text = "Background Update Check (Wi-Fi)",
+        text = stringResource(R.string.ui_background_update_check_wi_fi),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

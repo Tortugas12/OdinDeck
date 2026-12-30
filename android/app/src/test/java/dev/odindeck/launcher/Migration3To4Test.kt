@@ -60,4 +60,30 @@ class Migration3To4Test {
         assertTrue(json.contains("\"tableName\": \"rom_roots\""), "Schema 4.json missing rom_roots")
         assertTrue(json.contains("\"columnName\": \"clearLogoUrl\""), "Schema 4.json missing clearLogoUrl")
     }
+
+    @Test
+    fun `MIGRATION_4_5 adds the hand-edited markers and matches the exported schema`() {
+        assertEquals(4, OdinDeckDatabase.MIGRATION_4_5.startVersion)
+        assertEquals(5, OdinDeckDatabase.MIGRATION_4_5.endVersion)
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        OdinDeckDatabase.MIGRATION_4_5.migrate(db)
+        val schema = File("schemas/dev.odindeck.launcher.data.db.OdinDeckDatabase/5.json").readText()
+        listOf("titleEdited", "summaryEdited").forEach { column ->
+            verify(exactly = 1) { db.execSQL("ALTER TABLE games ADD COLUMN $column INTEGER NOT NULL DEFAULT 0") }
+            assertTrue(schema.contains("\"columnName\": \"$column\""))
+        }
+    }
+
+    @Test
+    fun `MIGRATION_5_6 adds edited details and waiting play time and matches the exported schema`() {
+        assertEquals(5, OdinDeckDatabase.MIGRATION_5_6.startVersion)
+        assertEquals(6, OdinDeckDatabase.MIGRATION_5_6.endVersion)
+        val db = mockk<SupportSQLiteDatabase>(relaxed = true)
+        OdinDeckDatabase.MIGRATION_5_6.migrate(db)
+        val schema = File("schemas/dev.odindeck.launcher.data.db.OdinDeckDatabase/6.json").readText()
+        verify(exactly = 1) { db.execSQL("ALTER TABLE games ADD COLUMN editedDetails TEXT NOT NULL DEFAULT ''") }
+        verify(exactly = 1) { db.execSQL(match { it.contains("CREATE TABLE IF NOT EXISTS `pending_play_sessions`") }) }
+        assertTrue(schema.contains("\"columnName\": \"editedDetails\""))
+        assertTrue(schema.contains("\"tableName\": \"pending_play_sessions\""))
+    }
 }

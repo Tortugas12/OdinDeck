@@ -35,6 +35,7 @@ data class SafEntry(
  * Uses single-IPC ContentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(...))
  * rather than slow per-file DocumentFile.listFiles() IPC calls.
  */
+@Suppress("TooManyFunctions")
 @Singleton
 class SafDirectoryHelper
     @Inject
@@ -65,16 +66,23 @@ class SafDirectoryHelper
             return treeUri.lastPathSegment?.substringAfter(':', treeUri.lastPathSegment.orEmpty()).orEmpty()
         }
 
-        /**
-         * Single-IPC directory listing for a SAF tree or subdirectory document ID.
-         */
+        /** Like [readChildren], for callers where an unreadable folder and an empty one mean the same thing. */
         fun listChildren(
             treeUri: Uri,
             parentDocumentId: String? = null,
-        ): List<SafEntry> {
+        ): List<SafEntry> = readChildren(treeUri, parentDocumentId).orEmpty()
+
+        /**
+         * Single-IPC directory listing for a SAF tree or subdirectory document ID. Returns null if the folder can't be
+         * read: storage was removed, access was revoked, or the listing broke off partway.
+         */
+        fun readChildren(
+            treeUri: Uri,
+            parentDocumentId: String? = null,
+        ): List<SafEntry>? {
             val parentId =
                 parentDocumentId ?: runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
-                    ?: return emptyList()
+                    ?: return null
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
             val projection =
                 arrayOf(
@@ -85,7 +93,7 @@ class SafDirectoryHelper
                     DocumentsContract.Document.COLUMN_LAST_MODIFIED,
                 )
             val results = mutableListOf<SafEntry>()
-            runCatching {
+            return runCatching {
                 context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     val idIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                     val nameIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
@@ -106,9 +114,9 @@ class SafDirectoryHelper
                             ),
                         )
                     }
+                    results
                 }
-            }
-            return results
+            }.getOrNull()
         }
 
         fun findOrCreateSubfolder(
@@ -436,7 +444,9 @@ class SafDirectoryHelper
             return if (file.exists()) file.deleteRecursively() else true
         }
 
-        fun stagingDirForTask(taskId: String): File = File(File(context.filesDir, "download_staging"), taskId).apply { mkdirs() }
+        fun stagingRoot(): File = File(context.filesDir, "download_staging")
+
+        fun stagingDirForTask(taskId: String): File = File(stagingRoot(), taskId).apply { mkdirs() }
 
         private fun createSubfolderDocument(
             treeUri: Uri,

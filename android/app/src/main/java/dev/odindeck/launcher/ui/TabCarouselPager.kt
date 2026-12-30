@@ -107,6 +107,23 @@ internal fun shouldEnableTabPagerSwipe(
         navState.currentDestination is TabDestination.Root
 
 /**
+ * A console folder is not a pager page, so it switches tabs with the same swipe through
+ * [dev.odindeck.launcher.ui.input.horizontalTabSwipeGesture] instead.
+ */
+internal fun shouldEnableCatalogTabSwipe(
+    visibleTabCount: Int,
+    navState: ConsoleNavState,
+    hasModalOpen: Boolean,
+    spatial3dActive: Boolean,
+): Boolean =
+    visibleTabCount > 1 &&
+        !spatial3dActive &&
+        !hasModalOpen &&
+        !navState.showOnboarding &&
+        !navState.isSettingsOpen &&
+        navState.currentDestination is TabDestination.SystemCatalog
+
+/**
  * Guards programmatic pager scrolls so an in-progress user drag/fling never fights a
  * state-driven tab update.
  */

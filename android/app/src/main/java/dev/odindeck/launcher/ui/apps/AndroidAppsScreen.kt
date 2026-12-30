@@ -39,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,12 +59,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.apps.AppCategory
 import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
@@ -165,7 +166,7 @@ fun AppDrawerContent(
                     ConsoleEmptyStateCard(
                         icon = Icons.Rounded.Apps,
                         title = "No Apps in $heading",
-                        message = "No installed apps match this category. Switch filters above or toggle Show Hidden.",
+                        message = stringResource(R.string.ui_no_installed_apps_match_this_category_switch_filters),
                         primaryActionLabel = if (selectedCategory != null) "Show All Apps" else null,
                         onPrimaryAction = if (selectedCategory != null) ({ selectedCategory = null }) else null,
                     )
@@ -190,7 +191,7 @@ fun AppDrawerContent(
                 dev.odindeck.launcher.ui.components
                     .resolveHintButtonLabel("BACK", swapNintendo)
             Text(
-                text = "$confirmGlyph Launch · X Options · L3 / $backGlyph Close",
+                text = stringResource(R.string.ui_launch_x_options_l3_close, confirmGlyph, backGlyph),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -256,12 +257,17 @@ private fun AppDrawerHeader(
                 color = Color.Transparent,
                 border = if (showHiddenFocused) BorderStroke(2.dp, consoleFocusGradientBrush()) else null,
                 interactionSource = showHiddenInteraction,
-                modifier = Modifier.minimumInteractiveComponentSize().size(32.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        contentDescription = if (showHidden) "Hide Hidden Apps" else "Show Hidden Apps",
+                        contentDescription =
+                            if (showHidden) {
+                                stringResource(R.string.ui_hide_hidden_apps)
+                            } else {
+                                stringResource(R.string.ui_show_hidden_apps)
+                            },
                         tint = if (showHidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -269,11 +275,11 @@ private fun AppDrawerHeader(
             }
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.size(32.dp).focusProperties { canFocus = false },
+                modifier = Modifier.size(48.dp).focusProperties { canFocus = false },
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Close App Drawer",
+                    contentDescription = stringResource(R.string.ui_close_app_drawer),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -376,7 +382,7 @@ private fun CategoryFilterBar(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 modifier = if (firstChipFocusRequester != null) Modifier.focusRequester(firstChipFocusRequester) else Modifier,
             ) {
-                Text("All ($allCount)", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                Text(stringResource(R.string.ui_all, allCount), style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
         }
         AppCategory.entries.forEach { category ->
@@ -425,6 +431,7 @@ private fun CleanAppTile(
                     scaleX = scale
                     scaleY = scale
                 }.consoleClickable(
+                    cornerRadius = 15.dp,
                     interactionSource = interactionSource,
                     onClick = onLaunch,
                     onLongClick = onOpenOptions,
@@ -460,7 +467,7 @@ private fun CleanAppTile(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PushPin,
-                        contentDescription = "Pinned",
+                        contentDescription = stringResource(R.string.ui_pinned),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(9.dp),
                     )
@@ -544,7 +551,11 @@ internal fun AppOptionsDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Folder Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.ui_folder_category),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppCategory.entries.forEach { cat ->
                         ConsoleFilterChip(
@@ -556,16 +567,16 @@ internal fun AppOptionsDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ConsoleOutlinedButton(onClick = onTogglePin, focusRequester = primaryFocus) {
-                        Text(if (app.isPinned) "Unpin from Home" else "Pin to Home")
+                        Text(stringResource(if (app.isPinned) R.string.ui_unpin_from_home else R.string.ui_pin_to_home))
                     }
                     ConsoleOutlinedButton(onClick = onToggleHidden) {
-                        Text(if (app.isHidden) "Unhide" else "Hide")
+                        Text(stringResource(if (app.isHidden) R.string.ui_unhide else R.string.ui_hide))
                     }
                 }
             }
         },
         confirmButton = {
-            ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+            ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }

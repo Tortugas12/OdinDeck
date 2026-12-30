@@ -37,9 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerFilter
 import dev.odindeck.launcher.core.model.FilterState
@@ -188,13 +190,13 @@ fun ActiveFilterSummaryStrip(
             ConsoleFilterChip(
                 selected = false,
                 onClick = onEditFilters,
-                label = { Text("Edit") },
+                label = { Text(stringResource(R.string.ui_edit)) },
             )
             ConsoleFilterChip(
                 selected = false,
                 onClick = onResetFilters,
                 leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                label = { Text("Reset") },
+                label = { Text(stringResource(R.string.ui_reset)) },
             )
         }
     }
@@ -225,7 +227,7 @@ private fun FilterQuickRow(
                 activeEditingFieldKey = resolvedEditingKey,
                 onRequestEdit = onRequestEdit,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = "Search games...",
+                placeholder = stringResource(R.string.ui_search_games),
                 focusRequester = searchFocusRequester,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -256,7 +258,7 @@ private fun FilterQuickRow(
                 activeEditingFieldKey = resolvedEditingKey,
                 onRequestEdit = onRequestEdit,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = "Search games...",
+                placeholder = stringResource(R.string.ui_search_games),
                 focusRequester = searchFocusRequester,
                 modifier = Modifier.weight(1f),
             )
@@ -303,7 +305,7 @@ private fun FilterQuickChips(
                 modifier = Modifier.size(15.dp),
             )
         },
-        label = { Text("Favs", maxLines = 1, softWrap = false) },
+        label = { Text(stringResource(R.string.ui_favs), maxLines = 1, softWrap = false) },
     )
     if (hiddenGamesCount > 0 || filter.showHidden) {
         ConsoleFilterChip(
@@ -318,7 +320,14 @@ private fun FilterQuickChips(
             },
             label = {
                 Text(
-                    text = if (hiddenGamesCount > 0) "Hidden ($hiddenGamesCount)" else "Hidden",
+                    text =
+                        if (hiddenGamesCount >
+                            0
+                        ) {
+                            stringResource(R.string.ui_hidden, hiddenGamesCount)
+                        } else {
+                            stringResource(R.string.ui_hidden_2)
+                        },
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -338,7 +347,7 @@ private fun FilterQuickChips(
         },
         label = {
             Text(
-                text = if (advancedCount > 0) "More ($advancedCount)" else "More",
+                text = if (advancedCount > 0) stringResource(R.string.ui_more, advancedCount) else stringResource(R.string.ui_more_2),
                 maxLines = 1,
                 softWrap = false,
             )
@@ -349,7 +358,7 @@ private fun FilterQuickChips(
             selected = false,
             onClick = { onFilterChange(FilterState()) },
             leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-            label = { Text("Reset", maxLines = 1, softWrap = false) },
+            label = { Text(stringResource(R.string.ui_reset), maxLines = 1, softWrap = false) },
         )
     }
 }
@@ -362,7 +371,7 @@ private fun FilterAdvancedSections(
     onFilterChange: (FilterState) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        LabeledFilterRow(label = "Collections") {
+        LabeledFilterRow(label = stringResource(R.string.ui_collections_2)) {
             items(SmartCollectionType.entries, key = { "smart:${it.id}" }) { smart ->
                 ConsoleFilterChip(
                     selected = filter.collectionId == smart.id,
@@ -388,12 +397,12 @@ private fun FilterAdvancedSections(
                     ConsoleFilterChip(
                         selected = false,
                         onClick = onManageCollections,
-                        label = { Text("Manage...", maxLines = 1, softWrap = false) },
+                        label = { Text(stringResource(R.string.ui_manage), maxLines = 1, softWrap = false) },
                     )
                 }
             }
         }
-        LabeledFilterRow(label = "Status") {
+        LabeledFilterRow(label = stringResource(R.string.ui_status)) {
             items(CompletionStatus.entries.filter { it != CompletionStatus.NONE }, key = { it.name }) { status ->
                 ConsoleFilterChip(
                     selected = filter.completionFilter == status,
@@ -405,7 +414,7 @@ private fun FilterAdvancedSections(
                 )
             }
         }
-        LabeledFilterRow(label = "Controller") {
+        LabeledFilterRow(label = stringResource(R.string.ui_controller_2)) {
             items(ControllerFilter.entries, key = { it.name }) { ctrl ->
                 ConsoleFilterChip(
                     selected = filter.controllerFilter == ctrl,

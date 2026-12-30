@@ -51,9 +51,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.device.AynHardwareState
 import dev.odindeck.launcher.core.device.DeviceCapabilities
 import dev.odindeck.launcher.core.device.DeviceQuickControlState
@@ -166,7 +168,7 @@ internal fun QuickTogglesSectionCard(
 ) {
     val tailscaleIcon = remember { buildTailscaleMarkIcon() }
     val grid = resolveQuickToggleGrid(aynState.isSupported)
-    QuickDrawerSectionCard("Quick Toggles") {
+    QuickDrawerSectionCard(stringResource(R.string.ui_quick_toggles)) {
         grid.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { toggleId ->
@@ -213,7 +215,7 @@ private fun QuickToggleGridItem(
         QuickToggleId.WIFI ->
             QuickTileButton(
                 Icons.Rounded.Wifi,
-                "Wi-Fi",
+                stringResource(R.string.ui_wi_fi),
                 deviceState.wifiConnected,
                 actions.onOpenWifi,
                 modifier,
@@ -221,7 +223,13 @@ private fun QuickToggleGridItem(
                 onFocused = onFirstFocused,
             )
         QuickToggleId.BLUETOOTH ->
-            QuickTileButton(Icons.Rounded.Bluetooth, "Bluetooth", deviceState.bluetoothEnabled, actions.onOpenBluetooth, modifier)
+            QuickTileButton(
+                Icons.Rounded.Bluetooth,
+                stringResource(R.string.ui_bluetooth),
+                deviceState.bluetoothEnabled,
+                actions.onOpenBluetooth,
+                modifier,
+            )
         QuickToggleId.VPN_OR_TAILSCALE ->
             if (deviceState.tailscaleInstalled) {
                 QuickTileButton(
@@ -251,7 +259,7 @@ private fun QuickToggleGridItem(
                 modifier,
             )
         QuickToggleId.CAST ->
-            QuickTileButton(Icons.Rounded.Cast, "Cast", deviceState.castActive, actions.onOpenCast, modifier)
+            QuickTileButton(Icons.Rounded.Cast, stringResource(R.string.ui_cast), deviceState.castActive, actions.onOpenCast, modifier)
         QuickToggleId.DND ->
             QuickTileButton(Icons.Rounded.DoNotDisturbOn, "DND", deviceState.dndEnabled, actions.onToggleDnd, modifier)
         QuickToggleId.AYN_PERF ->
@@ -316,7 +324,7 @@ internal fun CollapsibleDisplayAudioCard(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "DISPLAY & AUDIO",
+                        text = stringResource(R.string.ui_display_audio),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -329,7 +337,12 @@ internal fun CollapsibleDisplayAudioCard(
                     )
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Collapse Display & Audio" else "Expand Display & Audio",
+                        contentDescription =
+                            if (expanded) {
+                                stringResource(R.string.ui_collapse_display_audio)
+                            } else {
+                                stringResource(R.string.ui_expand_display_audio)
+                            },
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -339,7 +352,7 @@ internal fun CollapsibleDisplayAudioCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     SteppedSliderRow(
                         icon = Icons.Rounded.Brightness6,
-                        label = "Brightness",
+                        label = stringResource(R.string.ui_brightness),
                         value = deviceState.brightness,
                         badgeText = if (!deviceState.canWriteSystemSettings) "App" else null,
                         onBadgeClick = actions.onRequestWriteSettings,
@@ -348,7 +361,7 @@ internal fun CollapsibleDisplayAudioCard(
                     )
                     SteppedSliderRow(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        label = "Volume",
+                        label = stringResource(R.string.ui_volume),
                         value = deviceState.volume,
                         badgeText = null,
                         onBadgeClick = null,
@@ -380,7 +393,12 @@ private fun QuickDisplayUtilityPills(
             modifier = Modifier.weight(1f),
         ) {
             Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text("Audio Out", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.ui_audio_out),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (capabilities.supportsRefreshRateSwitch) {
             ConsoleGlassPill(
@@ -390,7 +408,11 @@ private fun QuickDisplayUtilityPills(
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text("${capabilities.activeRefreshRateHz} Hz", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Text(
+                    stringResource(R.string.ui_hz, capabilities.activeRefreshRateHz),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
             }
         }
         ConsoleGlassPill(
@@ -400,7 +422,12 @@ private fun QuickDisplayUtilityPills(
             modifier = Modifier.weight(1f),
         ) {
             Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text("Perf HUD", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.ui_perf_hud),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

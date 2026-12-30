@@ -1,5 +1,9 @@
 package dev.odindeck.launcher.ui.settings
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,22 +12,32 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.BuildConfig
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.diagnostics.CrashLogManager
+import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.data.backup.LauncherBackupManager
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.update.AppUpdateChecker
@@ -34,78 +48,9 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import java.io.File
-import java.security.MessageDigest
-
-enum class RemappableButton(
-    val label: String,
-    val defaultAction: RemappableAction,
-) {
-    BUTTON_X("X", RemappableAction.QUICK_ACTIONS),
-    BUTTON_Y("Y", RemappableAction.GLOBAL_SEARCH),
-    BUTTON_L3("L3", RemappableAction.TOGGLE_PERF_HUD),
-    BUTTON_R3("R3", RemappableAction.OPEN_MEDIA_DRAWER),
-    BUTTON_START("Start", RemappableAction.OPEN_QUICK_CONSOLE),
-    BUTTON_SELECT("Select", RemappableAction.OPEN_SETTINGS),
-    CHORD_L1_R1("L1+R1", RemappableAction.OPEN_APPS_DRAWER),
-}
-
-enum class RemappableAction(
-    val label: String,
-) {
-    QUICK_ACTIONS("Quick Actions"),
-    GLOBAL_SEARCH("Global Search"),
-    OPEN_QUICK_CONSOLE("Menu"),
-    OPEN_SETTINGS("Settings Drawer"),
-    OPEN_APPS_DRAWER("Apps Drawer"),
-    OPEN_MEDIA_DRAWER("Audio Drawer"),
-    TOGGLE_PERF_HUD("Toggle Perf HUD"),
-    DISABLED("Disabled"),
-}
-
-object KioskPinPolicy {
-    fun isValidPinFormat(pin: String): Boolean = pin.length == 4 && pin.all { it.isDigit() }
-
-    fun hashPin(pin: String): String {
-        require(isValidPinFormat(pin)) { "PIN must be exactly 4 digits" }
-        val bytes = MessageDigest.getInstance("SHA-256").digest("odindeck_kiosk:$pin".toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
-
-    fun verifyPin(
-        pin: String,
-        storedHash: String?,
-    ): Boolean {
-        if (storedHash.isNullOrBlank() || !isValidPinFormat(pin)) return false
-        return hashPin(pin).equals(storedHash, ignoreCase = true)
-    }
-}
-
-object ButtonRemapCodec {
-    private val json = Json { ignoreUnknownKeys = true }
-
-    fun decode(rawJson: String?): Map<RemappableButton, RemappableAction> {
-        val defaults = RemappableButton.entries.associateWith { it.defaultAction }.toMutableMap()
-        if (rawJson.isNullOrBlank()) return defaults
-        val parsed = runCatching { json.decodeFromString<Map<String, String>>(rawJson) }.getOrNull() ?: return defaults
-        parsed.forEach { (k, v) ->
-            val btn = RemappableButton.entries.firstOrNull { it.name == k } ?: return@forEach
-            val act = RemappableAction.entries.firstOrNull { it.name == v } ?: return@forEach
-            defaults[btn] = act
-        }
-        return defaults
-    }
-
-    fun encode(mapping: Map<RemappableButton, RemappableAction>): String =
-        json.encodeToString(mapping.entries.associate { (k, v) -> k.name to v.name })
-
-    fun nextAction(current: RemappableAction): RemappableAction {
-        val entries = RemappableAction.entries
-        return entries[(entries.indexOf(current) + 1) % entries.size]
-    }
-}
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.oemSecurityAndFleetItems(
@@ -117,6 +62,13 @@ internal fun LazyListScope.oemSecurityAndFleetItems(
     }
 }
 
+private fun describeUpdate(result: UpdateCheckResult): String =
+    when (result) {
+        is UpdateCheckResult.UpToDate -> "Up to date (v${result.currentVersion})"
+        is UpdateCheckResult.UpdateAvailable -> "Update available: ${result.latestTag}"
+        is UpdateCheckResult.Error -> "Update check: ${result.message}"
+    }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FleetBackupAndDiagnosticsCard(
@@ -127,6 +79,50 @@ private fun FleetBackupAndDiagnosticsCard(
     val scope = rememberCoroutineScope()
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
+    fun save(
+        uri: Uri?,
+        done: String,
+        content: () -> String,
+    ) {
+        if (uri == null) return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatchingCancellable { context.writeDocument(uri, content()) } }
+            statusMessage = if (result.isSuccess) done else "The file couldn't be written. Try another folder."
+        }
+    }
+    val saveSettings =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LauncherBackupManager.MIME_TYPE)) { uri ->
+            save(uri, "Settings exported. Passwords, tokens, and folder choices are not included.") {
+                LauncherBackupManager.exportToJson(prefs)
+            }
+        }
+    val saveDiagnostics =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            save(uri, "Diagnostics exported.") {
+                CrashLogManager.buildDiagnosticBundle(
+                    diagnosticsDir = CrashLogManager.diagnosticsDir(context),
+                    appVersion = BuildConfig.VERSION_NAME,
+                    enabledPlugins = prefs.enabledPluginIds,
+                )
+            }
+        }
+    val openSettings =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val raw = withContext(Dispatchers.IO) { runCatchingCancellable { context.readDocument(uri) }.getOrDefault("") }
+                    val isBackup = LauncherBackupManager.importFromJson(raw, prefs).isSuccess
+                    if (isBackup) actions.onUpdatePrefs { LauncherBackupManager.importFromJson(raw, it).getOrDefault(it) }
+                    statusMessage = if (isBackup) "Settings imported." else "This file is not an OdinDeck settings backup."
+                }
+            }
+        }
+
+    fun pick(open: () -> Unit) {
+        statusMessage = null // The same result twice in a row must show up again.
+        runCatching(open).onFailure { statusMessage = "This device has no file picker." }
+    }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -134,48 +130,23 @@ private fun FleetBackupAndDiagnosticsCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Backup, Diagnostics & Updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.ui_backup_diagnostics_updates),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConsoleTonalButton(
-                    onClick = {
-                        scope.launch {
-                            val path =
-                                withContext(Dispatchers.IO) {
-                                    val dir = File(context.filesDir, "backups").apply { mkdirs() }
-                                    val out = File(dir, "odindeck_config_backup.json")
-                                    out.writeText(LauncherBackupManager.exportToJson(prefs))
-                                    out.name
-                                }
-                            statusMessage = "Config exported (secrets excluded): $path"
-                        }
-                    },
-                ) {
-                    Text("Export Config JSON")
+                ConsoleTonalButton(onClick = { pick { saveSettings.launch(LauncherBackupManager.FILE_NAME) } }) {
+                    Text(stringResource(R.string.ui_export_settings))
                 }
-                ConsoleTonalButton(
-                    onClick = {
-                        scope.launch {
-                            val reportName =
-                                withContext(Dispatchers.IO) {
-                                    val dir = CrashLogManager.diagnosticsDir(context)
-                                    val bundle =
-                                        CrashLogManager.buildDiagnosticBundle(
-                                            diagnosticsDir = dir,
-                                            appVersion = BuildConfig.VERSION_NAME,
-                                            enabledPlugins = prefs.enabledPluginIds,
-                                        )
-                                    val out = File(dir, "diagnostic_bundle.txt")
-                                    out.writeText(bundle)
-                                    out.name
-                                }
-                            statusMessage = "Diagnostic bundle saved: $reportName"
-                        }
-                    },
-                ) {
-                    Text("Export Diagnostics")
+                ConsoleTonalButton(onClick = { pick { openSettings.launch(arrayOf("*/*")) } }) {
+                    Text(stringResource(R.string.ui_import_settings))
+                }
+                ConsoleTonalButton(onClick = { pick { saveDiagnostics.launch("odindeck_diagnostics.txt") } }) {
+                    Text(stringResource(R.string.ui_export_diagnostics))
                 }
                 ConsoleOutlinedButton(
                     onClick = {
@@ -188,26 +159,57 @@ private fun FleetBackupAndDiagnosticsCard(
                                     owner = BuildConfig.GITHUB_OWNER,
                                     repo = "OdinDeck",
                                 )
-                            statusMessage =
-                                when (result) {
-                                    is UpdateCheckResult.UpToDate -> "Up to date (v${result.currentVersion})"
-                                    is UpdateCheckResult.UpdateAvailable -> "Update available: ${result.latestTag}"
-                                    is UpdateCheckResult.Error -> "Update check: ${result.message}"
-                                }
+                            statusMessage = describeUpdate(result)
                         }
                     },
                 ) {
-                    Text("Check for Updates")
+                    Text(stringResource(R.string.ui_check_for_updates))
                 }
                 ConsoleOutlinedButton(
                     onClick = { actions.onUpdatePrefs { it.copy(onboardingCompleted = false) } },
                 ) {
-                    Text("Run Setup Wizard Again")
+                    Text(stringResource(R.string.ui_run_setup_wizard_again))
                 }
             }
-            statusMessage?.let { msg ->
-                Text(msg, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
+            statusMessage?.let { BackupResultText(it) }
         }
     }
+}
+
+/** Scrolls itself into view: the card is often taller than the screen, and this line is its last. */
+@Composable
+private fun BackupResultText(message: String) {
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(message) {
+        withFrameNanos { }
+        intoView.bringIntoView()
+    }
+    Text(
+        message,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.bringIntoViewRequester(intoView).semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+private fun Context.writeDocument(
+    uri: Uri,
+    text: String,
+) = checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(text.toByteArray()) }
+
+private fun Context.readDocument(uri: Uri): String {
+    val limit = LauncherBackupManager.MAX_FILE_BYTES
+    val bytes = checkNotNull(contentResolver.openInputStream(uri)).use { it.buffered().readAtMost(limit + 1) }
+    return if (bytes.size > limit) "" else bytes.decodeToString()
+}
+
+private fun InputStream.readAtMost(limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
 }

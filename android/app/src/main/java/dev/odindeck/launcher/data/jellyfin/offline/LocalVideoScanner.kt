@@ -135,14 +135,14 @@ class LocalVideoScanner
                     )
             val folderName = safHelper.resolveTreeDisplayName(treeUri)
             val rootChildren =
-                runCatchingCancellable { safHelper.listChildren(treeUri) }.getOrNull()
+                safHelper.readChildren(treeUri)
                     ?: return SingleFolderScanOutcome(
                         status = LocalFolderScanStatus.FOLDER_UNAVAILABLE,
                         folderDisplayName = folderName,
                         message = "Local Video Folder is unavailable (microSD card ejected or folder deleted).",
                     )
             val collected = mutableListOf<ScannedLocalEntry>()
-            val maxDepth = if (kind == LocalMediaFolderKind.MOVIE) 0 else MAX_TV_SCAN_DEPTH
+            val maxDepth = if (kind == LocalMediaFolderKind.MOVIE) MAX_MOVIE_SCAN_DEPTH else MAX_TV_SCAN_DEPTH
             collectEntriesRecursive(
                 treeUri = treeUri,
                 entries = rootChildren,
@@ -170,6 +170,7 @@ class LocalVideoScanner
         ) {
             entries.forEach { entry ->
                 if (!entry.isDirectory) {
+                    if (kind == LocalMediaFolderKind.MOVIE && depth > 0 && EXTRA_VIDEO.containsMatchIn(entry.name)) return@forEach
                     out +=
                         ScannedLocalEntry(
                             entry = entry,
@@ -203,6 +204,11 @@ class LocalVideoScanner
         )
 
         companion object {
+            /** One level, for folders such as "Movie (2019)". */
+            private const val MAX_MOVIE_SCAN_DEPTH = 1
             private const val MAX_TV_SCAN_DEPTH = 2
+
+            /** Trailers and samples that sit next to the movie in its folder. */
+            private val EXTRA_VIDEO = Regex("(^|[-._ ])(trailer|sample)\\.[^.]+$", RegexOption.IGNORE_CASE)
         }
     }

@@ -30,9 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.offline.LocalFolderScanStatus
 import dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
@@ -147,7 +149,14 @@ private fun LocalMediaEmptyState(
             icon = if (isScanError) Icons.Rounded.FolderOff else Icons.Rounded.Movie,
             title = title,
             message = message,
-            primaryActionLabel = if (isScanError) "Open Jellyfin Settings" else "Rescan Folder",
+            primaryActionLabel =
+                if (isScanError) {
+                    stringResource(
+                        R.string.ui_open_jellyfin_settings,
+                    )
+                } else {
+                    stringResource(R.string.ui_rescan_folder)
+                },
             onPrimaryAction = if (isScanError) onOpenSettings else onRefreshLocal,
         )
     }
@@ -179,7 +188,7 @@ private fun LocalVideoCard(
                         },
                 ) {
                     Text(
-                        text = if (video.isFromJellyfin) "Jellyfin" else "Local File",
+                        text = stringResource(if (video.isFromJellyfin) R.string.ui_jellyfin else R.string.ui_local_file),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
@@ -216,7 +225,15 @@ private fun LocalVideoCard(
                 )
             }
             ConsoleTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-                Text(if (video.resumePositionMs > 0L) "Resume Offline" else "Play Offline")
+                Text(
+                    if (video.resumePositionMs >
+                        0L
+                    ) {
+                        stringResource(R.string.ui_resume_offline)
+                    } else {
+                        stringResource(R.string.ui_play_offline)
+                    },
+                )
             }
         }
     }

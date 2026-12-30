@@ -1,0 +1,206 @@
+name: Emulator audit
+
+# Audit harness only. No secrets, read-only token, never signs or releases anything.
+# Runs only when someone starts it: Actions → Emulator audit → Run workflow. It takes hours and about 40 machines.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Reuse APKs when app and stub sources are unchanged
+        id: apks
+        uses: actions/cache@v5
+        with:
+          path: apks
+          key: audit-apks-${{ hashFiles('android/**', 'plugins/**', 'gradle/**', '*.gradle.kts', 'gradle.properties', 'audit/stubs/**') }}
+      - uses: actions/setup-java@v6
+        if: steps.apks.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - name: Build APKs
+        if: steps.apks.outputs.cache-hit != 'true'
+        run: |
+          set -eo pipefail
+          SDKMGR=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          (yes || true) | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --console=plain
+          mkdir -p apks/stubs
+          cp android/app/build/outputs/apk/debug/app-debug.apk apks/
+          cp android/app/build/outputs/apk/androidTest/debug/*.apk apks/app-androidTest.apk
+          python3 audit/stubs/build.py /tmp/stubs && cp /tmp/stubs/*.apk apks/stubs/
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # Throwaway key: this APK is only ever installed on the audit emulator.
+          "$BT/apksigner" sign --ks /tmp/stubs/stub.jks --ks-pass pass:android \
+            --out apks/app-release.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          ls -l apks
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apks
+          path: apks
+          retention-days: 3
+
+  # Unit tests and lint. Failures are results to read, so the job itself stays green.
+  static-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - name: Run checks
+        run: |
+          mkdir -p out
+          SDKMGR=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          (yes || true) | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          G="./gradlew --console=plain --continue"
+          run() { n=$1; shift; "$@" > "out/$n.log" 2>&1; echo "$n exit=$?" | tee -a out/summary.txt; }
+          set +e
+          run style $G :app:ktlintCheck :app:detekt :plugin-api:ktlintCheck :plugin-api:detekt :viture-beast-plugin:ktlintCheck :viture-beast-plugin:detekt
+          run unit $G :app:testDebugUnitTest :plugin-api:testDebugUnitTest :viture-beast-plugin:testDebugUnitTest
+          mkdir -p out/unit && cp -r android/app/build/test-results/testDebugUnitTest out/unit/app
+          run lint $G :app:lintDebug
+          cp android/app/build/reports/lint-results-debug.* out/
+          run deps ./gradlew --console=plain :app:dependencies --configuration releaseRuntimeClasspath
+          exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: static-checks
+          path: out
+          retention-days: 14
+
+  emulate:
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.mins || 100 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: core}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: faults}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: displays}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: touch}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: app}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: instrumented}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: cycles, vars: 'PARTS=cycles'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: lifecycle, vars: 'PARTS=lifecycle'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: s11, vars: 'PARTS=random SEEDS=11', limit: 4500}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: s22, vars: 'PARTS=random SEEDS=22', limit: 4500}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: s33, vars: 'PARTS=random SEEDS=33', limit: 4500}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s50, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher', size: 50}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s10000, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher', size: 10000}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: hud, vars: 'MODE=hud'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad11, vars: 'MODE=pad SEEDS=11'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad22, vars: 'MODE=pad SEEDS=22'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad33, vars: 'MODE=pad SEEDS=33'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p1, vars: 'PHASES=1', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p2, vars: 'PHASES=2', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p3, vars: 'PHASES=3', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p4, vars: 'PHASES=4', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p5, vars: 'PHASES=5', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p6, vars: 'PHASES=6', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad11, vars: 'PHASES=3m SEEDS=11'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad22, vars: 'PHASES=3m SEEDS=22'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad33, vars: 'PHASES=3m SEEDS=33'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: library, vars: 'PARTS=library', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: settings, vars: 'PARTS=settings', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: media, vars: 'PARTS=media', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: services, vars: 'PARTS=services', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: companion, vars: 'PARTS=companion', limit: 5400, mins: 130}
+          - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: core}
+          - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: displays}
+          - {profile: tv, api: 35, w: 1920, h: 1080, dpi: 240, suite: core}
+          - {profile: xr, api: 35, w: 1920, h: 1200, dpi: 240, suite: core}
+          - {profile: phone, api: 29, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api29}
+          - {profile: phone, api: 36, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api36}
+          - {profile: phone-land, api: 36, w: 2400, h: 1080, dpi: 420, suite: core}
+          - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: touch}
+          - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: core}
+    env:
+      PROFILE: ${{ matrix.profile }}
+      API: ${{ matrix.api }}
+      WIDTH: ${{ matrix.w }}
+      HEIGHT: ${{ matrix.h }}
+      DPI: ${{ matrix.dpi }}
+      LIMIT: ${{ matrix.limit || 3300 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: apks
+          path: apks
+      - name: Enable KVM and ffmpeg
+        timeout-minutes: 25
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # A package mirror that hangs once held up a whole run, so give up early and try again.
+          for try in 1 2 3; do
+            command -v ffmpeg && exit 0
+            sudo timeout -k 10 150 apt-get update -qq && sudo timeout -k 10 240 apt-get install -qqy ffmpeg || sleep 10
+          done
+          command -v ffmpeg
+      - name: Run suite
+        run: |
+          set -o pipefail
+          mkdir -p audit-out
+          env ${{ matrix.vars }} bash audit/driver/boot.sh bash audit/driver/run.sh ${{ matrix.suite }} ${{ matrix.size }} 2>&1 | tee audit-out/run.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.profile }}-${{ matrix.suite }}${{ matrix.tag && format('-{0}', matrix.tag) }}
+          path: audit-out
+          retention-days: 14
+
+  # Only this job can write, and only ever pushes the results branch (synthetic data only).
+  publish:
+    needs: [emulate, static-checks]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: /tmp/results
+          pattern: '*-*'
+      - name: Push results branch
+        env:
+          BRANCH: claude/odindeck-audit-results
+        run: |
+          DEST="runs/${GITHUB_RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin "$BRANCH"; then
+            git checkout -f -B "$BRANCH" FETCH_HEAD
+          else
+            git checkout --orphan "$BRANCH"
+            git rm -rfq --cached .
+            git clean -fdxq
+          fi
+          mkdir -p "$DEST"
+          cp -r /tmp/results/. "$DEST/"
+          find "$DEST" -type f -size +20M -exec gzip -9 {} +
+          find "$DEST" -type f -size +90M -print -delete
+          git add -f "$DEST"
+          git commit -qm "audit results: run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})"
+          git push origin "HEAD:$BRANCH"

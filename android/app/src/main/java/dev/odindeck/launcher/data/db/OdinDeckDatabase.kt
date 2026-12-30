@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CollectionGameCrossRef::class,
         PlaySessionEntity::class,
         RomRootEntity::class,
+        PendingPlaySessionEntity::class,
     ],
-    version = 4,
+    version = 6,
     exportSchema = true,
 )
 abstract class OdinDeckDatabase : RoomDatabase() {
@@ -144,6 +145,33 @@ abstract class OdinDeckDatabase : RoomDatabase() {
                     )
                     db.execSQL(
                         "CREATE UNIQUE INDEX IF NOT EXISTS `index_rom_roots_treeUri` ON `rom_roots` (`treeUri`)",
+                    )
+                }
+            }
+
+        val MIGRATION_4_5: Migration =
+            object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE games ADD COLUMN titleEdited INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE games ADD COLUMN summaryEdited INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+
+        val MIGRATION_5_6: Migration =
+            object : Migration(5, 6) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE games ADD COLUMN editedDetails TEXT NOT NULL DEFAULT ''")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `pending_play_sessions` (
+                            `id` TEXT NOT NULL,
+                            `romId` INTEGER NOT NULL,
+                            `startedAt` TEXT NOT NULL,
+                            `endedAt` TEXT NOT NULL,
+                            `durationSeconds` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent(),
                     )
                 }
             }

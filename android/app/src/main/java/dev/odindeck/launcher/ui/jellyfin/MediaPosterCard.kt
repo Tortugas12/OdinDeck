@@ -33,11 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -80,6 +82,7 @@ internal fun MediaPosterCard(
     Column(
         modifier =
             modifier.consoleClickable(
+                cornerRadius = cornerRadius,
                 interactionSource = interactionSource,
                 onClick = onClick,
                 onLongClick = onLongClick,
@@ -150,7 +153,7 @@ private fun MediaPosterCardArtwork(
         if (item.isPlayed) {
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = "Watched",
+                contentDescription = stringResource(R.string.ui_watched),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier =
                     Modifier

@@ -7,6 +7,7 @@ import dev.odindeck.launcher.ui.components.OskActionOutcome
 import dev.odindeck.launcher.ui.components.OskMode
 import dev.odindeck.launcher.ui.components.OskState
 import dev.odindeck.launcher.ui.components.applyOskGamepadAction
+import dev.odindeck.launcher.ui.components.describeTextField
 import dev.odindeck.launcher.ui.components.shouldAutoOpenGamepadOsk
 import dev.odindeck.launcher.ui.input.GamepadAction
 import org.junit.Assert.assertEquals
@@ -122,5 +123,14 @@ class ConsoleVirtualKeyboardTest {
         assertFalse(controller.isOpen)
         assertTrue(cancelled)
         assertEquals("initial", currentText)
+    }
+
+    @Test
+    fun `text fields describe their label and value, but never a secret`() {
+        assertEquals("Username: sam", describeTextField("Username", "sam", isSecret = false))
+        assertEquals("Username", describeTextField("Username", "", isSecret = false))
+        assertEquals("sam", describeTextField(null, "sam", isSecret = false))
+        assertEquals("API Key: hidden, 6 characters", describeTextField("API Key", "abc123", isSecret = true))
+        assertEquals("API Key", describeTextField("API Key", "", isSecret = true))
     }
 }

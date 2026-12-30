@@ -13,7 +13,6 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
@@ -26,12 +25,15 @@ import dev.odindeck.launcher.data.db.GameEntity
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
-import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
@@ -90,6 +92,11 @@ class RommSyncRepository {
         this.themeRepository = null
     }
 
+    data class SyncStatus(
+        val isRunning: Boolean = false,
+        val lastError: String? = null,
+    )
+
     data class SyncSummary(
         val platformCount: Int,
         val romCount: Int,
@@ -106,6 +113,7 @@ class RommSyncRepository {
     private data class SafRomIndex(
         val byCanonicalSlug: Map<String, List<SafIndexedRom>> = emptyMap(),
         val allUris: Set<String> = emptySet(),
+        val isFolderReadable: Boolean = true,
     )
 
     /**
@@ -113,7 +121,22 @@ class RommSyncRepository {
      */
     fun romsRootDir(): File = File(context.filesDir, "roms").apply { mkdirs() }
 
+    private val _syncStatus = MutableStateFlow(SyncStatus())
+
+    /** Whether a sync is running, and why the last one failed. */
+    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
     suspend fun syncFullCatalog(): Result<SyncSummary> {
+        _syncStatus.update { it.copy(isRunning = true) }
+        var error = _syncStatus.value.lastError
+        try {
+            return loadFullCatalog().onSuccess { error = null }.onFailure { error = ErrorUnwrapper.unwrap(it).message }
+        } finally {
+            _syncStatus.value = SyncStatus(isRunning = false, lastError = error)
+        }
+    }
+
+    private suspend fun loadFullCatalog(): Result<SyncSummary> {
         val config =
             serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM)
                 ?: return Result.failure(IllegalStateException("RomM server is not configured."))
@@ -152,23 +175,19 @@ class RommSyncRepository {
                         updatedAt = now,
                     )
                 }
-            if (platformEntities.isNotEmpty()) {
-                platformDao.upsertAll(platformEntities)
-                platformDao.pruneMissingBySource(SourceType.ROMM.name, platformEntities.map { it.id })
-            } else {
-                platformDao.deleteBySourceType(SourceType.ROMM.name)
-            }
-
+            // Everything is fetched before anything is written, so a failed page leaves the library untouched.
             val semaphore = Semaphore(permits = 4)
+            var isCatalogComplete = true
             val allGameEntities =
                 coroutineScope {
                     remotePlatforms
                         .map { platform ->
                             async {
-                                val roms =
+                                val (roms, isComplete) =
                                     semaphore.withPermit {
                                         fetchAllPlatformRoms(service, authHeader, platform.id, baseUrl, config.trustSelfSignedCerts)
                                     }
+                                if (!isComplete) isCatalogComplete = false
                                 val grouped = multiDiscManager.consolidateCatalogRoms(roms)
                                 val fsSlug = platform.fsSlug.ifBlank { platform.slug }
                                 grouped.map { entry ->
@@ -177,7 +196,7 @@ class RommSyncRepository {
                                         platform = platform,
                                         fsSlug = fsSlug,
                                         baseUrl = baseUrl,
-                                        existing = existingGames["romm_${entry.primary.id}"],
+                                        existingPath = existingGames["romm_${entry.primary.id}"]?.localPath,
                                         discGroupKey = entry.groupKey,
                                         discCount = entry.discCount,
                                         safIndex = safIndex,
@@ -189,14 +208,13 @@ class RommSyncRepository {
                         .flatten()
                 }
 
-            if (allGameEntities.isNotEmpty()) {
-                gameDao.upsertAll(allGameEntities)
-                gameDao.pruneMissingBySource(SourceType.ROMM.name, allGameEntities.map { it.id })
-            } else {
-                gameDao.deleteBySourceType(SourceType.ROMM.name)
-            }
+            platformDao.upsertAll(platformEntities)
+            platformDao.pruneMissingBySource(SourceType.ROMM.name, platformEntities.map { it.id })
+            val canPrune = isCatalogComplete
+            gameDao.saveListing(SourceType.ROMM.name, allGameEntities, existingGames) { canPrune }
             platformDao.refreshInstalledCounts()
-            serverConfigDao.upsert(config.copy(lastSyncAt = now, updatedAt = now))
+            val latestConfig = serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM) ?: config
+            serverConfigDao.upsert(latestConfig.copy(lastSyncAt = now, updatedAt = now))
 
             SyncSummary(
                 platformCount = platformEntities.size,
@@ -221,7 +239,7 @@ class RommSyncRepository {
                         authManager.verifyAuthAfterHttpError(candidate, resp.code(), trustSelfSigned)
                         error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
                     }
-                    Triple(candidate, service, resp.body().orEmpty())
+                    Triple(candidate, service, resp.body() ?: error("RomM sent an empty reply."))
                 }
             if (attempt.isSuccess) return attempt.getOrThrow()
             lastError = attempt.exceptionOrNull()
@@ -309,42 +327,37 @@ class RommSyncRepository {
         )
     }
 
+    /**
+     * Loads every page for one platform. Throws on any failed page. The flag is false when the server ran out of
+     * games before reaching its own total, in which case missing games must not be treated as deleted.
+     */
     private suspend fun fetchAllPlatformRoms(
         service: RommApiService,
         authHeader: String,
         platformId: Long,
         baseUrl: String,
         trustSelfSigned: Boolean,
-    ): List<RommRomDto> {
+    ): Pair<List<RommRomDto>, Boolean> {
         val collected = mutableListOf<RommRomDto>()
-        var offset = 0
-        val pageSize = 100
-        var hasMore = true
-        while (hasMore) {
+        while (true) {
             val resp =
                 service.getRoms(
                     authHeader = authHeader,
                     platformId = platformId,
-                    limit = pageSize,
-                    offset = offset,
+                    limit = ROM_PAGE_SIZE,
+                    offset = collected.size,
                     withProviderMetadata = false,
                     withFiles = false,
                 )
             if (!resp.isSuccessful) {
                 authManager.verifyAuthAfterHttpError(baseUrl, resp.code(), trustSelfSigned)
-                hasMore = false
-            } else {
-                val page = resp.body()
-                if (page == null || page.items.isEmpty()) {
-                    hasMore = false
-                } else {
-                    collected.addAll(page.items)
-                    offset += page.items.size
-                    hasMore = offset < page.total
-                }
+                error(ErrorUnwrapper.mapHttpCode(resp.code()).message)
             }
+            val page = resp.body() ?: error("RomM sent an empty reply.")
+            collected.addAll(page.items)
+            val hasEverything = page.total != null && collected.size >= page.total
+            if (hasEverything || page.total == null || page.items.isEmpty()) return collected to hasEverything
         }
-        return collected
     }
 
     private fun mapRomToEntity(
@@ -352,13 +365,13 @@ class RommSyncRepository {
         platform: RommPlatformDto,
         fsSlug: String,
         baseUrl: String,
-        existing: GameEntity?,
+        existingPath: String?,
         discGroupKey: String?,
         discCount: Int,
         safIndex: SafRomIndex,
         now: Long,
     ): GameEntity {
-        val reconciledPath = findLocalRomFile(fsSlug, dto.name, dto.fsName, existing?.localPath, safIndex)
+        val reconciledPath = findLocalRomFile(fsSlug, dto.name, dto.fsName, existingPath, safIndex)
         val coverUrl = resolveCoverUrl(baseUrl, dto)
         val raMatched = dto.raMetadata?.hashMatch != false && (dto.raId != null || dto.raMetadata?.raId != null)
         return GameEntity(
@@ -373,24 +386,14 @@ class RommSyncRepository {
             isInstalled = reconciledPath != null,
             localPath = reconciledPath,
             coverUrl = coverUrl,
-            heroUrl = existing?.heroUrl,
-            customCoverPath = existing?.customCoverPath,
-            customHeroPath = existing?.customHeroPath,
             fileSizeBytes = dto.fsSizeBytes,
-            lastPlayedAt = existing?.lastPlayedAt,
-            addedAt = existing?.addedAt ?: now,
-            playCount = existing?.playCount ?: 0,
-            playtimeSeconds = existing?.playtimeSeconds ?: 0L,
+            addedAt = now,
             controllerSupport = ControllerSupport.FULL.name,
             raGameId = dto.raId ?: dto.raMetadata?.raId,
             raHash = dto.raHash,
             raHashMatched = raMatched,
-            raEarnedCount = existing?.raEarnedCount ?: 0,
-            raTotalCount = existing?.raTotalCount ?: (dto.raMetadata?.numAchievements ?: 0),
-            summary = dto.summary ?: existing?.summary,
-            isFavorite = existing?.isFavorite ?: false,
-            isHidden = existing?.isHidden ?: false,
-            completionStatus = existing?.completionStatus ?: CompletionStatus.NONE.name,
+            raTotalCount = dto.raMetadata?.numAchievements ?: 0,
+            summary = dto.summary,
             discGroupKey = discGroupKey,
             discCount = discCount,
             updatedAt = now,
@@ -407,7 +410,8 @@ class RommSyncRepository {
         val bySlug = mutableMapOf<String, MutableList<SafIndexedRom>>()
         val allUris = mutableSetOf<String>()
 
-        for (dir in safHelper.listChildren(treeUri).filter { it.isDirectory }) {
+        val topLevel = safHelper.readChildren(treeUri) ?: return SafRomIndex(isFolderReadable = false)
+        for (dir in topLevel.filter { it.isDirectory }) {
             val canonicalSlug = PlatformCanonicalizer.canonicalSlug(dir.name)
             val bucket = bySlug.getOrPut(canonicalSlug) { mutableListOf() }
             for (child in safHelper.listChildren(treeUri, dir.documentId)) {
@@ -482,7 +486,9 @@ class RommSyncRepository {
     ): String? {
         if (existingPath.isNullOrBlank()) return null
         return if (existingPath.startsWith("content://", ignoreCase = true)) {
-            val stillPresent = existingPath in safIndex.allUris || safHelper.documentExists(existingPath)
+            // With the storage unplugged there is no telling, so the game stays marked as installed.
+            val stillPresent =
+                !safIndex.isFolderReadable || existingPath in safIndex.allUris || safHelper.documentExists(existingPath)
             if (stillPresent) existingPath else null
         } else if (File(existingPath).exists()) {
             existingPath
@@ -530,6 +536,7 @@ class RommSyncRepository {
     }
 
     companion object {
+        private const val ROM_PAGE_SIZE = 100
         private const val UNIQUE_SYNC_WORK_NAME = "odindeck_romm_periodic_sync"
     }
 }

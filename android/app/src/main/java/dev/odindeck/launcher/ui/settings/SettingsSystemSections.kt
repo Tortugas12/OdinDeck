@@ -33,10 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.odindeck.launcher.BuildConfig
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.StorageSystemBreakdown
@@ -66,8 +68,8 @@ internal fun LazyListScope.storageSettingsItems(
 ) {
     item(key = "storage_header") {
         SettingsSectionHeader(
-            title = "Storage & Library",
-            subtitle = "Select your ROM, BIOS, and theme folders using standard Android folder permissions.",
+            title = stringResource(R.string.settings_category_storage),
+            subtitle = stringResource(R.string.ui_select_your_rom_bios_and_theme_folders_using),
         )
     }
     item(key = "storage_paths") {
@@ -100,10 +102,10 @@ internal fun LazyListScope.storageSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ConsoleTonalButton(onClick = actions.onPickRomFolder, focusRequester = firstControlFocus) {
-                Text("Select ROM Folder")
+                Text(stringResource(R.string.ui_select_rom_folder))
             }
-            ConsoleTonalButton(onClick = actions.onPickBiosFolder) { Text("Select BIOS Folder") }
-            ConsoleTonalButton(onClick = actions.onPickThemesFolder) { Text("Select Themes Folder") }
+            ConsoleTonalButton(onClick = actions.onPickBiosFolder) { Text(stringResource(R.string.ui_select_bios_folder)) }
+            ConsoleTonalButton(onClick = actions.onPickThemesFolder) { Text(stringResource(R.string.ui_select_themes_folder)) }
         }
     }
     item(key = "storage_scan_buttons") {
@@ -111,14 +113,14 @@ internal fun LazyListScope.storageSettingsItems(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ConsoleButton(onClick = actions.onScanLocalRoms) { Text("Scan Local ROMs") }
+            ConsoleButton(onClick = actions.onScanLocalRoms) { Text(stringResource(R.string.ui_scan_local_roms)) }
             if (prefs.isPluginEnabled(PluginId.ROMM)) {
-                ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text("Browse RomM BIOS") }
+                ConsoleTonalButton(onClick = actions.onOpenBiosManager) { Text(stringResource(R.string.ui_browse_romm_bios)) }
             }
         }
     }
     item(key = "storage_flat_bios") {
-        ConsoleToggleRow("Flat BIOS Folder Layout (no console subfolders)", prefs.biosFlatLayout) { v ->
+        ConsoleToggleRow(stringResource(R.string.ui_flat_bios_folder_layout_no_console_subfolders), prefs.biosFlatLayout) { v ->
             actions.onUpdatePrefs { it.copy(biosFlatLayout = v) }
         }
     }
@@ -134,10 +136,9 @@ internal fun LazyListScope.rootShizukuSettingsItems(
 ) {
     item(key = "root_shizuku_header") {
         SettingsSectionHeader(
-            title = "Root & Shizuku",
+            title = stringResource(R.string.settings_category_root_shizuku),
             subtitle =
-                "Magisk, KernelSU, APatch root shell (libsu) and Shizuku elevated storage bridge " +
-                    "for protected Android/data game saves & emulator configs.",
+                stringResource(R.string.ui_magisk_kernelsu_apatch_root_shell_libsu_and_shizuku),
         )
     }
     item(key = "root_shizuku_status_card") {
@@ -145,7 +146,7 @@ internal fun LazyListScope.rootShizukuSettingsItems(
     }
     item(key = "root_saves_toggle") {
         ConsoleToggleRow(
-            label = "Use Root Access (libsu) for Protected Game Saves",
+            label = stringResource(R.string.ui_use_root_access_libsu_for_protected_game_saves),
             checked = prefs.allowRootSaves,
             focusRequester = firstFocus,
             onCheckedChange = { enabled ->
@@ -155,7 +156,7 @@ internal fun LazyListScope.rootShizukuSettingsItems(
     }
     item(key = "shizuku_saves_toggle") {
         ConsoleToggleRow(
-            label = "Use Shizuku for Protected Game Saves",
+            label = stringResource(R.string.ui_use_shizuku_for_protected_game_saves),
             checked = prefs.allowShizukuSaves,
             onCheckedChange = { enabled ->
                 actions.onUpdatePrefs { it.copy(allowShizukuSaves = enabled) }
@@ -168,10 +169,10 @@ internal fun LazyListScope.rootShizukuSettingsItems(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ConsoleButton(onClick = actions.onTestRootAccess) {
-                Text("Test Root Access")
+                Text(stringResource(R.string.ui_test_root_access))
             }
             ConsoleOutlinedButton(onClick = actions.onRequestShizukuPermission) {
-                Text("Request Shizuku Permission")
+                Text(stringResource(R.string.ui_request_shizuku_permission))
             }
         }
     }
@@ -201,7 +202,7 @@ private fun RootShizukuStatusCard(diagnostics: SaveStorageDiagnostics) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Active Save Bridge: ${formatSaveAccessTierLabel(diagnostics.activeLockedTier)}",
+                text = stringResource(R.string.ui_active_save_bridge, formatSaveAccessTierLabel(diagnostics.activeLockedTier)),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -215,7 +216,7 @@ private fun RootShizukuStatusCard(diagnostics: SaveStorageDiagnostics) {
             Text(
                 text =
                     "Direct POSIX /storage/emulated/0: " +
-                        if (diagnostics.directStorageAvailable) "Writable" else "Restricted",
+                        if (diagnostics.directStorageAvailable) "Writable" else stringResource(R.string.ui_restricted),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -236,7 +237,7 @@ private fun RootShizukuUnlocksCard() {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "What Root & Shizuku Unlock",
+                text = stringResource(R.string.ui_what_root_shizuku_unlock),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -258,14 +259,14 @@ private fun LazyListScope.smartStorageBreakdownItems(
 ) {
     item(key = "smart_storage_header") {
         SettingsSectionHeader(
-            title = "Smart Storage Manager",
-            subtitle = "Per-console local ROM footprint. Offload ROM deletes local files while keeping saves & playtime.",
+            title = stringResource(R.string.ui_smart_storage_manager),
+            subtitle = stringResource(R.string.ui_per_console_local_rom_footprint_offload_rom_deletes),
         )
     }
     if (storageBreakdown.isEmpty()) {
         item(key = "smart_storage_empty") {
             Text(
-                text = "No locally installed ROMs detected.",
+                text = stringResource(R.string.ui_no_locally_installed_roms_detected),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -289,13 +290,13 @@ private fun LazyListScope.smartStorageBreakdownItems(
                     Text(entry.platformName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     val sizeLabel = if (entry.totalBytes > 0L) ParsingUtils.formatByteSize(entry.totalBytes) else "Size unknown"
                     Text(
-                        text = "${entry.installedCount} installed • $sizeLabel",
+                        text = stringResource(R.string.ui_installed_2, entry.installedCount, sizeLabel),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 ConsoleOutlinedButton(onClick = { onOffloadSystem(entry.canonicalSlug) }) {
-                    Text("Offload ROM")
+                    Text(stringResource(R.string.ui_offload_rom))
                 }
             }
         }
@@ -310,7 +311,7 @@ internal fun LazyListScope.emulatorsSettingsItems(
     val installedCount = emulators.count { it.isInstalled }
     item(key = "emu_header") {
         SettingsSectionHeader(
-            title = "Emulators",
+            title = stringResource(R.string.settings_category_emulators),
             subtitle = "$installedCount of ${emulators.size} supported emulators installed on this device.",
         )
     }
@@ -324,10 +325,10 @@ internal fun LazyListScope.emulatorsSettingsItems(
                 onClick = onOpenGpuDriverManager,
                 focusRequester = firstControlFocus,
             ) {
-                Text("GPU Driver Manager")
+                Text(stringResource(R.string.ui_gpu_driver_manager))
             }
             Text(
-                text = "AdrenoTools / Turnip Vulkan drivers & emulator handoff",
+                text = stringResource(R.string.ui_adrenotools_turnip_vulkan_drivers_emulator),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -373,6 +374,7 @@ private fun ConsoleCategoryHeaderRow(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = 12.dp,
                     interactionSource = interactionSource,
                     onClick = onToggle,
                 ),
@@ -407,14 +409,22 @@ private fun ConsoleCategoryHeaderRow(
                 ) {
                     val installedAccent = dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current.statusCompleted
                     Text(
-                        text = "$installedCount / ${group.emulators.size} installed",
+                        text = stringResource(R.string.ui_installed_3, installedCount, group.emulators.size),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (installedCount > 0) installedAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Collapse ${group.category.title}" else "Expand ${group.category.title}",
+                        contentDescription =
+                            if (expanded) {
+                                stringResource(
+                                    R.string.ui_collapse,
+                                    group.category.title,
+                                )
+                            } else {
+                                stringResource(R.string.ui_expand, group.category.title)
+                            },
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -438,6 +448,7 @@ private fun EmulatorStatusRow(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = 12.dp,
                     interactionSource = interactionSource,
                     onClick = {
                         context.packageManager.getLaunchIntentForPackage(launchPackage)?.let { intent ->
@@ -472,7 +483,7 @@ private fun EmulatorStatusRow(
                 Text(item.spec.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 val installedAccent = dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current.statusCompleted
                 Text(
-                    text = if (item.isInstalled) "Installed" else "Not Installed",
+                    text = stringResource(if (item.isInstalled) R.string.ui_installed else R.string.ui_not_installed),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (item.isInstalled) installedAccent else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -491,8 +502,8 @@ internal fun LazyListScope.appearanceSettingsItems(
 ) {
     item(key = "app_header") {
         SettingsSectionHeader(
-            title = "Appearance & Audio",
-            subtitle = "Customize theme colors, game tile badges, background blur, and console feedback.",
+            title = stringResource(R.string.settings_category_appearance),
+            subtitle = stringResource(R.string.ui_customize_theme_colors_game_tile_badges_background_blur),
         )
     }
     item(key = "app_themes") {
@@ -505,7 +516,7 @@ internal fun LazyListScope.appearanceSettingsItems(
     }
     item(key = "app_tile_badge") {
         ConsoleToggleRow(
-            label = "Show System Icon on Game Tiles",
+            label = stringResource(R.string.ui_show_system_icon_on_game_tiles),
             checked = prefs.showSystemBadgeOnTiles,
             focusRequester = if (themes.isEmpty()) firstControlFocus else null,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(showSystemBadgeOnTiles = v) } },
@@ -513,7 +524,7 @@ internal fun LazyListScope.appearanceSettingsItems(
     }
     item(key = "app_quick_console_media_strip") {
         ConsoleToggleRow(
-            label = "Show Audio Strip in Menu",
+            label = stringResource(R.string.ui_show_audio_strip_in_menu),
             checked = prefs.showQuickConsoleMediaStrip,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(showQuickConsoleMediaStrip = v) } },
         )
@@ -537,19 +548,19 @@ internal fun LazyListScope.appearanceSettingsItems(
         )
     }
     item(key = "app_haptics") {
-        ConsoleToggleRow("Haptic Feedback", prefs.hapticsEnabled) { v ->
+        ConsoleToggleRow(stringResource(R.string.ui_haptic_feedback), prefs.hapticsEnabled) { v ->
             actions.onUpdatePrefs { it.copy(hapticsEnabled = v) }
         }
     }
     item(key = "app_sfx") {
-        ConsoleToggleRow("UI Sound Effects", prefs.sfxEnabled) { v ->
+        ConsoleToggleRow(stringResource(R.string.ui_ui_sound_effects), prefs.sfxEnabled) { v ->
             actions.onUpdatePrefs { it.copy(sfxEnabled = v) }
         }
     }
     item(key = "app_bgm") {
         ConsoleToggleRow(
-            label = "Ambient Console BGM",
-            subtitle = "Plays looping theme music from custom theme packs (auto-pauses on game or video launch).",
+            label = stringResource(R.string.ui_ambient_console_bgm),
+            subtitle = stringResource(R.string.ui_plays_looping_theme_music_from_custom_theme_packs),
             checked = prefs.bgmEnabled,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(bgmEnabled = v) } },
         )
@@ -563,7 +574,7 @@ private fun LazyListScope.appearanceLayoutAndIconItems(
 ) {
     item(key = "app_icon_pack_label") {
         Text(
-            text = "System Icon Pack",
+            text = stringResource(R.string.ui_system_icon_pack),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
         )
@@ -583,7 +594,7 @@ private fun LazyListScope.appearanceLayoutAndIconItems(
     }
     item(key = "app_layout_label") {
         Text(
-            text = "Library Layout",
+            text = stringResource(R.string.ui_library_layout),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
         )
@@ -645,13 +656,13 @@ internal fun LazyListScope.systemSettingsItems(
 ) {
     item(key = "sys_header") {
         SettingsSectionHeader(
-            title = "System & Device",
-            subtitle = "Configure controller layout, startup tab, default launcher role, and Android settings.",
+            title = stringResource(R.string.settings_category_system),
+            subtitle = stringResource(R.string.ui_configure_controller_layout_startup_tab_default_launcher_role),
         )
     }
     item(key = "sys_ab_swap") {
         ConsoleToggleRow(
-            label = "Swap A / B Buttons (Nintendo Layout)",
+            label = stringResource(R.string.ui_swap_a_b_buttons_nintendo_layout),
             checked = prefs.swapNintendoButtons,
             focusRequester = firstControlFocus,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(swapNintendoButtons = v) } },
@@ -660,7 +671,7 @@ internal fun LazyListScope.systemSettingsItems(
     streamingOnlyModeSettingsItem()
     item(key = "sys_startup_label") {
         Text(
-            text = "Default Startup Tab",
+            text = stringResource(R.string.ui_default_startup_tab),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
         )
@@ -689,14 +700,16 @@ internal fun LazyListScope.systemSettingsItems(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ConsoleTonalButton(onClick = actions.onRequestHomeRole) { Text("Set ${BrandConfig.appName} as Default Home") }
-            ConsoleButton(onClick = actions.onOpenDeviceSettings) { Text("Open Android Device Settings") }
+            ConsoleTonalButton(
+                onClick = actions.onRequestHomeRole,
+            ) { Text(stringResource(R.string.ui_set_as_default_home, BrandConfig.appName)) }
+            ConsoleButton(onClick = actions.onOpenDeviceSettings) { Text(stringResource(R.string.ui_open_android_device_settings)) }
         }
     }
     oemSecurityAndFleetItems(prefs = prefs, actions = actions)
     item(key = "sys_version") {
         Text(
-            text = "${BrandConfig.appName} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            text = stringResource(R.string.ui_v_build, BrandConfig.appName, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -718,8 +731,8 @@ private fun LazyListScope.appearanceDockAndHintsItems(
                 .ensureLoaded(ctx)
         }
         ConsoleToggleRow(
-            label = "Floating Bottom Dock",
-            subtitle = "Shows the touch-only Settings / Apps / Menu / Audio glass dock (moves to companion screen when active).",
+            label = stringResource(R.string.ui_floating_bottom_dock),
+            subtitle = stringResource(R.string.ui_shows_the_touch_only_settings_apps_menu_audio),
             checked = dockEnabled,
             onCheckedChange = { v ->
                 dev.odindeck.launcher.core.config.FloatingDockPrefsStore
@@ -730,14 +743,13 @@ private fun LazyListScope.appearanceDockAndHintsItems(
     item(key = "sys_edge_swipe_gestures") {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Navigation Dock (Edge Swipes Removed)",
+                text = stringResource(R.string.ui_navigation_dock_edge_swipes_removed),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text =
-                    "Replaced across handhelds and tablets by the floating glass bottom dock " +
-                        "so Android Back/Home gestures never conflict.",
+                    stringResource(R.string.ui_replaced_across_handhelds_and_tablets_by_the_floating),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -745,8 +757,8 @@ private fun LazyListScope.appearanceDockAndHintsItems(
     }
     item(key = "sys_hide_control_hints") {
         ConsoleToggleRow(
-            label = "Hide Bottom Control Hints When Gamepad Connected",
-            subtitle = "Hides the bottom button bar automatically while a physical controller is active.",
+            label = stringResource(R.string.ui_hide_bottom_control_hints_when_gamepad_connected),
+            subtitle = stringResource(R.string.ui_hides_the_bottom_button_bar_automatically_while_a),
             checked = prefs.hideControlHintsWithGamepad,
             onCheckedChange = { v -> actions.onUpdatePrefs { it.copy(hideControlHintsWithGamepad = v) } },
         )
@@ -767,12 +779,12 @@ private fun LazyListScope.streamingOnlyModeSettingsItem() {
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Streaming-Only Mode",
+                text = stringResource(R.string.ui_streaming_only_mode),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "Auto-hides empty RomM/Emulator tabs and download badges when only streaming is configured.",
+                text = stringResource(R.string.ui_auto_hides_empty_romm_emulator_tabs_and),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

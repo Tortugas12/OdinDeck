@@ -60,6 +60,7 @@ import dev.odindeck.launcher.ui.jellyfin.PlayerTrigger
 import dev.odindeck.launcher.ui.jellyfin.PlayerTriggerEvent
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerFallbackKeyCode
 import dev.odindeck.launcher.ui.jellyfin.resolveMediaPlayerTrigger
+import dev.odindeck.launcher.ui.onRomFolderPicked
 import dev.odindeck.launcher.ui.streaming.StreamingServicesViewModel
 import dev.odindeck.launcher.ui.systems.SystemIconCatalog
 import dev.odindeck.plugin.Xr3DofMode
@@ -141,7 +142,11 @@ class ExternalMainActivity : ComponentActivity() {
 
     private val pickRomFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) persistFolderChoice(uri, isRom = true)
+            if (uri != null) {
+                persistFolderChoice(uri, isRom = true)
+            } else {
+                launcherViewModel.onRomFolderPicked(chosen = false)
+            }
         }
 
     private val pickBiosFolderLauncher =
@@ -186,6 +191,7 @@ class ExternalMainActivity : ComponentActivity() {
             return
         }
         didAttachToExternalDisplay = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         configureImmersiveEdgeToEdge(this)
         applyImmersiveFullscreen(window)
         installImmersiveInsetsGuard(window)
@@ -221,29 +227,31 @@ class ExternalMainActivity : ComponentActivity() {
                     LocalPlayerTriggerEvents provides playerTriggerEvents,
                     LocalSetMediaPlayerActive provides ::setMediaPlayerActive,
                 ) {
-                    OdinDeckAppHost(
-                        gamepadActions = gamepadActions,
-                        resumeEvents = resumeEvents,
-                        focusRecoveryEvents = focusRecoveryEvents,
-                        onLaunchIntent = ::launchExternalIntentSafely,
-                        onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
-                        onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
-                        onOpenOverlayPermissionSettings = {
-                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                            runCatching { startActivity(intent) }
-                        },
-                        onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                        onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                        onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                        onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
-                        onPickSystemIcon = { platformId, slug ->
-                            pendingSystemIconTarget = platformId to slug
-                            pickSystemIconLauncher.launch(arrayOf("image/*"))
-                        },
-                        launcherViewModel = launcherViewModel,
-                        settingsViewModel = settingsViewModel,
-                        streamingServicesViewModel = streamingServicesViewModel,
-                    )
+                    TransientImeWindow(window) {
+                        OdinDeckAppHost(
+                            gamepadActions = gamepadActions,
+                            resumeEvents = resumeEvents,
+                            focusRecoveryEvents = focusRecoveryEvents,
+                            onLaunchIntent = ::launchExternalIntentSafely,
+                            onRequestHomeRole = { runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } },
+                            onOpenDeviceSettings = { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } },
+                            onOpenOverlayPermissionSettings = {
+                                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                                runCatching { startActivity(intent) }
+                            },
+                            onPickRomFolder = { pickRomFolderLauncher.launch(null) },
+                            onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
+                            onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
+                            onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
+                            onPickSystemIcon = { platformId, slug ->
+                                pendingSystemIconTarget = platformId to slug
+                                pickSystemIconLauncher.launch(arrayOf("image/*"))
+                            },
+                            launcherViewModel = launcherViewModel,
+                            settingsViewModel = settingsViewModel,
+                            streamingServicesViewModel = streamingServicesViewModel,
+                        )
+                    }
                 }
             }
         }
@@ -282,6 +290,19 @@ class ExternalMainActivity : ComponentActivity() {
         } else {
             resetInputTrackers()
         }
+    }
+
+    override fun finishAndRemoveTask() {
+        letGoOfWindowFocus()
+        super.finishAndRemoveTask()
+    }
+
+    /**
+     * Android keeps the last window that had the keyboard's attention on each display. When the display
+     * is unplugged, that window has to lose focus before it closes, or it stays in memory.
+     */
+    private fun letGoOfWindowFocus() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
     }
 
     override fun onDestroy() {
@@ -496,6 +517,7 @@ class ExternalMainActivity : ComponentActivity() {
                     it.copy(baseBiosTreeUri = uri.toString(), baseBiosDisplayName = displayName)
                 }
             }
+            if (isRom) launcherViewModel.onRomFolderPicked(chosen = true)
         }
     }
 

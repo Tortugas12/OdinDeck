@@ -37,9 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.components.ConsoleFilterChip
 import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
 import dev.odindeck.launcher.ui.components.ConsoleTextField
@@ -117,7 +119,7 @@ fun MediaFilterBar(
             )
             AnimatedVisibility(visible = showAdvanced) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MediaLabeledFilterRow(label = "Source") {
+                    MediaLabeledFilterRow(label = stringResource(R.string.ui_source)) {
                         items(MediaSourceFilter.entries, key = { it.name }) { source ->
                             ConsoleFilterChip(
                                 selected = filter.sourceFilter == source,
@@ -209,12 +211,12 @@ fun ActiveMediaFilterSummaryStrip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ConsoleFilterChip(selected = false, onClick = onEditFilters, label = { Text("Edit") })
+            ConsoleFilterChip(selected = false, onClick = onEditFilters, label = { Text(stringResource(R.string.ui_edit)) })
             ConsoleFilterChip(
                 selected = false,
                 onClick = onResetFilters,
                 leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                label = { Text("Reset") },
+                label = { Text(stringResource(R.string.ui_reset)) },
             )
         }
     }
@@ -243,13 +245,13 @@ private fun MediaFilterQuickRow(
                 if (filter.query.isNotEmpty()) {
                     {
                         IconButton(onClick = { onFilterChange(filter.copy(query = "")) }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_clear_search))
                         }
                     }
                 } else {
                     null
                 },
-            placeholder = "Search movies & shows...",
+            placeholder = stringResource(R.string.ui_search_movies_shows),
             focusRequester = searchFocusRequester,
             modifier = fieldModifier,
         )
@@ -306,14 +308,26 @@ private fun MediaFilterQuickChips(
                 modifier = Modifier.size(16.dp),
             )
         },
-        label = { Text(if (advCount > 0) "More ($advCount)" else "More", maxLines = 1, softWrap = false) },
+        label = {
+            Text(
+                if (advCount >
+                    0
+                ) {
+                    stringResource(R.string.ui_more, advCount)
+                } else {
+                    stringResource(R.string.ui_more_2)
+                },
+                maxLines = 1,
+                softWrap = false,
+            )
+        },
     )
     if (showInlineReset && filter.isActive) {
         ConsoleFilterChip(
             selected = false,
             onClick = { onFilterChange(MediaFilterState()) },
             leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-            label = { Text("Reset", maxLines = 1, softWrap = false) },
+            label = { Text(stringResource(R.string.ui_reset), maxLines = 1, softWrap = false) },
         )
     }
 }
@@ -327,7 +341,7 @@ private fun MediaFilterAdvancedSections(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showTypeFilter) {
-            MediaLabeledFilterRow(label = "Type") {
+            MediaLabeledFilterRow(label = stringResource(R.string.ui_type)) {
                 items(MediaTypeFilter.entries, key = { it.name }) { type ->
                     ConsoleFilterChip(
                         selected = filter.typeFilter == type,
@@ -338,12 +352,12 @@ private fun MediaFilterAdvancedSections(
             }
         }
         if (availableGenres.isNotEmpty()) {
-            MediaLabeledFilterRow(label = "Genre") {
+            MediaLabeledFilterRow(label = stringResource(R.string.ui_genre)) {
                 item(key = "genre_all") {
                     ConsoleFilterChip(
                         selected = filter.selectedGenre == null,
                         onClick = { onFilterChange(filter.copy(selectedGenre = null)) },
-                        label = { Text("All", maxLines = 1, softWrap = false) },
+                        label = { Text(stringResource(R.string.ui_all_2), maxLines = 1, softWrap = false) },
                     )
                 }
                 items(availableGenres, key = { "genre:$it" }) { genre ->

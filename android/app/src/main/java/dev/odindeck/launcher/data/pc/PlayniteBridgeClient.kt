@@ -1,6 +1,5 @@
 package dev.odindeck.launcher.data.pc
 
-import dev.odindeck.launcher.core.model.CompletionStatus
 import dev.odindeck.launcher.core.model.ControllerSupport
 import dev.odindeck.launcher.core.model.ParsingUtils
 import dev.odindeck.launcher.core.model.SourceType
@@ -17,7 +16,6 @@ import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.db.PlatformEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
-import dev.odindeck.launcher.data.db.pruneMissingBySource
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -278,16 +276,28 @@ class PlayniteBridgeClient {
         return config.baseUrl.isNotBlank() || config.hostIp.isNotBlank() || getTailscaleHost(config).isNotBlank()
     }
 
+    /**
+     * Lists Apollo's apps while Playnite Bridge can't be reached. Playnite games already in the library stay as they
+     * are, and an app that is one of those games isn't listed twice.
+     */
     suspend fun syncApolloFallbackApps(apolloResponse: ApolloAppsResponse): Int {
         val existing = gameDao.getBySourceType(SourceType.PLAYNITE_PC.name).associateBy { it.id }
+        // Once Playnite Bridge is removed from Settings its games are no longer reachable, so they can go.
+        val playniteGames = if (isConfigured()) existing.values.filterNot { it.isApolloFallback() } else emptyList()
+        val keptIds = playniteGames.mapTo(HashSet()) { it.id }
+        val knownUuids = playniteGames.mapNotNullTo(HashSet()) { it.apolloAppUuid?.uppercase()?.ifBlank { null } }
+        val knownTitles =
+            playniteGames.mapNotNullTo(HashSet()) { ParsingUtils.normalizeMatchKey(it.title).ifBlank { null } }
         val now = System.currentTimeMillis()
+        val apps = apolloResponse.apps.filter { it.name.isNotBlank() || it.uuid.isNotBlank() }
         val entities =
-            apolloResponse.apps
-                .filter { it.name.isNotBlank() || it.uuid.isNotBlank() }
-                .map { app ->
+            apps
+                .filterNot {
+                    it.uuid.trim().uppercase() in knownUuids || ParsingUtils.normalizeMatchKey(it.name) in knownTitles
+                }.map { app ->
                     val fallbackId = app.id?.trim().orEmpty()
                     val stableKey = app.uuid.trim().ifBlank { fallbackId.ifBlank { app.name.hashCode().toString() } }
-                    val entityId = "pc_apollo_$stableKey"
+                    val entityId = "$APOLLO_FALLBACK_ID_PREFIX$stableKey"
                     val prev = existing[entityId]
                     val displayName = app.name.trim().ifBlank { "Apollo App" }
                     GameEntity(
@@ -301,20 +311,11 @@ class PlayniteBridgeClient {
                         isInstalled = true,
                         isInstalling = false,
                         coverUrl = prev?.coverUrl,
-                        heroUrl = prev?.heroUrl,
-                        customCoverPath = prev?.customCoverPath,
-                        customHeroPath = prev?.customHeroPath,
-                        lastPlayedAt = prev?.lastPlayedAt,
-                        addedAt = prev?.addedAt ?: now,
-                        playCount = prev?.playCount ?: 0,
-                        playtimeSeconds = prev?.playtimeSeconds ?: 0L,
+                        addedAt = now,
                         controllerSupport = prev?.controllerSupport ?: ControllerSupport.UNKNOWN.name,
                         apolloAppUuid = app.uuid.trim().takeIf { it.isNotBlank() },
                         apolloAppId = app.id?.trim()?.takeIf { it.isNotBlank() },
                         pcSourceStore = APOLLO_FALLBACK_STORE,
-                        isFavorite = prev?.isFavorite ?: false,
-                        isHidden = prev?.isHidden ?: false,
-                        completionStatus = prev?.completionStatus ?: CompletionStatus.NONE.name,
                         updatedAt = now,
                     )
                 }
@@ -326,20 +327,16 @@ class PlayniteBridgeClient {
                 name = "Streaming",
                 abbreviation = "STR",
                 sourceType = SourceType.PLAYNITE_PC.name,
-                romCount = entities.size,
-                installedCount = entities.size,
+                romCount = playniteGames.size + entities.size,
+                installedCount = playniteGames.count { it.isInstalled } + entities.size,
                 totalSizeBytes = 0L,
                 isPcHostOnline = true,
+                customIconPath = platformDao.getById(PC_PLATFORM_ID)?.customIconPath,
                 updatedAt = now,
             ),
         )
-        if (entities.isNotEmpty()) {
-            gameDao.upsertAll(entities)
-            gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
-        } else {
-            gameDao.deleteBySourceType(SourceType.PLAYNITE_PC.name)
-        }
-        return entities.size
+        gameDao.saveListing(SourceType.PLAYNITE_PC.name, entities, existing) { it.id !in keptIds }
+        return apps.size
     }
 
     suspend fun triggerRemoteLaunch(playniteGameId: String): Result<PlayniteActionResponse> {
@@ -404,7 +401,7 @@ class PlayniteBridgeClient {
         val lastPlayedMs =
             dto.lastActivity?.let {
                 runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
-            } ?: existing?.lastPlayedAt
+            }
 
         return GameEntity(
             id = "pc_${dto.id}",
@@ -417,23 +414,17 @@ class PlayniteBridgeClient {
             isInstalled = dto.isInstalled,
             isInstalling = dto.isInstalling,
             coverUrl = coverUrl,
-            heroUrl = existing?.heroUrl,
-            customCoverPath = existing?.customCoverPath,
-            customHeroPath = existing?.customHeroPath,
             lastPlayedAt = lastPlayedMs,
-            addedAt = existing?.addedAt ?: now,
-            playCount = maxOf(dto.playCount, existing?.playCount ?: 0),
-            playtimeSeconds = maxOf(dto.playtimeSeconds, existing?.playtimeSeconds ?: 0L),
+            addedAt = now,
+            playCount = dto.playCount,
+            playtimeSeconds = dto.playtimeSeconds,
             controllerSupport = support.name,
             steamAppId = dto.steamAppId?.takeIf { it.isNotBlank() },
             apolloAppUuid = matchedApollo?.uuid,
             apolloAppId = matchedApollo?.id,
             pcSourceStore = dto.source,
-            isFavorite = existing?.isFavorite ?: false,
-            isHidden = existing?.isHidden ?: false,
-            completionStatus = existing?.completionStatus ?: CompletionStatus.NONE.name,
             updatedAt = now,
-        )
+        ).mergedWithStored(existing)
     }
 
     private suspend fun persistSyncedGames(
@@ -466,15 +457,11 @@ class PlayniteBridgeClient {
                 installedCount = entities.count { it.isInstalled },
                 totalSizeBytes = 0L,
                 isPcHostOnline = true,
+                customIconPath = platformDao.getById(PC_PLATFORM_ID)?.customIconPath,
                 updatedAt = now,
             ),
         )
-        if (entities.isNotEmpty()) {
-            gameDao.upsertAll(entities)
-            gameDao.pruneMissingBySource(SourceType.PLAYNITE_PC.name, entities.map { it.id })
-        } else {
-            gameDao.deleteBySourceType(SourceType.PLAYNITE_PC.name)
-        }
+        gameDao.saveListing(SourceType.PLAYNITE_PC.name, entities, existing) { true }
         return entities.size
     }
 
@@ -536,7 +523,10 @@ class PlayniteBridgeClient {
     private fun createApi(baseUrl: String): PlayniteBridgeApi =
         NetworkModule.createRetrofit(baseUrl, lanClient, json).create(PlayniteBridgeApi::class.java)
 
+    private fun GameEntity.isApolloFallback(): Boolean = id.startsWith(APOLLO_FALLBACK_ID_PREFIX)
+
     companion object {
+        private const val APOLLO_FALLBACK_ID_PREFIX = "pc_apollo_"
         const val CONFIG_KEY_PLAYNITE = "playnite"
         const val DEFAULT_BRIDGE_PORT = 47995
         const val PC_PLATFORM_ID = "pc_artemis"

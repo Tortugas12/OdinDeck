@@ -59,9 +59,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.media.CompanionMediaController
 import dev.odindeck.launcher.core.media.MEDIA_PROGRESS_TICK_MS
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
@@ -172,18 +174,18 @@ private fun NotificationAccessPromptCard(
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Enable Notification Access to control Spotify & media apps",
+                text = stringResource(R.string.ui_enable_notification_access_to_control),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "On sideloaded Android 13–15 builds, allow Restricted Settings in App Info first.",
+                text = stringResource(R.string.ui_on_sideloaded_android_13_15_builds_allow),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TouchPillButton(label = "Grant Notification Access", primary = true, onClick = onGrantAccess)
-                TouchPillButton(label = "App Info (Restricted Settings)", primary = false, onClick = onOpenAppInfo)
+                TouchPillButton(label = stringResource(R.string.ui_grant_notification_access), primary = true, onClick = onGrantAccess)
+                TouchPillButton(label = stringResource(R.string.ui_app_info_restricted_settings), primary = false, onClick = onOpenAppInfo)
             }
         }
     }
@@ -217,6 +219,7 @@ private fun ActiveMediaNowPlayingCard(
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
 ) {
+    val previous = stringResource(R.string.ui_previous)
     val bmp = remember(session.artworkBitmap) { session.artworkBitmap?.asImageBitmap() }
     var livePosMs by remember(session.packageName, session.title) {
         mutableLongStateOf(resolveLiveMediaPositionMs(session, SystemClock.elapsedRealtime()))
@@ -266,14 +269,14 @@ private fun ActiveMediaNowPlayingCard(
                 Text(session.appLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TouchCircleIconButton(Icons.Rounded.SkipPrevious, "Previous", highlighted = false, onClick = onPrev)
+                TouchCircleIconButton(Icons.Rounded.SkipPrevious, previous, highlighted = false, onClick = onPrev)
                 TouchCircleIconButton(
                     icon = if (session.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    description = if (session.isPlaying) "Pause" else "Play",
+                    description = stringResource(if (session.isPlaying) R.string.ui_pause else R.string.ui_play),
                     highlighted = true,
                     onClick = onTogglePlay,
                 )
-                TouchCircleIconButton(Icons.Rounded.SkipNext, "Next", highlighted = false, onClick = onNext)
+                TouchCircleIconButton(Icons.Rounded.SkipNext, stringResource(R.string.ui_next), highlighted = false, onClick = onNext)
             }
         }
         if (session.durationMs > 0L) {
@@ -316,15 +319,15 @@ private fun IdleMediaCard(onResumeHeadless: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Nothing playing", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.ui_nothing_playing), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "Tap Resume or launch a pinned music app below.",
+                stringResource(R.string.ui_tap_resume_or_launch_a_pinned_music_app),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(8.dp))
-        TouchPillButton(label = "Resume", primary = true, onClick = onResumeHeadless)
+        TouchPillButton(label = stringResource(R.string.ui_resume), primary = true, onClick = onResumeHeadless)
     }
 }
 
@@ -350,7 +353,7 @@ private fun MediaVolumeRow(
                 } else {
                     Icons.AutoMirrored.Rounded.VolumeUp
                 },
-            description = if (isMuted) "Unmute" else "Mute",
+            description = stringResource(if (isMuted) R.string.ui_unmute else R.string.ui_mute),
             highlighted = false,
             onClick = onToggleMute,
         )
@@ -358,7 +361,7 @@ private fun MediaVolumeRow(
             TouchDragProgressBar(fraction = if (isMuted) 0f else fraction, enabled = true, onFractionChange = onSetVolume)
         }
         Text(
-            text = if (isRemote) "Cast" else "${(fraction * 100).toInt()}%",
+            text = if (isRemote) stringResource(R.string.ui_cast) else "${(fraction * 100).toInt()}%",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -384,13 +387,13 @@ private fun PinnedMediaAppsSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "PINNED MUSIC APPS",
+                stringResource(R.string.ui_pinned_music_apps),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
             TouchPillButton(
-                label = if (customizingPins) "Done" else "+ Customize Pins",
+                label = stringResource(if (customizingPins) R.string.ui_done else R.string.ui_customize_pins),
                 primary = customizingPins,
                 onClick = onToggleCustomize,
             )

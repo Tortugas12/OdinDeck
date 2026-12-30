@@ -28,8 +28,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.components.ConsoleGlassTokens
 
 internal const val DIRECT_SEEK_PILL_DURATION_MS = 1_400L
@@ -243,7 +245,7 @@ private fun SeekBarTrackColumn(
                 dev.odindeck.launcher.ui.components
                     .resolveHintButtonLabel("BACK", swapNintendo)
             Text(
-                text = "Scrubbing — ◄/► Seek · $confirmGlyph Jump · $backGlyph Cancel",
+                text = stringResource(R.string.ui_scrubbing_seek_jump_cancel, confirmGlyph, backGlyph),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,

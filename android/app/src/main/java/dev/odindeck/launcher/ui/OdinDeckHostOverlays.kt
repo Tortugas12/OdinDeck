@@ -3,6 +3,7 @@ package dev.odindeck.launcher.ui
 import android.content.Intent
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,8 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.data.saves.ConflictResolution
@@ -363,7 +369,7 @@ internal fun ConsoleSnackbarOverlay(
                 }.focusGroup(),
         action = {
             Text(
-                text = "Dismiss",
+                text = stringResource(R.string.ui_dismiss),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -392,32 +398,47 @@ fun selectLatestBanner(
 @Composable
 internal fun SaveConflictDialog(
     conflict: SaveConflict,
+    problem: String?,
     onResolve: (ConflictResolution) -> Unit,
+    onPostpone: () -> Unit,
 ) {
     val swapNintendo = LocalSwapNintendoButtons.current
     val primaryFocus = rememberDialogInitialFocusRequester(conflict.slot)
     ConsoleAlertDialog(
-        onDismissRequest = {},
-        modifier = Modifier.consoleDialogKeys(swapNintendo) {},
-        title = { Text("Save Sync Conflict Detected") },
+        onDismissRequest = onPostpone,
+        modifier = Modifier.consoleDialogKeys(swapNintendo, onPostpone),
+        title = { Text(stringResource(R.string.ui_save_sync_conflict_detected)) },
         text = {
-            Text(
-                "Local and server saves diverged for slot '${conflict.slot}'. " +
-                    "Rolling local backups are preserved automatically. Choose which version to keep:",
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Local and server saves diverged for slot '${conflict.slot}'. " +
+                        "Rolling local backups are preserved automatically. Choose which version to keep:",
+                )
+                // The banner is dimmed behind this dialog, so say here why the last choice did not work.
+                problem?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
         },
         confirmButton = {
             ConsoleButton(
                 onClick = { onResolve(ConflictResolution.BACKUP_BOTH_KEEP_LOCAL) },
                 focusRequester = primaryFocus,
             ) {
-                Text("Backup Both & Keep Local")
+                Text(stringResource(R.string.ui_backup_both_keep_local))
             }
         },
         dismissButton = {
             Column {
-                ConsoleOutlinedButton(onClick = { onResolve(ConflictResolution.USE_SERVER) }) { Text("Use Server") }
-                ConsoleTextButton(onClick = { onResolve(ConflictResolution.KEEP_LOCAL) }) { Text("Keep Local") }
+                ConsoleOutlinedButton(
+                    onClick = { onResolve(ConflictResolution.USE_SERVER) },
+                ) { Text(stringResource(R.string.ui_use_server)) }
+                ConsoleTextButton(onClick = { onResolve(ConflictResolution.KEEP_LOCAL) }) { Text(stringResource(R.string.ui_keep_local)) }
+                ConsoleTextButton(onClick = onPostpone) { Text(stringResource(R.string.ui_decide_later)) }
             }
         },
     )
@@ -451,6 +472,7 @@ internal fun buildHostSettingsActions(
         onDisconnectRedumpImporter = { deps.redumpImporterViewModel?.disconnect() },
         onSaveSeerr = { u, key, trust, ts, mode -> deps.seerrViewModel?.saveAndTestConnection(u, key, trust, ts, mode) },
         onTestSeerr = { deps.seerrViewModel?.testConnection() },
+        onSetServerTrust = settingsVm::setServerTrust,
         onDisconnectSeerr = { deps.seerrViewModel?.disconnect() },
         onSavePcStreaming = settingsVm::savePcStreamingConfig,
         onDiscoverPc = settingsVm::discoverPcOnLan,

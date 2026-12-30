@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -48,6 +50,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dagger.hilt.android.AndroidEntryPoint
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.CompanionAppLauncher
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
@@ -68,6 +71,7 @@ import dev.odindeck.launcher.data.telemetry.RetroArchStatus
 import dev.odindeck.launcher.data.telemetry.RetroArchUdpClient
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePackRepository
+import dev.odindeck.launcher.ui.components.isCompanionHostingDock
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
 import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
 import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
@@ -183,7 +187,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     isActivityHost = true,
                     onDisconnectFinish = { finish() },
                 )
-                CompanionFloatingDock(sessionBus = sessionBus, modifier = Modifier.align(Alignment.BottomCenter))
             }
         }
         window.decorView.post {
@@ -575,7 +578,7 @@ internal fun CompanionRootScreen(
             CompanionMode.BROWSING -> {
                 val focusedGame = focusedGameFlow?.collectAsStateWithLifecycle()?.value
                 val focusedMedia = focusedMediaFlow?.collectAsStateWithLifecycle()?.value
-                Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
+                Column(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
                     CompanionBrowsingHost(
                         state = state,
                         focusedGame = focusedGame,
@@ -585,6 +588,12 @@ internal fun CompanionRootScreen(
                         mediaSnapshot = mediaSnapshot,
                         mediaController = mediaController,
                         installedApps = installedApps,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompanionFloatingDock(
+                        isHostingDock = isCompanionHostingDock(state),
+                        onCommand = onCommand,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                 }
             }
@@ -625,7 +634,7 @@ internal fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Text(
-                text = "Tap to wake companion",
+                text = stringResource(R.string.ui_tap_to_wake_companion),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.15f),
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -636,7 +645,8 @@ internal fun CompanionBlackoutSurface(onTapToWake: () -> Unit) {
 
 @Composable
 private fun CompanionFloatingDock(
-    sessionBus: CompanionSessionBus,
+    isHostingDock: Boolean,
+    onCommand: (CompanionCommand) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dockCtx = androidx.compose.ui.platform.LocalContext.current
@@ -649,10 +659,10 @@ private fun CompanionFloatingDock(
             .enabled
             .collectAsStateWithLifecycle()
     dev.odindeck.launcher.ui.components.FloatingBottomDock(
-        visible = companionDockEnabled,
+        visible = isHostingDock && companionDockEnabled,
         activeDrawer = null,
         onSelectDrawer = { drawer ->
-            sessionBus.dispatchCommand(CompanionCommand.OpenDockDrawer(drawer.name))
+            onCommand(CompanionCommand.OpenDockDrawer(drawer.name))
         },
         modifier = modifier,
     )

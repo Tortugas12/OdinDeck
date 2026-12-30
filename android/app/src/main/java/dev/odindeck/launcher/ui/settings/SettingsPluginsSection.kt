@@ -20,8 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.plugin.DiscoveredExternalPlugin
 import dev.odindeck.launcher.core.plugin.ExternalPluginStatus
@@ -40,7 +42,7 @@ internal fun LazyListScope.externalPluginsSettingsItems(
 ) {
     item(key = "plugins_header") {
         SettingsSectionHeader(
-            title = "External Plugins",
+            title = stringResource(R.string.settings_category_external_plugins),
             subtitle = "Companion APK plugins (dev.odindeck.PLUGIN) that extend ${BrandConfig.appName} over a bound-service bridge.",
         )
     }
@@ -50,15 +52,14 @@ internal fun LazyListScope.externalPluginsSettingsItems(
             focusRequester = firstControlFocus,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Refresh External Plugins")
+            Text(stringResource(R.string.ui_refresh_external_plugins))
         }
     }
     if (externalPlugins.isEmpty()) {
         item(key = "plugins_external_empty") {
             PluginDisabledNoticeCard(
                 description =
-                    "No external plugin APKs installed. Companion plugins (such as VITURE Beast XR Plugin) " +
-                        "appear here automatically once installed.",
+                    stringResource(R.string.ui_no_external_plugin_apks_installed_companion_plugins_such),
             )
         }
     } else {
@@ -84,7 +85,7 @@ internal fun LazyListScope.externalPluginsSettingsItems(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text("Reset Integrations to Defaults", fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.ui_reset_integrations_to_defaults), fontWeight = FontWeight.SemiBold)
         }
     }
 }

@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
@@ -43,13 +45,13 @@ internal fun LazyListScope.pcStreamingSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.PC_STREAMING)
     item(key = "pc_header") {
         SettingsSectionHeader(
-            title = "PC Streaming",
-            subtitle = "Auto-discover your PC, pair with a 6-digit Playnite code, or configure Apollo & Tailscale manually.",
+            title = stringResource(R.string.ui_pc_streaming),
+            subtitle = stringResource(R.string.ui_auto_discover_your_pc_pair_with_a_6),
         )
     }
     item(key = "pc_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable PC Streaming",
+            label = stringResource(R.string.ui_enable_pc_streaming),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.PC_STREAMING, enabled) },
@@ -58,7 +60,7 @@ internal fun LazyListScope.pcStreamingSettingsItems(
     if (!isEnabled) {
         item(key = "pc_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "PC Streaming is disabled. Your Apollo, Playnite Bridge, and Wake-on-LAN settings are preserved.",
+                description = stringResource(R.string.ui_pc_streaming_is_disabled_your_apollo_playnite_bridge),
             )
         }
         return
@@ -76,7 +78,7 @@ private fun LazyListScope.usbAnywhereSettingsItems(
 ) {
     item(key = "pc_usbanywhere_toggle") {
         ConsoleToggleRow(
-            label = "USBAnywhere USB/IP Companion (USB OTG)",
+            label = stringResource(R.string.ui_usbanywhere_usb_ip_companion_usb_otg),
             checked = prefs.usbAnywhereEnabled,
             onCheckedChange = { enabled ->
                 actions.onUpdatePrefs { current ->
@@ -107,7 +109,7 @@ private fun LazyListScope.usbAnywhereSettingsItems(
             val tsText = pcState.usbAnywhereTailscaleIp?.let { "$it:3240" } ?: "Disconnected"
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "USB/IP Endpoints • LAN: $lanText • Tailscale: $tsText",
+                    text = stringResource(R.string.ui_usb_ip_endpoints_lan_tailscale, lanText, tsText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -123,7 +125,13 @@ private fun LazyListScope.usbAnywhereSettingsItems(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ConsoleTonalButton(onClick = actions.onOpenUsbAnywhere) {
-                        Text(if (pcState.usbAnywhereInstalled) "Open USBAnywhere" else "Download USBAnywhere APK")
+                        Text(
+                            if (pcState.usbAnywhereInstalled) {
+                                stringResource(R.string.ui_open_usbanywhere)
+                            } else {
+                                stringResource(R.string.ui_download_usbanywhere_apk)
+                            },
+                        )
                     }
                 }
             }
@@ -159,11 +167,11 @@ private fun LazyListScope.pcQuickSetupItems(
             ConsoleButton(
                 onClick = actions.onDiscoverPc,
                 enabled = !pcState.isBusy,
-            ) { Text(if (pcState.isBusy) "Working..." else "Discover PC on LAN") }
+            ) { Text(stringResource(if (pcState.isBusy) R.string.ui_working else R.string.ui_discover_pc_on_lan)) }
             ConsoleTonalButton(
                 onClick = actions.onTestPcConnection,
                 enabled = !pcState.isBusy,
-            ) { Text("Test PC Connection") }
+            ) { Text(stringResource(R.string.ui_test_pc_connection)) }
         }
     }
     if (pcState.discoveredHosts.isNotEmpty()) {
@@ -178,7 +186,7 @@ private fun LazyListScope.pcQuickSetupItems(
                             if (host.lanIp.isNotBlank()) form.hostIp = host.lanIp
                             if (host.tailscaleIp.isNotBlank()) form.tailscaleHost = host.tailscaleIp
                         },
-                    ) { Text("Use ${host.hostName} (${host.lanIp})") }
+                    ) { Text(stringResource(R.string.ui_use, host.hostName, host.lanIp)) }
                 }
             }
         }
@@ -193,7 +201,7 @@ private fun LazyListScope.pcQuickSetupItems(
                 fieldKey = "pc_pairing_code",
                 value = form.pairingCode,
                 onValueChange = { form.pairingCode = it },
-                label = "6-Digit Playnite Pairing Code",
+                label = stringResource(R.string.ui_6_digit_playnite_pairing_code),
                 activeEditingFieldKey = activeEditingFieldKey,
                 onRequestEdit = onRequestTextEdit,
                 modifier = Modifier.weight(1f),
@@ -204,7 +212,7 @@ private fun LazyListScope.pcQuickSetupItems(
                     actions.onPairPcCode(targetHost, form.pairingCode)
                 },
                 enabled = !pcState.isBusy,
-            ) { Text("Pair PC") }
+            ) { Text(stringResource(R.string.ui_pair_pc)) }
         }
     }
 }
@@ -225,7 +233,7 @@ private fun LazyListScope.pcManualConfigItems(
             fieldKey = "pc_host_ip",
             value = form.hostIp,
             onValueChange = { form.hostIp = it },
-            label = "PC LAN IP Address",
+            label = stringResource(R.string.ui_pc_lan_ip_address),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -236,7 +244,7 @@ private fun LazyListScope.pcManualConfigItems(
             fieldKey = "pc_tailscale_host",
             value = form.tailscaleHost,
             onValueChange = { form.tailscaleHost = it },
-            label = "PC Tailscale IP or MagicDNS (Optional)",
+            label = stringResource(R.string.ui_pc_tailscale_ip_or_magicdns_optional),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -247,8 +255,9 @@ private fun LazyListScope.pcManualConfigItems(
             leftKey = "pc_apollo_user",
             leftValue = form.apolloUser,
             onLeftChange = { form.apolloUser = it },
-            leftLabel = "Apollo Username",
+            leftLabel = stringResource(R.string.ui_apollo_username),
             rightKey = "pc_apollo_pass",
+            isRightSecret = true,
             rightValue = form.apolloPass,
             onRightChange = { form.apolloPass = it },
             rightLabel = apolloPassLabel,
@@ -259,6 +268,7 @@ private fun LazyListScope.pcManualConfigItems(
     item(key = "pc_playnite_token") {
         ConsoleTextField(
             fieldKey = "pc_playnite_token",
+            isSecret = true,
             value = form.playniteToken,
             onValueChange = { form.playniteToken = it },
             label = bridgeTokenLabel,
@@ -272,11 +282,11 @@ private fun LazyListScope.pcManualConfigItems(
             leftKey = "pc_mac",
             leftValue = form.mac,
             onLeftChange = { form.mac = it },
-            leftLabel = "PC MAC Address (Wake-on-LAN)",
+            leftLabel = stringResource(R.string.ui_pc_mac_address_wake_on_lan),
             rightKey = "pc_steam_bp_uuid",
             rightValue = form.steamBpUuid,
             onRightChange = { form.steamBpUuid = it },
-            rightLabel = "Steam Big Picture UUID (auto-detected)",
+            rightLabel = stringResource(R.string.ui_steam_big_picture_uuid_auto_detected),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestTextEdit = onRequestTextEdit,
         )
@@ -294,7 +304,7 @@ private fun LazyListScope.pcManualConfigItems(
                     form.steamBpUuid,
                 )
             },
-        ) { Text("Save PC Streaming Settings") }
+        ) { Text(stringResource(R.string.ui_save_pc_streaming_settings)) }
     }
 }
 
@@ -307,15 +317,14 @@ internal fun LazyListScope.streamingServicesSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.STREAMING_HUB)
     item(key = "svc_header") {
         SettingsSectionHeader(
-            title = "Remote Play",
+            title = stringResource(R.string.settings_category_streaming_services),
             subtitle =
-                "Choose which installed apps appear on the Remote Play tab and Home. " +
-                    "USBAnywhere stays in the Menu drawer.",
+                stringResource(R.string.ui_choose_which_installed_apps_appear_on_the_remote),
         )
     }
     item(key = "svc_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Remote Play",
+            label = stringResource(R.string.ui_enable_remote_play),
             checked = isEnabled,
             focusRequester = firstControlFocus,
             onCheckedChange = { enabled -> actions.onTogglePlugin(PluginId.STREAMING_HUB, enabled) },
@@ -324,7 +333,7 @@ internal fun LazyListScope.streamingServicesSettingsItems(
     if (!isEnabled) {
         item(key = "svc_disabled_notice") {
             PluginDisabledNoticeCard(
-                description = "Remote Play is disabled. The Remote Play tab is hidden while your app selections are preserved.",
+                description = stringResource(R.string.ui_remote_play_and_pc_streaming_are_disabled_your),
             )
         }
         return

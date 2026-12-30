@@ -11,7 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -39,9 +39,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.core.display.CompanionDisplayState
+import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.ui.ActiveDrawer
 import dev.odindeck.launcher.ui.input.InputModality
 
@@ -50,6 +55,7 @@ internal const val FLOATING_DOCK_TOUCH_ITEM_HEIGHT_DP = 48
 internal const val FLOATING_DOCK_GAMEPAD_ITEM_HEIGHT_DP = 42
 internal const val FLOATING_DOCK_CLEARANCE_DP = 76
 internal const val GAMEPAD_HINT_BAR_HEIGHT_DP = 44
+private const val BANNER_MIN_BOTTOM_PADDING_DP = 48
 
 internal data class FloatingDockEntry(
     val drawer: ActiveDrawer,
@@ -103,12 +109,22 @@ internal fun shouldShowDockOnMainDisplay(
     hasCompanionDisplay: Boolean,
 ): Boolean = baseVisible && dockEnabled && !hasCompanionDisplay
 
+/**
+ * The companion screen carries the dock only while OdinDeck itself is on a TV or glasses, which
+ * can't be touched. On a handheld with a second screen, the dock stays on the main screen.
+ */
+internal fun isCompanionHostingDock(state: CompanionDisplayState): Boolean =
+    state.isExternalMainActive && state.mode == CompanionMode.BROWSING
+
 internal fun resolveFloatingDockBottomOffsetDp(showHintBar: Boolean): Int = if (showHintBar) GAMEPAD_HINT_BAR_HEIGHT_DP else 0
 
 internal fun resolveFloatingDockClearanceDp(
     showDockOnMain: Boolean,
     showHintBar: Boolean,
 ): Int = if (showDockOnMain) FLOATING_DOCK_CLEARANCE_DP + resolveFloatingDockBottomOffsetDp(showHintBar) else 0
+
+/** Messages sit above the dock, or above the hint bar while the dock is hidden. */
+internal fun resolveBannerBottomPaddingDp(dockClearanceDp: Int): Int = maxOf(BANNER_MIN_BOTTOM_PADDING_DP, dockClearanceDp)
 
 internal fun resolveFloatingDockItemHeightDp(modality: InputModality): Int =
     when (modality) {
@@ -136,7 +152,7 @@ internal fun FloatingBottomDock(
         exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 2 },
         modifier = modifier.focusProperties { canFocus = false },
     ) {
-        Box(
+        BoxWithConstraints(
             modifier =
                 Modifier
                     .navigationBarsPadding()
@@ -145,24 +161,28 @@ internal fun FloatingBottomDock(
                     .focusProperties { canFocus = false },
             contentAlignment = Alignment.Center,
         ) {
+            val roomBesideText = dockItemPaddingWithLabels(minOf(maxWidth, DockMaxWidth), isCompact)
+            val showLabels = roomBesideText >= DockMinItemPadding
+            val itemPadding = if (showLabels) minOf(roomBesideText, dockItemPadding(isCompact)) else dockItemPadding(isCompact)
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = ConsoleGlassTokens.surfaceColor().copy(alpha = 0.90f),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 shadowElevation = 10.dp,
-                modifier = Modifier.widthIn(max = 520.dp).focusProperties { canFocus = false },
+                modifier = Modifier.widthIn(max = DockMaxWidth).focusProperties { canFocus = false },
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(dockItemGap(isCompact)),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).focusProperties { canFocus = false },
+                    modifier = Modifier.padding(horizontal = DockSidePadding, vertical = 6.dp).focusProperties { canFocus = false },
                 ) {
                     FloatingDockEntries.forEach { entry ->
                         FloatingDockButton(
                             entry = entry,
                             selected = activeDrawer == entry.drawer,
-                            isCompact = isCompact,
+                            itemPadding = itemPadding,
+                            showLabel = showLabels,
                             onClick = { onSelectDrawer(entry.drawer) },
                         )
                     }
@@ -172,11 +192,46 @@ internal fun FloatingBottomDock(
     }
 }
 
+/**
+ * How much padding each button can have on either side when all labels are shown in full. Large text can leave
+ * too little, and icons alone are better than a missing button.
+ */
+@Composable
+private fun dockItemPaddingWithLabels(
+    available: Dp,
+    isCompact: Boolean,
+): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+    val density = LocalDensity.current
+    val content =
+        remember(style, density, isCompact) {
+            val text = FloatingDockEntries.sumOf { measurer.measure(it.label, style, maxLines = 1).size.width }
+            with(density) { text.toDp() } + (DockIconSize + DockIconGap) * FloatingDockEntries.size +
+                dockItemGap(isCompact) * (FloatingDockEntries.size - 1) + DockSidePadding * 2 + DockRoundingSlack
+        }
+    return (available - content) / (FloatingDockEntries.size * 2)
+}
+
+private val DockMaxWidth = 520.dp
+private val DockSidePadding = 8.dp
+private val DockMinItemPadding = 4.dp
+
+/** Every size is rounded to whole pixels, which can add up to a clipped last label. */
+private val DockRoundingSlack = 8.dp
+private val DockIconSize = 20.dp
+private val DockIconGap = 6.dp
+
+private fun dockItemGap(isCompact: Boolean): Dp = if (isCompact) 4.dp else 8.dp
+
+private fun dockItemPadding(isCompact: Boolean): Dp = if (isCompact) 12.dp else 16.dp
+
 @Composable
 private fun FloatingDockButton(
     entry: FloatingDockEntry,
     selected: Boolean,
-    isCompact: Boolean,
+    itemPadding: Dp,
+    showLabel: Boolean,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -197,23 +252,25 @@ private fun FloatingDockButton(
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true, color = Color.White.copy(alpha = 0.22f)),
                     onClick = onClick,
-                ).padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 8.dp),
+                ).padding(horizontal = itemPadding, vertical = 8.dp),
     ) {
         Icon(
             imageVector = entry.icon,
             contentDescription = entry.label,
             tint = contentColor,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(DockIconSize),
         )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = entry.label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (showLabel) {
+            Spacer(Modifier.width(DockIconGap))
+            Text(
+                text = entry.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

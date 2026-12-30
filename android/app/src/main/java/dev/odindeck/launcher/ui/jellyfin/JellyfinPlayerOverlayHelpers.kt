@@ -115,6 +115,7 @@ internal fun Modifier.playerVerticalSwipeGestures(
         )
     }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun PlayerVideoSurface(
     controller: JellyfinPlayerController?,

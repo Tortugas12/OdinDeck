@@ -1,10 +1,12 @@
 package dev.odindeck.launcher
 
 import androidx.compose.ui.graphics.Color
+import dev.odindeck.launcher.data.theme.BUILTIN_THEME_PACKS
 import dev.odindeck.launcher.ui.components.GamepadHint
 import dev.odindeck.launcher.ui.components.resolveContextualHintBudget
 import dev.odindeck.launcher.ui.components.resolveVisibleContextualHints
 import dev.odindeck.launcher.ui.theme.LightOdinSemanticColors
+import dev.odindeck.launcher.ui.theme.buildOdinDeckColorScheme
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -87,5 +89,18 @@ class Rev58ThemeAndHintsTest {
             resolveVisibleContextualHints(hints, maxContextualHints = 6).map { it.label },
         )
         assertEquals(emptyList<GamepadHint>(), resolveVisibleContextualHints(hints, maxContextualHints = 0))
+    }
+
+    @Test
+    fun accentColorsOfEveryThemeAreReadableAsText() {
+        for (pack in BUILTIN_THEME_PACKS) {
+            val colors = buildOdinDeckColorScheme(pack)
+            for ((name, surface) in mapOf("background" to colors.background, "surface" to colors.surface)) {
+                val ratio = contrastRatio(colors.primary, surface)
+                assertTrue(ratio >= 4.5, "${pack.name}: accent on $name is $ratio")
+            }
+            val onAccent = contrastRatio(colors.onPrimary, colors.primary)
+            assertTrue(onAccent >= 4.5, "${pack.name}: text on the accent is $onAccent")
+        }
     }
 }

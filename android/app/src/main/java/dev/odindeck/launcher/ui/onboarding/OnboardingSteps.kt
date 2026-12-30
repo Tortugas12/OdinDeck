@@ -34,9 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
@@ -124,7 +126,7 @@ internal fun OnboardingWelcomeStep(
                 focusRequester = firstFocus,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Xbox Style (A Confirm · B Back)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.ui_xbox_style_a_confirm_b_back), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ConsoleSelectableButton(
                 selected = swapNintendoButtons,
@@ -134,7 +136,7 @@ internal fun OnboardingWelcomeStep(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Nintendo Style (B Confirm · A Back)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.ui_nintendo_style_b_confirm_a_back), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Surface(
@@ -156,7 +158,7 @@ internal fun OnboardingWelcomeStep(
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Live Button Test: $confirmGlyph Confirm · $backGlyph Back",
+                        text = stringResource(R.string.ui_live_button_test_confirm_back, confirmGlyph, backGlyph),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -169,7 +171,7 @@ internal fun OnboardingWelcomeStep(
                 ConsoleOutlinedButton(
                     onClick = { testResult = "Confirmed with $confirmGlyph! Navigation haptics & SFX are ready." },
                 ) {
-                    Text("Test $confirmGlyph")
+                    Text(stringResource(R.string.ui_test, confirmGlyph))
                 }
             }
         }
@@ -187,7 +189,7 @@ internal fun OnboardingLookAndFeelStep(
 ) {
     val featuredThemes = remember(availableThemes) { availableThemes.take(6) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Console Theme", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.ui_console_theme), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -202,7 +204,7 @@ internal fun OnboardingLookAndFeelStep(
                 }
             }
         }
-        Text("Library Density", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.ui_library_density), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -249,16 +251,24 @@ internal fun OnboardingDefaultHomeStep(
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = if (isDefaultHome) "${BrandConfig.appName} is your Default Home" else "Set as Default Home App",
+                    text =
+                        if (isDefaultHome) {
+                            stringResource(
+                                R.string.ui_is_your_default_home,
+                                BrandConfig.appName,
+                            )
+                        } else {
+                            stringResource(R.string.ui_set_as_default_home_app)
+                        },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text =
                         if (isDefaultHome) {
-                            "Pressing the Home button will always return cleanly to your console dashboard."
+                            stringResource(R.string.ui_pressing_the_home_button_will_always_return_cleanly)
                         } else {
-                            "Recommended for dedicated handhelds. You can still open Android apps anytime from the Apps drawer."
+                            stringResource(R.string.ui_recommended_for_dedicated_handhelds_you_can_still_open)
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -268,7 +278,7 @@ internal fun OnboardingDefaultHomeStep(
                 onClick = onRequestHomeRole,
                 focusRequester = firstFocus,
             ) {
-                Text(if (isDefaultHome) "Verified" else "Set Home")
+                Text(stringResource(if (isDefaultHome) R.string.ui_verified else R.string.ui_set_home))
             }
         }
     }
@@ -285,14 +295,14 @@ internal fun OnboardingStorageStep(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "$detectedEmulatorCount supported emulators detected on this device.",
+            text = stringResource(R.string.ui_supported_emulators_detected_on_this_device, detectedEmulatorCount),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Folder,
-            title = "ROMs Folder",
+            title = stringResource(R.string.ui_roms_folder),
             subtitle =
                 if (checklist.hasRomFolder) {
                     checklist.selectedRomFolder.ifBlank { "ROM folder selected" }
@@ -300,13 +310,13 @@ internal fun OnboardingStorageStep(
                     "Pick your root ROMs folder (subfolders per console)"
                 },
             completed = checklist.hasRomFolder,
-            actionLabel = if (checklist.hasRomFolder) "Change" else "Pick",
+            actionLabel = stringResource(if (checklist.hasRomFolder) R.string.ui_change else R.string.ui_pick),
             focusRequester = firstFocus,
             onClick = onPickRomFolder,
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Folder,
-            title = "BIOS Folder (Optional)",
+            title = stringResource(R.string.ui_bios_folder_optional),
             subtitle =
                 if (checklist.hasBiosFolder) {
                     checklist.selectedBiosFolder.ifBlank { "BIOS folder selected" }
@@ -314,7 +324,7 @@ internal fun OnboardingStorageStep(
                     "Pick your BIOS folder for PS1, PS2, Dreamcast & Saturn"
                 },
             completed = checklist.hasBiosFolder,
-            actionLabel = if (checklist.hasBiosFolder) "Change" else "Pick",
+            actionLabel = stringResource(if (checklist.hasBiosFolder) R.string.ui_change else R.string.ui_pick),
             onClick = onPickBiosFolder,
         )
         val scanLabel =
@@ -344,27 +354,27 @@ internal fun OnboardingServicesStep(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OnboardingActionCard(
             icon = Icons.Rounded.Cloud,
-            title = "RomM Game Server",
+            title = stringResource(R.string.ui_romm_game_server),
             subtitle = checklist.serverSummary.ifBlank { "Cloud ROM library, saves, BIOS & Redump Importer" },
             completed = checklist.isServerPaired,
-            actionLabel = "Configure",
+            actionLabel = stringResource(R.string.ui_configure),
             focusRequester = firstFocus,
             onClick = { onOpenSettingsSection(ConsoleNavState.SECTION_ROMM) },
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Movie,
-            title = "Jellyfin Media + Seerr",
-            subtitle = "Stream movies, TV shows, offline downloads & media requests",
+            title = stringResource(R.string.ui_jellyfin_media_seerr),
+            subtitle = stringResource(R.string.ui_stream_movies_tv_shows_offline_downloads_media_requests),
             completed = checklist.isJellyfinPaired,
-            actionLabel = "Configure",
+            actionLabel = stringResource(R.string.ui_configure),
             onClick = { onOpenSettingsSection(ConsoleNavState.SECTION_JELLYFIN) },
         )
         OnboardingActionCard(
             icon = Icons.Rounded.Computer,
-            title = "Playnite & PC Streaming",
-            subtitle = "Apollo / Artemis / Moonlight PC game streaming & Wake-on-LAN",
+            title = stringResource(R.string.ui_playnite_pc_streaming),
+            subtitle = stringResource(R.string.ui_apollo_artemis_moonlight_pc_game_streaming_wake_on),
             completed = checklist.isPcPaired,
-            actionLabel = "Configure",
+            actionLabel = stringResource(R.string.ui_configure),
             onClick = { onOpenSettingsSection(ConsoleNavState.SECTION_PC_STREAMING) },
         )
     }
@@ -382,7 +392,8 @@ internal fun OnboardingControlsTourStep(
             "L1 / R1" to "Switch main tabs (Home, Systems, All Games, Videos, Discover, Downloads)",
             "L2 / R2" to "Switch sub-tabs inside Videos, Discover, and Downloads",
             "X" to "Quick Actions menu on any game, system, or app tile",
-            "Y" to "Global Search across games, systems, movies, and shows",
+            "Y" to "Search, sort, and filter the list you are browsing",
+            "L1 + R1" to "Global Search across games, systems, movies, and shows",
             "Start / Select" to "Open Menu drawer or Settings drawer",
             "$confirm / $back" to "Confirm selection or navigate back",
         )
@@ -426,7 +437,7 @@ internal fun OnboardingControlsTourStep(
             focusRequester = firstFocus,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("All set — press Start Playing below to enter ${BrandConfig.appName}")
+            Text(stringResource(R.string.ui_all_set_press_start_playing_below_to_enter, BrandConfig.appName))
         }
     }
 }

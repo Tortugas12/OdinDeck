@@ -46,10 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
@@ -149,7 +151,7 @@ fun StreamingScreen(
     val headerContent: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(top = ConsoleScreenChrome.ScreenTopPadding)) {
             ConsoleTabHeader(
-                title = "Remote Play",
+                title = stringResource(R.string.settings_category_streaming_services),
                 subtitle = subtitle,
             )
             Spacer(Modifier.height(10.dp))
@@ -204,13 +206,19 @@ private fun StreamingEmptyStateBody(
         headerContent()
         ConsoleEmptyStateCard(
             icon = Icons.Rounded.Cloud,
-            title = "No Remote Play Apps Installed",
+            title = stringResource(R.string.ui_no_remote_play_apps_installed),
             message =
-                "Install Artemis, PXPlay, XBXPlay, Xbox Cloud, or Steam Link and enable them in Remote Play Settings. " +
-                    "Synced PC games live under Systems → PC Streaming.",
-            primaryActionLabel = "Remote Play Settings",
+                stringResource(R.string.ui_install_artemis_pxplay_xbxplay_xbox_cloud_or_steam),
+            primaryActionLabel = stringResource(R.string.ui_remote_play_settings),
             onPrimaryAction = actions.onOpenStreamingSettings,
-            secondaryActionLabel = if (isPcConfigured) "Wake PC" else "PC Streaming Settings",
+            secondaryActionLabel =
+                if (isPcConfigured) {
+                    stringResource(
+                        R.string.ui_wake_pc,
+                    )
+                } else {
+                    stringResource(R.string.ui_pc_streaming_settings)
+                },
             onSecondaryAction = if (isPcConfigured) actions.onWakePc else actions.onOpenPcSettings,
             autoFocusPrimary = true,
         )
@@ -295,18 +303,18 @@ private fun StreamingHubActionsRow(
             ) {
                 Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Wake PC")
+                Text(stringResource(R.string.ui_wake_pc))
             }
         }
         ConsoleOutlinedButton(onClick = onOpenStreamingSettings) {
             Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text("Manage Remote Play Apps")
+            Text(stringResource(R.string.ui_manage_remote_play_apps))
         }
         ConsoleOutlinedButton(onClick = onOpenPcSettings) {
             Icon(Icons.Rounded.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text("PC Streaming Settings")
+            Text(stringResource(R.string.ui_pc_streaming_settings))
         }
     }
 }
@@ -342,6 +350,7 @@ private fun StreamingServiceTile(
                     scaleX = scale
                     scaleY = scale
                 }.consoleClickable(
+                    cornerRadius = cornerRadius,
                     interactionSource = interactionSource,
                     onClick = onClick,
                     focusRequester = focusRequester,

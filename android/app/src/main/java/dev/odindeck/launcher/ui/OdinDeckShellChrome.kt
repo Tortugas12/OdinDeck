@@ -63,6 +63,17 @@ internal fun RenderStageForNavState(
     )
 }
 
+/** Tapping the dock button of the open drawer closes it. */
+internal fun resolveDockSelection(
+    modalState: HostModalState,
+    drawer: ActiveDrawer,
+): HostModalState =
+    if (modalState.activeDrawer == drawer) {
+        modalState.clearDrawers()
+    } else {
+        HostNavCoordinator.openDrawer(modalState, drawer)
+    }
+
 @Composable
 internal fun BoxScope.ShellFloatingBottomDock(
     visible: Boolean,
@@ -74,13 +85,7 @@ internal fun BoxScope.ShellFloatingBottomDock(
         visible = visible,
         activeDrawer = modalState.activeDrawer,
         bottomOffsetDp = bottomOffsetDp,
-        onSelectDrawer = { drawer ->
-            if (modalState.activeDrawer == drawer) {
-                onModalChanged(modalState.clearDrawers())
-            } else {
-                onModalChanged(HostNavCoordinator.openDrawer(modalState, drawer))
-            }
-        },
+        onSelectDrawer = { drawer -> onModalChanged(resolveDockSelection(modalState, drawer)) },
         modifier = Modifier.align(Alignment.BottomCenter),
     )
 }
@@ -184,16 +189,28 @@ internal fun rememberShellDockMetrics(
     val hasCompanionDisplay by
         remember(deps.launcherViewModel) {
             deps.launcherViewModel.companionRuntime.sessionBus.state
-                .map { it.activeExternalDisplayId != null }
+                .map { it.isExternalMainActive }
                 .distinctUntilChanged()
         }.collectAsStateWithLifecycle(initialValue = false)
-    val latestModalState by rememberUpdatedState(modalState)
-    val latestOnModalChanged by rememberUpdatedState(onModalChanged)
+    // Drawers still work in the 3D layout, where only the dock itself is hidden.
+    val canOpenDrawer =
+        shouldShowFloatingBottomDock(
+            showOnboarding = navState.showOnboarding,
+            isSettingsOpen = navState.isSettingsOpen,
+            isMediaPlayerActive = isMediaPlayerActive,
+            isOskOpen = isOskOpen,
+            hasBlockingDialog = modalState.hasBlockingDialog,
+            spatial3dActive = false,
+        )
+    val latestOnDockCommand by
+        rememberUpdatedState { drawer: ActiveDrawer ->
+            if (canOpenDrawer) onModalChanged(resolveDockSelection(modalState, drawer))
+        }
     LaunchedEffect(deps.launcherViewModel) {
-        deps.launcherViewModel.companionRuntime.sessionBus.commands.collect { cmd ->
-            if (cmd is CompanionCommand.OpenDockDrawer) {
-                val target = ActiveDrawer.entries.firstOrNull { it.name == cmd.drawer } ?: return@collect
-                latestOnModalChanged(HostNavCoordinator.openDrawer(latestModalState, target))
+        val sessionBus = deps.launcherViewModel.companionRuntime.sessionBus
+        sessionBus.commands.collect { cmd ->
+            if (cmd is CompanionCommand.OpenDockDrawer && sessionBus.isCommandHost(deps.launcherViewModel.commandHostId)) {
+                ActiveDrawer.entries.firstOrNull { it.name == cmd.drawer }?.let { latestOnDockCommand(it) }
             }
         }
     }

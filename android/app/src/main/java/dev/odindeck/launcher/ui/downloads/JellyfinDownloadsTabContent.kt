@@ -27,9 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadRecord
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineDownloadStatus
 import dev.odindeck.launcher.ui.components.ConsoleEmptyStateCard
@@ -92,8 +94,8 @@ fun JellyfinDownloadsTabContent(
     if (downloads.isEmpty()) {
         ConsoleEmptyStateCard(
             icon = Icons.Rounded.Download,
-            title = "No Jellyfin offline downloads",
-            message = "Open any movie or episode in Media and choose Download Offline to watch without Wi-Fi.",
+            title = stringResource(R.string.ui_no_jellyfin_offline_downloads),
+            message = stringResource(R.string.ui_open_any_movie_or_episode_in_media_and),
             modifier = modifier,
         )
         return
@@ -140,7 +142,7 @@ fun JellyfinDownloadsTabContent(
                         onClick = callbacks.onClearFinished,
                         modifier = Modifier.focusRequester(contentFirstFocus).then(scrollUpModifier),
                     ) {
-                        Text("Clear Completed")
+                        Text(stringResource(R.string.ui_clear_completed))
                     }
                 }
             }
@@ -270,7 +272,7 @@ private fun DownloadMetaLine(record: JellyfinOfflineDownloadRecord) {
         Spacer(Modifier.weight(1f))
         if (record.format.supportsRangeResume) {
             Text(
-                text = "Resumable",
+                text = stringResource(R.string.ui_resumable),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -307,14 +309,14 @@ private fun DownloadActionButtons(
                 modifier = firstModifier,
                 onFocused = onFocused,
             ) {
-                Text(if (isPausable) "Pause" else "Resume")
+                Text(stringResource(if (isPausable) R.string.ui_pause else R.string.ui_resume))
             }
             ConsoleOutlinedButton(onClick = { callbacks.onCancel(record.id) }, onFocused = onFocused) {
-                Text("Cancel")
+                Text(stringResource(R.string.ui_cancel))
             }
             if (isResumable) {
                 ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }, onFocused = onFocused) {
-                    Text("Remove")
+                    Text(stringResource(R.string.ui_remove))
                 }
             }
             return@FlowRow
@@ -326,10 +328,10 @@ private fun DownloadActionButtons(
                     modifier = firstModifier,
                     onFocused = onFocused,
                 ) {
-                    Text("Play Offline")
+                    Text(stringResource(R.string.ui_play_offline))
                 }
                 ConsoleOutlinedButton(onClick = { callbacks.onRemove(record.id) }, onFocused = onFocused) {
-                    Text("Remove")
+                    Text(stringResource(R.string.ui_remove))
                 }
             }
             JellyfinOfflineDownloadStatus.CANCELLED -> {
@@ -338,7 +340,7 @@ private fun DownloadActionButtons(
                     modifier = firstModifier,
                     onFocused = onFocused,
                 ) {
-                    Text("Remove")
+                    Text(stringResource(R.string.ui_remove))
                 }
             }
             JellyfinOfflineDownloadStatus.QUEUED,

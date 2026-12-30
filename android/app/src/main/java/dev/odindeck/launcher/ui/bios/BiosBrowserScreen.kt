@@ -47,8 +47,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.romm.BiosFileItem
 import dev.odindeck.launcher.ui.BiosActions
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -105,12 +107,12 @@ fun BiosBrowserScreen(
                     ConsoleTonalButton(onClick = actions.onPickBiosFolder) {
                         Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("BIOS Folder")
+                        Text(stringResource(R.string.ui_bios_folder))
                     }
                 }
                 ConsoleHeaderIconButton(
                     icon = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh BIOS List",
+                    contentDescription = stringResource(R.string.ui_refresh_bios_list),
                     onClick = actions.onRefresh,
                 )
             },
@@ -131,7 +133,7 @@ fun BiosBrowserScreen(
                     ConsoleFilterChip(
                         selected = selectedPlatform == null,
                         onClick = { actions.onSelectPlatform(null) },
-                        label = { Text("All Systems (${items.size})") },
+                        label = { Text(stringResource(R.string.ui_all_systems, items.size)) },
                     )
                 }
                 items(platforms, key = { it }, contentType = { "platform_chip" }) { plat ->
@@ -174,14 +176,18 @@ private fun BiosFolderPromptCard(onPickBiosFolder: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Select a Base BIOS Folder", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Choose a SAF folder so manually downloaded BIOS files are saved cleanly for your emulators.",
+                    stringResource(R.string.ui_select_a_base_bios_folder),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    stringResource(R.string.ui_choose_a_saf_folder_so_manually_downloaded),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             Spacer(Modifier.width(12.dp))
-            ConsoleButton(onClick = onPickBiosFolder) { Text("Pick Folder") }
+            ConsoleButton(onClick = onPickBiosFolder) { Text(stringResource(R.string.ui_pick_folder)) }
         }
     }
 }
@@ -231,22 +237,22 @@ private fun BiosContentList(
         !errorMessage.isNullOrBlank() && filtered.isEmpty() -> {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.Memory,
-                title = "BIOS List Unavailable",
+                title = stringResource(R.string.ui_bios_list_unavailable),
                 message = errorMessage,
-                primaryActionLabel = "Retry",
+                primaryActionLabel = stringResource(R.string.ui_retry),
                 onPrimaryAction = onRefresh,
-                secondaryActionLabel = "Open Settings",
+                secondaryActionLabel = stringResource(R.string.ui_open_settings),
                 onSecondaryAction = onOpenSettings,
             )
         }
         filtered.isEmpty() -> {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.Memory,
-                title = "No BIOS Files",
-                message = "No BIOS firmware files were reported by RomM. Connect RomM in Settings or tap Refresh to check again.",
-                primaryActionLabel = "Refresh",
+                title = stringResource(R.string.ui_no_bios_files),
+                message = stringResource(R.string.ui_no_bios_firmware_files_were_reported_by_romm),
+                primaryActionLabel = stringResource(R.string.ui_refresh),
                 onPrimaryAction = onRefresh,
-                secondaryActionLabel = "Open Settings",
+                secondaryActionLabel = stringResource(R.string.ui_open_settings),
                 onSecondaryAction = onOpenSettings,
             )
         }
@@ -313,6 +319,7 @@ private fun BiosFileRow(
             Modifier
                 .fillMaxWidth()
                 .consoleClickable(
+                    cornerRadius = cornerRadius,
                     interactionSource = interactionSource,
                     onClick = rowAction,
                     focusRequester = focusRequester,
@@ -363,7 +370,7 @@ private fun BiosFileRowInfo(
             if (item.isVerified) {
                 Icon(
                     imageVector = Icons.Rounded.Verified,
-                    contentDescription = "Verified",
+                    contentDescription = stringResource(R.string.ui_verified),
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(16.dp),
                 )
@@ -371,7 +378,7 @@ private fun BiosFileRowInfo(
             if (item.isDownloadedLocally) {
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "Downloaded",
+                    contentDescription = stringResource(R.string.ui_downloaded),
                     tint = Color(0xFF34D399),
                     modifier = Modifier.size(16.dp),
                 )
@@ -410,7 +417,11 @@ private fun BiosRowActionBadge(
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp),
                 )
-                Text("Missing", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(R.string.ui_missing),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
         item.isDownloadedLocally -> {
@@ -420,7 +431,7 @@ private fun BiosRowActionBadge(
             ) {
                 Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Delete Local")
+                Text(stringResource(R.string.ui_delete_local))
             }
         }
         else -> {
@@ -431,7 +442,7 @@ private fun BiosRowActionBadge(
             ) {
                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Download")
+                Text(stringResource(R.string.ui_download))
             }
         }
     }

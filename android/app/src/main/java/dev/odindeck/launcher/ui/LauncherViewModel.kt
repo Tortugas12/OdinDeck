@@ -102,7 +102,7 @@ class LauncherViewModel(
     db: OdinDeckDatabase,
     private val rommSyncRepository: RommSyncRepository,
     private val localRomScanner: LocalRomScanner,
-    private val launchCoordinator: GameLaunchCoordinator,
+    internal val launchCoordinator: GameLaunchCoordinator,
     private val playSessionTracker: PlaySessionTracker,
     private val downloadEngine: RomDownloadEngine,
     private val saveSyncEngine: SaveSyncEngine,
@@ -147,6 +147,8 @@ class LauncherViewModel(
         Dispatchers.IO,
         Dispatchers.Default,
     )
+
+    internal val romFolderPrompt = RomFolderPrompt()
 
     private val platformDao = db.platformDao()
     private val gameDao = db.gameDao()
@@ -536,6 +538,9 @@ class LauncherViewModel(
                 }
             val ultraWideUuid = if (use3d) null else xr.ultraWideAppUuidOrNull()
             val prefs = themeRepository.observePreferences().first()
+            if (prefs.baseRomTreeUri != null && launchCoordinator.privateRomMover.isPrivate(game.localPath)) {
+                postBanner("Moving ${game.title} to your ROM folder...")
+            }
             when (
                 val result =
                     launchCoordinator.launchGame(
@@ -559,6 +564,7 @@ class LauncherViewModel(
                 }
                 is LaunchActionResult.Info -> postBanner(result.message)
                 is LaunchActionResult.Error -> postBanner(result.message, isError = true)
+                LaunchActionResult.NeedsRomFolder -> romFolderPrompt.request(game, launchIn3dSbs)
             }
         }
     }
@@ -629,21 +635,22 @@ class LauncherViewModel(
             if (metadata != null) {
                 val existing = gameDao.getById(game.id) ?: return@launch
                 gameDao.upsert(
-                    existing.copy(
-                        title = metadata.title,
-                        sortTitle = metadata.sortTitle,
-                        summary = metadata.summary,
-                        completionStatus = metadata.completionStatus.name,
-                        developer = metadata.developer,
-                        publisher = metadata.publisher,
-                        releaseYear = metadata.releaseYear,
-                        genres = metadata.genres,
-                        rating = metadata.rating,
-                        clearLogoUrl = metadata.clearLogoUrl,
-                        customCoverPath = metadata.customCoverPath,
-                        customHeroPath = metadata.customHeroPath,
-                        updatedAt = System.currentTimeMillis(),
-                    ),
+                    existing
+                        .copy(
+                            title = metadata.title,
+                            sortTitle = metadata.sortTitle,
+                            summary = metadata.summary,
+                            completionStatus = metadata.completionStatus.name,
+                            developer = metadata.developer,
+                            publisher = metadata.publisher,
+                            releaseYear = metadata.releaseYear,
+                            genres = metadata.genres,
+                            rating = metadata.rating,
+                            clearLogoUrl = metadata.clearLogoUrl,
+                            customCoverPath = metadata.customCoverPath,
+                            customHeroPath = metadata.customHeroPath,
+                            updatedAt = System.currentTimeMillis(),
+                        ).withEditsSince(existing),
                 )
                 postBanner("Saved metadata for ${metadata.title}")
             }
@@ -759,6 +766,7 @@ class LauncherViewModel(
         }
     }
 
+    /** With a [conflict], applies [resolution], or leaves both saves alone for now if that is null. */
     fun syncSaves(
         allowRoot: Boolean,
         allowShizuku: Boolean,
@@ -767,9 +775,15 @@ class LauncherViewModel(
         game: GameItem? = null,
     ) {
         viewModelScope.launch(ioDispatcher) {
+            if (conflict != null && resolution == null) {
+                saveSyncEngine.postponeConflict()
+                postBanner("Both saves were kept as they are. You'll be asked again at the next sync.")
+                return@launch
+            }
             if (conflict != null && resolution != null) {
-                saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
-                postBanner("Save conflict resolved ($resolution).")
+                val outcome = saveSyncEngine.resolveConflict(conflict, resolution, allowRoot, allowShizuku)
+                val (msg, isError) = formatConflictResolutionBanner(outcome)
+                postBanner(msg, isError = isError)
                 return@launch
             }
             if (game != null) {
@@ -796,7 +810,7 @@ class LauncherViewModel(
             when (val res = launchCoordinator.wakePcHost()) {
                 is LaunchActionResult.Info -> postBanner(res.message)
                 is LaunchActionResult.Error -> postBanner(res.message, isError = true)
-                is LaunchActionResult.LaunchIntent -> Unit
+                is LaunchActionResult.LaunchIntent, LaunchActionResult.NeedsRomFolder -> Unit
             }
         }
     }
@@ -874,10 +888,21 @@ internal fun formatSaveSyncBanner(
         SaveSyncOutcome.UpToDate -> "$gameTitle saves are up to date." to false
         is SaveSyncOutcome.Uploaded -> "Uploaded cloud save for $gameTitle." to false
         is SaveSyncOutcome.Downloaded -> "Downloaded latest cloud save for $gameTitle." to false
-        is SaveSyncOutcome.ConflictDetected -> "Save conflict detected for $gameTitle." to true
-        is SaveSyncOutcome.QueuedOffline -> "Queued $gameTitle save offline (${outcome.reason})." to false
+        is SaveSyncOutcome.ConflictDetected -> "Save conflict detected for $gameTitle." to false
+        is SaveSyncOutcome.QueuedOffline -> "$gameTitle save will upload at the next sync. ${outcome.reason}" to false
         is SaveSyncOutcome.BlockedByHardcore -> outcome.reason to true
         is SaveSyncOutcome.Failed -> outcome.message to true
+    }
+
+internal fun formatConflictResolutionBanner(outcome: SaveSyncOutcome): Pair<String, Boolean> =
+    when (outcome) {
+        is SaveSyncOutcome.Uploaded -> "Kept this device's save and uploaded it." to false
+        is SaveSyncOutcome.Downloaded -> "Now using the server's save." to false
+        is SaveSyncOutcome.ConflictDetected -> "The server's save changed again. Choose once more." to true
+        is SaveSyncOutcome.QueuedOffline -> "Not resolved yet: ${outcome.reason}" to true
+        is SaveSyncOutcome.BlockedByHardcore -> outcome.reason to true
+        is SaveSyncOutcome.Failed -> outcome.message to true
+        SaveSyncOutcome.UpToDate -> "Saves are up to date." to false
     }
 
 internal fun clearLibrarySearchQuery(filter: FilterState): FilterState = if (filter.query.isBlank()) filter else filter.copy(query = "")

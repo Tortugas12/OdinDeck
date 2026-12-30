@@ -30,7 +30,7 @@ internal data class HostModalState(
     val menuApp: InstalledAppItem? = null,
     val showGlobalSearch: Boolean = false,
     val isGlobalSearchEditing: Boolean = false,
-    val hasPending3dDialog: Boolean = false,
+    val hasPendingLaunchDialog: Boolean = false,
     val hasActiveConflict: Boolean = false,
     val hasActiveMediaPlayer: Boolean = false,
     val hasMediaDetailOpen: Boolean = false,
@@ -46,7 +46,7 @@ internal data class HostModalState(
             listOf(assignCollectionsGame, editingPlatform, menuApp).any { it != null } ||
                 showManageCollections ||
                 showGlobalSearch ||
-                hasPending3dDialog ||
+                hasPendingLaunchDialog ||
                 hasActiveConflict ||
                 hasActiveMediaPlayer
 
@@ -198,7 +198,7 @@ internal object HostNavCoordinator {
                     menuApp = null,
                     showGlobalSearch = false,
                     isGlobalSearchEditing = false,
-                    hasPending3dDialog = false,
+                    hasPendingLaunchDialog = false,
                 )
             modal.activeDrawer != null -> modal.clearDrawers()
             modal.hasMediaDetailDialogOpen -> modal.copy(hasMediaDetailDialogOpen = false)

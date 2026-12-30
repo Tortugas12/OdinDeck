@@ -59,7 +59,7 @@ import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 
-val LocalXrAnchorRecenter = staticCompositionLocalOf<() -> Unit> { {} }
+val LocalXrAnchorRecenter = staticCompositionLocalOf<(() -> Unit)?> { null }
 val LocalIsXrAnchorActive = staticCompositionLocalOf { false }
 
 /**
@@ -74,7 +74,7 @@ fun Modifier.consoleDialogKeys(
 ): Modifier =
     composed {
         val rootView = LocalView.current.rootView
-        val recenterXr = LocalXrAnchorRecenter.current
+        val recenterXr = LocalXrAnchorRecenter.current ?: {}
         val isXrAnchorActive = LocalIsXrAnchorActive.current
         val thumbstickChord =
             remember {
@@ -233,6 +233,7 @@ private fun Frosted2dAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
     ) {
+        PrepareListItemsWhole()
         ConsoleGlassOverlayCard(
             elevated = true,
             shape = RoundedCornerShape(24.dp),

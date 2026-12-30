@@ -1,5 +1,6 @@
 package dev.odindeck.launcher
 
+import androidx.lifecycle.ViewModelStore
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionRuntime
 import dev.odindeck.launcher.core.display.CompanionSessionBus
@@ -11,6 +12,7 @@ import dev.odindeck.launcher.core.storage.SaveAccessTier
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.core.storage.SaveStorageRouter
 import dev.odindeck.launcher.core.storage.SecretStore
+import dev.odindeck.launcher.data.apps.InstalledAppItem
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.CollectionDao
 import dev.odindeck.launcher.data.db.DownloadTaskDao
@@ -186,7 +188,7 @@ class Rev71ViewModelDispatcherInjectionTest {
                     every { observePinnedPackages() } returns flowOf(emptySet())
                     every { observeHiddenPackages() } returns flowOf(emptySet())
                     every { observeCategoryOverrides() } returns flowOf(emptyMap())
-                    coEvery { loadLaunchableApps(any(), any(), any()) } returns emptyList()
+                    coEvery { loadLaunchableApps(any(), any(), any()) } returns listOf(InstalledAppItem("app", "App", icon = null))
                 }
             val themeRepository =
                 mockk<ThemePackRepository>(relaxed = true) {
@@ -229,5 +231,10 @@ class Rev71ViewModelDispatcherInjectionTest {
             coVerify(exactly = 1) { emulatorRegistry.detectInstalledEmulators() }
             coVerify(exactly = 1) { rommAuthManager.disconnect() }
             assertEquals("Disconnected from RomM server.", vm.statusBanner.value?.message)
+
+            // A closed screen lets go of the app icons, because Android may keep the screen itself in memory.
+            assertEquals(1, vm.installedApps.value.size)
+            ViewModelStore().apply { put("settings", vm) }.clear()
+            assertEquals(emptyList<InstalledAppItem>(), vm.installedApps.value)
         }
 }

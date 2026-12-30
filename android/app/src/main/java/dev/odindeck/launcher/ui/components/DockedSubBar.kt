@@ -41,9 +41,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.systems.SystemIconBadge
@@ -304,7 +306,7 @@ private fun DockedRefreshButton(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
-                contentDescription = "Refresh",
+                contentDescription = stringResource(R.string.ui_refresh),
                 tint =
                     if (isRefreshing) {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
@@ -421,7 +423,7 @@ private fun DockedBreadcrumbPill(model: DockedSubBarModel.Breadcrumb) {
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back to ${model.parentLabel}",
+                contentDescription = stringResource(R.string.ui_back_to, model.parentLabel),
                 tint = ConsoleGlassTokens.primaryAccent(),
                 modifier = Modifier.size(15.dp),
             )

@@ -25,9 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.HandheldExternalMode
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.model.GameCollection
@@ -44,6 +46,7 @@ import dev.odindeck.launcher.ui.components.Launch3dModeDialog
 import dev.odindeck.launcher.ui.components.ManageCollectionsDialog
 import dev.odindeck.launcher.ui.components.MediaOverlayCard
 import dev.odindeck.launcher.ui.components.QuickConsoleDrawer
+import dev.odindeck.launcher.ui.input.drawerDismissSwipe
 import dev.odindeck.launcher.ui.search.GlobalSearchOverlay
 import dev.odindeck.launcher.ui.settings.SettingsCategory
 import dev.odindeck.launcher.ui.settings.SettingsDrawerOverlay
@@ -64,10 +67,17 @@ internal fun ShellOverlays(
     onFocusApp: (InstalledAppItem?) -> Unit,
     onDismissModal: () -> Unit,
     onDismissDrawers: () -> Unit,
+    bannerBottomPaddingDp: Int,
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val perfHudTelemetry = rememberLiveQuickTelemetry(prefs.showPerformanceHud)
-    Box(modifier = Modifier.fillMaxSize()) {
+    val swipeMod =
+        Modifier.drawerDismissSwipe(
+            activeDrawer = state.modalState.activeDrawer,
+            hasBlockingOverlay = state.modalState.hasBlockingDialog || state.modalState.showEditMediaSources,
+            onDismissDrawer = onDismissDrawers,
+        )
+    Box(modifier = Modifier.fillMaxSize().then(swipeMod)) {
         if (prefs.showPerformanceHud && perfHudTelemetry != null) {
             dev.odindeck.launcher.ui.components.PerformanceHudPill(
                 snapshot = perfHudTelemetry,
@@ -77,8 +87,12 @@ internal fun ShellOverlays(
         state.activeConflict?.let { conflict ->
             SaveConflictDialog(
                 conflict = conflict,
+                problem = state.activeBanner?.takeIf { it.isError }?.message,
                 onResolve = { res ->
                     deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves, conflict, res)
+                },
+                onPostpone = {
+                    deps.launcherViewModel.syncSaves(prefs.allowRootSaves, prefs.allowShizukuSaves, conflict)
                 },
             )
         }
@@ -137,7 +151,7 @@ internal fun ShellOverlays(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .imePadding()
-                            .padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+                            .padding(bottom = bannerBottomPaddingDp.dp, start = 24.dp, end = 24.dp),
                 )
             }
         }
@@ -212,6 +226,19 @@ private fun HostDialogOverlays(
                 deps.launchOrDownload(target, launchIn3dSbs = use3d)
             },
             onDismiss = xrSession::clearPrompt,
+        )
+    }
+    val romFolderRequest by deps.launcherViewModel.romFolderPrompt.request
+        .collectAsStateWithLifecycle()
+    romFolderRequest?.let { request ->
+        RomFolderDialog(
+            gameTitle = request.game.title,
+            isDownloaded = request.game.isInstalled,
+            onChoose = {
+                deps.launcherViewModel.romFolderPrompt.accept()
+                deps.onPickRomFolder()
+            },
+            onDismiss = deps.launcherViewModel.romFolderPrompt::dismiss,
         )
     }
     state.modalState.assignCollectionsGame?.let { target ->
@@ -355,7 +382,7 @@ private fun SystemDefaultEmulatorDialog(
             .rememberDialogInitialFocusRequester(platformName)
     dev.odindeck.launcher.ui.components.ConsoleAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$platformName Default Emulator") },
+        title = { Text(stringResource(R.string.ui_default_emulator, platformName)) },
         text = {
             androidx.compose.foundation.layout.Column(
                 modifier =
@@ -370,7 +397,7 @@ private fun SystemDefaultEmulatorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val autoSuffix = if (!hasExplicitSystemOverride) " (Current)" else ""
-                    Text("Auto (Recommended)$autoSuffix", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.ui_auto_recommended, autoSuffix), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val options = compatibleEmulators + otherInstalledEmulators
                 options.forEach { emu ->
@@ -392,7 +419,7 @@ private fun SystemDefaultEmulatorDialog(
         },
         confirmButton = {
             dev.odindeck.launcher.ui.components
-                .ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+                .ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
         },
     )
 }

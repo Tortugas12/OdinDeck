@@ -41,9 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
@@ -180,13 +182,13 @@ private fun OnboardingStepHeader(currentStep: OnboardingStep) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${BrandConfig.appName} Setup",
+                text = stringResource(R.string.ui_setup, BrandConfig.appName),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Step ${currentStep.stepIndex + 1} of ${OnboardingFlowReducer.steps.size}",
+                text = stringResource(R.string.ui_step_of, currentStep.stepIndex + 1, OnboardingFlowReducer.steps.size),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -292,12 +294,21 @@ private fun OnboardingFooterBar(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (OnboardingFlowReducer.canGoBack(currentStep)) {
-                ConsoleOutlinedButton(onClick = onBack) { Text("Back") }
+                ConsoleOutlinedButton(onClick = onBack) { Text(stringResource(R.string.ui_back)) }
             }
-            ConsoleTextButton(onClick = onSkip) { Text("Skip Setup") }
+            ConsoleTextButton(onClick = onSkip) { Text(stringResource(R.string.ui_skip_setup)) }
         }
         ConsoleButton(onClick = onNext) {
-            Text(if (OnboardingFlowReducer.isFinalStep(currentStep)) "Start Playing" else "Next")
+            Text(
+                if (OnboardingFlowReducer.isFinalStep(
+                        currentStep,
+                    )
+                ) {
+                    stringResource(R.string.ui_start_playing)
+                } else {
+                    stringResource(R.string.ui_next)
+                },
+            )
         }
     }
 }

@@ -107,7 +107,82 @@ data class GameEntity(
     val screenshotUrlsJson: String? = null,
     val videoPreviewUrl: String? = null,
     val updatedAt: Long = 0L,
+    /** The user changed the title or sort title, so syncs must not replace them. */
+    val titleEdited: Boolean = false,
+    /** The user changed the description, so syncs must not replace it. */
+    val summaryEdited: Boolean = false,
+    /** Columns the user filled in by hand, comma-separated, so fetched details must not replace them. */
+    val editedDetails: String = "",
 ) {
+    /**
+     * This row comes from a server or folder listing; [stored] is what the database holds right now. Returns the
+     * listing with everything it doesn't know about (play history, flags, artwork, scraped and hand-edited details)
+     * carried over. [seen] is the row the listing was compared with: if the local file changed since then, for
+     * example because a download finished, the newer state wins.
+     */
+    @Suppress("CyclomaticComplexMethod") // One flat rule per column.
+    fun mergedWithStored(
+        stored: GameEntity?,
+        seen: GameEntity? = stored,
+    ): GameEntity {
+        if (stored == null) return this
+        val fileChanged = stored.localPath != seen?.localPath
+        val mergedRaId = raGameId ?: stored.raGameId
+        val sameRaGame = mergedRaId == stored.raGameId
+        return copy(
+            title = if (stored.titleEdited) stored.title else title,
+            sortTitle = if (stored.titleEdited) stored.sortTitle else sortTitle,
+            titleEdited = stored.titleEdited,
+            summary = if (stored.summaryEdited) stored.summary else summary ?: stored.summary,
+            summaryEdited = stored.summaryEdited,
+            isInstalled = if (fileChanged) stored.isInstalled else isInstalled,
+            localPath = if (fileChanged) stored.localPath else localPath,
+            heroUrl = stored.heroUrl ?: heroUrl,
+            customCoverPath = stored.customCoverPath,
+            customHeroPath = stored.customHeroPath,
+            lastPlayedAt = listOfNotNull(lastPlayedAt, stored.lastPlayedAt).maxOrNull(),
+            addedAt = stored.addedAt.takeIf { it > 0L } ?: addedAt,
+            playCount = maxOf(playCount, stored.playCount),
+            playtimeSeconds = maxOf(playtimeSeconds, stored.playtimeSeconds),
+            raGameId = mergedRaId,
+            raHash = raHash ?: stored.raHash.takeIf { sameRaGame },
+            raHashMatched = if (raGameId == null) stored.raHashMatched else raHashMatched,
+            raEarnedCount = if (sameRaGame) stored.raEarnedCount else raEarnedCount,
+            raTotalCount = stored.raTotalCount.takeIf { sameRaGame && it > 0 } ?: raTotalCount,
+            isFavorite = stored.isFavorite,
+            isHidden = stored.isHidden,
+            completionStatus = stored.completionStatus,
+            developer = if (stored.isEdited("developer")) stored.developer else developer ?: stored.developer,
+            publisher = if (stored.isEdited("publisher")) stored.publisher else publisher ?: stored.publisher,
+            releaseYear = if (stored.isEdited("releaseYear")) stored.releaseYear else releaseYear ?: stored.releaseYear,
+            genres = if (stored.isEdited("genres")) stored.genres else genres ?: stored.genres,
+            rating = rating ?: stored.rating,
+            clearLogoUrl = if (stored.isEdited("clearLogoUrl")) stored.clearLogoUrl else clearLogoUrl ?: stored.clearLogoUrl,
+            screenshotUrlsJson = screenshotUrlsJson ?: stored.screenshotUrlsJson,
+            videoPreviewUrl = videoPreviewUrl ?: stored.videoPreviewUrl,
+            editedDetails = stored.editedDetails,
+        )
+    }
+
+    private fun isEdited(column: String) = column in editedDetails.split(',')
+
+    /** This row with the user's own changes, remembering which details they changed since [before]. */
+    fun withEditsSince(before: GameEntity): GameEntity {
+        val changed =
+            listOfNotNull(
+                "developer".takeIf { developer != before.developer },
+                "publisher".takeIf { publisher != before.publisher },
+                "releaseYear".takeIf { releaseYear != before.releaseYear },
+                "genres".takeIf { genres != before.genres },
+                "clearLogoUrl".takeIf { clearLogoUrl != before.clearLogoUrl },
+            )
+        return copy(
+            titleEdited = before.titleEdited || title != before.title || sortTitle != before.sortTitle,
+            summaryEdited = before.summaryEdited || summary != before.summary,
+            editedDetails = (before.editedDetails.split(',') + changed).filter { it.isNotEmpty() }.distinct().joinToString(","),
+        )
+    }
+
     fun toDomain(): GameItem =
         GameItem(
             id = id,
@@ -228,6 +303,16 @@ data class SaveSyncStateEntity(
     val conflictServerUpdatedAt: String? = null,
     val lastStatus: String = "IDLE",
     val lastError: String? = null,
+)
+
+/** Play time that RomM has not been told about yet. */
+@Entity(tableName = "pending_play_sessions")
+data class PendingPlaySessionEntity(
+    @PrimaryKey val id: String, // "romId:startedAt"
+    val romId: Long,
+    val startedAt: String,
+    val endedAt: String,
+    val durationSeconds: Long,
 )
 
 @Entity(tableName = "emulator_overrides")

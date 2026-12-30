@@ -20,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.runCatchingCancellable
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineManifest
 import dev.odindeck.launcher.data.jellyfin.offline.JellyfinOfflineStore
@@ -50,7 +52,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
 ) {
     item(key = "jellyfin_wifi_only") {
         ConsoleToggleRow(
-            label = "Download Offline on Wi-Fi Only",
+            label = stringResource(R.string.ui_download_offline_on_wi_fi_only),
             checked = prefs.jellyfinDownloadWifiOnly,
         ) { checked ->
             actions.onUpdatePrefs { it.copy(jellyfinDownloadWifiOnly = checked) }
@@ -58,7 +60,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
     }
     item(key = "jellyfin_auto_delete_watched") {
         ConsoleToggleRow(
-            label = "Auto-Delete Watched Offline Episodes",
+            label = stringResource(R.string.ui_auto_delete_watched_offline_episodes),
             checked = prefs.jellyfinAutoDeleteWatchedEpisodes,
         ) { checked ->
             actions.onUpdatePrefs { it.copy(jellyfinAutoDeleteWatchedEpisodes = checked) }
@@ -77,7 +79,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
     }
     item(key = "jellyfin_movies_folder") {
         JellyfinSafFolderPickerRow(
-            title = "Movies SAF Folder",
+            title = stringResource(R.string.ui_movies_saf_folder),
             emptyHint = "Not selected — pick a folder for offline movie downloads and manual local movies.",
             folderUri = prefs.jellyfinMoviesFolderUri,
             legacyFallbackUri = prefs.jellyfinLocalFolderUri,
@@ -88,7 +90,7 @@ internal fun LazyListScope.jellyfinOfflineSettingsItems(
     }
     item(key = "jellyfin_tv_folder") {
         JellyfinSafFolderPickerRow(
-            title = "TV Shows SAF Folder",
+            title = stringResource(R.string.ui_tv_shows_saf_folder),
             emptyHint = "Not selected — pick a folder for offline episodes and Show Name / SxxExx TV files.",
             folderUri = prefs.jellyfinTvFolderUri,
             legacyFallbackUri = prefs.jellyfinLocalFolderUri,
@@ -144,11 +146,11 @@ private fun JellyfinSafFolderPickerRow(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ConsoleTonalButton(onClick = { launcher.launch(null) }) {
-                Text(if (folderUri.isNullOrBlank()) "Pick Folder" else "Change Folder")
+                Text(stringResource(if (folderUri.isNullOrBlank()) R.string.ui_pick_folder else R.string.ui_change_folder))
             }
             if (!folderUri.isNullOrBlank()) {
                 ConsoleOutlinedButton(onClick = { onFolderPicked(null) }) {
-                    Text("Clear Folder")
+                    Text(stringResource(R.string.ui_clear_folder))
                 }
             }
         }
@@ -165,11 +167,11 @@ private fun JellyfinOfflineStorageCapRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "Offline Media Storage Cap",
+            text = stringResource(R.string.ui_offline_media_storage_cap),
             style = MaterialTheme.typography.titleSmall,
         )
         Text(
-            text = "Automatically prunes oldest offline downloads when total storage exceeds this cap.",
+            text = stringResource(R.string.ui_automatically_prunes_oldest_offline),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -218,13 +220,13 @@ private fun JellyfinOfflineStorageBreakdownCard(capGb: Int) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Offline Storage Usage: ${formatOfflineBytes(totalBytes)}$capLabel",
+                text = stringResource(R.string.ui_offline_storage_usage, formatOfflineBytes(totalBytes), capLabel),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
             if (groups.isEmpty()) {
                 Text(
-                    text = "No completed offline media downloads yet.",
+                    text = stringResource(R.string.ui_no_completed_offline_media_downloads_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

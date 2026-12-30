@@ -56,11 +56,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.LocalBottomDockClearanceDp
 import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
 import dev.odindeck.launcher.ui.InlineFilterCallbacks
@@ -72,6 +74,7 @@ import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleTextField
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 import dev.odindeck.launcher.ui.components.FilterPopupOverlay
+import dev.odindeck.launcher.ui.components.UserPullToRefreshBox
 import dev.odindeck.launcher.ui.components.rememberIsCompactPortrait
 import dev.odindeck.launcher.ui.components.resolveEffectiveGridColumns
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
@@ -149,7 +152,11 @@ internal fun SeerrMoviesTvContent(
     val matchCount = resolveSeerrMatchCount(state, isSearchActive)
 
     Box(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize().blockFocusEntry(filterUi.showFilterBar)) {
+        UserPullToRefreshBox(
+            isLoading = if (isSearchActive) state.isSearchLoading else state.isBrowseLoading,
+            onRefresh = { refreshMoviesTv(state, isSearchActive, callbacks) },
+            modifier = Modifier.fillMaxSize().blockFocusEntry(filterUi.showFilterBar),
+        ) {
             if (isSearchActive) {
                 SeerrSearchGridContent(
                     state = state,
@@ -190,6 +197,14 @@ internal fun SeerrMoviesTvContent(
     }
 }
 
+private fun refreshMoviesTv(
+    state: SeerrUiState,
+    isSearchActive: Boolean,
+    callbacks: SeerrHubCallbacks,
+) {
+    if (isSearchActive) callbacks.onSetSearchPage(state.searchPage) else callbacks.onRefreshBrowse(true)
+}
+
 @Composable
 @Suppress("LongParameterList")
 private fun SeerrFilterPopupOverlay(
@@ -207,7 +222,7 @@ private fun SeerrFilterPopupOverlay(
 ) {
     FilterPopupOverlay(
         visible = visible,
-        title = "Search Movies & TV",
+        title = stringResource(R.string.ui_search_movies_tv),
         matchCountLabel = if (matchCount == 1) "1 title" else "$matchCount titles",
         hasActiveFilters = isSearchActive || searchTypeFilter != SeerrSearchTypeFilter.ALL,
         onResetFilters = {
@@ -359,15 +374,15 @@ internal fun SeerrSearchFilterBar(
                     activeEditingFieldKey = activeEditingFieldKey,
                     onRequestEdit = onRequestEdit,
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    placeholder = "Search movies & TV shows...",
+                    placeholder = stringResource(R.string.ui_search_movies_tv_shows),
                     imeAction = ImeAction.Search,
                     onImeAction = onSubmitSearch,
                     focusRequester = searchFocusRequester,
                     modifier = Modifier.weight(1f),
                 )
-                ConsoleTonalButton(onClick = onSubmitSearch) { Text("Search") }
+                ConsoleTonalButton(onClick = onSubmitSearch) { Text(stringResource(R.string.ui_search)) }
                 if (!isPopupMode && queryDraft.isNotBlank()) {
-                    ConsoleOutlinedButton(onClick = onClearSearch) { Text("Clear") }
+                    ConsoleOutlinedButton(onClick = onClearSearch) { Text(stringResource(R.string.ui_clear)) }
                 }
             }
             AnimatedVisibility(visible = isPopupMode || expanded || selectedType != SeerrSearchTypeFilter.ALL) {
@@ -493,9 +508,9 @@ private fun SeerrBrowseShelvesContent(
             item(key = "seerr_browse_empty") {
                 ConsoleEmptyStateCard(
                     icon = Icons.Rounded.Explore,
-                    title = "No Discovery Items Loaded",
-                    message = "Tap Refresh or verify your Seerr connection in Settings → Jellyfin Media.",
-                    primaryActionLabel = "Refresh",
+                    title = stringResource(R.string.ui_no_discovery_items_loaded),
+                    message = stringResource(R.string.ui_tap_refresh_or_verify_your_seerr_connection_in),
+                    primaryActionLabel = stringResource(R.string.ui_refresh),
                     onPrimaryAction = { callbacks.onRefreshBrowse(true) },
                 )
             }
@@ -522,7 +537,7 @@ private fun SeerrBrowseShelvesContent(
                             onClick = { callbacks.onLoadMoreBrowse(state.browsePage + 1) },
                             enabled = !state.isBrowseLoading,
                         ) {
-                            Text("Load More Titles (Page ${state.browsePage + 1})")
+                            Text(stringResource(R.string.ui_load_more_titles_page, state.browsePage + 1))
                         }
                     }
                 }
@@ -613,9 +628,9 @@ private fun SeerrSearchGridContent(
             item(key = "seerr_search_empty", span = { GridItemSpan(maxLineSpan) }) {
                 ConsoleEmptyStateCard(
                     icon = Icons.Rounded.Search,
-                    title = "No Matching Movies or TV Shows",
-                    message = "Try a different search query or switch the Movie / TV filter.",
-                    primaryActionLabel = "Clear Search",
+                    title = stringResource(R.string.ui_no_matching_movies_or_tv_shows),
+                    message = stringResource(R.string.ui_try_a_different_search_query_or_switch_the),
+                    primaryActionLabel = stringResource(R.string.ui_clear_search_2),
                     onPrimaryAction = callbacks.onClearSearch,
                 )
             }
@@ -639,7 +654,13 @@ private fun SeerrSearchGridContent(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     ) {
                         Text(
-                            text = "Page ${state.searchPage} of ${state.searchTotalPages}  •  ${state.searchTotalResults} results",
+                            text =
+                                stringResource(
+                                    R.string.ui_page_of_results,
+                                    state.searchPage,
+                                    state.searchTotalPages,
+                                    state.searchTotalResults,
+                                ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -647,11 +668,11 @@ private fun SeerrSearchGridContent(
                             ConsoleOutlinedButton(
                                 onClick = { callbacks.onSetSearchPage(state.searchPage - 1) },
                                 enabled = state.searchPage > 1 && !state.isSearchLoading,
-                            ) { Text("Prev") }
+                            ) { Text(stringResource(R.string.ui_prev)) }
                             ConsoleOutlinedButton(
                                 onClick = { callbacks.onSetSearchPage(state.searchPage + 1) },
                                 enabled = state.searchPage < state.searchTotalPages && !state.isSearchLoading,
-                            ) { Text("Next") }
+                            ) { Text(stringResource(R.string.ui_next)) }
                         }
                     }
                 }
@@ -679,7 +700,7 @@ internal fun SeerrPosterCard(
             }.joinToString("·")
         }
     Column(
-        modifier = modifier.consoleClickable(interactionSource = interactionSource, onClick = onClick),
+        modifier = modifier.consoleClickable(cornerRadius = cornerRadius, interactionSource = interactionSource, onClick = onClick),
     ) {
         Surface(
             shape = RoundedCornerShape(cornerRadius),
@@ -790,11 +811,11 @@ internal fun SeerrErrorBanner(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ConsoleTonalButton(onClick = onRetry) { Text("Retry") }
+            ConsoleTonalButton(onClick = onRetry) { Text(stringResource(R.string.ui_retry)) }
             ConsoleOutlinedButton(onClick = onOpenSettings) {
                 Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Settings")
+                Text(stringResource(R.string.ui_settings))
             }
         }
     }

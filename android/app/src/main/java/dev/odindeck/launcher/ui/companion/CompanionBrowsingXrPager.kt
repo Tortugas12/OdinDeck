@@ -28,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.CompanionMediaInspectorState
@@ -181,8 +183,13 @@ private fun BrowsingMediaQuickSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Audio Controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                TouchCircleIconButton(Icons.Rounded.Close, "Close Audio", highlighted = false, onClick = onDismiss)
+                Text(stringResource(R.string.ui_audio_controls), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TouchCircleIconButton(
+                    Icons.Rounded.Close,
+                    stringResource(R.string.ui_close_audio),
+                    highlighted = false,
+                    onClick = onDismiss,
+                )
             }
             CompanionMediaTab(
                 snapshot = mediaSnapshot,

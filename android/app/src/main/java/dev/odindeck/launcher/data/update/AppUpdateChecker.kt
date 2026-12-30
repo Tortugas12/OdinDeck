@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.data.update
 
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -109,7 +110,7 @@ object AppUpdateChecker {
                     }
                 }
             }.getOrElse { err ->
-                UpdateCheckResult.Error(err.message ?: "Update check failed")
+                UpdateCheckResult.Error(ErrorUnwrapper.unwrap(err).message)
             }
         }
 }

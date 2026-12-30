@@ -13,8 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.companion.sbsDepthLabel
@@ -49,20 +51,20 @@ internal fun LazyListScope.xrDisplaySettingsItems(
 ) {
     item(key = "xr_header") {
         SettingsSectionHeader(
-            title = "External & XR",
-            subtitle = "Route games to USB-C / HDMI monitors, TVs, and VITURE Beast XR glasses.",
+            title = stringResource(R.string.settings_category_xr_display),
+            subtitle = stringResource(R.string.ui_route_games_to_usb_c_hdmi_monitors_tvs),
         )
     }
     item(key = "xr_auto_route") {
         ConsoleToggleRow(
-            label = "Auto-Route to External Display",
+            label = stringResource(R.string.ui_auto_route_to_external_display),
             checked = prefs.externalDisplayAutoRoute,
             focusRequester = firstControlFocus,
             onCheckedChange = { on -> actions.onUpdatePrefs { it.copy(externalDisplayAutoRoute = on) } },
         )
     }
     item(key = "xr_couch_mode") {
-        ConsoleToggleRow("10-Foot Couch Mode TV Scaling", prefs.couchModeTvScaling) { on ->
+        ConsoleToggleRow(stringResource(R.string.ui_10_foot_couch_mode_tv_scaling), prefs.couchModeTvScaling) { on ->
             actions.onUpdatePrefs { it.copy(couchModeTvScaling = on) }
         }
     }
@@ -73,7 +75,7 @@ internal fun LazyListScope.xrDisplaySettingsItems(
         XrWearAndSbsSettingsControls(prefs = prefs, xrState = xrState, actions = actions)
     }
     item(key = "xr_ultrawide") {
-        ConsoleToggleRow("UltraWide 32:9 Mode", prefs.xrUltraWideModeEnabled) { on ->
+        ConsoleToggleRow(stringResource(R.string.ui_ultrawide_32_9_mode), prefs.xrUltraWideModeEnabled) { on ->
             actions.onSetUltraWide(on)
         }
     }
@@ -90,7 +92,7 @@ internal fun LazyListScope.xrDisplaySettingsItems(
         }
     }
     item(key = "xr_glance_toggle") {
-        ConsoleToggleRow("Auto-Transparency (Glance-Down)", prefs.xrGlanceDownEnabled) { on ->
+        ConsoleToggleRow(stringResource(R.string.ui_auto_transparency_glance_down), prefs.xrGlanceDownEnabled) { on ->
             actions.onUpdatePrefs { it.copy(xrGlanceDownEnabled = on) }
         }
     }
@@ -100,7 +102,7 @@ internal fun LazyListScope.xrDisplaySettingsItems(
     if (prefs.xrGlanceDownEnabled) {
         item(key = "xr_glance_pitch") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Trigger Pitch", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ui_trigger_pitch), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlancePitchOptions.forEach { deg ->
                         ConsoleSelectableButton(
@@ -113,13 +115,13 @@ internal fun LazyListScope.xrDisplaySettingsItems(
         }
         item(key = "xr_glance_debounce") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Debounce", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ui_debounce), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlanceDebounceOptions.forEach { ms ->
                         ConsoleSelectableButton(
                             selected = prefs.xrGlanceDownDebounceMs == ms,
                             onClick = { actions.onUpdatePrefs { it.copy(xrGlanceDownDebounceMs = ms) } },
-                        ) { Text("$ms ms") }
+                        ) { Text(stringResource(R.string.ui_ms, ms)) }
                     }
                 }
             }
@@ -134,7 +136,7 @@ private fun XrHandheldModeSelector(
     actions: SettingsActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Handheld Screen Mode (external active)", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.ui_handheld_screen_mode_external_active), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HandheldOptions.forEach { (label, value) ->
                 ConsoleSelectableButton(
@@ -163,8 +165,8 @@ private fun XrApolloUuidField(
         },
         activeEditingFieldKey = activeEditingFieldKey,
         onRequestEdit = onRequestTextEdit,
-        label = "Apollo 32:9 App UUID",
-        placeholder = "Auto-detect when blank",
+        label = stringResource(R.string.ui_apollo_32_9_app_uuid),
+        placeholder = stringResource(R.string.ui_auto_detect_when_blank),
     )
 }
 
@@ -191,7 +193,7 @@ private fun XrWearAndSbsSettingsControls(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ConsoleToggleRow("Auto-Flip to Handheld When Glasses Removed", prefs.xrWearAutoFlipEnabled) { on ->
+            ConsoleToggleRow(stringResource(R.string.ui_auto_flip_to_handheld_when_glasses_removed), prefs.xrWearAutoFlipEnabled) { on ->
                 actions.onUpdatePrefs { it.copy(xrWearAutoFlipEnabled = on) }
             }
             Text(
@@ -201,7 +203,7 @@ private fun XrWearAndSbsSettingsControls(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("3D SBS Launcher Depth", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.ui_3d_sbs_launcher_depth), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SbsDepthOptions.forEach { step ->
                     ConsoleSelectableButton(
@@ -212,14 +214,14 @@ private fun XrWearAndSbsSettingsControls(
             }
         }
         if (xrState?.isConnected == true) {
-            ConsoleToggleRow("3D SBS Active (3840×1080)", xrState.is3dSbsActive) { on ->
+            ConsoleToggleRow(stringResource(R.string.ui_3d_sbs_active_3840_1080), xrState.is3dSbsActive) { on ->
                 actions.onSet3dSbsActive(on)
             }
         }
-        ConsoleToggleRow("Default to 3D SBS on Glasses Connect", prefs.xrDefault3dSbsOnConnect) { on ->
+        ConsoleToggleRow(stringResource(R.string.ui_default_to_3d_sbs_on_glasses_connect), prefs.xrDefault3dSbsOnConnect) { on ->
             actions.onUpdatePrefs { it.copy(xrDefault3dSbsOnConnect = on) }
         }
-        ConsoleToggleRow("Spatial 3D Floating Layout (Auto in 3D SBS)", prefs.xrSpatial3dLayoutEnabled) { on ->
+        ConsoleToggleRow(stringResource(R.string.ui_spatial_3d_floating_layout_auto_in_3d_sbs), prefs.xrSpatial3dLayoutEnabled) { on ->
             actions.onUpdatePrefs { it.copy(xrSpatial3dLayoutEnabled = on) }
         }
     }

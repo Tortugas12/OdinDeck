@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -49,12 +50,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.ui.companion.SbsDepthPlane
 import dev.odindeck.launcher.ui.companion.sbsDepthPlane
 import dev.odindeck.launcher.ui.input.GamepadAction
@@ -95,6 +98,7 @@ data class ConsoleOskRequest(
     val onSwitchToSystemIme: () -> Unit,
     val onCancel: () -> Unit,
     val sessionId: Long = 0L,
+    val isSecret: Boolean = false,
 )
 
 @Stable
@@ -313,6 +317,7 @@ internal fun ConsoleOskDialogHost(request: ConsoleOskRequest) {
                 decorFitsSystemWindows = false,
             ),
     ) {
+        PrepareListItemsWhole()
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier =
@@ -363,11 +368,11 @@ private fun ConsoleVirtualKeyboardSheet(
         mutableStateOf(OskState(text = request.initialValue, cursor = request.initialValue.length))
     }
     val latestRequest by rememberUpdatedState(request)
-    val latestState by rememberUpdatedState(oskState)
     val firstKeyFocus = remember(request.fieldKey, request.sessionId) { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
     var sheetHasFocus by remember(request.fieldKey, request.sessionId) { mutableStateOf(false) }
+    val keyboard = remember(request.fieldKey, request.sessionId) { OskPhysicalKeyboard() }
     LaunchedEffect(isActive, request.fieldKey, request.sessionId, sheetHasFocus) {
         if (isActive && !sheetHasFocus) {
             focusManager.clearFocus(force = true)
@@ -383,20 +388,27 @@ private fun ConsoleVirtualKeyboardSheet(
     }
 
     fun cancelAndRevert() {
-        if (latestState.text != originalValue) {
+        if (oskState.text != originalValue) {
             latestRequest.onValueChange(originalValue)
         }
         latestRequest.onCancel()
     }
 
     fun dispatchOskAction(action: GamepadAction) {
-        val (nextState, outcome) = applyOskGamepadAction(action, latestState)
+        val (nextState, outcome) = applyOskGamepadAction(action, oskState)
         when (outcome) {
             OskActionOutcome.SUBMIT -> latestRequest.onSubmit()
             OskActionOutcome.CANCEL -> cancelAndRevert()
             OskActionOutcome.HANDLED -> commit(nextState)
         }
     }
+
+    fun onPhysicalKey(native: KeyEvent): Boolean =
+        keyboard.onKey(native, onSubmit = { latestRequest.onSubmit() }) {
+            handleOskPhysicalKey(native = native, state = oskState, onCommit = ::commit, onCancel = ::cancelAndRevert)
+        }
+
+    UnfocusedKeyEffect(isActive, ::onPhysicalKey)
 
     if (gamepadActions != null && isActive) {
         LaunchedEffect(gamepadActions, request.fieldKey, request.sessionId) {
@@ -418,15 +430,7 @@ private fun ConsoleVirtualKeyboardSheet(
                 .onFocusChanged { sheetHasFocus = it.hasFocus }
                 .topmostFocusClamp(isActive)
                 .onPreviewKeyEvent { ev ->
-                    if (dialogKeyInterceptor != null && dialogKeyInterceptor(ev.nativeKeyEvent, ::dispatchOskAction)) {
-                        return@onPreviewKeyEvent true
-                    }
-                    handleOskPhysicalKey(
-                        native = ev.nativeKeyEvent,
-                        state = latestState,
-                        onCommit = ::commit,
-                        onCancel = ::cancelAndRevert,
-                    )
+                    dialogKeyInterceptor?.invoke(ev.nativeKeyEvent, ::dispatchOskAction) == true || onPhysicalKey(ev.nativeKeyEvent)
                 },
     ) {
         Column(
@@ -434,6 +438,7 @@ private fun ConsoleVirtualKeyboardSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OskHeaderRow(
+                isSecret = request.isSecret,
                 label = request.label,
                 oskState = oskState,
                 allowSystemImeSwitch = request.allowSystemImeSwitch,
@@ -448,7 +453,7 @@ private fun ConsoleVirtualKeyboardSheet(
                         OskKeyButton(
                             label = keyLabel,
                             focusRequester = if (rowIdx == 1 && colIdx == 0) firstKeyFocus else null,
-                            onClick = { commit(ConsoleOskReducer.insertText(latestState, keyLabel)) },
+                            onClick = { commit(ConsoleOskReducer.insertText(oskState, keyLabel)) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -456,11 +461,11 @@ private fun ConsoleVirtualKeyboardSheet(
             }
             OskActionBar(
                 oskState = oskState,
-                onToggleShift = { oskState = ConsoleOskReducer.toggleShift(latestState) },
-                onToggleMode = { oskState = ConsoleOskReducer.toggleMode(latestState) },
-                onSpace = { commit(ConsoleOskReducer.insertSpace(latestState)) },
-                onBackspace = { commit(ConsoleOskReducer.backspace(latestState)) },
-                onClear = { commit(ConsoleOskReducer.clear(latestState)) },
+                onToggleShift = { oskState = ConsoleOskReducer.toggleShift(oskState) },
+                onToggleMode = { oskState = ConsoleOskReducer.toggleMode(oskState) },
+                onSpace = { commit(ConsoleOskReducer.insertSpace(oskState)) },
+                onBackspace = { commit(ConsoleOskReducer.backspace(oskState)) },
+                onClear = { commit(ConsoleOskReducer.clear(oskState)) },
                 onSubmit = { latestRequest.onSubmit() },
                 onCancel = ::cancelAndRevert,
             )
@@ -471,10 +476,12 @@ private fun ConsoleVirtualKeyboardSheet(
 @Composable
 private fun OskHeaderRow(
     label: String?,
+    isSecret: Boolean,
     oskState: OskState,
     allowSystemImeSwitch: Boolean,
     onSwitchToSystemIme: () -> Unit,
 ) {
+    var isRevealed by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -492,7 +499,8 @@ private fun OskHeaderRow(
                 )
             }
             val pos = oskState.cursor.coerceIn(0, oskState.text.length)
-            val preview = oskState.text.substring(0, pos) + "▏" + oskState.text.substring(pos)
+            val shown = if (isSecret && !isRevealed) "•".repeat(oskState.text.length) else oskState.text
+            val preview = shown.substring(0, pos) + "▏" + shown.substring(pos)
             Box(
                 modifier =
                     Modifier
@@ -509,9 +517,14 @@ private fun OskHeaderRow(
                 )
             }
         }
+        if (isSecret) {
+            ConsoleTextButton(onClick = { isRevealed = !isRevealed }) {
+                Text(stringResource(if (isRevealed) R.string.ui_hide else R.string.ui_show), maxLines = 1, softWrap = false)
+            }
+        }
         if (allowSystemImeSwitch) {
             ConsoleTextButton(onClick = onSwitchToSystemIme) {
-                Text("Touch Keyboard", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_touch_keyboard), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -533,7 +546,7 @@ private fun OskActionBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         OskKeyButton(
-            label = if (oskState.shift) "SHIFT ●" else "Shift (L2)",
+            label = if (oskState.shift) "SHIFT ●" else stringResource(R.string.ui_shift_l2),
             active = oskState.shift,
             onClick = onToggleShift,
             modifier = Modifier.weight(1.25f),
@@ -545,7 +558,7 @@ private fun OskActionBar(
             modifier = Modifier.weight(1.15f),
         )
         OskKeyButton(
-            label = "Space (Y)",
+            label = stringResource(R.string.ui_space_y),
             onClick = onSpace,
             modifier = Modifier.weight(2.0f),
         )
@@ -555,23 +568,23 @@ private fun OskActionBar(
             modifier = Modifier.weight(1.15f),
         )
         OskKeyButton(
-            label = "Clear",
+            label = stringResource(R.string.ui_clear),
             onClick = onClear,
             modifier = Modifier.weight(0.95f),
         )
         ConsoleButton(
             onClick = onSubmit,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1.25f).height(42.dp),
+            modifier = Modifier.weight(1.25f).height(48.dp),
         ) {
-            Text("Done", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_done), maxLines = 1, softWrap = false)
         }
         ConsoleOutlinedButton(
             onClick = onCancel,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1.25f).height(42.dp),
+            modifier = Modifier.weight(1.25f).height(48.dp),
         ) {
-            Text("Cancel", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_cancel), maxLines = 1, softWrap = false)
         }
     }
 }
@@ -603,7 +616,7 @@ private fun OskKeyButton(
         shape = RoundedCornerShape(10.dp),
         color = containerColor,
         border = border,
-        modifier = baseMod.height(42.dp).onFocusChanged { focused = it.isFocused },
+        modifier = baseMod.height(48.dp).onFocusChanged { focused = it.isFocused },
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
             Text(
@@ -615,6 +628,51 @@ private fun OskKeyButton(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** Someone typing on a real keyboard expects Enter to finish, not to press the highlighted on-screen key. */
+private class OskPhysicalKeyboard {
+    private var isTyping = false
+
+    fun onKey(
+        native: KeyEvent,
+        onSubmit: () -> Unit,
+        orElse: () -> Boolean,
+    ): Boolean {
+        val isDown = native.action == KeyEvent.ACTION_DOWN
+        if (isTyping && native.keyCode in ENTER_KEYS) {
+            if (isDown && native.repeatCount == 0) onSubmit()
+            return true
+        }
+        if (isDown && native.keyCode != KeyEvent.KEYCODE_DEL && !KeyEvent.isModifierKey(native.keyCode)) {
+            isTyping = extractPrintableChar(native) != null
+        }
+        return orElse()
+    }
+}
+
+private val ENTER_KEYS = setOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+
+/**
+ * Also hears letters that nothing on screen took. The screen behind can grab the focus for a moment,
+ * for example when its search results change, and the letters typed just then would be lost.
+ */
+@Composable
+private fun UnfocusedKeyEffect(
+    isActive: Boolean,
+    onKey: (KeyEvent) -> Boolean,
+) {
+    val view = LocalView.current
+    val latest by rememberUpdatedState(onKey)
+    DisposableEffect(view, isActive) {
+        if (!isActive) return@DisposableEffect onDispose { }
+        val listener =
+            android.view.View.OnUnhandledKeyEventListener { _, event ->
+                (extractPrintableChar(event) != null || event.keyCode == KeyEvent.KEYCODE_DEL) && latest(event)
+            }
+        view.addOnUnhandledKeyEventListener(listener)
+        onDispose { view.removeOnUnhandledKeyEventListener(listener) }
     }
 }
 
@@ -661,6 +719,10 @@ private fun handleOskPhysicalKey(
             onCancel()
             true
         }
-        else -> false
+        else -> {
+            val typed = extractPrintableChar(native) ?: return false
+            onCommit(ConsoleOskReducer.insertText(state, typed.toString()))
+            true
+        }
     }
 }

@@ -257,7 +257,7 @@ class PcStreamingFacade
                         .syncPcLibrary()
                         .fold(
                             onSuccess = { it.message },
-                            onFailure = { "paired, sync pending: ${it.message}" },
+                            onFailure = { "paired, but the first sync failed: ${ErrorUnwrapper.unwrap(it).message}" },
                         )
                 PcPairAndSyncOutcome(
                     hostLabel = resp.hostName.ifBlank { effectiveLan },

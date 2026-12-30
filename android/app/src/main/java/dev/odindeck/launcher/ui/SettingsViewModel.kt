@@ -53,6 +53,7 @@ data class RommConnectionUiState(
     val trustSelfSigned: Boolean = false,
     val lastSyncAt: Long = 0L,
     val isChecking: Boolean = false,
+    val isSyncing: Boolean = false,
     val statusError: String? = null,
 )
 
@@ -198,7 +199,8 @@ class SettingsViewModel(
             serverConfigDao.observeByKey(RommAuthManager.CONFIG_KEY_ROMM),
             rommCheckingFlow,
             rommErrorFlow,
-        ) { config, isChecking, error ->
+            rommSyncRepository.syncStatus,
+        ) { config, isChecking, error, sync ->
             val hasToken = !rommAuthManager.getStoredToken().isNullOrBlank()
             val tailscaleUrl = rommAuthManager.getTailscaleUrl(config)
             val hasEndpoint = config != null && (config.baseUrl.isNotBlank() || tailscaleUrl.isNotBlank())
@@ -211,7 +213,8 @@ class SettingsViewModel(
                 trustSelfSigned = config?.trustSelfSignedCerts ?: false,
                 lastSyncAt = config?.lastSyncAt ?: 0L,
                 isChecking = isChecking,
-                statusError = error,
+                isSyncing = sync.isRunning,
+                statusError = error ?: sync.lastError?.takeIf { connected }?.let { "Last sync failed: $it" },
             )
         }.flowOn(ioDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RommConnectionUiState())
@@ -309,6 +312,8 @@ class SettingsViewModel(
     val storageDiagnostics: StateFlow<SaveStorageDiagnostics> = _storageDiagnostics.asStateFlow()
 
     init {
+        // Android can hold on to a closed external screen. Do not let it keep a picture of every installed app too.
+        addCloseable { _installedApps.value = emptyList() }
         launchSettingsCollectors(
             scope = viewModelScope,
             emulatorRegistry = emulatorRegistry,
@@ -395,7 +400,7 @@ class SettingsViewModel(
                 .exchangePairingCode(resolvedUrl, code, trustSelfSigned, tailscaleUrl = resolvedTs)
                 .onSuccess { completeRommConnectionFlow(resolvedUrl) }
                 .onFailure { err ->
-                    val msg = err.message ?: "RomM pairing failed."
+                    val msg = ErrorUnwrapper.unwrap(err).message
                     rommErrorFlow.value = msg
                     emitBanner(msg, isError = true)
                 }
@@ -422,6 +427,17 @@ class SettingsViewModel(
                 }
             }
             rommCheckingFlow.value = false
+        }
+    }
+
+    /** Applies at once to a server that is already set up. For a new one, Save & Connect stores it with the rest. */
+    fun setServerTrust(
+        configKey: String,
+        trustSelfSigned: Boolean,
+    ) {
+        viewModelScope.launch(ioDispatcher) {
+            val config = serverConfigDao.getByKey(configKey) ?: return@launch
+            serverConfigDao.upsert(config.copy(trustSelfSignedCerts = trustSelfSigned, updatedAt = System.currentTimeMillis()))
         }
     }
 
@@ -595,7 +611,7 @@ class SettingsViewModel(
             scraperRepository.saveScreenScraperCredentials(ssUser, ssPass, ssDevId, ssDevPass)
             scraperRepository.saveIgdbCredentials(igdbClientId, igdbClientSecret)
             secretRevisionFlow.value += 1
-            verifyScrapersAndRa(includeScrapers = true, includeRa = false)
+            testScraperAndRaConnections(includeRa = false)
         }
     }
 
@@ -608,37 +624,33 @@ class SettingsViewModel(
             if (raUser.isNotBlank() || effectiveKey.isNotBlank()) {
                 raRepository.saveCredentials(raUser, effectiveKey)
                 secretRevisionFlow.value += 1
-                verifyScrapersAndRa(includeScrapers = false, includeRa = true)
+                testScraperAndRaConnections(includeScrapers = false)
             } else {
                 emitBanner("Enter a RetroAchievements username or API key.", isError = true)
             }
         }
     }
 
-    fun testScraperAndRaConnections() {
-        viewModelScope.launch(ioDispatcher) {
-            verifyScrapersAndRa(includeScrapers = true, includeRa = true)
-        }
-    }
-
-    private suspend fun verifyScrapersAndRa(
-        includeScrapers: Boolean,
-        includeRa: Boolean,
+    fun testScraperAndRaConnections(
+        includeScrapers: Boolean = true,
+        includeRa: Boolean = true,
     ) {
-        val (updated, tested) =
-            verifyConfiguredScraperAndRaProviders(
-                current = _scraperConnectionStates.value,
-                includeScrapers = includeScrapers,
-                includeRa = includeRa,
-                scraperRepository = scraperRepository,
-                raRepository = raRepository,
-                secretStore = secretStore,
-                serverConfigDao = serverConfigDao,
-                fallbackRaUser = raState.value.raUsername,
-            )
-        _scraperConnectionStates.value = updated
-        val (msg, isError) = formatProviderVerificationBanner(tested)
-        emitBanner(msg, isError = isError)
+        viewModelScope.launch(ioDispatcher) {
+            val (updated, tested) =
+                verifyConfiguredScraperAndRaProviders(
+                    current = _scraperConnectionStates.value,
+                    includeScrapers = includeScrapers,
+                    includeRa = includeRa,
+                    scraperRepository = scraperRepository,
+                    raRepository = raRepository,
+                    secretStore = secretStore,
+                    serverConfigDao = serverConfigDao,
+                    fallbackRaUser = raState.value.raUsername,
+                )
+            _scraperConnectionStates.value = updated
+            val (msg, isError) = formatProviderVerificationBanner(tested)
+            emitBanner(msg, isError = isError)
+        }
     }
 
     fun observeGameEmulatorState(
@@ -767,9 +779,8 @@ class SettingsViewModel(
                 rommErrorFlow.value = null
                 emitBanner("Connected to RomM$userSuffix • Synced ${summary.romCount} ROMs")
             }.onFailure { err ->
-                val msg = "Connected to $resolvedUrl$userSuffix (sync pending: ${err.message})"
-                rommErrorFlow.value = err.message
-                emitBanner(msg)
+                val reason = ErrorUnwrapper.unwrap(err).message
+                emitBanner("Connected to $resolvedUrl$userSuffix, but the first sync failed: $reason", isError = true)
             }
     }
 

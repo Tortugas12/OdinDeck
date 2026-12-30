@@ -17,8 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.db.EmulatorOverrideEntity
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
 import dev.odindeck.launcher.ui.GameEmulatorUiState
@@ -147,7 +149,7 @@ fun EmulatorOverrideDialog(
     ConsoleAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
-        title = { Text("Emulator & Core Settings", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.ui_emulator_core_settings), fontWeight = FontWeight.Bold) },
         text = {
             EmulatorOverrideDialogBody(
                 state = state,
@@ -164,15 +166,15 @@ fun EmulatorOverrideDialog(
             if (showAdvanced) {
                 val activeId = state.activeEmulator?.spec?.id ?: state.defaultEmulator?.spec?.id ?: "retroarch"
                 ConsoleButton(onClick = { onSaveAdvancedOverride(form.toEntity(gameId, activeId)) }) {
-                    Text("Save Profile")
+                    Text(stringResource(R.string.ui_save_profile))
                 }
             } else {
-                ConsoleTextButton(onClick = onDismiss) { Text("Close") }
+                ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) }
             }
         },
         dismissButton =
             if (showAdvanced) {
-                { ConsoleTextButton(onClick = onDismiss) { Text("Cancel") } }
+                { ConsoleTextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel)) } }
             } else {
                 null
             },
@@ -197,7 +199,7 @@ private fun EmulatorOverrideDialogBody(
     ) {
         item(key = "system_default", contentType = "emulator_option") {
             EmulatorOptionRow(
-                title = "Use System Default",
+                title = stringResource(R.string.ui_use_system_default),
                 subtitle = "Auto ($defaultName)",
                 isInstalled = state.defaultEmulator?.isInstalled == true,
                 isSelected = !state.isGameOverride,
@@ -208,7 +210,7 @@ private fun EmulatorOverrideDialogBody(
         if (state.compatibleEmulators.isNotEmpty()) {
             item(key = "hdr_compatible", contentType = "section_header") {
                 Text(
-                    text = "Compatible Emulators",
+                    text = stringResource(R.string.ui_compatible_emulators),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -228,7 +230,7 @@ private fun EmulatorOverrideDialogBody(
         if (state.otherInstalledEmulators.isNotEmpty()) {
             item(key = "hdr_other", contentType = "section_header") {
                 Text(
-                    text = "Other Installed Emulators",
+                    text = stringResource(R.string.ui_other_installed_emulators),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.secondary,
@@ -250,7 +252,13 @@ private fun EmulatorOverrideDialogBody(
                 onClick = onToggleAdvanced,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             ) {
-                Text(if (showAdvanced) "Hide Core & Custom Profile" else "RetroArch Core & Custom Profile…")
+                Text(
+                    if (showAdvanced) {
+                        stringResource(R.string.ui_hide_core_custom_profile)
+                    } else {
+                        stringResource(R.string.ui_retroarch_core_custom_profile)
+                    },
+                )
             }
         }
         if (showAdvanced) {
@@ -270,7 +278,7 @@ private fun EmulatorAdvancedProfileFields(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (suggestedCores.isNotEmpty()) {
             Text(
-                text = "RetroArch Core",
+                text = stringResource(R.string.ui_retroarch_core),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
@@ -289,7 +297,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_core",
             value = form.retroArchCore,
             onValueChange = { form.retroArchCore = it },
-            label = "RetroArch Core (.so)",
+            label = stringResource(R.string.ui_retroarch_core_so),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -297,7 +305,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_save_dir",
             value = form.customSaveDir,
             onValueChange = { form.customSaveDir = it },
-            label = "Custom Save Directory",
+            label = stringResource(R.string.ui_custom_save_directory),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -305,7 +313,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_pkg",
             value = form.customPackage,
             onValueChange = { form.customPackage = it },
-            label = "Custom Emulator Package",
+            label = stringResource(R.string.ui_custom_emulator_package),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -313,7 +321,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_activity",
             value = form.customActivity,
             onValueChange = { form.customActivity = it },
-            label = "Custom Activity (optional)",
+            label = stringResource(R.string.ui_custom_activity_optional),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )
@@ -321,7 +329,7 @@ private fun EmulatorAdvancedProfileFields(
             fieldKey = "emu_action",
             value = form.customAction,
             onValueChange = { form.customAction = it },
-            label = "Intent Action (optional)",
+            label = stringResource(R.string.ui_intent_action_optional),
             activeEditingFieldKey = form.activeEditingField,
             onRequestEdit = { form.activeEditingField = it },
         )

@@ -42,12 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.redump.RedumpCatalogGameDto
 import dev.odindeck.launcher.data.seerr.SeerrMediaStatus
 import dev.odindeck.launcher.ui.HostDeps
@@ -104,8 +106,22 @@ internal fun SpatialDiscoverBodyRibbon(
         DiscoverSubTab.MOVIES_TV ->
             if (moviesTvItems.isEmpty()) {
                 SpatialDiscoverEmpty(
-                    title = if (isFilterActive) "No matching movies or TV shows" else "No Seerr discovery items loaded",
-                    actionLabel = if (isFilterActive) "Clear Search" else "Refresh",
+                    title =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_no_matching_movies_or_tv_shows_2,
+                            )
+                        } else {
+                            stringResource(R.string.ui_no_seerr_discovery_items_loaded)
+                        },
+                    actionLabel =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_clear_search_2,
+                            )
+                        } else {
+                            stringResource(R.string.ui_refresh)
+                        },
                     onAction = onEmptyAction,
                 )
             } else {
@@ -114,8 +130,22 @@ internal fun SpatialDiscoverBodyRibbon(
         DiscoverSubTab.ROMS ->
             if (romItems.isEmpty()) {
                 SpatialDiscoverEmpty(
-                    title = if (isFilterActive) "No matching ROMs" else "No Redump ROMs loaded",
-                    actionLabel = if (isFilterActive) "Clear Filters" else "Refresh",
+                    title =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_no_matching_roms,
+                            )
+                        } else {
+                            stringResource(R.string.ui_no_redump_roms_loaded)
+                        },
+                    actionLabel =
+                        if (isFilterActive) {
+                            stringResource(
+                                R.string.ui_clear_filters,
+                            )
+                        } else {
+                            stringResource(R.string.ui_refresh)
+                        },
                     onAction = onEmptyAction,
                 )
             } else {
@@ -124,8 +154,8 @@ internal fun SpatialDiscoverBodyRibbon(
         DiscoverSubTab.REQUESTS ->
             if (requestEntries.isEmpty()) {
                 SpatialDiscoverEmpty(
-                    title = "No active requests or downloading ROMs",
-                    actionLabel = "Browse Discover",
+                    title = stringResource(R.string.ui_no_active_requests_or_downloading_roms),
+                    actionLabel = stringResource(R.string.ui_browse_discover),
                     onAction = onEmptyAction,
                 )
             } else {
@@ -559,7 +589,7 @@ internal fun SpatialDiscoverFilterOverlay(
         }
     FilterPopupOverlay(
         visible = true,
-        title = if (isSeerr) "Search Movies & TV" else "Filter ROM Catalog",
+        title = stringResource(if (isSeerr) R.string.ui_search_movies_tv else R.string.ui_filter_rom_catalog),
         matchCountLabel = if (matchCount == 1) "1 title" else "$matchCount titles",
         hasActiveFilters = hasActive,
         onResetFilters = {
@@ -641,20 +671,20 @@ private fun SpatialRedumpFilterBar(
                     activeEditingFieldKey = activeEditingFieldKey,
                     onRequestEdit = onRequestEdit,
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    placeholder = "Search Redump catalog...",
+                    placeholder = stringResource(R.string.ui_search_redump_catalog),
                     imeAction = ImeAction.Search,
                     onImeAction = { onApply(draft, redumpState.browseStatus) },
                     focusRequester = searchFocus,
                     modifier = Modifier.weight(1f),
                 )
-                ConsoleTonalButton(onClick = { onApply(draft, redumpState.browseStatus) }) { Text("Search") }
+                ConsoleTonalButton(onClick = { onApply(draft, redumpState.browseStatus) }) { Text(stringResource(R.string.ui_search)) }
                 if (draft.isNotBlank() || redumpState.browseStatus.isNotBlank()) {
                     ConsoleOutlinedButton(
                         onClick = {
                             draft = ""
                             onApply("", "")
                         },
-                    ) { Text("Clear") }
+                    ) { Text(stringResource(R.string.ui_clear)) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -682,16 +712,16 @@ internal fun SpatialDiscoverCancelRomDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.consoleDialogKeys(swapNintendo, onDismiss),
         stackButtons = true,
-        title = { Text("Cancel ROM Download?") },
-        text = { Text("Reset file priority for \"${item.title}\" in qBittorrent?") },
+        title = { Text(stringResource(R.string.ui_cancel_rom_download)) },
+        text = { Text(stringResource(R.string.ui_reset_file_priority_for_in_qbittorrent, item.title)) },
         confirmButton = {
             ConsoleButton(onClick = onConfirm, focusRequester = initialFocus, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancel Priority", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_cancel_priority), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             ConsoleOutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Keep Downloading", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_keep_downloading), maxLines = 1, softWrap = false)
             }
         },
     )

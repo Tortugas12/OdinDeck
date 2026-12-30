@@ -26,9 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -48,7 +50,7 @@ internal fun QuickResumeStrip(
         if (!lastArtemisHostLabel.isNullOrBlank()) {
             QuickResumeCard(
                 icon = Icons.Rounded.Computer,
-                label = "Artemis Host",
+                label = stringResource(R.string.ui_artemis_host),
                 title = lastArtemisHostLabel,
                 onClick = onWakePc,
                 modifier = Modifier.weight(1f),
@@ -60,7 +62,7 @@ internal fun QuickResumeStrip(
                     ?: latestMediaItem.title
             QuickResumeCard(
                 icon = Icons.Rounded.LiveTv,
-                label = "Continue Watching",
+                label = stringResource(R.string.ui_continue_watching_2),
                 title = mediaTitle,
                 onClick = { onOpenMediaItem(latestMediaItem) },
                 modifier = Modifier.weight(1f),
@@ -92,7 +94,7 @@ private fun QuickResumeCard(
                     cornerRadius = 16.dp,
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
-                ).consoleClickable(interactionSource = interactionSource, onClick = onClick),
+                ).consoleClickable(cornerRadius = 16.dp, interactionSource = interactionSource, onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -121,7 +123,11 @@ private fun QuickResumeCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = "Resume", modifier = Modifier.size(20.dp))
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(R.string.ui_resume),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

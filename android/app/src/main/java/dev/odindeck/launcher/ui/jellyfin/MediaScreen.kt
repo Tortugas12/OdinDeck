@@ -58,9 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile
 import dev.odindeck.launcher.ui.InlineFilterCallbacks
@@ -361,7 +363,7 @@ private fun MediaFilterPopupHost(
 ) {
     FilterPopupOverlay(
         visible = filterConfig.showFilterBar,
-        title = "Filter Videos",
+        title = stringResource(R.string.ui_filter_videos),
         matchCountLabel = if (matchCount == 1) "1 item" else "$matchCount items",
         hasActiveFilters = filterActive,
         onResetFilters = { filterConfig.onFilterChange(MediaFilterState()) },
@@ -514,18 +516,18 @@ private fun MediaErrorBanner(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Text(
-                text = if (isUnauthorized) "Session expired: $message" else message,
+                text = if (isUnauthorized) stringResource(R.string.ui_session_expired, message) else message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            ConsoleTonalButton(onClick = onRetry) { Text("Retry", maxLines = 1) }
+            ConsoleTonalButton(onClick = onRetry) { Text(stringResource(R.string.ui_retry), maxLines = 1) }
             ConsoleOutlinedButton(onClick = onOpenSettings) {
                 Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Settings", maxLines = 1)
+                Text(stringResource(R.string.ui_settings), maxLines = 1)
             }
         }
     }
@@ -575,9 +577,9 @@ private fun MediaDiscoverContent(
     if (shelves.isEmpty() && !libraryState.isLoading) {
         MediaEmptyStateBody(
             headerContent = headerContent,
-            title = "Your video library is empty",
-            message = "Connect to Jellyfin or add local files to your Movies / TV SAF folders, then tap Refresh.",
-            primaryActionLabel = "Refresh Library",
+            title = stringResource(R.string.ui_your_video_library_is_empty),
+            message = stringResource(R.string.ui_connect_to_jellyfin_or_add_local_files_to),
+            primaryActionLabel = stringResource(R.string.ui_refresh_library),
             onPrimaryAction = onRefresh,
             modifier = modifier,
         )
@@ -691,9 +693,9 @@ private fun MediaPosterGrid(
             title = emptyTitle,
             message =
                 if (onResetFilters != null) {
-                    "Try clearing or adjusting your active search and filters."
+                    stringResource(R.string.ui_try_clearing_or_adjusting_your_active_search_and)
                 } else {
-                    "Try refreshing your library or pick Movies / TV SAF folders in Settings."
+                    stringResource(R.string.ui_try_refreshing_your_library_or_pick_movies_tv)
                 },
             primaryActionLabel = if (onResetFilters != null) "Reset Filters" else null,
             onPrimaryAction = onResetFilters,
@@ -841,9 +843,9 @@ private fun MediaDisconnectedEmptyState(
 ) {
     ConsoleEmptyStateCard(
         icon = Icons.Rounded.Movie,
-        title = "Connect your Jellyfin server",
-        message = "Sign in with Quick Connect or username & password in Settings -> Jellyfin Media, or pick Movies / TV SAF Folders.",
-        primaryActionLabel = "Configure Jellyfin",
+        title = stringResource(R.string.ui_connect_your_jellyfin_server),
+        message = stringResource(R.string.ui_sign_in_with_quick_connect_or_username_password),
+        primaryActionLabel = stringResource(R.string.ui_configure_jellyfin),
         onPrimaryAction = onOpenSettings,
         modifier = modifier,
     )

@@ -354,6 +354,7 @@ private fun rememberDownloadsSubBarModel(
                     when (tab) {
                         DownloadsSubTab.DEVICE -> rommActive + jfActive
                         DownloadsSubTab.QBITTORRENT -> redumpActive + seerrActive
+                        DownloadsSubTab.TRASH -> 0
                     }
                 SubTabPillEntry(
                     id = tab.name,

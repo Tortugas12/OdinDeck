@@ -16,8 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.ui.components.ConsoleButton
@@ -41,6 +43,7 @@ internal class RedumpImporterFormState(
 internal data class RedumpSettingsCallbacks(
     val onToggleEnabled: (Boolean) -> Unit,
     val onSave: (url: String, token: String, trustSelfSigned: Boolean, tailscaleUrl: String) -> Unit,
+    val onSetTrust: (Boolean) -> Unit,
     val onTest: () -> Unit,
     val onDisconnect: () -> Unit,
 )
@@ -57,15 +60,14 @@ internal fun LazyListScope.redumpImporterSettingsItems(
     val isEnabled = prefs.isPluginEnabled(PluginId.REDUMP_IMPORTER)
     item(key = "redump_header") {
         SettingsSectionHeader(
-            title = "Redump Importer — ROM Discovery",
+            title = stringResource(R.string.ui_redump_importer_rom_discovery),
             subtitle =
-                "Connect a self-hosted redump-importer server (v1.4.1+) to browse Redump mega-torrents in Discover → ROMs " +
-                    "and monitor qBittorrent transfers inside Downloads.",
+                stringResource(R.string.ui_connect_a_self_hosted_redump_importer_server_v1),
         )
     }
     item(key = "redump_plugin_enable") {
         ConsoleToggleRow(
-            label = "Enable Redump Importer (ROMs)",
+            label = stringResource(R.string.ui_enable_redump_importer_roms),
             checked = isEnabled,
             onCheckedChange = callbacks.onToggleEnabled,
         )
@@ -74,8 +76,7 @@ internal fun LazyListScope.redumpImporterSettingsItems(
         item(key = "redump_disabled_notice") {
             PluginDisabledNoticeCard(
                 description =
-                    "Redump Importer is disabled. Stored server URLs and API token are preserved — " +
-                        "enable it anytime to show Discover → ROMs.",
+                    stringResource(R.string.ui_redump_importer_is_disabled_stored_server_urls_and),
             )
         }
         return
@@ -97,7 +98,7 @@ private fun LazyListScope.redumpImporterFormItems(
             fieldKey = "redump_url",
             value = form.url,
             onValueChange = { form.url = it },
-            label = "LAN Server URL (e.g. http://192.168.1.50:8765)",
+            label = stringResource(R.string.ui_lan_server_url_e_g_http_192_168_2),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -108,7 +109,7 @@ private fun LazyListScope.redumpImporterFormItems(
             fieldKey = "redump_tailscale_url",
             value = form.tailscaleUrl,
             onValueChange = { form.tailscaleUrl = it },
-            label = "Tailscale URL (Optional, e.g. http://100.x.y.z:8765)",
+            label = stringResource(R.string.ui_tailscale_url_optional_e_g_http_100_x_2),
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestEdit = onRequestTextEdit,
             modifier = Modifier.fillMaxWidth(),
@@ -123,6 +124,7 @@ private fun LazyListScope.redumpImporterFormItems(
             }
         ConsoleTextField(
             fieldKey = "redump_token",
+            isSecret = true,
             value = form.token,
             onValueChange = { form.token = it },
             label = tokenLabel,
@@ -132,7 +134,10 @@ private fun LazyListScope.redumpImporterFormItems(
         )
     }
     item(key = "redump_trust") {
-        ConsoleToggleRow("Trust Self-Signed LAN Certs", form.trustSelfSigned) { form.trustSelfSigned = it }
+        ConsoleToggleRow(stringResource(R.string.ui_trust_self_signed_lan_certs), form.trustSelfSigned) {
+            form.trustSelfSigned = it
+            callbacks.onSetTrust(it)
+        }
     }
     item(key = "redump_actions") {
         FlowRow(
@@ -146,11 +151,19 @@ private fun LazyListScope.redumpImporterFormItems(
                         form.token = ""
                     }
                 },
-            ) { Text(if (state.isTestingConnection) "Testing..." else "Save & Test Connection") }
+            ) {
+                Text(
+                    if (state.isTestingConnection) {
+                        stringResource(R.string.ui_testing)
+                    } else {
+                        stringResource(R.string.ui_save_test_connection)
+                    },
+                )
+            }
             if (state.isConfigured) {
                 ConsoleTonalButton(
                     onClick = { if (!state.isTestingConnection) callbacks.onTest() },
-                ) { Text("Test Connection") }
+                ) { Text(stringResource(R.string.ui_test_connection)) }
                 ConsoleOutlinedButton(
                     onClick = {
                         if (!state.isTestingConnection) {
@@ -160,7 +173,7 @@ private fun LazyListScope.redumpImporterFormItems(
                             callbacks.onDisconnect()
                         }
                     },
-                ) { Text("Disconnect") }
+                ) { Text(stringResource(R.string.ui_disconnect)) }
             }
         }
     }

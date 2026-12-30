@@ -37,6 +37,8 @@ object DatabaseModule {
                 OdinDeckDatabase.MIGRATION_1_2,
                 OdinDeckDatabase.MIGRATION_2_3,
                 OdinDeckDatabase.MIGRATION_3_4,
+                OdinDeckDatabase.MIGRATION_4_5,
+                OdinDeckDatabase.MIGRATION_5_6,
             ).build()
 
     @Provides

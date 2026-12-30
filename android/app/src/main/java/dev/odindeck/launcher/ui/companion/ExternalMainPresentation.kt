@@ -1,6 +1,10 @@
 package dev.odindeck.launcher.ui.companion
 
 import android.app.Presentation
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.AssetManager
+import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
@@ -8,13 +12,16 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
@@ -57,7 +64,9 @@ class ExternalMainPresentation(
         window?.let {
             dev.odindeck.launcher.ui.input
                 .installImmersiveInsetsGuard(it)
+            it.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         }
+        val hostedContext = HostedWindowContext(hostActivity, context)
         val view =
             ComposeView(context).apply {
                 isFocusable = true
@@ -68,9 +77,12 @@ class ExternalMainPresentation(
                 setViewTreeOnBackPressedDispatcherOwner(hostActivity)
                 setContent {
                     CompositionLocalProvider(
+                        LocalContext provides hostedContext,
                         LocalExternalPresentationHost provides true,
                         LocalOnBackPressedDispatcherOwner provides hostActivity,
+                        LocalActivityResultRegistryOwner provides hostActivity,
                     ) {
+                        val screen: @Composable () -> Unit = { window?.let { TransientImeWindow(it, content) } }
                         if (sessionBus != null) {
                             val companionState by sessionBus.state.collectAsStateWithLifecycle()
                             LaunchedEffect(companionState.isInGameOnExternalDisplay) {
@@ -88,10 +100,10 @@ class ExternalMainPresentation(
                                     ),
                                 depthStep = companionState.xrSbsUiDepthStep,
                             ) {
-                                content()
+                                screen()
                             }
                         } else {
-                            content()
+                            screen()
                         }
                     }
                 }
@@ -155,4 +167,24 @@ class ExternalMainPresentation(
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
+}
+
+/**
+ * Looks like the window on the external display, but leads back to the activity that opened it.
+ * View models can only be created from an activity, which the context of a plain window is not.
+ */
+internal class HostedWindowContext(
+    hostActivity: Context,
+    private val windowContext: Context,
+) : ContextWrapper(hostActivity) {
+    override fun getResources(): Resources = windowContext.resources
+
+    override fun getAssets(): AssetManager = windowContext.assets
+
+    override fun getTheme(): Resources.Theme = windowContext.theme
+
+    override fun getSystemService(name: String): Any? = windowContext.getSystemService(name)
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun getDisplay(): Display? = windowContext.display
 }

@@ -39,7 +39,7 @@ data class RommPlatformDto(
 @Serializable
 data class RommPageDto(
     val items: List<RommRomDto> = emptyList(),
-    val total: Int = 0,
+    val total: Int? = null,
     val limit: Int = 100,
     val offset: Int = 0,
 )
@@ -124,6 +124,13 @@ data class NegotiateSaveDecision(
 data class NegotiateSyncResponse(
     @SerialName("session_id") val sessionId: String,
     val decisions: List<NegotiateSaveDecision> = emptyList(),
+)
+
+@Serializable
+data class RommSaveDto(
+    val id: Long,
+    val slot: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
 )
 
 @Serializable

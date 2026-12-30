@@ -40,10 +40,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.NextAchievementTarget
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -101,7 +103,7 @@ fun StatsDashboardScreen(
                 .padding(top = ConsoleScreenChrome.ScreenTopPadding),
     ) {
         ConsoleTabHeader(
-            title = "Playtime & Achievements",
+            title = stringResource(R.string.ui_playtime_achievements),
             subtitle = formatStatsDashboardSubtitle(snapshot.totalGames, snapshot.totalPlaytimeSeconds),
             onBack = onBack,
         )
@@ -110,9 +112,9 @@ fun StatsDashboardScreen(
         if (snapshot.totalGames == 0) {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.SportsEsports,
-                title = "No Activity Yet",
-                message = "Sync your libraries or play a game to populate playtime and achievement stats.",
-                primaryActionLabel = "Sync Libraries",
+                title = stringResource(R.string.ui_no_activity_yet),
+                message = stringResource(R.string.ui_sync_your_libraries_or_play_a_game_to),
+                primaryActionLabel = stringResource(R.string.ui_sync_libraries),
                 onPrimaryAction = onSyncNow,
             )
             return
@@ -180,7 +182,7 @@ private fun StatsDashboardContentList(
         if (snapshot.systemPlaytime.isNotEmpty()) {
             item(key = "stats_playtime_header", contentType = "section_header") {
                 Text(
-                    text = "Playtime by System",
+                    text = stringResource(R.string.ui_playtime_by_system),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -201,7 +203,7 @@ private fun StatsDashboardContentList(
         if (recentSessions.isNotEmpty()) {
             item(key = "stats_recent_sessions_header", contentType = "section_header") {
                 Text(
-                    text = "Recent Sessions",
+                    text = stringResource(R.string.ui_recent_sessions),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -232,19 +234,23 @@ private fun StatsSummaryGrid(snapshot: StatsDashboardSnapshot) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         val playtimeLabel = if (snapshot.totalPlaytimeSeconds > 0L) ParsingUtils.formatPlaytime(snapshot.totalPlaytimeSeconds) else "0m"
-        StatsMetricCard(title = "Total Playtime", value = playtimeLabel, accent = MaterialTheme.colorScheme.primary)
         StatsMetricCard(
-            title = "Installed / Library",
+            title = stringResource(R.string.ui_total_playtime),
+            value = playtimeLabel,
+            accent = MaterialTheme.colorScheme.primary,
+        )
+        StatsMetricCard(
+            title = stringResource(R.string.ui_installed_library),
             value = "${snapshot.installedGames} / ${snapshot.totalGames}",
             accent = MaterialTheme.colorScheme.secondary,
         )
         StatsMetricCard(
-            title = "Beaten / 100%",
+            title = stringResource(R.string.ui_beaten_100),
             value = snapshot.completedGames.toString(),
             accent = semanticColors.statusCompleted,
         )
         StatsMetricCard(
-            title = "RetroAchievements",
+            title = stringResource(R.string.settings_category_retroachievements),
             value = "${snapshot.totalRaEarned} / ${snapshot.totalRaPossible}",
             accent = semanticColors.trophyGold,
         )
@@ -299,7 +305,7 @@ private fun NextAchievementChaseCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = trophyGold, modifier = Modifier.size(16.dp))
                     Text(
-                        text = "Next Achievement to Chase",
+                        text = stringResource(R.string.ui_next_achievement_to_chase),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = trophyGold,
@@ -313,7 +319,7 @@ private fun NextAchievementChaseCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${target.remaining} remaining • ${target.completionPercent}% complete",
+                    text = stringResource(R.string.ui_remaining_complete, target.remaining, target.completionPercent),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -321,7 +327,7 @@ private fun NextAchievementChaseCard(
             ConsoleButton(onClick = onOpenGame, focusRequester = focusRequester) {
                 Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Jump In")
+                Text(stringResource(R.string.ui_jump_in))
             }
         }
     }
@@ -391,6 +397,7 @@ private fun SystemPlaytimeBarRow(
                     primaryColor = MaterialTheme.colorScheme.primary,
                     secondaryColor = MaterialTheme.colorScheme.secondary,
                 ).consoleClickable(
+                    cornerRadius = 12.dp,
                     interactionSource = interactionSource,
                     onClick = onClick,
                 ),
@@ -405,7 +412,7 @@ private fun SystemPlaytimeBarRow(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(entry.platformName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = "${ParsingUtils.formatPlaytime(entry.playtimeSeconds)} • ${entry.gameCount} games",
+                        text = stringResource(R.string.ui_games_2, ParsingUtils.formatPlaytime(entry.playtimeSeconds), entry.gameCount),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )

@@ -3,6 +3,7 @@ package dev.odindeck.launcher.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.data.romm.BiosFileItem
 import dev.odindeck.launcher.data.romm.BiosRepository
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ class BiosViewModel
                 biosRepository
                     .fetchBiosFiles()
                     .onSuccess { list -> _items.value = list }
-                    .onFailure { err -> _errorMessage.value = err.message ?: "Failed loading BIOS list." }
+                    .onFailure { err -> _errorMessage.value = ErrorUnwrapper.unwrap(err).message }
                 _isLoading.value = false
             }
         }
@@ -65,7 +66,7 @@ class BiosViewModel
                         _statusBanner.value =
                             StatusBanner(
                                 id = System.nanoTime(),
-                                message = err.message ?: "Failed downloading ${item.fileName}",
+                                message = ErrorUnwrapper.unwrap(err).message,
                                 isError = true,
                             )
                     }

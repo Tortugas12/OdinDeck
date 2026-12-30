@@ -17,7 +17,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ripple
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -99,6 +98,7 @@ fun Modifier.consoleFocusRing(
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.consoleClickable(
     interactionSource: MutableInteractionSource,
+    cornerRadius: Dp,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
@@ -107,7 +107,7 @@ fun Modifier.consoleClickable(
         .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
         .combinedClickable(
             interactionSource = interactionSource,
-            indication = ripple(bounded = true, color = Color.White.copy(alpha = 0.22f)),
+            indication = RoundedHighlight(cornerRadius),
             onClick = onClick,
             onLongClick = onLongClick,
         )

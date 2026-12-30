@@ -63,6 +63,8 @@ data class JellyfinLibraryUiState(
     val isUnauthorized: Boolean = false,
 )
 
+internal const val WRONG_PASSWORD_MESSAGE = "The username or password is wrong."
+
 @HiltViewModel
 class JellyfinViewModel(
     private val authManager: JellyfinAuthManager,
@@ -164,7 +166,7 @@ class JellyfinViewModel(
                     tailscaleUrl = cleanTs,
                     connectionMode = mode,
                 )
-            handleAuthResult(authResult)
+            handleAuthResult(authResult, unauthorizedMessage = WRONG_PASSWORD_MESSAGE)
         }
     }
 
@@ -246,7 +248,10 @@ class JellyfinViewModel(
         _connectionState.update { it.copy(quickConnectCode = null, quickConnectSecret = null) }
     }
 
-    private suspend fun handleAuthResult(result: Result<JellyfinSession>) {
+    private suspend fun handleAuthResult(
+        result: Result<JellyfinSession>,
+        unauthorizedMessage: String? = null,
+    ) {
         result
             .onSuccess { session ->
                 themeRepository.updatePreferences { prefs ->
@@ -270,12 +275,14 @@ class JellyfinViewModel(
                 }
                 refreshLibraryInternal()
             }.onFailure { err ->
+                // Set together with isBusy: the banner shows whatever message is there when the work ends.
+                val friendly = ErrorUnwrapper.unwrap(err)
                 _connectionState.update {
                     it.copy(
                         isBusy = false,
                         quickConnectCode = null,
                         quickConnectSecret = null,
-                        errorMessage = ErrorUnwrapper.unwrap(err).message,
+                        errorMessage = unauthorizedMessage?.takeIf { friendly.httpCode == 401 } ?: friendly.message,
                     )
                 }
             }

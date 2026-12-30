@@ -49,10 +49,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaType
 import dev.odindeck.launcher.data.jellyfin.offline.LocalVideoFile
@@ -420,7 +422,7 @@ private fun DetailPrimaryActionRow(
                 ConsoleTonalButton(onClick = { onPlay(item, true) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Start Over")
+                    Text(stringResource(R.string.ui_start_over))
                 }
             }
         }
@@ -440,7 +442,7 @@ private fun DetailPrimaryActionRow(
             ConsoleTonalButton(onClick = { onDownloadOffline(item) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Download Offline")
+                Text(stringResource(R.string.ui_download_offline))
             }
         }
         if (spec.deleteLocalLabel != null && localFile != null) {
@@ -476,7 +478,7 @@ private fun DetailSecondaryActionRow(
             leadingIcon = {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
             },
-            label = { Text(if (item.isPlayed) "Watched" else "Unwatched") },
+            label = { Text(stringResource(if (item.isPlayed) R.string.ui_watched else R.string.ui_unwatched)) },
         )
         if (isPlayable) {
             ConsoleOutlinedButton(
@@ -485,7 +487,7 @@ private fun DetailSecondaryActionRow(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("External Player")
+                Text(stringResource(R.string.ui_external_player))
             }
         }
     }
@@ -521,11 +523,11 @@ private fun EpisodeRow(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .onFocusChanged { if (it.hasFocus) onFocused() }
-                .consoleClickable(interactionSource = interaction, onClick = primaryAction)
+                .consoleClickable(cornerRadius = 10.dp, interactionSource = interaction, onClick = primaryAction)
                 .consoleFocusRing(focused, 10.dp, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.ui_play), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 val epLabel = episode.episodeNumber?.let { "E$it · " }.orEmpty()
@@ -554,7 +556,11 @@ private fun EpisodeRow(
             }
             if (spec.showDownloadOfflineButton && onDownload != null) {
                 IconButton(onClick = onDownload, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Download, contentDescription = "Download Offline", modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.Download,
+                        contentDescription = stringResource(R.string.ui_download_offline),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
             if (spec.deleteLocalLabel != null && entry.localFile != null) {
@@ -564,7 +570,11 @@ private fun EpisodeRow(
             }
             if (entry.isStreaming) {
                 IconButton(onClick = onExternal, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "External Player", modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = stringResource(R.string.ui_external_player),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
@@ -588,26 +598,26 @@ private fun LocalFileDeleteConfirmDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "This permanently removes the local video file from your device storage.",
+                    text = stringResource(R.string.ui_this_permanently_removes_the_local_video),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    text = "File: ${file.fileName}",
+                    text = stringResource(R.string.ui_file, file.fileName),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Size: $sizeText",
+                    text = stringResource(R.string.ui_size, sizeText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         dismissButton = {
-            ConsoleOutlinedButton(onClick = onDismiss, focusRequester = cancelFocus) { Text("Cancel") }
+            ConsoleOutlinedButton(onClick = onDismiss, focusRequester = cancelFocus) { Text(stringResource(R.string.ui_cancel)) }
         },
         confirmButton = {
-            ConsoleButton(onClick = onConfirm) { Text("Delete") }
+            ConsoleButton(onClick = onConfirm) { Text(stringResource(R.string.ui_delete)) }
         },
     )
 }
@@ -695,7 +705,7 @@ private fun MediaDetailPageContent(
             if (visibleEpisodes.isNotEmpty()) {
                 item(key = "media_detail_episodes_header", contentType = "section_header") {
                     Text(
-                        text = "Episodes (${visibleEpisodes.size})",
+                        text = stringResource(R.string.ui_episodes_2, visibleEpisodes.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )

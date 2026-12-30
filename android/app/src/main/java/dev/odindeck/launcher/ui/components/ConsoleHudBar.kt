@@ -70,9 +70,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.media.MediaSessionSnapshot
 import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
@@ -234,12 +236,12 @@ private fun TabStrip(
     ) {
         HudTouchIconButton(
             icon = Icons.Rounded.Apps,
-            contentDescription = "Apps",
+            contentDescription = stringResource(R.string.ui_apps),
             onClick = onOpenAppDrawer,
         )
         HudTouchIconButton(
             icon = Icons.Rounded.Search,
-            contentDescription = "Search",
+            contentDescription = stringResource(R.string.ui_search),
             onClick = onOpenGlobalSearch,
         )
         Box(
@@ -462,7 +464,12 @@ private fun SystemStatusCluster(
         if (!isCompactPortrait) {
             Icon(
                 imageVector = if (status.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                contentDescription = if (status.wifiConnected) "Wi-Fi Connected" else "Offline",
+                contentDescription =
+                    if (status.wifiConnected) {
+                        stringResource(R.string.ui_wi_fi_connected)
+                    } else {
+                        stringResource(R.string.ui_offline_2)
+                    },
                 tint =
                     if (status.wifiConnected) {
                         MaterialTheme.colorScheme.secondary
@@ -474,7 +481,7 @@ private fun SystemStatusCluster(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Icon(
                     imageVector = if (status.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
-                    contentDescription = "Battery",
+                    contentDescription = stringResource(R.string.ui_battery),
                     tint =
                         when {
                             status.isCharging -> dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors.current.statusCompleted
@@ -498,7 +505,7 @@ private fun SystemStatusCluster(
         }
         HudTouchIconButton(
             icon = Icons.Rounded.Tune,
-            contentDescription = "Menu",
+            contentDescription = stringResource(R.string.ui_menu),
             onClick = onOpenQuickDrawer,
         )
     }
@@ -529,7 +536,7 @@ private fun HudMediaNowPlayingPill(
         ) {
             Icon(
                 imageVector = Icons.Rounded.MusicNote,
-                contentDescription = "Now Playing",
+                contentDescription = stringResource(R.string.ui_now_playing),
                 tint = ConsoleGlassTokens.primaryAccent(),
                 modifier = Modifier.size(13.dp),
             )
@@ -636,13 +643,13 @@ private fun TailscaleHudBadge(compact: Boolean = false) {
         ) {
             Icon(
                 imageVector = Icons.Rounded.VpnKey,
-                contentDescription = "Tailscale Connected",
+                contentDescription = stringResource(R.string.ui_tailscale_connected),
                 tint = onlineAccent,
                 modifier = Modifier.size(12.dp),
             )
             if (!compact) {
                 Text(
-                    text = "TS",
+                    text = stringResource(R.string.ui_ts),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = onlineAccent,

@@ -52,9 +52,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.jellyfin.JellyfinMediaItem
 import dev.odindeck.launcher.ui.components.ConsoleButton
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
@@ -192,12 +194,12 @@ private fun PlayerTopBar(
             ConsoleOutlinedButton(onClick = onOpenExternalPlayer) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
-                Text("External Player")
+                Text(stringResource(R.string.ui_external_player))
             }
             ConsoleOutlinedButton(onClick = onExit, modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text("Exit")
+                Text(stringResource(R.string.ui_exit))
             }
         }
     }
@@ -251,7 +253,7 @@ private fun PlayerBottomBar(
             dev.odindeck.launcher.ui.components
                 .resolveHintButtonLabel("BACK", swapNintendo)
         Text(
-            text = "$confirmGlyph Play/Pause • L1/R1 ±30s • L2/R2 RW/FF • D-Pad Controls • Y Tracks • $backGlyph Back",
+            text = stringResource(R.string.ui_play_pause_l1_r1_30s_l2_r2_rw_ff_d_pad, confirmGlyph, backGlyph),
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.68f),
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -277,19 +279,19 @@ private fun PlayerTransportButtons(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (hasPrevEpisode) {
                 ConsoleTonalButton(onClick = callbacks.onPrevEpisode) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous Episode")
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.ui_previous_episode))
                 }
             }
             ConsoleTonalButton(onClick = callbacks.onStartOver) {
-                Icon(Icons.Rounded.RestartAlt, contentDescription = "Start Over", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.RestartAlt, contentDescription = stringResource(R.string.ui_start_over), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text("Start Over", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_start_over), maxLines = 1, softWrap = false)
             }
             ConsoleTonalButton(
                 onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_BACKWARD_MS) },
                 modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
             ) {
-                Icon(Icons.Rounded.Replay30, contentDescription = "Seek back 30s")
+                Icon(Icons.Rounded.Replay30, contentDescription = stringResource(R.string.ui_seek_back_30s))
             }
             ConsoleButton(
                 onClick = callbacks.onTogglePlayPause,
@@ -298,29 +300,33 @@ private fun PlayerTransportButtons(
             ) {
                 Icon(
                     imageVector = if (displayIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (displayIsPlaying) "Pause" else "Play",
+                    contentDescription = stringResource(if (displayIsPlaying) R.string.ui_pause else R.string.ui_play),
                 )
                 Spacer(Modifier.size(6.dp))
-                Text(if (displayIsPlaying) "Pause" else "Play")
+                Text(stringResource(if (displayIsPlaying) R.string.ui_pause else R.string.ui_play))
             }
             ConsoleTonalButton(
                 onClick = { callbacks.onSeekBy(JellyfinPlayerLogic.SEEK_FORWARD_MS) },
                 modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
             ) {
-                Icon(Icons.Rounded.Forward30, contentDescription = "Seek forward 30s")
+                Icon(Icons.Rounded.Forward30, contentDescription = stringResource(R.string.ui_seek_forward_30s))
             }
             if (hasNextEpisode) {
                 ConsoleTonalButton(onClick = callbacks.onNextEpisode) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next Episode")
+                    Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.ui_next_episode))
                 }
             }
             ConsoleOutlinedButton(onClick = callbacks.onCycleSpeed) {
-                Icon(Icons.Rounded.Speed, contentDescription = "Playback speed", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Speed, contentDescription = stringResource(R.string.ui_playback_speed), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
                 Text(JellyfinCinemaLogic.formatPlaybackSpeed(uiState.playbackSpeed), maxLines = 1, softWrap = false)
             }
             ConsoleOutlinedButton(onClick = callbacks.onCycleAspectMode) {
-                Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect ratio", modifier = Modifier.size(16.dp))
+                Icon(
+                    Icons.Rounded.AspectRatio,
+                    contentDescription = stringResource(R.string.ui_aspect_ratio),
+                    modifier = Modifier.size(16.dp),
+                )
                 Spacer(Modifier.size(4.dp))
                 Text(uiState.aspectMode.label, maxLines = 1, softWrap = false)
             }
@@ -331,7 +337,7 @@ private fun PlayerTransportButtons(
             ) {
                 Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
-                Text("Tracks")
+                Text(stringResource(R.string.ui_tracks))
             }
         }
     }
@@ -352,12 +358,12 @@ private fun PlayerErrorCard(
         modifier = modifier.widthIn(max = 460.dp).padding(20.dp),
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Playback Error", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ui_playback_error), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ConsoleButton(onClick = onRetry) { Text("Retry") }
-                ConsoleOutlinedButton(onClick = onOpenExternalPlayer) { Text("External Player") }
-                ConsoleOutlinedButton(onClick = onExit) { Text("Close") }
+                ConsoleButton(onClick = onRetry) { Text(stringResource(R.string.ui_retry)) }
+                ConsoleOutlinedButton(onClick = onOpenExternalPlayer) { Text(stringResource(R.string.ui_external_player)) }
+                ConsoleOutlinedButton(onClick = onExit) { Text(stringResource(R.string.ui_close)) }
             }
         }
     }
@@ -476,16 +482,20 @@ private fun TrackPickerModalContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Audio & Subtitles", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ui_audio_subtitles), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             ConsoleOutlinedButton(
                 onClick = onDismiss,
                 focusRequester = if (initialFocusKey == "done") initialFocus else null,
-            ) { Text("Done") }
+            ) { Text(stringResource(R.string.ui_done)) }
         }
-        Text("Audio Tracks", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(R.string.ui_audio_tracks),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
         if (audioTracks.isEmpty()) {
             Text(
-                text = "Default audio track",
+                text = stringResource(R.string.ui_default_audio_track),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -500,9 +510,9 @@ private fun TrackPickerModalContent(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text("Subtitles", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.ui_subtitles), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         TrackChoiceButton(
-            label = "Off",
+            label = stringResource(R.string.ui_off),
             selected = subtitlesDisabled,
             focusRequester = if (initialFocusKey == "subtitle_off") initialFocus else null,
             onClick = { onSelectSubtitle(null) },

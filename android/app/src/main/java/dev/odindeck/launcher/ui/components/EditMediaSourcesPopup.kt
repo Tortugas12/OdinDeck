@@ -55,9 +55,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.media.ALLOWED_SKIP_INTERVALS
 import dev.odindeck.launcher.core.media.CURATED_MEDIA_APPS
 import dev.odindeck.launcher.core.media.defaultMediaAppLabel
@@ -241,7 +245,7 @@ private fun EditMediaSourcesPopupBody(
         LastSourceGuardHintBanner(visible = lastSourceGuardHintVisible)
         if (rows.isEmpty()) {
             Text(
-                text = "No supported media apps detected on this device yet.",
+                text = stringResource(R.string.ui_no_supported_media_apps_detected_on_this),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 16.dp),
@@ -311,15 +315,24 @@ private fun EditableMediaSourceItemCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                    Icon(
+                        Icons.Rounded.ArrowUpward,
+                        contentDescription = stringResource(R.string.ui_move_up),
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
-                IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                    Icon(
+                        Icons.Rounded.ArrowDownward,
+                        contentDescription = stringResource(R.string.ui_move_down),
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
                 Switch(
                     checked = row.isEnabled,
                     onCheckedChange = onToggleEnabled,
+                    modifier = Modifier.semantics { contentDescription = row.label },
                 )
             }
             Row(
@@ -328,7 +341,7 @@ private fun EditableMediaSourceItemCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Skip:",
+                    text = stringResource(R.string.ui_skip),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -358,18 +371,18 @@ private fun EditMediaSourcesPopupHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Edit Media Sources",
+                text = stringResource(R.string.ui_edit_media_sources),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "Reorder sources, customize skip intervals, or toggle visibility",
+                text = stringResource(R.string.ui_reorder_sources_customize_skip_intervals_or),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         IconButton(onClick = onDismiss, modifier = Modifier.focusRequester(closeFocus)) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close")
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_close))
         }
     }
 }
@@ -385,7 +398,7 @@ private fun LastSourceGuardHintBanner(visible: Boolean) {
             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
         ) {
             Text(
-                text = "Keep at least one media source enabled",
+                text = stringResource(R.string.ui_keep_at_least_one_media_source_enabled),
                 style = MaterialTheme.typography.labelMedium,
                 color = amber,
                 fontWeight = FontWeight.Medium,

@@ -55,10 +55,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.model.GameCollection
 import dev.odindeck.launcher.core.model.GameItem
 import dev.odindeck.launcher.core.model.ParsingUtils
@@ -390,7 +392,13 @@ private fun HomeHeroOverviewRow(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 spotlightBanner(Modifier.fillMaxWidth().heightIn(min = 162.dp))
-                overviewPanel(Modifier.fillMaxWidth().heightIn(min = 156.dp))
+                overviewPanel(
+                    // The tiles share the height that is left, so ask for enough to fit their text.
+                    Modifier
+                        .fillMaxWidth()
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .heightIn(min = 156.dp),
+                )
             }
         } else {
             Row(
@@ -409,11 +417,10 @@ private fun HomeHeroOverviewRow(
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.SportsEsports,
-                title = "Connect RomM, Local ROMs, or PC Streaming",
+                title = stringResource(R.string.ui_connect_romm_local_roms_or_pc_streaming),
                 message =
-                    "Pick your Base ROM Folder via Android SAF or pair RomM / Playnite in Settings " +
-                        "to build your console library.",
-                primaryActionLabel = "Setup",
+                    stringResource(R.string.ui_pick_your_base_rom_folder_via_android_saf),
+                primaryActionLabel = stringResource(R.string.ui_setup_2),
                 onPrimaryAction = actions.onOpenSettings,
                 scrollable = false,
                 fillViewport = false,
@@ -443,7 +450,7 @@ private fun ContinuePlayingSection(
 ) {
     val couchModeActive = LocalCouchModeActive.current
     Column {
-        SectionTitle("Continue Playing")
+        SectionTitle(stringResource(R.string.ui_continue_playing))
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = HomeCarouselRowPadding,
@@ -472,7 +479,7 @@ private fun ContinueWatchingMediaSection(
 ) {
     val couchModeActive = LocalCouchModeActive.current
     Column {
-        SectionTitle("Continue Watching")
+        SectionTitle(stringResource(R.string.ui_continue_watching_2))
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = HomeCarouselRowPadding,
@@ -553,7 +560,7 @@ private fun CompactLibraryOverviewPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SectionTitle("Library Overview")
+            SectionTitle(stringResource(R.string.ui_library_overview))
             OverviewHeaderActions(
                 isSyncing = isSyncing,
                 compactSyncLabel = true,
@@ -570,7 +577,7 @@ private fun CompactLibraryOverviewPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StatTile(
-                label = "Total Playtime",
+                label = stringResource(R.string.ui_total_playtime),
                 value = playtimeText,
                 icon = Icons.Rounded.Schedule,
                 accent = MaterialTheme.colorScheme.primary,
@@ -578,7 +585,7 @@ private fun CompactLibraryOverviewPanel(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             StatTile(
-                label = "Installed",
+                label = stringResource(R.string.ui_installed),
                 value = stats.installedCount.toString(),
                 icon = Icons.Rounded.DownloadDone,
                 accent = MaterialTheme.colorScheme.secondary,
@@ -591,7 +598,7 @@ private fun CompactLibraryOverviewPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StatTile(
-                label = "Total Library",
+                label = stringResource(R.string.ui_total_library),
                 value = stats.totalGamesCount.toString(),
                 icon = Icons.Rounded.SportsEsports,
                 accent = MaterialTheme.colorScheme.tertiary,
@@ -599,7 +606,7 @@ private fun CompactLibraryOverviewPanel(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             StatTile(
-                label = "Favorites",
+                label = stringResource(R.string.ui_favorites),
                 value = stats.totalFavoritesCount.toString(),
                 icon = Icons.Rounded.Favorite,
                 accent = FavoriteHeartColor,
@@ -635,7 +642,7 @@ private fun ConsoleStatsBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SectionTitle("Library Overview")
+            SectionTitle(stringResource(R.string.ui_library_overview))
             OverviewHeaderActions(
                 isSyncing = isSyncing,
                 compactSyncLabel = isCompactPortrait,
@@ -665,7 +672,7 @@ private fun CompactStatsTwoByTwoGrid(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StatTile(
-            label = "Total Playtime",
+            label = stringResource(R.string.ui_total_playtime),
             value = playtimeText,
             icon = Icons.Rounded.Schedule,
             accent = MaterialTheme.colorScheme.primary,
@@ -673,7 +680,7 @@ private fun CompactStatsTwoByTwoGrid(
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Installed",
+            label = stringResource(R.string.ui_installed),
             value = stats.installedCount.toString(),
             icon = Icons.Rounded.DownloadDone,
             accent = MaterialTheme.colorScheme.secondary,
@@ -686,7 +693,7 @@ private fun CompactStatsTwoByTwoGrid(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StatTile(
-            label = "Total Library",
+            label = stringResource(R.string.ui_total_library),
             value = stats.totalGamesCount.toString(),
             icon = Icons.Rounded.SportsEsports,
             accent = MaterialTheme.colorScheme.tertiary,
@@ -694,7 +701,7 @@ private fun CompactStatsTwoByTwoGrid(
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Favorites",
+            label = stringResource(R.string.ui_favorites),
             value = stats.totalFavoritesCount.toString(),
             icon = Icons.Rounded.Favorite,
             accent = FavoriteHeartColor,
@@ -714,28 +721,28 @@ private fun LandscapeStatsFourColumnRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StatTile(
-            label = "Total Playtime",
+            label = stringResource(R.string.ui_total_playtime),
             value = playtimeText,
             icon = Icons.Rounded.Schedule,
             accent = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Installed Games",
+            label = stringResource(R.string.ui_installed_games),
             value = stats.installedCount.toString(),
             icon = Icons.Rounded.DownloadDone,
             accent = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Total Library",
+            label = stringResource(R.string.ui_total_library),
             value = stats.totalGamesCount.toString(),
             icon = Icons.Rounded.SportsEsports,
             accent = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.weight(1f),
         )
         StatTile(
-            label = "Favorites",
+            label = stringResource(R.string.ui_favorites),
             value = stats.totalFavoritesCount.toString(),
             icon = Icons.Rounded.Favorite,
             accent = FavoriteHeartColor,
@@ -785,7 +792,7 @@ private fun StatTile(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -806,7 +813,7 @@ private fun FavoritesHubSection(
     onFocusApp: (InstalledAppItem) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("Favorites")
+        SectionTitle(stringResource(R.string.ui_favorites))
         if (favoriteGames.isNotEmpty()) {
             val couchModeActive = LocalCouchModeActive.current
             LazyRow(
@@ -873,6 +880,7 @@ private fun FavoriteSystemChip(
     Box(
         modifier =
             Modifier.consoleClickable(
+                cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                 interactionSource = interactionSource,
                 onClick = onClick,
                 focusRequester = focusRequester,
@@ -913,6 +921,7 @@ private fun FavoriteSystemChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpotlightQuickResumeBanner(
     game: GameItem,
@@ -960,7 +969,10 @@ private fun SpotlightQuickResumeBanner(
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 SpotlightMetadataHeader(game = game)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ConsoleButton(
                         onClick = onQuickResume,
                         focusRequester = primaryFocusRequester,
@@ -968,7 +980,10 @@ private fun SpotlightQuickResumeBanner(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (game.isInstalled) "Quick Resume" else "Download", maxLines = 1)
+                        Text(
+                            stringResource(if (game.isInstalled) R.string.ui_quick_resume else R.string.ui_download),
+                            maxLines = 1,
+                        )
                     }
                     ConsoleTonalButton(
                         onClick = onOpenDetails,
@@ -977,7 +992,7 @@ private fun SpotlightQuickResumeBanner(
                     ) {
                         Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Details", maxLines = 1)
+                        Text(stringResource(R.string.ui_details), maxLines = 1)
                     }
                 }
             }
@@ -985,13 +1000,24 @@ private fun SpotlightQuickResumeBanner(
     }
 }
 
+/** Has to agree with the button below it, which offers a download for games that are not on the device. */
+internal fun spotlightLabel(
+    isInstalled: Boolean,
+    wasPlayed: Boolean,
+): String =
+    when {
+        !isInstalled -> "NOT DOWNLOADED"
+        wasPlayed -> "QUICK RESUME"
+        else -> "READY TO PLAY"
+    }
+
 @Composable
 private fun SpotlightMetadataHeader(game: GameItem) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val lastPlayed = game.lastPlayedAt ?: 0L
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SpotlightPill(
-                text = if (lastPlayed > 0L) "QUICK RESUME" else "READY TO PLAY",
+                text = spotlightLabel(isInstalled = game.isInstalled, wasPlayed = lastPlayed > 0L),
                 container = MaterialTheme.colorScheme.primaryContainer,
                 content = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -1004,7 +1030,7 @@ private fun SpotlightMetadataHeader(game: GameItem) {
             }
             if (lastPlayed > 0L) {
                 Text(
-                    text = "Played ${ParsingUtils.formatRelativeTime(lastPlayed)}",
+                    text = stringResource(R.string.ui_played, ParsingUtils.formatRelativeTime(lastPlayed)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1028,7 +1054,7 @@ private fun SpotlightMetadataHeader(game: GameItem) {
                     modifier = Modifier.width(140.dp),
                 )
                 Text(
-                    text = "RA ${game.raEarnedCount}/${game.raTotalCount}",
+                    text = stringResource(R.string.ui_ra, game.raEarnedCount, game.raTotalCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1079,6 +1105,7 @@ private fun PinnedAppChip(
     Box(
         modifier =
             Modifier.consoleClickable(
+                cornerRadius = ConsoleScreenChrome.CardCornerRadius,
                 interactionSource = interactionSource,
                 onClick = onClick,
                 focusRequester = focusRequester,
@@ -1127,7 +1154,7 @@ private fun OverviewHeaderActions(
         ) {
             Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Stats", maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.ui_stats), maxLines = 1, softWrap = false)
         }
         ConsoleTonalButton(
             onClick = onSyncNow,
@@ -1139,9 +1166,9 @@ private fun OverviewHeaderActions(
             Text(
                 text =
                     when {
-                        isSyncing -> "Syncing..."
-                        compactSyncLabel -> "Sync"
-                        else -> "Sync Libraries"
+                        isSyncing -> stringResource(R.string.ui_syncing)
+                        compactSyncLabel -> stringResource(R.string.ui_sync)
+                        else -> stringResource(R.string.ui_sync_libraries)
                     },
                 maxLines = 1,
                 softWrap = false,
@@ -1160,7 +1187,7 @@ private fun HomeCollectionsShelf(
         modifier = Modifier.padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionTitle("Collections")
+        SectionTitle(stringResource(R.string.ui_collections_2))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

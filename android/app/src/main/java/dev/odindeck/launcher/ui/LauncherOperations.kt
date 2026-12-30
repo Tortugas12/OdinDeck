@@ -3,8 +3,11 @@ package dev.odindeck.launcher.ui
 import android.content.Intent
 import androidx.lifecycle.viewModelScope
 import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.data.romm.LocalRomScanner
+import dev.odindeck.launcher.data.romm.NoRomFolderException
 import dev.odindeck.launcher.data.romm.RommSyncRepository
 import dev.odindeck.launcher.data.saves.SaveSyncEngine
 import dev.odindeck.launcher.data.scraper.ArtworkCandidate
@@ -68,18 +71,18 @@ internal suspend fun runSyncWork(
                         "(${summary.standaloneLocalGames} standalone, ${summary.matchedRommGames} matched to RomM)"
                 msg to false
             },
-            onFailure = { err -> (err.message ?: "Local ROM scan failed.") to true },
+            onFailure = { err -> ErrorUnwrapper.unwrap(err).message to true },
         )
     }
     val rommEnabled = PluginId.ROMM in enabledPluginIds
-    val pcEnabled = PluginId.PC_STREAMING in enabledPluginIds
+    val pcEnabled = PluginRegistry.isPcStreamingActive(enabledPluginIds)
     if (pcOnly) {
         if (!pcEnabled) {
             return "PC Streaming is disabled in Plugins." to false
         }
         return launchCoordinator.syncPcLibrary().fold(
             onSuccess = { summary -> summary.message to false },
-            onFailure = { err -> ("PC sync failed: ${err.message ?: "Unable to reach PC host."}") to true },
+            onFailure = { err -> "PC sync failed: ${ErrorUnwrapper.unwrap(err).message}" to true },
         )
     }
     val messages = mutableListOf<String>()
@@ -90,12 +93,18 @@ internal suspend fun runSyncWork(
             .onSuccess { messages.add("RomM: ${it.romCount} ROMs") }
             .onFailure {
                 hadError = true
-                messages.add("RomM: ${it.message}")
+                messages.add("RomM: ${ErrorUnwrapper.unwrap(it).message}")
             }
     }
     localRomScanner
         .scanBaseRomFolder()
         .onSuccess { if (it.scannedFiles > 0) messages.add("Local: ${it.scannedFiles} ROMs") }
+        .onFailure {
+            if (it !is NoRomFolderException) {
+                hadError = true
+                messages.add("Local: ${ErrorUnwrapper.unwrap(it).message}")
+            }
+        }
     if (pcEnabled) {
         val pcConfigured = launchCoordinator.isPcStreamingConfigured()
         launchCoordinator
@@ -104,7 +113,7 @@ internal suspend fun runSyncWork(
             .onFailure { err ->
                 if (pcConfigured) {
                     hadError = true
-                    messages.add("PC: ${err.message ?: "Sync failed"}")
+                    messages.add("PC: ${ErrorUnwrapper.unwrap(err).message}")
                 }
             }
     }
@@ -142,7 +151,7 @@ internal suspend fun runArtworkCommand(
                 .onSuccess {
                     val kindLabel = if (action.candidate.kind == ArtworkKind.SQUARE_COVER) "Cover" else "Hero banner"
                     onBanner("$kindLabel updated from ${action.candidate.source}.", false)
-                }.onFailure { onBanner(it.message ?: "Artwork download failed.", true) }
+                }.onFailure { onBanner(ErrorUnwrapper.unwrap(it).message, true) }
         }
         is ArtworkCommand.AutoScrape -> {
             onSyncing(true)

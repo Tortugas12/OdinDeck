@@ -53,11 +53,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.config.BrandConfig
 import dev.odindeck.launcher.core.display.CompanionCommand
 import dev.odindeck.launcher.core.display.CompanionDisplayState
@@ -428,7 +430,7 @@ private fun OledMutedArtFooter(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = game?.title ?: "Active Session",
+            text = game?.title ?: stringResource(R.string.ui_active_session),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = Color.White,
@@ -469,12 +471,12 @@ internal fun CompanionAppsButton(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Apps,
-                contentDescription = "Open Companion Apps",
+                contentDescription = stringResource(R.string.ui_open_companion_apps),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(14.dp),
             )
             Text(
-                text = "Apps",
+                text = stringResource(R.string.ui_apps),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -497,13 +499,13 @@ private fun TelemetryDashboardCard(
     ) {
         Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TelemetryTile(
-                title = "Power & Thermal",
+                title = stringResource(R.string.ui_power_thermal),
                 primary = String.format(Locale.US, "%.1f W", telemetry.watts),
                 secondary = "${telemetry.batteryPercent}% • ${String.format(Locale.US, "%.1f°C", telemetry.batteryTempC)}",
                 modifier = Modifier.weight(1f).fillMaxSize(),
             )
             TelemetryTile(
-                title = "CPU Clusters",
+                title = stringResource(R.string.ui_cpu_clusters),
                 primary = telemetry.cpuFreqMhz.maxOrNull()?.let { "$it MHz max" } ?: "Restricted",
                 secondary =
                     if (telemetry.cpuFreqMhz.isNotEmpty()) {
@@ -516,7 +518,7 @@ private fun TelemetryDashboardCard(
         }
         Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TelemetryTile(
-                title = "Memory",
+                title = stringResource(R.string.ui_memory),
                 primary = "${telemetry.ramUsedMb} MB",
                 secondary = "of ${telemetry.ramTotalMb} MB RAM",
                 modifier = Modifier.weight(1f).fillMaxSize(),
@@ -544,7 +546,7 @@ private fun TelemetryDashboardCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "RetroArch UDP :$retroArchPort",
+                    text = stringResource(R.string.ui_retroarch_udp, retroArchPort),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -553,8 +555,8 @@ private fun TelemetryDashboardCard(
                         when (retroArchStatus.state) {
                             RetroArchPlayState.PLAYING -> "PLAYING ${retroArchStatus.contentName}".trim()
                             RetroArchPlayState.PAUSED -> "PAUSED ${retroArchStatus.contentName}".trim()
-                            RetroArchPlayState.CONTENTLESS -> "CONTENTLESS"
-                            RetroArchPlayState.OFFLINE -> "OFFLINE"
+                            RetroArchPlayState.CONTENTLESS -> stringResource(R.string.ui_contentless)
+                            RetroArchPlayState.OFFLINE -> stringResource(R.string.ui_offline)
                         },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
@@ -623,7 +625,7 @@ private fun UnearnedRaChecklistCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Unearned Achievements (${unearned.size})",
+                text = stringResource(R.string.ui_unearned_achievements, unearned.size),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -631,7 +633,7 @@ private fun UnearnedRaChecklistCard(
                 ConsoleTonalButton(onClick = { onCommand(CompanionCommand.RefreshRetroAchievements(game.id)) }) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Refresh", maxLines = 1, softWrap = false)
+                    Text(stringResource(R.string.ui_refresh), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -645,9 +647,9 @@ private fun UnearnedRaChecklistCard(
                     Text(
                         text =
                             if (game?.raGameId == null) {
-                                "No RetroAchievements set linked for this game."
+                                stringResource(R.string.ui_no_retroachievements_set_linked_for_this_game)
                             } else {
-                                "All tracked achievements earned!"
+                                stringResource(R.string.ui_all_tracked_achievements_earned)
                             },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -713,7 +715,7 @@ private fun RaChecklistRow(ach: RetroAchievementEntity) {
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Text(
-                    text = "${ach.points} pts",
+                    text = stringResource(R.string.ui_pts, ach.points),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -746,7 +748,7 @@ private fun RetroArchControlsPanel(
     val commands = RetroArchCommand.entries
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "RetroArch Quick Controls (127.0.0.1:${state.retroArchPort} • ${retroArchStatus.state.name})",
+            text = stringResource(R.string.ui_retroarch_quick_controls_127_0_0_1, state.retroArchPort, retroArchStatus.state.name),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.secondary,
             maxLines = 1,
@@ -778,9 +780,9 @@ private fun PcStreamingControlsPanel(
         Text(
             text =
                 if (pcInputReady) {
-                    "PC Trackpad & Hotkeys (Playnite Bridge Ready)"
+                    stringResource(R.string.ui_pc_trackpad_hotkeys_playnite_bridge_ready)
                 } else {
-                    "PC Streaming Companion (Pair Playnite Bridge for Trackpad & Hotkeys)"
+                    stringResource(R.string.ui_pc_streaming_companion_pair_playnite_bridge_for_trackpad)
                 },
             style = MaterialTheme.typography.labelSmall,
             color = if (pcInputReady) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -828,7 +830,7 @@ private fun PcStreamingControlsPanel(
             ConsoleButton(onClick = { onCommand(CompanionCommand.WakePc) }) {
                 Icon(Icons.Rounded.PowerSettingsNew, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Wake PC", maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.ui_wake_pc), maxLines = 1, softWrap = false)
             }
             ConsoleTonalButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
                 Icon(Icons.Rounded.Home, null, modifier = Modifier.size(16.dp))
@@ -856,7 +858,7 @@ private fun GenericSessionControlsPanel(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Session Controls",
+            text = stringResource(R.string.ui_session_controls),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -875,10 +877,10 @@ private fun GenericSessionControlsPanel(
             ConsoleButton(onClick = { onCommand(CompanionCommand.ReturnToLauncher) }) {
                 Icon(Icons.Rounded.Home, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Return to ${BrandConfig.appName}")
+                Text(stringResource(R.string.ui_return_to, BrandConfig.appName))
             }
             ConsoleOutlinedButton(onClick = { onCommand(CompanionCommand.ToggleBlackout) }) {
-                Text("Blackout Screen")
+                Text(stringResource(R.string.ui_blackout_screen))
             }
         }
     }

@@ -13,7 +13,7 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Seerr** 
 - **XR Spatial 3D SBS Interface:** Automatically switches to a 7-plane floating 3D Side-by-Side (SBS) layout on `3840×1080` / `3840×1200` displays—including dedicated 3D XMB stages for **All Games**, **Systems**, **Media (Jellyfin)**, and **Discover (Seerr & Redump Importer)**—with live XR controls in Quick Console, auto-2D playback during Jellyfin video, and pre-launch mode restore on game exit.
 - **Companion & Single-Screen Media Controls:** Control Spotify, podcasts, and other Android media apps from the Companion **Media** tab, persistent mini-player strip, or Quick Console / `♪` HUD pill without stealing gamepad focus.
 - **GPU Driver Manager (`Settings → Emulators`):** Detects the device's Vulkan/EGL GPU, polls pre-configured and custom GitHub Release feeds via ETag checks, matches releases against a compatibility manifest, and installs to supported emulators via Shizuku `UserService` (`uid=2000`) or Root—with automatic SAF `Drivers/` fallback on unrooted devices.
-- **4-Edge Frosted-Glass Overlays & Themes:** Mutually exclusive edge overlays (**Media Card**, **Apps Drawer**, **Quick Console**, **Settings Drawer**) with 4-way edge swipe gestures, global **Quick Search (`R2` / `Ctrl+K`)**, and 11 built-in theme packs with visual swatch selection.
+- **4-Edge Frosted-Glass Overlays & Themes:** Mutually exclusive edge overlays (**Media Card**, **Apps Drawer**, **Quick Console**, **Settings Drawer**) opened from a floating dock and closed with a swipe toward their edge, global **Quick Search (`L1 + R1` / `Ctrl+K`)**, and 11 built-in theme packs with visual swatch selection.
 - **Adaptive Phone & Handheld Layouts:** Respects system rotation (`Auto` / `Landscape` / `Portrait`) on phones while keeping external monitors, TVs, and XR glasses in landscape.
 - **Guided First-Run Onboarding:** Live plain-English checklist with controller-shortcut hints covering **Default Home Screen**, **Game Folder**, and optional **RomM Server / PC** setup.
 - **Zero-Root PC Trackpad & Hotkeys:** Pairs with **OdinDeck Playnite Bridge** on Windows over Private LAN or Tailscale using manual single-use 6-digit pairing, DPAPI token storage, and opt-in Win32 `SendInput` remote control.
@@ -39,10 +39,10 @@ OdinDeck puts local ROMs, your self-hosted **RomM** library, optional **Seerr** 
 | **`X`** *(or long-press)* | Open game **Quick Actions** (Launch, Details, Favorite, Backlog, Collections, Sync Saves, 3D SBS Capable, Offload/Delete) |
 | **`Y`** | Focus inline filter bar when at top, or open the adaptive **Filter Popup Overlay** when scrolled |
 | **`Search`** *(or `Ctrl+K`)* | Open **Global Quick Search** across games, apps, streaming services, and Settings |
-| **`L3`** *(or HUD `Apps` / Swipe Up)* | Open **Apps Drawer** |
-| **`Select`** *(or Swipe Right)* | Open **Settings Drawer** |
-| **`Start`** *(or HUD Tune / Swipe Left)* | Open **Quick Console** |
-| **`R3`** *(or HUD `♪` pill / Swipe Down)* | Open **Media Overlay Card** |
+| **`L3`** *(or dock `Apps`)* | Open **Apps Drawer** |
+| **`Select`** *(or dock `Settings`)* | Open **Settings Drawer** |
+| **`Start`** *(or dock `Menu`)* | Open **Quick Console** |
+| **`R3`** *(or HUD `♪` pill / dock `Audio`)* | Open **Media Overlay Card** |
 | **`Home`** | Dismiss overlays and return to **Home** |
 | **Bottom-Right Button** *(Odin 3 Pro)* | **VITURE Beast Anchor Recenter** when Anchor mode is active |
 

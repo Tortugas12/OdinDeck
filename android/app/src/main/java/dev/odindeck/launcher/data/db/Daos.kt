@@ -112,6 +112,9 @@ interface GameDao {
         updatedAt: Long,
     )
 
+    @Query("SELECT * FROM games WHERE isInstalled = 1 AND substr(localPath, 1, length(:pathPrefix)) = :pathPrefix")
+    suspend fun getInstalledUnder(pathPrefix: String): List<GameEntity>
+
     @Transaction
     suspend fun updateInstallStatesBatch(
         updates: Map<String, String>,
@@ -163,15 +166,18 @@ interface GameDao {
     )
 
     @Query(
-        "UPDATE games SET developer = COALESCE(:developer, developer), " +
-            "publisher = COALESCE(:publisher, publisher), " +
-            "releaseYear = COALESCE(:releaseYear, releaseYear), " +
-            "genres = COALESCE(:genres, genres), " +
+        "UPDATE games SET " +
+            "developer = CASE WHEN instr(editedDetails, 'developer') THEN developer ELSE COALESCE(:developer, developer) END, " +
+            "publisher = CASE WHEN instr(editedDetails, 'publisher') THEN publisher ELSE COALESCE(:publisher, publisher) END, " +
+            "releaseYear = CASE WHEN instr(editedDetails, 'releaseYear') THEN releaseYear ELSE COALESCE(:releaseYear, releaseYear) END, " +
+            "genres = CASE WHEN instr(editedDetails, 'genres') THEN genres ELSE COALESCE(:genres, genres) END, " +
             "rating = COALESCE(:rating, rating), " +
-            "clearLogoUrl = COALESCE(:clearLogoUrl, clearLogoUrl), " +
+            "clearLogoUrl = CASE WHEN instr(editedDetails, 'clearLogoUrl') THEN clearLogoUrl " +
+            "ELSE COALESCE(:clearLogoUrl, clearLogoUrl) END, " +
             "screenshotUrlsJson = COALESCE(:screenshotUrlsJson, screenshotUrlsJson), " +
             "videoPreviewUrl = COALESCE(:videoPreviewUrl, videoPreviewUrl), " +
-            "summary = COALESCE(summary, :summary), updatedAt = :updatedAt WHERE id = :gameId",
+            "summary = CASE WHEN summaryEdited THEN summary ELSE COALESCE(summary, :summary) END, " +
+            "updatedAt = :updatedAt WHERE id = :gameId",
     )
     suspend fun mergeScrapedMetadata(
         gameId: String,
@@ -207,17 +213,27 @@ interface GameDao {
     @Query("DELETE FROM games WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
 
-    @Query("DELETE FROM games WHERE sourceType = :sourceType")
-    suspend fun deleteBySourceType(sourceType: String)
-}
-
-suspend fun GameDao.pruneMissingBySource(
-    sourceType: String,
-    keepIds: List<String>,
-) {
-    val keepSet = keepIds.toHashSet()
-    val staleIds = getBySourceType(sourceType).filter { it.id !in keepSet }.map { it.id }
-    staleIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk -> deleteByIds(chunk) }
+    /**
+     * Saves a fresh listing for [sourceType]. The stored rows are read again inside the transaction, so anything the
+     * user did while the listing was loading is kept. [seen] holds the rows the listing was built against.
+     * Stored games the listing lacks are deleted only if [canPrune] allows it.
+     */
+    @Transaction
+    suspend fun saveListing(
+        sourceType: String,
+        listed: List<GameEntity>,
+        seen: Map<String, GameEntity>,
+        canPrune: (GameEntity) -> Boolean,
+    ) {
+        val stored = getBySourceType(sourceType).associateBy { it.id }
+        upsertAll(listed.map { it.mergedWithStored(stored[it.id], seen[it.id]) })
+        val listedIds = listed.mapTo(HashSet(listed.size)) { it.id }
+        stored.values
+            .filter { it.id !in listedIds && canPrune(it) }
+            .map { it.id }
+            .chunked(SQLITE_BIND_CHUNK_SIZE)
+            .forEach { deleteByIds(it) }
+    }
 }
 
 @Dao
@@ -296,6 +312,15 @@ interface SaveSyncDao {
 
     @Upsert
     suspend fun upsert(state: SaveSyncStateEntity)
+
+    @Upsert
+    suspend fun addPendingPlaySession(session: PendingPlaySessionEntity)
+
+    @Query("SELECT * FROM pending_play_sessions ORDER BY startedAt")
+    suspend fun getPendingPlaySessions(): List<PendingPlaySessionEntity>
+
+    @Query("DELETE FROM pending_play_sessions WHERE id IN (:ids)")
+    suspend fun deletePendingPlaySessions(ids: List<String>)
 }
 
 @Dao

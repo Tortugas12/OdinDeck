@@ -15,7 +15,6 @@ import dev.odindeck.launcher.data.db.SaveSyncDao
 import dev.odindeck.launcher.data.db.SaveSyncStateEntity
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
-import dev.odindeck.launcher.data.romm.CompleteSyncSessionRequest
 import dev.odindeck.launcher.data.romm.NegotiateSaveDecision
 import dev.odindeck.launcher.data.romm.NegotiateSaveItem
 import dev.odindeck.launcher.data.romm.NegotiateSyncRequest
@@ -23,6 +22,7 @@ import dev.odindeck.launcher.data.romm.PlaySessionReport
 import dev.odindeck.launcher.data.romm.RegisterDeviceRequest
 import dev.odindeck.launcher.data.romm.RommApiService
 import dev.odindeck.launcher.data.romm.RommAuthManager
+import dev.odindeck.launcher.data.romm.RommSaveDto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -111,6 +111,7 @@ class SaveSyncEngine
             val allowShizuku: Boolean,
         )
 
+        private val playSessions = PlaySessionReporter(saveSyncDao)
         private val _activeConflict = MutableStateFlow<SaveConflict?>(null)
         val activeConflict: StateFlow<SaveConflict?> = _activeConflict.asStateFlow()
 
@@ -130,6 +131,7 @@ class SaveSyncEngine
             val romId =
                 game.remoteId.toLongOrNull()
                     ?: return SaveSyncOutcome.Failed("Invalid RomM ID for ${game.title}.")
+            if (direction != SyncDirection.PULL_PRE_LAUNCH) playSession?.let { playSessions.remember(it) }
             val discovered =
                 discoveryService.discoverSaveForGame(game, allowRoot, allowShizuku)
                     ?: saveSyncDao.getForGameSlot(game.id, DEFAULT_SLOT)?.takeIf { it.localFilePath.isNotBlank() }?.let {
@@ -152,7 +154,6 @@ class SaveSyncEngine
                 allowRoot = allowRoot,
                 allowShizuku = allowShizuku,
                 isRaHardcoreActive = isRaHardcoreActive,
-                playSession = if (direction == SyncDirection.PULL_PRE_LAUNCH) null else playSession,
             )
         }
 
@@ -167,6 +168,7 @@ class SaveSyncEngine
             isRaHardcoreActive: Boolean = false,
             playSession: PlaySessionReport? = null,
         ): SaveSyncOutcome {
+            playSession?.let { playSessions.remember(it) }
             val resolvedSlot = slot.ifBlank { DEFAULT_SLOT }
             val adapter =
                 storageRouter.resolveAdapter(localFilePath, allowRoot, allowShizuku)
@@ -197,7 +199,6 @@ class SaveSyncEngine
                     allowRoot = allowRoot,
                     allowShizuku = allowShizuku,
                     isRaHardcoreActive = isRaHardcoreActive,
-                    playSession = playSession,
                 )
 
             var lastError: Throwable? = null
@@ -219,6 +220,11 @@ class SaveSyncEngine
                 localMd5,
                 lastError?.let { ErrorUnwrapper.unwrap(it).message } ?: "RomM offline",
             )
+        }
+
+        /** Closes the question without touching either save. The next sync of this game raises it again. */
+        fun postponeConflict() {
+            _activeConflict.value = null
         }
 
         suspend fun resolveConflict(
@@ -262,8 +268,12 @@ class SaveSyncEngine
                         executeConflictResolution(ctx, adapter, resolution, conflict.serverSaveId)
                     }
                 if (attempt.isSuccess) {
-                    _activeConflict.value = null
-                    return attempt.getOrThrow()
+                    val outcome = attempt.getOrThrow()
+                    // Anything else means the two saves still differ, so the choice stays open.
+                    if (outcome is SaveSyncOutcome.Uploaded || outcome is SaveSyncOutcome.Downloaded) {
+                        _activeConflict.value = null
+                    }
+                    return outcome
                 }
                 lastError = attempt.exceptionOrNull()
             }
@@ -281,12 +291,13 @@ class SaveSyncEngine
                 ConflictResolution.BACKUP_BOTH_KEEP_LOCAL ->
                     resolveKeepLocal(ctx, adapter, backupServerCopy = true, serverSaveId)
                 ConflictResolution.USE_SERVER -> {
-                    if (serverSaveId == null) {
-                        SaveSyncOutcome.Failed("Missing server save ID.")
+                    val saveId = serverSaveId ?: findServerSaveId(ctx)
+                    if (saveId == null) {
+                        SaveSyncOutcome.Failed("Couldn't find the server's save. Nothing was changed.")
                     } else {
                         downloadAndApplySave(
                             ctx = ctx,
-                            saveId = serverSaveId,
+                            saveId = saveId,
                             expectedMd5 = null,
                             existingLocalBytes = adapter.readBytes(ctx.localFilePath),
                         )
@@ -315,6 +326,7 @@ class SaveSyncEngine
                     syncedCount++
                 }
             }
+            sendWaitingPlaySessions()
             return syncedCount
         }
 
@@ -329,7 +341,6 @@ class SaveSyncEngine
             val allowRoot: Boolean,
             val allowShizuku: Boolean,
             val isRaHardcoreActive: Boolean,
-            val playSession: PlaySessionReport?,
         )
 
         private suspend fun runNegotiatedSync(
@@ -381,7 +392,11 @@ class SaveSyncEngine
             }
 
             val body = negotiateResp.body()!!
-            val decision = body.decisions.firstOrNull { it.romId == req.romId } ?: return SaveSyncOutcome.UpToDate
+            val decision = body.decisions.firstOrNull { it.romId == req.romId }
+            if (decision == null) {
+                playSessions.completeSync(service, authHeader, deviceId, body.sessionId)
+                return SaveSyncOutcome.UpToDate
+            }
             val ctx =
                 SyncContext(
                     service = service,
@@ -397,16 +412,26 @@ class SaveSyncEngine
                     allowShizuku = req.allowShizuku,
                 )
             val outcome = executeDecision(ctx, decision, req.localBytes, req.localMd5, req.isRaHardcoreActive)
-            service.completeSyncSession(
-                authHeader = authHeader,
-                sessionId = body.sessionId,
-                request =
-                    CompleteSyncSessionRequest(
-                        deviceId = deviceId,
-                        playSessions = listOfNotNull(req.playSession),
-                    ),
-            )
+            playSessions.completeSync(service, authHeader, deviceId, body.sessionId)
             return outcome
+        }
+
+        /** For games without a save to sync: a sync with no saves in it, only to hand over play time. */
+        private suspend fun sendWaitingPlaySessions() {
+            if (!playSessions.hasWaiting()) return
+            val config = serverConfigDao.getByKey(RommAuthManager.CONFIG_KEY_ROMM) ?: return
+            val token = authManager.getStoredToken().takeUnless { it.isNullOrBlank() } ?: return
+            val authHeader = authManager.buildBearerHeader(token)
+            for (candidate in authManager.resolveCandidateBaseUrls(config)) {
+                val sent =
+                    runCatchingCancellable {
+                        val service = authManager.createService(candidate, config.trustSelfSignedCerts)
+                        val deviceId = ensureDeviceRegistered(service, authHeader, config)
+                        val session = service.negotiateSync(authHeader, NegotiateSyncRequest(deviceId, emptyList())).body()
+                        if (session != null) playSessions.completeSync(service, authHeader, deviceId, session.sessionId)
+                    }
+                if (sent.isSuccess) return
+            }
         }
 
         private suspend fun resolveKeepLocal(
@@ -424,26 +449,46 @@ class SaveSyncEngine
                 File(ctx.localFilePath).name,
                 localBytes,
             )
-            if (backupServerCopy && serverSaveId != null) {
-                val serverResp =
-                    ctx.service.downloadSaveContent(
-                        ctx.authHeader,
-                        serverSaveId,
-                        ctx.deviceId,
-                        ctx.sessionId,
-                        optimistic = false,
-                    )
-                serverResp.body()?.bytes()?.let { serverBytes ->
-                    backupManager.createRollingBackup(
-                        backupsRootDir(),
-                        ctx.romId,
-                        "server_${File(ctx.localFilePath).name}",
-                        serverBytes,
-                        timestampMs = System.currentTimeMillis() + 1L,
-                    )
-                }
+            if (backupServerCopy && !backupServerSave(ctx, serverSaveId ?: findServerSaveId(ctx))) {
+                return SaveSyncOutcome.Failed("Couldn't back up the server's save, so it wasn't replaced. Try again.")
             }
             return uploadWithOverwrite(ctx, localBytes, overwrite = true)
+        }
+
+        private suspend fun backupServerSave(
+            ctx: SyncContext,
+            serverSaveId: Long?,
+        ): Boolean {
+            if (serverSaveId == null) return false
+            val resp =
+                ctx.service.downloadSaveContent(
+                    ctx.authHeader,
+                    serverSaveId,
+                    ctx.deviceId,
+                    ctx.sessionId,
+                    optimistic = false,
+                )
+            val serverBytes = resp.body()?.takeIf { resp.isSuccessful }?.bytes() ?: return false
+            backupManager.createRollingBackup(
+                backupsRootDir(),
+                ctx.romId,
+                "server_${File(ctx.localFilePath).name}",
+                serverBytes,
+                timestampMs = System.currentTimeMillis() + 1L,
+            )
+            return true
+        }
+
+        /** A rejected upload (HTTP 409) doesn't say which save it clashed with, so ask for the newest one in this slot. */
+        private suspend fun findServerSaveId(ctx: SyncContext): Long? {
+            val resp = ctx.service.getSaves(ctx.authHeader, ctx.romId, ctx.slot, ctx.deviceId)
+            if (!resp.isSuccessful) return null
+            return resp
+                .body()
+                .orEmpty()
+                .filter { it.slot == ctx.slot }
+                .maxWithOrNull(compareBy<RommSaveDto> { it.updatedAt.orEmpty() }.thenBy { it.id })
+                ?.id
         }
 
         private suspend fun executeDecision(
@@ -527,10 +572,13 @@ class SaveSyncEngine
             if (resp.code() == 409) {
                 return emitConflictState(ctx, md5, null, null)
             }
-            if (!resp.isSuccessful || resp.body() == null) {
-                return SaveSyncOutcome.Failed(ErrorUnwrapper.mapHttpCode(resp.code()).message)
+            val uploaded = resp.body()
+            if (!resp.isSuccessful || uploaded == null) {
+                val error = ErrorUnwrapper.mapHttpCode(resp.code())
+                // A failed answer to a conflict stays an open conflict; only an ordinary upload waits its turn.
+                if (overwrite || !(error.isRetryable || resp.isSuccessful)) return SaveSyncOutcome.Failed(error.message)
+                return queueOfflineSave(ctx.gameId, ctx.romId, ctx.slot, ctx.emulatorId, ctx.localFilePath, md5, error.message)
             }
-            val uploaded = resp.body()!!
             saveSyncDao.upsert(
                 SaveSyncStateEntity(
                     id = "${ctx.gameId}:${ctx.slot}",
