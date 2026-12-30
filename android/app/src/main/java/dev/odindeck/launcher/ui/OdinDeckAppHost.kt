@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -504,7 +505,14 @@ private fun OdinDeckShell(
             val blockMain = state.modalState.hasAnyOpen || activePlaybackPlan != null || oskOpen
             val (hudDisplayState, onPagerTabChanged) = rememberHudDisplayTab(navState.activeTab, navState.lastTransitionForward)
             CompositionLocalProvider(LocalBottomDockClearanceDp provides dockMetrics.clearanceDp) {
-                Column(Modifier.fillMaxSize().then(frameMod).mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .then(frameMod)
+                        .mainStageFocusBarrier(blockMain, setters.onMainStageFocusChanged)
+                        // Screen readers must not wander into the screen behind an open panel.
+                        .then(if (blockMain) Modifier.clearAndSetSemantics { } else Modifier),
+                ) {
                     if (HostNavCoordinator.shouldShowShellHud(navState, state.modalState)) {
                         ShellHudBar(
                             navState = navState,

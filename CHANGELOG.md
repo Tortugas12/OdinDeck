@@ -44,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Home no longer says "Ready to play" about a game that still has to be downloaded.
 - The Audio card shows its hints in full.
 - **Recenter Anchor** now works from the companion screen.
+- Screen readers no longer read the screen behind an open panel.
 
 ## [2.1.0] - 2026-12-29
 
