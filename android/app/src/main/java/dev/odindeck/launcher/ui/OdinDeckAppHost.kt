@@ -60,6 +60,7 @@ import dev.odindeck.launcher.ui.components.LocalIsXrAnchorActive
 import dev.odindeck.launcher.ui.components.LocalShowRetroAchievements
 import dev.odindeck.launcher.ui.components.LocalXrAnchorRecenter
 import dev.odindeck.launcher.ui.components.XrRecenterToastOverlay
+import dev.odindeck.launcher.ui.components.resolveBannerBottomPaddingDp
 import dev.odindeck.launcher.ui.input.FocusMemoryStore
 import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.InputModalityTracker
@@ -586,6 +587,7 @@ private fun BoxScope.ShellOverlayAndToastLayer(
             onFocusApp = setters.onFocusApp,
             onDismissModal = { dismissHostModal(deps, state.modalState, setters.onModalChanged) },
             onDismissDrawers = { setters.onModalChanged(state.modalState.clearDrawers()) },
+            bannerBottomPaddingDp = resolveBannerBottomPaddingDp(dockMetrics.clearanceDp),
         )
     }
     dev.odindeck.launcher.ui.components.ConsoleOskOverlay(

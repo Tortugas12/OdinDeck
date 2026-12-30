@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The setup guide names the right buttons for filtering (**Y**) and Global Search (**L1 + R1**).
 - Opening **Settings → Jellyfin Media** or **System & Device** on some external displays no longer crashes the app.
 - OdinDeck no longer crashes on external displays that don't let apps start their own screens.
+- Messages at the bottom of the screen are no longer hidden behind the dock.
 - A list pulled past its end no longer keeps the processor busy afterwards.
 - Screen readers now announce switches as switches, and whether they are on.
 - Screen readers now read the name and contents of text fields.

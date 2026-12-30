@@ -55,6 +55,7 @@ internal const val FLOATING_DOCK_TOUCH_ITEM_HEIGHT_DP = 48
 internal const val FLOATING_DOCK_GAMEPAD_ITEM_HEIGHT_DP = 42
 internal const val FLOATING_DOCK_CLEARANCE_DP = 76
 internal const val GAMEPAD_HINT_BAR_HEIGHT_DP = 44
+private const val BANNER_MIN_BOTTOM_PADDING_DP = 48
 
 internal data class FloatingDockEntry(
     val drawer: ActiveDrawer,
@@ -121,6 +122,9 @@ internal fun resolveFloatingDockClearanceDp(
     showDockOnMain: Boolean,
     showHintBar: Boolean,
 ): Int = if (showDockOnMain) FLOATING_DOCK_CLEARANCE_DP + resolveFloatingDockBottomOffsetDp(showHintBar) else 0
+
+/** Messages sit above the dock, or above the hint bar while the dock is hidden. */
+internal fun resolveBannerBottomPaddingDp(dockClearanceDp: Int): Int = maxOf(BANNER_MIN_BOTTOM_PADDING_DP, dockClearanceDp)
 
 internal fun resolveFloatingDockItemHeightDp(modality: InputModality): Int =
     when (modality) {

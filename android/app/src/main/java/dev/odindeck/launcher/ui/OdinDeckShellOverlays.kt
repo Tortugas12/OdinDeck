@@ -67,6 +67,7 @@ internal fun ShellOverlays(
     onFocusApp: (InstalledAppItem?) -> Unit,
     onDismissModal: () -> Unit,
     onDismissDrawers: () -> Unit,
+    bannerBottomPaddingDp: Int,
 ) {
     val collections by deps.launcherViewModel.collections.collectAsStateWithLifecycle()
     val perfHudTelemetry = rememberLiveQuickTelemetry(prefs.showPerformanceHud)
@@ -149,7 +150,7 @@ internal fun ShellOverlays(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .imePadding()
-                            .padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+                            .padding(bottom = bannerBottomPaddingDp.dp, start = 24.dp, end = 24.dp),
                 )
             }
         }

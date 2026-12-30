@@ -2,6 +2,7 @@ package dev.odindeck.launcher.ui
 
 import dev.odindeck.launcher.ui.components.FLOATING_DOCK_CLEARANCE_DP
 import dev.odindeck.launcher.ui.components.GAMEPAD_HINT_BAR_HEIGHT_DP
+import dev.odindeck.launcher.ui.components.resolveBannerBottomPaddingDp
 import dev.odindeck.launcher.ui.components.resolveFloatingDockBottomOffsetDp
 import dev.odindeck.launcher.ui.components.resolveFloatingDockClearanceDp
 import dev.odindeck.launcher.ui.components.shouldShowDockOnMainDisplay
@@ -66,5 +67,12 @@ class HeliumV2UiOverhaulTest {
             FLOATING_DOCK_CLEARANCE_DP + GAMEPAD_HINT_BAR_HEIGHT_DP,
             resolveFloatingDockClearanceDp(showDockOnMain = true, showHintBar = true),
         )
+    }
+
+    @Test
+    fun `a banner stays above the dock`() {
+        assertEquals(48, resolveBannerBottomPaddingDp(dockClearanceDp = 0))
+        val clearance = resolveFloatingDockClearanceDp(showDockOnMain = true, showHintBar = true)
+        assertEquals(clearance, resolveBannerBottomPaddingDp(clearance))
     }
 }
