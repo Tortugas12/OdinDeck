@@ -63,9 +63,10 @@ def trace(name, act):
 def idle_after(t):
     """How long a screen keeps drawing after controller use, and what is focused meanwhile."""
     def f():
-        tab(t); out = [idle(t + " untouched")]; dpad(); out += [idle(f"{t} after dpad, window {i}") for i in range(4)]
+        tab(t); out = [idle(t + " untouched")]; dpad(); out += [idle(f"{t} after dpad, window {i}") for i in range(2)]
+        scroll(); out += [idle(f"{t} after touch, window {i}") for i in range(2)]; scroll(); dpad(); out += [idle(f"{t} after touch+dpad, window {i}") for i in range(6)]
         trace("after-dpad-" + t, lambda: time.sleep(4)); fo = focus(); shot("after-dpad-" + t)
-        return f"{[int(o.split()[0]) for o in out]} frames per 20s (untouched first); focus {fo.deep()[:60] if fo else 'none'}"
+        return f"{[int(o.split()[0]) for o in out]} frames per 20s: untouched, 2 after dpad, 2 after touch, 6 after touch+dpad; focus {fo.deep()[:60] if fo else 'none'}"
     return f
 
 

@@ -39,7 +39,9 @@ def type_into(anchor, nth, value):
             f = [n for n in fields(root) if (n.c[1] >= a.b[1] if nth >= 0 else n.c[1] < a.b[1])]
             if len(f) > nth if nth >= 0 else len(f) >= -nth:
                 sh("input tap %d %d" % f[nth].c); time.sleep(1.2)
-                sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); sh("input text '%s'" % value.replace(" ", "%s"))
+                sh("input keycombination 113 29; input keyevent KEYCODE_DEL"); 
+                for part in re.findall(".{1,6}", value):  # long strings sent at once can lose characters on a slow emulator
+                    sh("input text '%s'" % part.replace(" ", "%s")); time.sleep(0.2)
                 time.sleep(0.5); sh("input keyevent KEYCODE_ENTER"); time.sleep(0.8)
                 return
         if not swipe_up(root, 6 if i < 16 else 12):
@@ -320,7 +322,7 @@ def playback():
     assert any("/Videos/" in p for p in log), f"no video stream request; calls {log[:10]}"
     assert any("Sessions/Playing" in p for p in log), "playback never reported to Jellyfin"
     key("A", wait=1); shot("player-paused"); ui_audit("player")
-    key("BACK", wait=1); key("BACK", wait=2)
+    key("BACK", wait=1); key("BACK", wait=1); key("BACK", wait=4)
     assert any(p.startswith("/Sessions/Playing/Stopped") for p in [e["path"] for e in mock_log()]), "stop was never reported"
 
 

@@ -1,5 +1,5 @@
 """Network and server faults: the app must stay up, say what is wrong, and recover."""
-import hashlib
+import hashlib, shlex
 from common import *
 
 FAULTS = {"500": {"status": 500}, "401": {"status": 401}, "403": {"status": 403}, "408": {"status": 408}, "429": {"status": 429},
@@ -40,7 +40,7 @@ def files():
 def dl(fault_rule, action):
     """Start a throttled download, disturb it, let it finish, then compare every byte with the server's copy."""
     def f():
-        mock(clear=True, clear_log=True); open_detail()
+        sh(f"rm -rf /data/data/{PKG}/files/download_staging/*"); mock(clear=True, clear_log=True); open_detail()
         mock(rules=[{"match": "/content/", **fault_rule}]); tap("^(Download|Install)", wait=5); action(); mock(clear=True)
         end = time.time() + 120; got = None
         while time.time() < end and not got:
@@ -52,7 +52,7 @@ def dl(fault_rule, action):
         shot("dl-end"); assert got, f"download never completed; requests {reqs}; files {files()[:6]}; screen {texts()[:20]}"
         path = next(e["path"] for e in mock_log() if "/content/" in e["path"])
         want = hashlib.sha256(urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:8080" + path).read()).hexdigest()
-        have = sh(f"sha256sum '{got}'").split()[0]; sh(f"rm -f '{got}'")
+        have = sh("sha256sum " + shlex.quote(got)).split()[0]; sh("rm -f " + shlex.quote(got))
         assert want == have, f"corrupted download {got}; requests {reqs}"
         return f"checksum ok; requests {reqs}"
     return f

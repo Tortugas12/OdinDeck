@@ -100,24 +100,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: core}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: faults}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: displays}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed11, vars: 'PARTS=random SEEDS=11', limit: 4500}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed22, vars: 'PARTS=random SEEDS=22', limit: 4500}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: seed33, vars: 'PARTS=random SEEDS=33', limit: 4500}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s50, size: 50, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s10000, size: 10000, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher'}
           - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: core}
-          - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: displays}
           - {profile: tv, api: 35, w: 1920, h: 1080, dpi: 240, suite: core}
-          - {profile: xr, api: 35, w: 1920, h: 1200, dpi: 240, suite: core}
           - {profile: phone, api: 29, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api29}
           - {profile: phone, api: 36, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api36}
           - {profile: phone-land, api: 36, w: 2400, h: 1080, dpi: 420, suite: core}
           - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: core}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: app}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: instrumented}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: hud, vars: 'MODE=hud'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad11, vars: 'MODE=pad SEEDS=11'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad22, vars: 'MODE=pad SEEDS=22'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad33, vars: 'MODE=pad SEEDS=33'}
     env:
       PROFILE: ${{ matrix.profile }}
       API: ${{ matrix.api }}

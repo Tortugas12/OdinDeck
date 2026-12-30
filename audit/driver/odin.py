@@ -89,7 +89,8 @@ def clickable_for(root, node):
 def pane(root):
     """The scrollable area being worked in: the page beside the settings category list, else the largest one."""
     back = find("Back to Settings categories", root)
-    c = [k for k in root.walk() if k.scrollable and (not back or k.b[0] >= back.b[0] - 60)]
+    # The screen behind the drawer stays in the tree, so also require the area to start below the page header.
+    c = [k for k in root.walk() if k.scrollable and (not back or (k.b[0] >= back.b[0] - 40 / dp(1) and k.b[1] >= back.b[3] - 4))]
     return max(c, key=lambda k: k.w * k.h, default=None)
 
 
@@ -121,7 +122,10 @@ def tap(pat, exact=False, wait=1.0, scroll=0):
         root = ui()
         n = find(pat, root, exact)
         if n and n.w > 0 and n.h > 0:
-            sh("input tap %d %d" % clickable_for(root, n).c)
+            box = pane(root) if scroll else None; c = clickable_for(root, n)
+            if box and i < scroll and c.b[3] >= box.b[3] - 2 and c.b[1] > box.c[1]:
+                swipe_up(root, 6); continue  # cut off at the bottom edge: bring it fully into view first
+            sh("input tap %d %d" % c.c)
             time.sleep(wait)
             return n
         if i < scroll:
