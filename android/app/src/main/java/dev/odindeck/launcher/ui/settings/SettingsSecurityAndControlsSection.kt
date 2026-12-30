@@ -12,19 +12,26 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.BuildConfig
@@ -112,6 +119,7 @@ private fun FleetBackupAndDiagnosticsCard(
         }
 
     fun pick(open: () -> Unit) {
+        statusMessage = null // The same result twice in a row must show up again.
         runCatching(open).onFailure { statusMessage = "This device has no file picker." }
     }
 
@@ -163,11 +171,25 @@ private fun FleetBackupAndDiagnosticsCard(
                     Text(stringResource(R.string.ui_run_setup_wizard_again))
                 }
             }
-            statusMessage?.let { msg ->
-                Text(msg, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
+            statusMessage?.let { BackupResultText(it) }
         }
     }
+}
+
+/** Scrolls itself into view: the card is often taller than the screen, and this line is its last. */
+@Composable
+private fun BackupResultText(message: String) {
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(message) {
+        withFrameNanos { }
+        intoView.bringIntoView()
+    }
+    Text(
+        message,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.bringIntoViewRequester(intoView).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 private fun Context.writeDocument(
