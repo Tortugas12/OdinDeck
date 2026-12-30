@@ -780,4 +780,73 @@
         <item quantity="one">Permanently delete %1$d item in the Trash? This action cannot be undone.</item>
         <item quantity="other">Permanently delete all %1$d items in the Trash? This action cannot be undone.</item>
     </plurals>
+
+    <!-- PC Streaming 7-Client Registry (Phase 2a) -->
+    <string name="pc_streaming_label_generic">PC Stream</string>
+    <string name="pc_streaming_client_selector_title">Default PC Streaming Client</string>
+    <string name="pc_streaming_client_selector_subtitle">Choose which installed Moonlight / Apollo client launches PC games.</string>
+    <string name="pc_streaming_client_auto">Auto</string>
+    <string name="pc_streaming_client_auto_resolved">Auto (%1$s)</string>
+    <string name="pc_streaming_client_none_installed">No supported PC streaming client installed</string>
+    <string name="pc_streaming_client_missing_warning">%1$s is no longer installed. Select Auto or another installed client.</string>
+    <string name="pc_streaming_client_error_missing_selected">%1$s is not installed. Select another client in Settings → PC Streaming.</string>
+    <string name="pc_streaming_client_error_app_id_required">%1$s requires a numeric AppId for %2$s. Re-sync Apollo apps or use a client that supports AppUUID.</string>
+    <string name="pc_streaming_client_error_launch_failed">Could not launch %1$s. Verify it is installed or choose another client in Settings → PC Streaming.</string>
+    <string name="pc_streaming_launch_installing">Triggered install on PC &amp; opening %1$s…</string>
+    <string name="pc_streaming_launch_game">Launching %1$s via %2$s…</string>
+    <string name="pc_streaming_usbanywhere_handoff">Auto-Handoff on PC Stream Launch (Port %1$d)</string>
+    <string name="pc_streaming_client_artemis">Artemis</string>
+    <string name="pc_streaming_client_artemis_ds">Artemis-Dual-Screen</string>
+    <string name="pc_streaming_client_artemide">Artemide</string>
+    <string name="pc_streaming_client_nightjar">Nightjar</string>
+    <string name="pc_streaming_client_delos">DELOS</string>
+    <string name="pc_streaming_client_moonlight">Moonlight</string>
+    <string name="pc_streaming_client_starwire">Starwire</string>
+    <string name="pc_streaming_client_active_subtitle">Active client: %1$s</string>
+    <string name="pc_streaming_usbanywhere_no_lan_ip">No LAN IP</string>
+    <string name="pc_streaming_usbanywhere_disconnected">Disconnected</string>
+    <string name="pc_streaming_apollo_password">Apollo Password</string>
+    <string name="pc_streaming_apollo_password_saved">Apollo Password (saved)</string>
+    <string name="pc_streaming_playnite_token">Playnite Bridge Token</string>
+    <string name="pc_streaming_playnite_token_saved">Playnite Bridge Token (saved)</string>
+    <string name="pc_streaming_service_open">Open %1$s</string>
+    <string name="pc_streaming_service_open_web">Open Web App</string>
+    <string name="pc_streaming_service_install_play">Install on Google Play</string>
+    <string name="pc_streaming_service_status_installed">Installed</string>
+    <string name="pc_streaming_service_status_web_ready">Web Ready</string>
+    <string name="pc_streaming_service_status_not_installed">Not Installed</string>
+    <string name="pc_streaming_error_host_uuid_missing">Could not resolve PC Host UUID from Apollo (:47989/serverinfo). Ensure Apollo/Sunshine is running and pair your PC in %1$s.</string>
+    <string name="picker_error_unavailable">This device has no file picker.</string>
+
+    <!-- Onboarding Steps (Phase 2b) -->
+    <string name="onboarding_step_welcome_title">Welcome &amp; Controller Layout</string>
+    <string name="onboarding_step_welcome_subtitle">Choose your face-button style and test Confirm / Back feel right away.</string>
+    <string name="onboarding_step_welcome_test_hint">Select a layout or press Test Confirm to verify feel.</string>
+    <string name="onboarding_step_look_title">Look &amp; Feel</string>
+    <string name="onboarding_step_look_subtitle">Pick a console theme and library density. You can fine-tune this anytime in Settings.</string>
+    <string name="onboarding_step_home_title">Default Home Screen</string>
+    <string name="onboarding_step_home_subtitle">Set %1$s as your Android Home launcher for a true boot-to-console experience.</string>
+    <string name="onboarding_step_storage_title">Game &amp; BIOS Storage</string>
+    <string name="onboarding_step_storage_subtitle">Point to your ROM and BIOS folders. Local ROMs and installed emulators are detected automatically.</string>
+    <string name="onboarding_step_services_title">Connected Services (Optional)</string>
+    <string name="onboarding_step_services_subtitle">Pair RomM, Jellyfin + Seerr, or Playnite PC Streaming whenever you\'re ready.</string>
+    <string name="onboarding_step_tour_title">Quick Controls Tour</string>
+    <string name="onboarding_step_tour_subtitle">Master the handheld shortcuts and jump straight into your library.</string>
+
+    <!-- Floating Dock & Companion Deck (Phase 2c) -->
+    <string name="hud_dock_settings">Settings</string>
+    <string name="hud_dock_apps">Apps</string>
+    <string name="hud_dock_menu">Menu</string>
+    <string name="hud_dock_audio">Audio</string>
+    <string name="companion_overlay_return_desc">Return to Companion Deck</string>
+    <string name="companion_overlay_refocus_desc">Refocus Main Screen</string>
+    <string name="companion_overlay_channel_name">Companion Deck Return</string>
+    <string name="companion_overlay_channel_desc">Quick return to %1$s Companion Deck</string>
+    <string name="companion_overlay_notif_title">Return to %1$s Companion</string>
+    <string name="companion_overlay_notif_text">Running %1$s on companion screen • Tap to return</string>
+    <string name="companion_deck_telemetry_fps_gpu">FPS / GPU</string>
+    <string name="companion_deck_telemetry_restricted">Restricted</string>
+    <string name="companion_deck_telemetry_sysfs_restricted">Zero-root sysfs restricted</string>
+    <string name="companion_deck_telemetry_waiting">Waiting</string>
+    <string name="companion_deck_telemetry_enable_gpu">Enable Root/Shizuku for GPU</string>
 </resources>

@@ -45,6 +45,7 @@ import dev.odindeck.launcher.data.update.UpdateCheckResult
 import dev.odindeck.launcher.ui.SettingsActions
 import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.rememberDocumentPickerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,14 +91,19 @@ private fun FleetBackupAndDiagnosticsCard(
             statusMessage = if (result.isSuccess) done else "The file couldn't be written. Try another folder."
         }
     }
+    val pickerController = rememberDocumentPickerController("settings_document")
+    val unavailableText = stringResource(R.string.picker_error_unavailable)
+
     val saveSettings =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LauncherBackupManager.MIME_TYPE)) { uri ->
+            pickerController.recordResult("export_settings", uri != null)
             save(uri, "Settings exported. Passwords, tokens, and folder choices are not included.") {
                 LauncherBackupManager.exportToJson(prefs)
             }
         }
     val saveDiagnostics =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            pickerController.recordResult("export_diagnostics", uri != null)
             save(uri, "Diagnostics exported.") {
                 CrashLogManager.buildDiagnosticBundle(
                     diagnosticsDir = CrashLogManager.diagnosticsDir(context),
@@ -108,6 +114,7 @@ private fun FleetBackupAndDiagnosticsCard(
         }
     val openSettings =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            pickerController.recordResult("import_settings", uri != null)
             if (uri != null) {
                 scope.launch {
                     val raw = withContext(Dispatchers.IO) { runCatchingCancellable { context.readDocument(uri) }.getOrDefault("") }
@@ -118,9 +125,16 @@ private fun FleetBackupAndDiagnosticsCard(
             }
         }
 
-    fun pick(open: () -> Unit) {
-        statusMessage = null // The same result twice in a row must show up again.
-        runCatching(open).onFailure { statusMessage = "This device has no file picker." }
+    fun pick(
+        tag: String,
+        open: () -> Unit,
+    ) {
+        pickerController.launch(
+            tag = tag,
+            onBeforeLaunch = { statusMessage = null },
+            onUnavailable = { statusMessage = unavailableText },
+            open = open,
+        )
     }
 
     Surface(
@@ -139,13 +153,13 @@ private fun FleetBackupAndDiagnosticsCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConsoleTonalButton(onClick = { pick { saveSettings.launch(LauncherBackupManager.FILE_NAME) } }) {
+                ConsoleTonalButton(onClick = { pick("export_settings") { saveSettings.launch(LauncherBackupManager.FILE_NAME) } }) {
                     Text(stringResource(R.string.ui_export_settings))
                 }
-                ConsoleTonalButton(onClick = { pick { openSettings.launch(arrayOf("*/*")) } }) {
+                ConsoleTonalButton(onClick = { pick("import_settings") { openSettings.launch(arrayOf("*/*")) } }) {
                     Text(stringResource(R.string.ui_import_settings))
                 }
-                ConsoleTonalButton(onClick = { pick { saveDiagnostics.launch("odindeck_diagnostics.txt") } }) {
+                ConsoleTonalButton(onClick = { pick("export_diagnostics") { saveDiagnostics.launch("odindeck_diagnostics.txt") } }) {
                     Text(stringResource(R.string.ui_export_diagnostics))
                 }
                 ConsoleOutlinedButton(

@@ -42,8 +42,12 @@ import dev.odindeck.launcher.core.display.ExternalHomeDoublePressTracker
 import dev.odindeck.launcher.core.display.shouldPreserveExternalSessionOnHomeIntent
 import dev.odindeck.launcher.core.display.verifyExternalGameStillActive
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.storage.DocumentPickerGuard
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
 import dev.odindeck.launcher.core.storage.StorageReserve
+import dev.odindeck.launcher.core.storage.launchDocumentPickerSafely
+import dev.odindeck.launcher.core.storage.recordDocumentPickerResult
+import dev.odindeck.launcher.core.storage.resetDocumentPickerOnResume
 import dev.odindeck.launcher.data.apps.InstalledAppsRepository
 import dev.odindeck.launcher.data.db.OdinDeckDatabase
 import dev.odindeck.launcher.data.db.PlatformDao
@@ -192,8 +196,11 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.StartActivityForResult(),
         ) { /* Result handled automatically by OS role state */ }
 
+    private val documentPickerGuard = DocumentPickerGuard()
+
     private val pickRomFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordDocumentPickerResult(this, documentPickerGuard, "rom_folder", currentDisplayId(), uri != null)
             if (uri != null) {
                 safHelper.persistTreePermission(uri)
                 val displayName = safHelper.resolveTreeDisplayName(uri)
@@ -210,6 +217,7 @@ class MainActivity : ComponentActivity() {
 
     private val pickBiosFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordDocumentPickerResult(this, documentPickerGuard, "bios_folder", currentDisplayId(), uri != null)
             if (uri != null) {
                 safHelper.persistTreePermission(uri)
                 val displayName = safHelper.resolveTreeDisplayName(uri)
@@ -223,6 +231,7 @@ class MainActivity : ComponentActivity() {
 
     private val pickThemesFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordDocumentPickerResult(this, documentPickerGuard, "themes_folder", currentDisplayId(), uri != null)
             if (uri != null) {
                 safHelper.persistTreePermission(uri)
                 lifecycleScope.launch {
@@ -235,6 +244,7 @@ class MainActivity : ComponentActivity() {
 
     private val pickDriversFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordDocumentPickerResult(this, documentPickerGuard, "drivers_folder", currentDisplayId(), uri != null)
             if (uri != null) {
                 safHelper.persistTreePermission(uri)
                 settingsViewModel.updatePreferences {
@@ -245,6 +255,7 @@ class MainActivity : ComponentActivity() {
 
     private val pickSystemIconLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            recordDocumentPickerResult(this, documentPickerGuard, "system_icon", currentDisplayId(), uri != null)
             val target = pendingSystemIconTarget ?: return@registerForActivityResult
             pendingSystemIconTarget = null
             if (uri != null) {
@@ -452,6 +463,11 @@ class MainActivity : ComponentActivity() {
             LocalPlayerTriggerEvents provides playerTriggerEvents,
             LocalSetMediaPlayerActive provides ::setMediaPlayerActive,
         ) {
+            val openSaf: (String, () -> Unit) -> Unit = { tag, action ->
+                launchDocumentPickerSafely(this, documentPickerGuard, tag, currentDisplayId(), {
+                    launcherViewModel.postBanner(getString(R.string.picker_error_unavailable), isError = true)
+                }, action)
+            }
             OdinDeckAppHost(
                 gamepadActions = gamepadActions,
                 resumeEvents = resumeEvents,
@@ -461,14 +477,14 @@ class MainActivity : ComponentActivity() {
                 onRequestHomeRole = { requestHomeRole(this, roleLauncher) },
                 onOpenDeviceSettings = { openDeviceSettings(this) },
                 onOpenOverlayPermissionSettings = { openOverlayPermission(this) },
-                onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
+                onPickRomFolder = { openSaf("rom_folder") { pickRomFolderLauncher.launch(null) } },
+                onPickBiosFolder = { openSaf("bios_folder") { pickBiosFolderLauncher.launch(null) } },
+                onPickThemesFolder = { openSaf("themes_folder") { pickThemesFolderLauncher.launch(null) } },
+                onPickDriversFolder = { openSaf("drivers_folder") { pickDriversFolderLauncher.launch(null) } },
                 onEnsureNotificationPermission = ::ensureNotificationPermission,
                 onPickSystemIcon = { platformId, slug ->
                     pendingSystemIconTarget = platformId to slug
-                    pickSystemIconLauncher.launch(arrayOf("image/*"))
+                    openSaf("system_icon") { pickSystemIconLauncher.launch(arrayOf("image/*")) }
                 },
                 launcherViewModel = launcherViewModel,
                 settingsViewModel = settingsViewModel,
@@ -532,6 +548,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resetDocumentPickerOnResume(this, documentPickerGuard, "main_activity", currentDisplayId())
         applyImmersiveFullscreen(window)
         companionRuntime.orchestrator.attachHostActivity(this)
         companionRuntime.externalPluginBridge.refresh()

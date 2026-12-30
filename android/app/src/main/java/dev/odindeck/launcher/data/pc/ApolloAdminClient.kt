@@ -186,6 +186,23 @@ class ApolloAdminClient {
         )
     }
 
+    suspend fun setPcStreamingClientId(clientId: String) {
+        val normalized = clientId.trim().ifBlank { PcStreamingClientRegistry.CLIENT_AUTO }
+        val existing = serverConfigDao.getByKey(CONFIG_KEY_APOLLO)
+        val existingExtra = getExtraConfig()
+        val extra =
+            json.encodeToString(
+                ApolloExtraConfig.serializer(),
+                existingExtra.copy(pcStreamingClientId = normalized),
+            )
+        serverConfigDao.upsert(
+            (existing ?: ServerConfigEntity(key = CONFIG_KEY_APOLLO)).copy(
+                extraJson = extra,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     suspend fun login(
         baseUrl: String,
         username: String,
@@ -530,6 +547,7 @@ class ApolloAdminClient {
         val hdrEnabled: Boolean = false,
         val artemisPackageOverride: String = "",
         val tailscaleHost: String = "",
+        val pcStreamingClientId: String = PcStreamingClientRegistry.CLIENT_AUTO,
     )
 
     companion object {

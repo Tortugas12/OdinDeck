@@ -204,15 +204,21 @@ private fun OnboardingStepHeader(currentStep: OnboardingStep) {
             color = progressColor,
             modifier = Modifier.fillMaxWidth().height(5.dp),
         )
+        val subtitleText =
+            if (currentStep == OnboardingStep.DEFAULT_HOME) {
+                stringResource(currentStep.subtitleRes, BrandConfig.appName)
+            } else {
+                stringResource(currentStep.subtitleRes)
+            }
         Text(
-            text = currentStep.title,
+            text = stringResource(currentStep.titleRes),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = currentStep.subtitle,
+            text = subtitleText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

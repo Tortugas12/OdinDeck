@@ -21,6 +21,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.plugin.PluginId
+import dev.odindeck.launcher.data.pc.PcClientResolution
+import dev.odindeck.launcher.data.pc.PcStreamingClientRegistry
+import dev.odindeck.launcher.data.pc.PcStreamingClientUiState
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
 import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
@@ -36,6 +39,7 @@ import dev.odindeck.launcher.ui.components.ConsoleTonalButton
 internal fun LazyListScope.pcStreamingSettingsItems(
     prefs: LauncherPreferences,
     pcState: PcStreamingUiState,
+    pcClientState: PcStreamingClientUiState = PcStreamingClientUiState(),
     form: PcStreamingFormState,
     activeEditingFieldKey: String?,
     onRequestTextEdit: (String?) -> Unit,
@@ -65,10 +69,128 @@ internal fun LazyListScope.pcStreamingSettingsItems(
         }
         return
     }
+    pcClientSelectorItem(pcClientState = pcClientState, actions = actions)
     pcQuickSetupItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, actions)
     usbAnywhereSettingsItems(prefs, pcState, actions)
     pcManualConfigItems(pcState, form, activeEditingFieldKey, onRequestTextEdit, actions)
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.pcClientSelectorItem(
+    pcClientState: PcStreamingClientUiState,
+    actions: SettingsActions,
+) {
+    item(key = "pc_streaming_client_selector") {
+        val isAutoSelected = pcClientState.selectedClientId == PcStreamingClientRegistry.CLIENT_AUTO
+        val autoResolvedClient = pcClientState.installedClients.firstOrNull()
+        val autoLabel =
+            if (autoResolvedClient != null) {
+                stringResource(
+                    R.string.pc_streaming_client_auto_resolved,
+                    pcClientDisplayName(autoResolvedClient.spec.id, autoResolvedClient.spec.displayName),
+                )
+            } else {
+                stringResource(R.string.pc_streaming_client_auto)
+            }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.pc_streaming_client_selector_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.pc_streaming_client_selector_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isAutoSelected) {
+                        ConsoleButton(
+                            onClick = { actions.onSelectPcStreamingClient(PcStreamingClientRegistry.CLIENT_AUTO) },
+                        ) { Text(autoLabel) }
+                    } else {
+                        ConsoleTonalButton(
+                            onClick = { actions.onSelectPcStreamingClient(PcStreamingClientRegistry.CLIENT_AUTO) },
+                        ) { Text(autoLabel) }
+                    }
+                    pcClientState.installedClients.forEach { installed ->
+                        val isSelected = pcClientState.selectedClientId == installed.spec.id
+                        val label = pcClientDisplayName(installed.spec.id, installed.spec.displayName)
+                        if (isSelected) {
+                            ConsoleButton(
+                                onClick = { actions.onSelectPcStreamingClient(installed.spec.id) },
+                            ) { Text(label) }
+                        } else {
+                            ConsoleTonalButton(
+                                onClick = { actions.onSelectPcStreamingClient(installed.spec.id) },
+                            ) { Text(label) }
+                        }
+                    }
+                }
+                PcClientResolutionBanner(resolution = pcClientState.resolution)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PcClientResolutionBanner(resolution: PcClientResolution) {
+    when (resolution) {
+        is PcClientResolution.SelectedMissing -> {
+            SettingsStatusPill(
+                text =
+                    stringResource(
+                        R.string.pc_streaming_client_missing_warning,
+                        pcClientDisplayName(resolution.clientId, resolution.displayName),
+                    ),
+                active = false,
+            )
+        }
+        PcClientResolution.NoneInstalled -> {
+            SettingsStatusPill(
+                text = stringResource(R.string.pc_streaming_client_none_installed),
+                active = false,
+            )
+        }
+        is PcClientResolution.Resolved -> {
+            val activeName = pcClientDisplayName(resolution.client.spec.id, resolution.client.spec.displayName)
+            Text(
+                text = stringResource(R.string.pc_streaming_client_active_subtitle, activeName),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun pcClientDisplayName(
+    clientId: String,
+    fallback: String,
+): String =
+    when (clientId) {
+        PcStreamingClientRegistry.CLIENT_ARTEMIS -> stringResource(R.string.pc_streaming_client_artemis)
+        PcStreamingClientRegistry.CLIENT_ARTEMIS_DUAL_SCREEN -> stringResource(R.string.pc_streaming_client_artemis_ds)
+        PcStreamingClientRegistry.CLIENT_ARTEMIDE -> stringResource(R.string.pc_streaming_client_artemide)
+        PcStreamingClientRegistry.CLIENT_NIGHTJAR -> stringResource(R.string.pc_streaming_client_nightjar)
+        PcStreamingClientRegistry.CLIENT_DELOS -> stringResource(R.string.pc_streaming_client_delos)
+        PcStreamingClientRegistry.CLIENT_MOONLIGHT -> stringResource(R.string.pc_streaming_client_moonlight)
+        PcStreamingClientRegistry.CLIENT_STARWIRE -> stringResource(R.string.pc_streaming_client_starwire)
+        else -> fallback
+    }
 
 @OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.usbAnywhereSettingsItems(
@@ -105,8 +227,12 @@ private fun LazyListScope.usbAnywhereSettingsItems(
     }
     if (prefs.usbAnywhereEnabled) {
         item(key = "pc_usbanywhere_details") {
-            val lanText = pcState.usbAnywhereLanIp?.let { "$it:3240" } ?: "No LAN IP"
-            val tsText = pcState.usbAnywhereTailscaleIp?.let { "$it:3240" } ?: "Disconnected"
+            val lanText =
+                pcState.usbAnywhereLanIp?.let { "$it:3240" }
+                    ?: stringResource(R.string.pc_streaming_usbanywhere_no_lan_ip)
+            val tsText =
+                pcState.usbAnywhereTailscaleIp?.let { "$it:3240" }
+                    ?: stringResource(R.string.pc_streaming_usbanywhere_disconnected)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = stringResource(R.string.ui_usb_ip_endpoints_lan_tailscale, lanText, tsText),
@@ -114,7 +240,7 @@ private fun LazyListScope.usbAnywhereSettingsItems(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ConsoleToggleRow(
-                    label = "Auto-Handoff on Artemis Launch (Port ${prefs.usbAnywherePort})",
+                    label = stringResource(R.string.pc_streaming_usbanywhere_handoff, prefs.usbAnywherePort),
                     checked = prefs.usbAnywhereAutoHandoff,
                     onCheckedChange = { handoff ->
                         actions.onUpdatePrefs { it.copy(usbAnywhereAutoHandoff = handoff) }
@@ -224,10 +350,6 @@ private fun LazyListScope.pcManualConfigItems(
     onRequestTextEdit: (String?) -> Unit,
     actions: SettingsActions,
 ) {
-    val apolloPassLabel = if (pcState.hasApolloPassword) "Apollo Password (saved)" else "Apollo Password"
-    val bridgeTokenLabel =
-        if (pcState.hasPlayniteToken) "Playnite Bridge Token (saved)" else "Playnite Bridge Token"
-
     item(key = "pc_host_ip") {
         ConsoleTextField(
             fieldKey = "pc_host_ip",
@@ -251,6 +373,10 @@ private fun LazyListScope.pcManualConfigItems(
         )
     }
     item(key = "pc_apollo_creds") {
+        val apolloPassLabel =
+            stringResource(
+                if (pcState.hasApolloPassword) R.string.pc_streaming_apollo_password_saved else R.string.pc_streaming_apollo_password,
+            )
         SettingsDualFieldRow(
             leftKey = "pc_apollo_user",
             leftValue = form.apolloUser,
@@ -266,6 +392,10 @@ private fun LazyListScope.pcManualConfigItems(
         )
     }
     item(key = "pc_playnite_token") {
+        val bridgeTokenLabel =
+            stringResource(
+                if (pcState.hasPlayniteToken) R.string.pc_streaming_playnite_token_saved else R.string.pc_streaming_playnite_token,
+            )
         ConsoleTextField(
             fieldKey = "pc_playnite_token",
             isSecret = true,
@@ -341,8 +471,14 @@ internal fun LazyListScope.streamingServicesSettingsItems(
     services.forEach { service ->
         val serviceEnabled = service.spec.id in prefs.enabledStreamingServiceIds
         item(key = "svc_toggle_${service.spec.id}") {
+            val primaryLabel =
+                if (service.spec.id == StreamingServicesRegistry.SERVICE_ARTEMIS) {
+                    stringResource(R.string.pc_streaming_label_generic)
+                } else {
+                    service.spec.displayName
+                }
             ConsoleToggleRow(
-                label = "${service.spec.displayName} • ${service.spec.subtitle}",
+                label = "$primaryLabel • ${service.spec.subtitle}",
                 checked = serviceEnabled,
                 onCheckedChange = { enabled ->
                     actions.onUpdatePrefs { current ->
@@ -371,17 +507,23 @@ private fun StreamingServiceActionRow(
     service: ResolvedStreamingService,
     onAction: () -> Unit,
 ) {
+    val displayTitle =
+        if (service.spec.id == StreamingServicesRegistry.SERVICE_ARTEMIS) {
+            stringResource(R.string.pc_streaming_label_generic)
+        } else {
+            service.spec.displayName
+        }
     val actionLabel =
         when (service.launchMode) {
-            StreamingLaunchMode.INSTALLED_APP -> "Open ${service.spec.displayName}"
-            StreamingLaunchMode.WEB_FALLBACK -> "Open Web App"
-            StreamingLaunchMode.NOT_INSTALLED -> "Install on Google Play"
+            StreamingLaunchMode.INSTALLED_APP -> stringResource(R.string.pc_streaming_service_open, displayTitle)
+            StreamingLaunchMode.WEB_FALLBACK -> stringResource(R.string.pc_streaming_service_open_web)
+            StreamingLaunchMode.NOT_INSTALLED -> stringResource(R.string.pc_streaming_service_install_play)
         }
     val statusText =
         when (service.launchMode) {
-            StreamingLaunchMode.INSTALLED_APP -> "Installed"
-            StreamingLaunchMode.WEB_FALLBACK -> "Web Ready"
-            StreamingLaunchMode.NOT_INSTALLED -> "Not Installed"
+            StreamingLaunchMode.INSTALLED_APP -> stringResource(R.string.pc_streaming_service_status_installed)
+            StreamingLaunchMode.WEB_FALLBACK -> stringResource(R.string.pc_streaming_service_status_web_ready)
+            StreamingLaunchMode.NOT_INSTALLED -> stringResource(R.string.pc_streaming_service_status_not_installed)
         }
     Surface(
         shape = RoundedCornerShape(12.dp),

@@ -707,6 +707,7 @@ internal fun rememberHostSettingsScreenData(
     val themes by settingsVm.availableThemes.collectAsStateWithLifecycle()
     val emulators by settingsVm.detectedEmulators.collectAsStateWithLifecycle()
     val streamingServices by deps.streamingServicesViewModel.services.collectAsStateWithLifecycle()
+    val pcStreamingClientState by deps.streamingServicesViewModel.pcStreamingClientState.collectAsStateWithLifecycle()
     val rommState by settingsVm.rommConnectionState.collectAsStateWithLifecycle()
     val pcStreamingState by settingsVm.pcStreamingState.collectAsStateWithLifecycle()
     val scraperState by settingsVm.scraperState.collectAsStateWithLifecycle()
@@ -736,6 +737,7 @@ internal fun rememberHostSettingsScreenData(
         diagnostics = storageDiagnostics,
         rommState = rommState,
         pcStreamingState = pcStreamingState,
+        pcStreamingClientState = pcStreamingClientState,
         scraperState = scraperState,
         raState = raState,
         tailscaleStatus = tailscaleStatus,
@@ -773,6 +775,7 @@ internal fun SettingsStage(
         streamingServices = data.streamingServices,
         rommState = data.rommState,
         pcStreamingState = data.pcStreamingState,
+        pcStreamingClientState = data.pcStreamingClientState,
         scraperState = data.scraperState,
         raState = data.raState,
         tailscaleStatus = data.tailscaleStatus,

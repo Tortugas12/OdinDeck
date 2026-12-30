@@ -149,12 +149,67 @@ def gamepad(seed):
     return f
 
 
+def picker_stress():
+    """Targeted SAF folder-picker stress check over live Settings panels with rapid A/B/D-pad mashing."""
+    cycles_n = int(os.environ.get("PICKER_CYCLES", "100"))
+    launch(3)
+    before = pid()
+    picker_labels = [
+        "Pick ROM Folder",
+        "Change ROM Folder",
+        "Pick BIOS Folder",
+        "Change BIOS Folder",
+        "Pick Themes Folder",
+        "Change Themes Folder",
+        "Pick Folder",
+        "Change Folder",
+    ]
+    opened = 0
+    for i in range(cycles_n):
+        t0 = time.monotonic()
+        # Open Settings / toggle overlays to exercise surface attach/detach races
+        if i % 5 == 0:
+            sh("input gamepad keyevent KEYCODE_BUTTON_START")
+            time.sleep(0.15)
+            sh("input keyevent KEYCODE_BACK")
+            time.sleep(0.15)
+        # Try tapping any visible picker trigger and rapidly mash A/B/D-pad
+        for lbl in picker_labels:
+            node = find(f"^{re.escape(lbl)}$")
+            if node:
+                tap_node(node)
+                opened += 1
+                break
+        sh("input gamepad keyevent KEYCODE_BUTTON_A KEYCODE_BUTTON_A KEYCODE_DPAD_DOWN KEYCODE_BUTTON_B")
+        time.sleep(0.35)
+        # Ensure we return to OdinDeck cleanly
+        if PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity"):
+            sh("input keyevent KEYCODE_BACK")
+            time.sleep(0.25)
+            if PKG not in sh("dumpsys activity activities | grep -m1 topResumedActivity"):
+                sh(f"am start -n {ACT} >/dev/null")
+                time.sleep(0.4)
+        elapsed = time.monotonic() - t0
+        if elapsed > 5.0:
+            (OUT / f"picker-hang-{i}-logcat.txt").write_text(
+                sh("logcat -d -t 400 OdinDeckPicker:I AndroidRuntime:E *:W")[-40000:]
+            )
+            (OUT / f"picker-hang-{i}-sf.txt").write_text(sh("dumpsys SurfaceFlinger --latency")[-20000:])
+            (OUT / f"picker-hang-{i}-traces.txt").write_text(sh("ls -lt /data/anr 2>/dev/null || true"))
+            raise AssertionError(f"picker_stress hung {elapsed:.1f}s at cycle {i}")
+        alive(before)
+    shot("picker-stress-end")
+    return f"{cycles_n} cycles ({opened} picker triggers), process alive"
+
+
 def main():
     bootstrap()
     if "cycles" in PARTS:
         cycles("tab-cycles", 200, tabs_step, settle=8); close_all()
         cycles("drawer-cycles", 200, drawer_step); close_all()
         cycles("launch-return", 50, return_step)
+    if "picker" in PARTS:
+        check("stress.picker-freeze-repro", picker_stress)
     if "lifecycle" in PARTS:
         for n, f in (("rotation", rotate), ("process-death", kill_restore), ("dont-keep-activities", dont_keep), ("low-memory", low_memory),
                      ("config-changes", config_changes), ("clock-change", clock), ("disk-full", disk_full), ("disk-full-again", disk_full), ("permissions-revoked", permissions)):

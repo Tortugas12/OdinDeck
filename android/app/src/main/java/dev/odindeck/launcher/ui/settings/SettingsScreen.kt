@@ -78,6 +78,7 @@ import dev.odindeck.launcher.core.plugin.PluginId
 import dev.odindeck.launcher.core.plugin.PluginRegistry
 import dev.odindeck.launcher.core.storage.SaveStorageDiagnostics
 import dev.odindeck.launcher.data.emulator.ResolvedEmulator
+import dev.odindeck.launcher.data.pc.PcStreamingClientUiState
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.redump.RedumpAuthManager
 import dev.odindeck.launcher.data.scraper.LibraryScrapeProgress
@@ -151,6 +152,7 @@ internal data class SettingsScreenData(
     val diagnostics: SaveStorageDiagnostics,
     val rommState: RommConnectionUiState,
     val pcStreamingState: PcStreamingUiState,
+    val pcStreamingClientState: PcStreamingClientUiState = PcStreamingClientUiState(),
     val scraperState: ScraperUiState,
     val raState: RaUiState,
     val tailscaleStatus: TailscaleStatus,
@@ -319,6 +321,7 @@ fun SettingsScreen(
     streamingServices: List<ResolvedStreamingService> = emptyList(),
     rommState: RommConnectionUiState = RommConnectionUiState(),
     pcStreamingState: PcStreamingUiState = PcStreamingUiState(),
+    pcStreamingClientState: PcStreamingClientUiState = PcStreamingClientUiState(),
     scraperState: ScraperUiState = ScraperUiState(),
     raState: RaUiState = RaUiState(),
     tailscaleStatus: TailscaleStatus = TailscaleStatus(),
@@ -383,6 +386,7 @@ fun SettingsScreen(
             diagnostics = diagnostics,
             rommState = rommState,
             pcStreamingState = pcStreamingState,
+            pcStreamingClientState = pcStreamingClientState,
             scraperState = scraperState,
             raState = raState,
             tailscaleStatus = tailscaleStatus,
@@ -675,6 +679,7 @@ private fun LazyListScope.remotePlayWithPcStreamingSettingsItems(
         pcStreamingSettingsItems(
             prefs = data.prefs,
             pcState = data.pcStreamingState,
+            pcClientState = data.pcStreamingClientState,
             form = forms.pcStreaming,
             activeEditingFieldKey = activeEditingFieldKey,
             onRequestTextEdit = onRequestTextEdit,

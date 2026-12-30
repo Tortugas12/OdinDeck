@@ -176,7 +176,7 @@ class CompanionReturnOverlayController
                     uiContext = uiContext,
                     drawableRes = R.drawable.ic_companion_pill_home,
                     tintColor = Color.WHITE,
-                    description = "Return to Companion Deck",
+                    description = uiContext.getString(R.string.companion_overlay_return_desc),
                 )
             attachDragAndTapListener(homeBtn, wm, params, onTap = onReturnToCompanion)
             container.addView(homeBtn)
@@ -195,7 +195,7 @@ class CompanionReturnOverlayController
                         uiContext = uiContext,
                         drawableRes = R.drawable.ic_companion_pill_controller,
                         tintColor = Color.rgb(165, 210, 255),
-                        description = "Refocus Main Screen",
+                        description = uiContext.getString(R.string.companion_overlay_refocus_desc),
                     )
                 attachDragAndTapListener(controllerBtn, wm, params, onTap = onRefocusMainDisplay)
                 container.addView(divider)
@@ -279,10 +279,10 @@ class CompanionReturnOverlayController
             val channel =
                 NotificationChannel(
                     RETURN_CHANNEL_ID,
-                    "Companion Deck Return",
+                    context.getString(R.string.companion_overlay_channel_name),
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Quick return to ${BrandConfig.appName} Companion Deck"
+                    description = context.getString(R.string.companion_overlay_channel_desc, BrandConfig.appName)
                     setShowBadge(false)
                 }
             nm.createNotificationChannel(channel)
@@ -291,8 +291,8 @@ class CompanionReturnOverlayController
                 NotificationCompat
                     .Builder(context, RETURN_CHANNEL_ID)
                     .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("Return to ${BrandConfig.appName} Companion")
-                    .setContentText("Running $appLabel on companion screen • Tap to return")
+                    .setContentTitle(context.getString(R.string.companion_overlay_notif_title, BrandConfig.appName))
+                    .setContentText(context.getString(R.string.companion_overlay_notif_text, appLabel))
                     .setOngoing(true)
                     .setSilent(true)
                     .setPriority(NotificationCompat.PRIORITY_LOW)

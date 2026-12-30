@@ -52,7 +52,7 @@ class StreamingServicesRegistry
     constructor(
         @param:ApplicationContext private val context: Context,
     ) {
-        fun resolveServices(): List<ResolvedStreamingService> {
+        fun resolveServices(activePcClient: PcClientResolution? = null): List<ResolvedStreamingService> {
             val pm = context.packageManager
             val installed = mutableSetOf<String>()
             for (spec in BUILTIN_SERVICES) {
@@ -71,6 +71,7 @@ class StreamingServicesRegistry
             }
             return resolveSpecs(
                 installedPackages = installed,
+                activePcClient = activePcClient,
                 iconLoader = { pkg -> runCatching { pm.getApplicationIcon(pkg) }.getOrNull() },
             )
         }
@@ -110,16 +111,9 @@ class StreamingServicesRegistry
                 listOf(
                     StreamingServiceSpec(
                         id = SERVICE_ARTEMIS,
-                        displayName = "Artemis",
+                        displayName = "PC Stream",
                         subtitle = "Apollo / Moonlight PC Streaming",
-                        packageNames =
-                            listOf(
-                                "com.limelight.root.noir",
-                                "com.limelight.noir",
-                                "com.limelight.root.noirdebug",
-                                "com.limelight.noirdebug",
-                                "com.limelight",
-                            ),
+                        packageNames = PcStreamingClientRegistry.ALL_KNOWN_PACKAGES,
                         webFallbackUrl = null,
                         accentColorArgb = 0xFF7C3AEDL,
                     ),
@@ -178,29 +172,57 @@ class StreamingServicesRegistry
             fun resolveSpecs(
                 installedPackages: Set<String>,
                 specs: List<StreamingServiceSpec> = BUILTIN_SERVICES,
+                activePcClient: PcClientResolution? = null,
                 iconLoader: (String) -> Drawable? = { null },
             ): List<ResolvedStreamingService> =
                 specs.map { spec ->
-                    val matchedPackage =
-                        spec.packageNames.firstOrNull { it in installedPackages }
-                            ?: if (spec.id == SERVICE_USBANYWHERE) {
-                                installedPackages.firstOrNull { it.contains("usbanywhere", ignoreCase = true) }
-                            } else {
-                                null
-                            }
+                    val matchedPackage = resolveMatchedPackage(spec, installedPackages, activePcClient)
+                    val resolvedSpec = resolveDynamicSpec(spec, matchedPackage, activePcClient)
                     val mode =
                         when {
                             matchedPackage != null -> StreamingLaunchMode.INSTALLED_APP
-                            !spec.webFallbackUrl.isNullOrBlank() -> StreamingLaunchMode.WEB_FALLBACK
+                            !resolvedSpec.webFallbackUrl.isNullOrBlank() -> StreamingLaunchMode.WEB_FALLBACK
                             else -> StreamingLaunchMode.NOT_INSTALLED
                         }
                     ResolvedStreamingService(
-                        spec = spec,
+                        spec = resolvedSpec,
                         installedPackage = matchedPackage,
                         icon = matchedPackage?.let(iconLoader),
                         launchMode = mode,
                     )
                 }
+
+            private fun resolveMatchedPackage(
+                spec: StreamingServiceSpec,
+                installedPackages: Set<String>,
+                activePcClient: PcClientResolution?,
+            ): String? {
+                if (spec.id == SERVICE_ARTEMIS && activePcClient != null) {
+                    return (activePcClient as? PcClientResolution.Resolved)?.client?.packageName
+                }
+                return spec.packageNames.firstOrNull { it in installedPackages }
+                    ?: if (spec.id == SERVICE_USBANYWHERE) {
+                        installedPackages.firstOrNull { it.contains("usbanywhere", ignoreCase = true) }
+                    } else {
+                        null
+                    }
+            }
+
+            private fun resolveDynamicSpec(
+                spec: StreamingServiceSpec,
+                matchedPackage: String?,
+                activePcClient: PcClientResolution?,
+            ): StreamingServiceSpec {
+                if (spec.id != SERVICE_ARTEMIS) return spec
+                val activeName =
+                    (activePcClient as? PcClientResolution.Resolved)?.client?.spec?.displayName
+                        ?: PcStreamingClientRegistry.findSpecByPackage(matchedPackage)?.displayName
+                return if (!activeName.isNullOrBlank()) {
+                    spec.copy(subtitle = activeName)
+                } else {
+                    spec
+                }
+            }
 
             /**
              * Filters streaming services for the Streaming tab: only enabled services that are

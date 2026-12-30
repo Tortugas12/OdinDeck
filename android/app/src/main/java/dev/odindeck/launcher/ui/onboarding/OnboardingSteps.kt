@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.onboarding
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,36 +52,50 @@ import dev.odindeck.launcher.ui.theme.LocalOdinSemanticColors
 
 enum class OnboardingStep(
     val stepIndex: Int,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
     val title: String,
     val subtitle: String,
 ) {
     WELCOME_CONTROLS(
         stepIndex = 0,
+        titleRes = R.string.onboarding_step_welcome_title,
+        subtitleRes = R.string.onboarding_step_welcome_subtitle,
         title = "Welcome & Controller Layout",
         subtitle = "Choose your face-button style and test Confirm / Back feel right away.",
     ),
     LOOK_AND_FEEL(
         stepIndex = 1,
+        titleRes = R.string.onboarding_step_look_title,
+        subtitleRes = R.string.onboarding_step_look_subtitle,
         title = "Look & Feel",
         subtitle = "Pick a console theme and library density. You can fine-tune this anytime in Settings.",
     ),
     DEFAULT_HOME(
         stepIndex = 2,
+        titleRes = R.string.onboarding_step_home_title,
+        subtitleRes = R.string.onboarding_step_home_subtitle,
         title = "Default Home Screen",
         subtitle = "Set ${BrandConfig.appName} as your Android Home launcher for a true boot-to-console experience.",
     ),
     STORAGE_AND_EMULATORS(
         stepIndex = 3,
+        titleRes = R.string.onboarding_step_storage_title,
+        subtitleRes = R.string.onboarding_step_storage_subtitle,
         title = "Game & BIOS Storage",
         subtitle = "Point to your ROM and BIOS folders. Local ROMs and installed emulators are detected automatically.",
     ),
     CONNECTED_SERVICES(
         stepIndex = 4,
+        titleRes = R.string.onboarding_step_services_title,
+        subtitleRes = R.string.onboarding_step_services_subtitle,
         title = "Connected Services (Optional)",
         subtitle = "Pair RomM, Jellyfin + Seerr, or Playnite PC Streaming whenever you're ready.",
     ),
     CONTROLS_TOUR(
         stepIndex = 5,
+        titleRes = R.string.onboarding_step_tour_title,
+        subtitleRes = R.string.onboarding_step_tour_subtitle,
         title = "Quick Controls Tour",
         subtitle = "Master the handheld shortcuts and jump straight into your library.",
     ),
@@ -112,7 +127,8 @@ internal fun OnboardingWelcomeStep(
     onSetSwapNintendo: (Boolean) -> Unit,
     firstFocus: FocusRequester,
 ) {
-    var testResult by remember { mutableStateOf("Select a layout or press Test Confirm to verify feel.") }
+    val defaultHint = stringResource(R.string.onboarding_step_welcome_test_hint)
+    var testResult by remember(defaultHint) { mutableStateOf(defaultHint) }
     val confirmGlyph = resolveHintButtonLabel("CONFIRM", swapNintendoButtons)
     val backGlyph = resolveHintButtonLabel("BACK", swapNintendoButtons)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

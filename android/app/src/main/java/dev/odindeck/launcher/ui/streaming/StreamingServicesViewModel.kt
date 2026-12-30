@@ -4,6 +4,10 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.odindeck.launcher.data.pc.ApolloAdminClient
+import dev.odindeck.launcher.data.pc.ArtemisLauncher
+import dev.odindeck.launcher.data.pc.PcStreamingClientRegistry
+import dev.odindeck.launcher.data.pc.PcStreamingClientUiState
 import dev.odindeck.launcher.data.pc.ResolvedStreamingService
 import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +22,14 @@ class StreamingServicesViewModel
     @Inject
     constructor(
         private val registry: StreamingServicesRegistry,
+        private val apolloClient: ApolloAdminClient,
+        private val artemisLauncher: ArtemisLauncher,
     ) : ViewModel() {
         private val _services = MutableStateFlow<List<ResolvedStreamingService>>(emptyList())
         val services: StateFlow<List<ResolvedStreamingService>> = _services.asStateFlow()
+
+        private val _pcStreamingClientState = MutableStateFlow(PcStreamingClientUiState())
+        val pcStreamingClientState: StateFlow<PcStreamingClientUiState> = _pcStreamingClientState.asStateFlow()
 
         private val _isRefreshing = MutableStateFlow(false)
         val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -33,10 +42,30 @@ class StreamingServicesViewModel
             viewModelScope.launch(Dispatchers.IO) {
                 _isRefreshing.value = true
                 try {
-                    _services.value = registry.resolveServices()
+                    val extra = apolloClient.getExtraConfig()
+                    val selectedId =
+                        extra.pcStreamingClientId
+                            .trim()
+                            .ifBlank { PcStreamingClientRegistry.CLIENT_AUTO }
+                    val installedClients = artemisLauncher.detectInstalledClients(extra.artemisPackageOverride)
+                    val resolution = artemisLauncher.resolveActiveClient(extra)
+                    _pcStreamingClientState.value =
+                        PcStreamingClientUiState(
+                            selectedClientId = selectedId,
+                            installedClients = installedClients,
+                            resolution = resolution,
+                        )
+                    _services.value = registry.resolveServices(activePcClient = resolution)
                 } finally {
                     _isRefreshing.value = false
                 }
+            }
+        }
+
+        fun selectPcStreamingClient(clientId: String) {
+            viewModelScope.launch(Dispatchers.IO) {
+                apolloClient.setPcStreamingClientId(clientId)
+                refresh()
             }
         }
 

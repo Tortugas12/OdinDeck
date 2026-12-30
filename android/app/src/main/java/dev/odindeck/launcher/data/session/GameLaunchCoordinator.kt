@@ -148,11 +148,12 @@ class GameLaunchCoordinator
             when (val result = artemisLauncher.preparePcGameLaunch(game, ultraWideConfiguredUuid)) {
                 is ArtemisLauncher.PcLaunchResult.LaunchedIntent -> {
                     val msg =
-                        if (result.triggeredInstall) {
-                            "Triggered install on PC & opening Artemis..."
-                        } else {
-                            "Launching ${game.title} via Artemis..."
-                        }
+                        result.bannerMessage
+                            ?: if (result.triggeredInstall) {
+                                "Triggered install on PC & opening ${result.clientDisplayName}…"
+                            } else {
+                                "Launching ${game.title} via ${result.clientDisplayName}…"
+                            }
                     LaunchActionResult.LaunchIntent(result.intent, msg)
                 }
                 is ArtemisLauncher.PcLaunchResult.Error -> LaunchActionResult.Error(result.message)

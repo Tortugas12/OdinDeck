@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -40,11 +41,13 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.CompanionDisplayState
 import dev.odindeck.launcher.core.display.CompanionMode
 import dev.odindeck.launcher.ui.ActiveDrawer
@@ -60,6 +63,7 @@ private const val BANNER_MIN_BOTTOM_PADDING_DP = 48
 internal data class FloatingDockEntry(
     val drawer: ActiveDrawer,
     val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector,
 )
 
@@ -80,10 +84,30 @@ internal fun resolveDrawerSlideEdge(drawer: ActiveDrawer): DrawerSlideEdge =
 
 internal val FloatingDockEntries: List<FloatingDockEntry> =
     listOf(
-        FloatingDockEntry(drawer = ActiveDrawer.SETTINGS, label = "Settings", icon = Icons.Rounded.Settings),
-        FloatingDockEntry(drawer = ActiveDrawer.APPS, label = "Apps", icon = Icons.Rounded.Apps),
-        FloatingDockEntry(drawer = ActiveDrawer.QUICK_CONSOLE, label = "Menu", icon = Icons.Rounded.Tune),
-        FloatingDockEntry(drawer = ActiveDrawer.MEDIA, label = "Audio", icon = Icons.Rounded.MusicNote),
+        FloatingDockEntry(
+            drawer = ActiveDrawer.SETTINGS,
+            label = "Settings",
+            labelRes = R.string.hud_dock_settings,
+            icon = Icons.Rounded.Settings,
+        ),
+        FloatingDockEntry(
+            drawer = ActiveDrawer.APPS,
+            label = "Apps",
+            labelRes = R.string.hud_dock_apps,
+            icon = Icons.Rounded.Apps,
+        ),
+        FloatingDockEntry(
+            drawer = ActiveDrawer.QUICK_CONSOLE,
+            label = "Menu",
+            labelRes = R.string.hud_dock_menu,
+            icon = Icons.Rounded.Tune,
+        ),
+        FloatingDockEntry(
+            drawer = ActiveDrawer.MEDIA,
+            label = "Audio",
+            labelRes = R.string.hud_dock_audio,
+            icon = Icons.Rounded.MusicNote,
+        ),
     )
 
 internal fun shouldShowFloatingBottomDock(
@@ -204,9 +228,10 @@ private fun dockItemPaddingWithLabels(
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
     val density = LocalDensity.current
+    val labels = FloatingDockEntries.map { stringResource(it.labelRes) }
     val content =
-        remember(style, density, isCompact) {
-            val text = FloatingDockEntries.sumOf { measurer.measure(it.label, style, maxLines = 1).size.width }
+        remember(style, density, isCompact, labels) {
+            val text = labels.sumOf { measurer.measure(it, style, maxLines = 1).size.width }
             with(density) { text.toDp() } + (DockIconSize + DockIconGap) * FloatingDockEntries.size +
                 dockItemGap(isCompact) * (FloatingDockEntries.size - 1) + DockSidePadding * 2 + DockRoundingSlack
         }
@@ -234,6 +259,7 @@ private fun FloatingDockButton(
     showLabel: Boolean,
     onClick: () -> Unit,
 ) {
+    val labelText = stringResource(entry.labelRes)
     val interactionSource = remember { MutableInteractionSource() }
     val containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else Color.Transparent
     val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -256,14 +282,14 @@ private fun FloatingDockButton(
     ) {
         Icon(
             imageVector = entry.icon,
-            contentDescription = entry.label,
+            contentDescription = labelText,
             tint = contentColor,
             modifier = Modifier.size(DockIconSize),
         )
         if (showLabel) {
             Spacer(Modifier.width(DockIconGap))
             Text(
-                text = entry.label,
+                text = labelText,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = contentColor,

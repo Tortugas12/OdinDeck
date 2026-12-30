@@ -3,15 +3,18 @@ package dev.odindeck.launcher.data.pc
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.core.display.XrLaunchPolicy
 import dev.odindeck.launcher.core.model.GameItem
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Handles Artemis (Moonlight Noir) package auto-detection, explicit ShortcutTrampoline
- * intent handoff (with AppId strictly as String and verified non-blank Host UUID),
+ * Handles pluggable 7-client PC streaming resolution via [PcStreamingClientRegistry],
+ * explicit ShortcutTrampoline intent handoff (with AppId strictly as String and verified
+ * non-blank Host UUID), `AppId` enforcement for `AppUUID`-less clients (Moonlight & Starwire),
  * and installed vs. uninstalled PC game click flows.
  */
 @Singleton
@@ -36,6 +39,8 @@ class ArtemisLauncher
             data class LaunchedIntent(
                 val intent: Intent,
                 val triggeredInstall: Boolean,
+                val clientDisplayName: String = "PC Stream",
+                val bannerMessage: String? = null,
             ) : PcLaunchResult
 
             data class Error(
@@ -43,23 +48,46 @@ class ArtemisLauncher
             ) : PcLaunchResult
         }
 
+        fun queryInstalledClientPackages(extraPackage: String? = null): Set<String> {
+            val candidates =
+                if (!extraPackage.isNullOrBlank()) {
+                    PcStreamingClientRegistry.ALL_KNOWN_PACKAGES + extraPackage.trim()
+                } else {
+                    PcStreamingClientRegistry.ALL_KNOWN_PACKAGES
+                }
+            return candidates.filterTo(mutableSetOf()) { isInstalled(it) }
+        }
+
+        fun detectInstalledClients(extraPackage: String? = null): List<InstalledPcStreamingClient> =
+            PcStreamingClientRegistry.resolveInstalledClients(queryInstalledClientPackages(extraPackage))
+
+        fun resolveActiveClient(extra: ApolloAdminClient.ApolloExtraConfig): PcClientResolution =
+            PcStreamingClientRegistry.resolveSelection(
+                selectedClientId = extra.pcStreamingClientId,
+                installedPackages = queryInstalledClientPackages(extra.artemisPackageOverride),
+                legacyPackageOverride = extra.artemisPackageOverride,
+            )
+
         fun detectInstalledArtemisPackage(overridePackage: String? = null): String? {
-            if (!overridePackage.isNullOrBlank() && isInstalled(overridePackage)) {
-                return overridePackage
-            }
-            return ARTEMIS_PACKAGES.firstOrNull { isInstalled(it) }
+            val resolution =
+                PcStreamingClientRegistry.resolveSelection(
+                    selectedClientId = PcStreamingClientRegistry.CLIENT_AUTO,
+                    installedPackages = queryInstalledClientPackages(overridePackage),
+                    legacyPackageOverride = overridePackage,
+                )
+            return (resolution as? PcClientResolution.Resolved)?.client?.packageName
         }
 
         /**
-         * Builds the explicit Artemis ShortcutTrampoline intent.
+         * Builds the explicit ShortcutTrampoline intent for any registered PC streaming client.
          * Contract: UUID, Name, AppUUID, AppId (strictly String, NEVER Int), AppName, optional HDR boolean.
          */
         fun buildTrampolineIntent(
-            artemisPackage: String,
+            clientPackage: String,
             target: LaunchTarget,
         ): Intent =
             Intent(Intent.ACTION_MAIN).apply {
-                component = ComponentName(artemisPackage, TRAMPOLINE_CLASS)
+                component = ComponentName(clientPackage, TRAMPOLINE_CLASS)
                 addFlags(TRAMPOLINE_LAUNCH_FLAGS)
                 putExtra(EXTRA_UUID, target.hostUuid)
                 putExtra(EXTRA_NAME, target.hostName)
@@ -74,56 +102,93 @@ class ArtemisLauncher
             }
 
         /**
-         * Executes the complete OdinDeck PC/Artemis click flow:
-         * - Installed + matched Apollo app -> Launch Artemis directly to AppUUID.
-         * - Installed + no Apollo entry -> Trigger Playnite StartGame + launch Artemis into Playnite Fullscreen.
-         * - Uninstalled -> Trigger Playnite/Steam install AND launch Artemis into Steam Big Picture (or Playnite Fullscreen).
+         * Executes the complete OdinDeck PC streaming click flow using the selected client
+         * (with strict no-silent-fallback when an explicit client is missing).
          */
         suspend fun preparePcGameLaunch(
             game: GameItem,
             ultraWideConfiguredUuid: String? = null,
         ): PcLaunchResult {
             val initialExtra = apolloClient.getExtraConfig()
-            val artemisPkg =
-                detectInstalledArtemisPackage(initialExtra.artemisPackageOverride)
-                    ?: return PcLaunchResult.Error("Artemis (com.limelight.noir) is not installed on this device.")
+            val client =
+                when (val resolution = resolveActiveClient(initialExtra)) {
+                    is PcClientResolution.Resolved -> resolution.client
+                    is PcClientResolution.SelectedMissing ->
+                        return PcLaunchResult.Error(
+                            resolveString(R.string.pc_streaming_client_error_missing_selected, resolution.displayName) {
+                                "${resolution.displayName} is not installed. Select another client in Settings → PC Streaming."
+                            },
+                        )
+                    PcClientResolution.NoneInstalled ->
+                        return PcLaunchResult.Error(
+                            resolveString(R.string.pc_streaming_client_none_installed) {
+                                "No supported PC streaming client installed"
+                            },
+                        )
+                }
 
             val apolloInfo = apolloClient.fetchApps().getOrNull()
             val extra = apolloClient.getExtraConfig()
             val (hostUuid, hostName) = resolveHostIdentity(apolloInfo, extra)
             if (hostUuid.isBlank()) {
                 return PcLaunchResult.Error(
-                    "Could not resolve PC Host UUID from Apollo (:47989/serverinfo). " +
-                        "Ensure Apollo/Sunshine is running and pair your PC in Artemis.",
+                    resolveString(R.string.pc_streaming_error_host_uuid_missing, client.spec.displayName) {
+                        "Could not resolve PC Host UUID from Apollo (:47989/serverinfo). " +
+                            "Ensure Apollo/Sunshine is running and pair your PC in ${client.spec.displayName}."
+                    },
                 )
             }
 
+            val apolloApps = apolloInfo?.apps.orEmpty()
             val result =
                 if (game.isInstalled) {
-                    prepareInstalledLaunch(artemisPkg, hostUuid, hostName, game, extra)
+                    prepareInstalledLaunch(client, hostUuid, hostName, game, extra, apolloApps)
                 } else {
-                    prepareInstallLaunch(artemisPkg, hostUuid, hostName, game, extra)
+                    prepareInstallLaunch(client, hostUuid, hostName, game, extra, apolloApps)
                 }
-            if (result is PcLaunchResult.LaunchedIntent) {
-                if (ultraWideConfiguredUuid != null) {
-                    applyUltraWideRoute(result.intent, ultraWideConfiguredUuid, apolloInfo?.apps.orEmpty())
-                }
-                usbAnywhereClient.triggerHandoffDoIfEnabled()
+            return finalizeLaunchResult(result, client, ultraWideConfiguredUuid, apolloApps)
+        }
+
+        private suspend fun finalizeLaunchResult(
+            result: PcLaunchResult,
+            client: InstalledPcStreamingClient,
+            ultraWideConfiguredUuid: String?,
+            apolloApps: List<ApolloAppDto>,
+        ): PcLaunchResult {
+            if (result !is PcLaunchResult.LaunchedIntent) return result
+            if (ultraWideConfiguredUuid != null) {
+                val ultraWideError = applyUltraWideRoute(result.intent, ultraWideConfiguredUuid, apolloApps, client)
+                if (ultraWideError != null) return ultraWideError
             }
+            usbAnywhereClient.triggerHandoffDoIfEnabled()
             return result
         }
 
-        /** Routes the trampoline to the 32:9 Apollo profile (AppId stays a String; fallbacks remain intact). */
+        /**
+         * Routes the trampoline to the 32:9 Apollo profile (AppId stays a String).
+         * Fails explicitly if a client with `supportsAppUuid = false` has no resolvable numeric AppId.
+         */
         private fun applyUltraWideRoute(
             intent: Intent,
             configuredUuid: String,
             apps: List<ApolloAppDto>,
-        ) {
-            val uuid = XrLaunchPolicy.resolveApolloUltraWideUuid(configuredUuid, apps) ?: return
-            val matched = apps.firstOrNull { it.uuid == uuid }
+            client: InstalledPcStreamingClient,
+        ): PcLaunchResult.Error? {
+            val uuid = XrLaunchPolicy.resolveApolloUltraWideUuid(configuredUuid, apps) ?: return null
+            val matched = apps.firstOrNull { it.uuid.equals(uuid, ignoreCase = true) }
+            val resolvedAppId = PcStreamingClientRegistry.resolveAppIdForLaunch(matched?.id, uuid, apps)
+            val appName = matched?.name?.takeIf { it.isNotBlank() } ?: "32:9 UltraWide"
+            if (!client.spec.supportsAppUuid && resolvedAppId.isNullOrBlank()) {
+                return PcLaunchResult.Error(appIdRequiredMessage(client.spec.displayName, appName))
+            }
             intent.putExtra(EXTRA_APP_UUID, uuid)
-            if (matched?.id.isNullOrBlank()) intent.removeExtra(EXTRA_APP_ID) else intent.putExtra(EXTRA_APP_ID, matched.id)
+            if (resolvedAppId.isNullOrBlank()) {
+                intent.removeExtra(EXTRA_APP_ID)
+            } else {
+                intent.putExtra(EXTRA_APP_ID, resolvedAppId)
+            }
             matched?.name?.takeIf { it.isNotBlank() }?.let { intent.putExtra(EXTRA_APP_NAME, it) }
+            return null
         }
 
         private suspend fun resolveHostIdentity(
@@ -155,37 +220,55 @@ class ArtemisLauncher
         }
 
         private suspend fun prepareInstalledLaunch(
-            artemisPkg: String,
+            client: InstalledPcStreamingClient,
             hostUuid: String,
             hostName: String,
             game: GameItem,
             extra: ApolloAdminClient.ApolloExtraConfig,
+            apolloApps: List<ApolloAppDto>,
         ): PcLaunchResult {
             val targetAppUuid = game.apolloAppUuid?.takeIf { it.isNotBlank() }
+            val resolvedUuid: String?
+            val explicitAppId: String?
+            val appName: String
             if (targetAppUuid != null) {
-                val intent =
-                    buildTrampolineIntent(
-                        artemisPkg,
-                        LaunchTarget(hostUuid, hostName, targetAppUuid, game.apolloAppId, game.title, extra.hdrEnabled),
-                    )
-                return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = false)
+                resolvedUuid = targetAppUuid
+                explicitAppId = game.apolloAppId
+                appName = game.title
+            } else {
+                playniteClient.triggerRemoteLaunch(game.remoteId)
+                resolvedUuid = extra.playniteFullscreenAppUuid.ifBlank { extra.steamBigPictureAppUuid }
+                explicitAppId = null
+                appName = "Playnite Fullscreen"
             }
-            playniteClient.triggerRemoteLaunch(game.remoteId)
-            val fallbackUuid = extra.playniteFullscreenAppUuid.ifBlank { extra.steamBigPictureAppUuid }
+            val resolvedAppId = PcStreamingClientRegistry.resolveAppIdForLaunch(explicitAppId, resolvedUuid, apolloApps)
+            if (!client.spec.supportsAppUuid && resolvedAppId.isNullOrBlank()) {
+                return PcLaunchResult.Error(appIdRequiredMessage(client.spec.displayName, appName))
+            }
             val intent =
                 buildTrampolineIntent(
-                    artemisPkg,
-                    LaunchTarget(hostUuid, hostName, fallbackUuid, null, "Playnite Fullscreen", extra.hdrEnabled),
+                    client.packageName,
+                    LaunchTarget(hostUuid, hostName, resolvedUuid, resolvedAppId, appName, extra.hdrEnabled),
                 )
-            return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = false)
+            val banner =
+                resolveString(R.string.pc_streaming_launch_game, game.title, client.spec.displayName) {
+                    "Launching ${game.title} via ${client.spec.displayName}…"
+                }
+            return PcLaunchResult.LaunchedIntent(
+                intent = intent,
+                triggeredInstall = false,
+                clientDisplayName = client.spec.displayName,
+                bannerMessage = banner,
+            )
         }
 
         private suspend fun prepareInstallLaunch(
-            artemisPkg: String,
+            client: InstalledPcStreamingClient,
             hostUuid: String,
             hostName: String,
             game: GameItem,
             extra: ApolloAdminClient.ApolloExtraConfig,
+            apolloApps: List<ApolloAppDto>,
         ): PcLaunchResult {
             playniteClient.triggerRemoteInstall(game.remoteId)
             val isSteam = !game.steamAppId.isNullOrBlank() || game.pcSourceStore.equals("Steam", ignoreCase = true)
@@ -196,13 +279,43 @@ class ArtemisLauncher
                     extra.playniteFullscreenAppUuid.ifBlank { extra.steamBigPictureAppUuid }
                 }
             val streamAppName = if (isSteam) "Steam Big Picture" else "Playnite Fullscreen"
+            val resolvedAppId = PcStreamingClientRegistry.resolveAppIdForLaunch(null, streamAppUuid, apolloApps)
+            if (!client.spec.supportsAppUuid && resolvedAppId.isNullOrBlank()) {
+                return PcLaunchResult.Error(appIdRequiredMessage(client.spec.displayName, streamAppName))
+            }
             val intent =
                 buildTrampolineIntent(
-                    artemisPkg,
-                    LaunchTarget(hostUuid, hostName, streamAppUuid, null, streamAppName, extra.hdrEnabled),
+                    client.packageName,
+                    LaunchTarget(hostUuid, hostName, streamAppUuid, resolvedAppId, streamAppName, extra.hdrEnabled),
                 )
-            return PcLaunchResult.LaunchedIntent(intent, triggeredInstall = true)
+            val banner =
+                resolveString(R.string.pc_streaming_launch_installing, client.spec.displayName) {
+                    "Triggered install on PC & opening ${client.spec.displayName}…"
+                }
+            return PcLaunchResult.LaunchedIntent(
+                intent = intent,
+                triggeredInstall = true,
+                clientDisplayName = client.spec.displayName,
+                bannerMessage = banner,
+            )
         }
+
+        private fun appIdRequiredMessage(
+            clientName: String,
+            appName: String,
+        ): String =
+            resolveString(R.string.pc_streaming_client_error_app_id_required, clientName, appName) {
+                "$clientName requires a numeric AppId for $appName. Re-sync Apollo apps or use a client that supports AppUUID."
+            }
+
+        private fun resolveString(
+            @StringRes resId: Int,
+            vararg args: Any,
+            fallback: () -> String,
+        ): String =
+            runCatching {
+                if (args.isEmpty()) context.getString(resId) else context.getString(resId, *args)
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback()
 
         private fun isInstalled(pkg: String): Boolean =
             runCatching {
