@@ -47,7 +47,7 @@ def favourite_during_sync():
 def local_folder():
     """Scan a real folder, then make it unreadable and scan again."""
     sh(f"mkdir -p {ROMS}/gba {ROMS}/ps2; for f in gba/Alpha.gba gba/Beta.gba ps2/Gamma.iso; do head -c 4096 /dev/urandom > {ROMS}/$f; done")
-    pick_folder("Select ROM Folder", "ROMs"); settings("Storage & Library"); tap("^Scan Local ROMs$", scroll=6, wait=8)
+    pick_folder("Select ROM Folder", "AAROMs"); settings("Storage & Library"); tap("^Scan Local ROMs$", scroll=6, wait=8)
     a = names("LOCAL"); shot("local-1-scanned"); assert len(a) == 3, f"local games found: {a}"
     sh(f"mv {ROMS} /sdcard/ROMs_unplugged"); time.sleep(1)
     try:
@@ -97,7 +97,7 @@ def phase1():
 
 
 # ---------------------------------------------------------------- phase 2: crashes and stuck downloads
-STAGING = f"/data/data/{PKG}/files/download_staging"
+STAGING = f"/data/user/0/{PKG}/files/download_staging"  # the spelling the app itself stores
 
 
 def seed_private(n):
@@ -237,7 +237,7 @@ def unplug_typing():
     """Unplug the display while its search field is open, then type on the handheld."""
     before = pid(); displays.overlay(displays.LAYOUTS["monitor"], "monitor"); key("SEARCH", wait=2); sh("input text 'Gam'"); time.sleep(1); displays.shots("ime-external")
     displays.overlay(None); time.sleep(3); alive(before); launch(3); close_all(); tab("All Games")
-    f = fields(); assert f, f"no search field; saw {texts()[:15]}"
+    key("SEARCH", wait=2); f = fields(ui()); assert f, f"no search field; saw {texts()[:15]}"
     sh("input tap %d %d" % f[0].c); time.sleep(1.5); shot("ime-handheld"); sh("input text 'Game'"); time.sleep(1.5)
     assert find("^Game$", ui()) or "Game" in " ".join(texts()), f"typing failed; saw {texts()[:20]}"; close_all()
 
@@ -294,21 +294,27 @@ def discover_plain(kind):
             mock(clear=True)
         assert any(re.search("^/api/", e["path"]) and e["port"] in (5055, 8765) for e in mock_log()), "no request was made"
         raw = [t for t in said if re.search(RAW, t)]; assert not raw, f"technical text on screen: {raw}"
-        return str([t for t in said if re.search(faults.ERR, t, re.I)][:3])
+        told = [t for t in said if re.search(faults.ERR, t, re.I)]; assert told, f"nothing on screen says that it failed; saw {said[:40]}"
+        return str(told[:3])
     return f
+
+
+def seed_save(turn):
+    """An installed game with a local save. The mock server answers by game number: 0 upload, 1 download, 2 conflict, 3 nothing to do."""
+    save = f"/data/data/{PKG}/files/audit.srm"; stop()
+    gid = next(g for g in sql("select id from games where sourceType='ROMM' order by id").split() if int(g.split("_")[1]) % 4 == turn)
+    sql("update games set isInstalled=0, localPath=null where sourceType='ROMM'")
+    sql(f"update games set isInstalled=1, localPath='/sdcard/audit.sfc' where id='{gid}'"); sql("delete from save_sync_states")
+    sql("insert into save_sync_states (id,gameId,romId,slot,emulatorId,localFilePath,lastSyncedAt,pendingUpload,lastStatus) values "
+        f"('{gid}:autosave','{gid}',{gid.split('_')[1]},'autosave','retroarch','{save}',0,0,'IDLE')")
+    u = sh(f"stat -c %u /data/data/{PKG}").strip(); sh(f"echo save > {save}; chown {u}:{u} {save}; restorecon {save}; rm -rf /data/data/{PKG}/files/save_backups"); launch(6)
+    return save
 
 
 def upload_retry(status):
     """The server fails while a save is uploading. The save must wait its turn, then upload at the next sync."""
     def f():
-        save = f"/data/data/{PKG}/files/audit.srm"; stop()
-        gid = next(g for g in sql("select id from games where sourceType='ROMM' order by id").split() if int(g.split("_")[1]) % 4 == 0)
-        sql("update games set isInstalled=0, localPath=null where sourceType='ROMM'")
-        sql(f"update games set isInstalled=1, localPath='/sdcard/audit.sfc' where id='{gid}'"); sql("delete from save_sync_states")
-        sql("insert into save_sync_states (id,gameId,romId,slot,emulatorId,localFilePath,lastSyncedAt,pendingUpload,lastStatus) values "
-            f"('{gid}:autosave','{gid}',{gid.split('_')[1]},'autosave','retroarch','{save}',0,0,'IDLE')")
-        u = sh(f"stat -c %u /data/data/{PKG}").strip(); sh(f"echo save > {save}; chown {u}:{u} {save}; restorecon {save}"); launch(6)
-        state = lambda: sql("select pendingUpload || '|' || lastStatus from save_sync_states")
+        seed_save(0); state = lambda: sql("select pendingUpload || '|' || lastStatus from save_sync_states")
         mock(clear=True, clear_log=True, rules=[{"match": "^/api/saves$", "status": status}])
         try:
             open_game(installed=True); tap("^Sync Saves Now$", scroll=6, wait=0); said = watch(5); shot(f"save-{status}"); a = state()
@@ -321,10 +327,34 @@ def upload_retry(status):
     return f
 
 
+def conflict(choice):
+    """Both copies of a save changed. Nothing may be lost, and the app may only say it is settled once it is."""
+    def f():
+        save = seed_save(2); title = "^Save Sync Conflict Detected$"; mock(clear=True, clear_log=True)
+        local = lambda: sh(f"head -c 4 {save}").strip(); kept = lambda: sh(f"find /data/data/{PKG}/files/save_backups -type f").split()
+        sent = lambda: [e for e in mock_log() if e["m"] == "POST" and e["path"].split("?")[0] == "/api/saves"]
+        open_game(installed=True); tap("^Sync Saves Now$", scroll=6, wait=0); wait_text(title); shot("conflict-" + choice); ui_audit("save-conflict")
+        if choice == "later":
+            tap("^Decide Later$", wait=2); assert not find(title), "the question stayed open"
+            assert local() == "save" and not sent(), "something was changed anyway"
+            tap("^Sync Saves Now$", scroll=6, wait=0); wait_text(title); return "asked again at the next sync"
+        if choice == "server-fails":
+            mock(rules=[{"match": r"^/api/saves/\d+/content", "status": 500}]); tap("^Backup Both", wait=0); said = watch(4); shot("conflict-failed"); mock(clear=True)
+            assert find(title), f"the question is gone although nothing was settled; said {said[-8:]}"
+            assert not sent() and local() == "save", "a save was replaced without its backup"
+            assert any("back up" in t for t in said), f"no reason given; said {said[-8:]}"
+            tap("^Backup Both", wait=0); said = watch(4); assert not find(title) and sent(), f"the second try did not settle it; said {said[-8:]}"
+            assert len(kept()) >= 2, f"backups: {kept()}"; return f"kept open, then settled; backups {len(kept())}"
+        tap("^Use Server", wait=0); said = watch(5); assert local() == "SAVE", f"the local file is {local()!r}; said {said[-8:]}"
+        assert kept(), "the replaced local save has no backup"; assert not find(title), "the question stayed open"
+        assert any("server's save" in t for t in said), f"said {said[-8:]}"; return f"now the server's copy; backups {len(kept())}"
+    return f
+
+
 def unreadable_on_sync():
     """Press Sync, not Scan, while the ROM folder is missing."""
     if not sql("select count(*) from games where sourceType='LOCAL'").strip("0"):
-        sh(f"mkdir -p {ROMS}/gba; head -c 4096 /dev/urandom > {ROMS}/gba/Delta.gba"); pick_folder("Select ROM Folder", "ROMs")
+        sh(f"mkdir -p {ROMS}/gba; head -c 4096 /dev/urandom > {ROMS}/gba/Delta.gba"); pick_folder("Select ROM Folder", "AAROMs")
     sh(f"mv {ROMS} /sdcard/ROMs_unplugged")
     try:
         settings("RomM Server"); tap("^Sync Now$", scroll=8, wait=0); said = watch(14); shot("sync-no-folder")
@@ -344,7 +374,7 @@ def guide_text():
             tap("^(Next|Start Playing)$", wait=1.5)
     y = said[said.index("Y") + 1] if "Y" in said else None; chord = said[said.index("L1 + R1") + 1] if "L1 + R1" in said else None
     assert y and "filter" in y and chord and "Global Search" in chord, f"Y: {y!r}; L1+R1: {chord!r}"
-    tab("All Games"); sh("input gamepad keycombination KEYCODE_BUTTON_L1 KEYCODE_BUTTON_R1"); time.sleep(2); shot("guide-chord")
+    tab("Home"); sh("input gamepad keycombination KEYCODE_BUTTON_L1 KEYCODE_BUTTON_R1"); time.sleep(2); shot("guide-chord")
     return f"Y: {y!r}; L1+R1: {chord!r}; chord opened: {bool(find('Search games|Global', ui()))}"
 
 
@@ -357,6 +387,8 @@ def phase4():
         check("fix16.discover." + k, discover_plain(k))
     for s in (500, 503, 429):
         check(f"fix14.save-upload.{s}", upload_retry(s))
+    for c in ("later", "server-fails", "use-server"):
+        check(f"fix03-13.save-conflict.{c}", conflict(c))
     check("fix15.unreadable-folder-on-sync", unreadable_on_sync)
     check("fix19.setup-guide", guide_text)
 

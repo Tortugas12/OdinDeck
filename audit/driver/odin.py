@@ -51,10 +51,12 @@ class UiDumpFailed(Exception):
 def ui(tries=3, display=None):
     err = ""
     for _ in range(tries):
-        sh("rm -f /sdcard/ui.xml")
         d = f"--display-id {display} " if display else ""
-        err = sh(f"uiautomator dump {d}/sdcard/ui.xml", timeout=40)
-        x = adb("exec-out", "cat", "/sdcard/ui.xml", binary=True)
+        # Straight to the output: a file would fail exactly when a check fills the disk.
+        x = adb("exec-out", f"uiautomator dump {d}/dev/tty", timeout=40, binary=True)
+        if b"</hierarchy>" not in x:
+            sh(f"rm -f /sdcard/ui.xml; uiautomator dump {d}/sdcard/ui.xml", timeout=40); x = adb("exec-out", "cat", "/sdcard/ui.xml", binary=True) or x
+        end = x.rfind(b"</hierarchy>"); err = x[-300:].decode(errors="replace") if end < 0 else ""; x = x[:end + 12]
         if x.startswith(b"<?xml"):
             return Node(ET.fromstring(x))
         time.sleep(1)

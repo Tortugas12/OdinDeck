@@ -32,6 +32,18 @@ for z in {tag}_*.zip; do d=${{z%.zip}}; unzip -qo "$z" -d "$d"; done"""
     (OUT / f"mat-{tag}.txt").write_text("\n".join(out)[:900_000])
 
 
+def retained(tag, *classes):
+    """What stays in memory only because of these classes, from a heap dump already in /tmp."""
+    q = "\n".join(f"timeout 400 ./mat/ParseHeapDump.sh {tag}-c.hprof '-command=show_retained_set {c}' -format=txt -unzip org.eclipse.mat.api:query 2>&1 | tail -3; "
+                  f"for d in {tag}-c_Query*; do [ -e $d ] && mv $d {tag}-set{i}${{d##*Query}}; done" for i, c in enumerate(classes))
+    r = subprocess.run(["bash", "-c", f"""cd /tmp && hprof-conv {tag}.hprof {tag}-c.hprof
+[ -d mat ] || (curl -sSLo mat.zip '{MAT}' && unzip -qo mat.zip)
+sed -i 's/-Xmx[0-9]*m/-Xmx6g/' mat/MemoryAnalyzer.ini
+{q}"""], capture_output=True, text=True)
+    out = [r.stdout[-3000:], r.stderr[-2000:]] + [f"##### {p}\n{p.read_text(errors='replace')[:9000]}" for p in sorted(pathlib.Path("/tmp").glob(f"{tag}-set*/**/*.txt"))]
+    (OUT / f"retained-{tag}.txt").write_text("\n".join(out))
+
+
 def watch(label, minutes):
     v = [heap()]
     for _ in range(minutes * 2):

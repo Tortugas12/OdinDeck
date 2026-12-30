@@ -94,8 +94,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p5, vars: 'PHASES=5'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p6, vars: 'PHASES=6'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p1, vars: 'PHASES=1', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p2, vars: 'PHASES=2', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p3, vars: 'PHASES=3', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p4, vars: 'PHASES=4', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p5, vars: 'PHASES=5', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p6, vars: 'PHASES=6', limit: 5400, mins: 130}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad11, vars: 'PHASES=3m SEEDS=11'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad22, vars: 'PHASES=3m SEEDS=22'}
+          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad33, vars: 'PHASES=3m SEEDS=33'}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: library, vars: 'PARTS=library', limit: 5400, mins: 130}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: settings, vars: 'PARTS=settings', limit: 5400, mins: 130}
           - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: media, vars: 'PARTS=media', limit: 5400, mins: 130}

@@ -7,11 +7,15 @@ FAULTS = {"500": {"status": 500}, "401": {"status": 401}, "403": {"status": 403}
 ERR = r"error|fail|could not|couldn't|unable|offline|unreachable|retry|sign in|expired|invalid|timed? ?out|unauthor|denied|too many"
 
 
-def under(fault, match, screen):
+def under(fault, match, screen, restart=False):
+    """restart: open the app again under the fault, for pages that keep what they already loaded."""
     def f():
         mock(clear=True, clear_log=True); tab("Home")
-        mock(rules=[{"match": match, **FAULTS[fault]}]); before = pid()
+        mock(rules=[{"match": match, **FAULTS[fault]}])
         try:
+            if restart:
+                relaunch()
+            before = pid()
             screen(); time.sleep(14 if fault == "slow" else 4); root = ui()
             shown = [t for t in texts(root) if re.search(ERR, t, re.I)][:3]
             shot(f"fault-{fault}")
@@ -72,7 +76,7 @@ def main():
     bootstrap(("romm", "jellyfin", "seerr", "redump"))
     for k in FAULTS:
         check(f"fault.romm-sync.{k}", under(k, r"^/api/(platforms|roms)", sync_now))
-        check(f"fault.jellyfin.{k}", under(k, r"^/(Users|Items|Shows)/", lambda: (tab("Videos"), key("R2", "L2"))))
+        check(f"fault.jellyfin.{k}", under(k, r"^/(Users|Items|Shows)/", lambda: (tab("Videos"), key("R2", "L2")), restart=True))
         check(f"fault.discover.{k}", under(k, r"^/api/v1/|^/api/catalog", lambda: (tab("Discover"), key("R2"))))
     slow = {"rate": 200_000}
     check("download.clean", dl({}, lambda: None))

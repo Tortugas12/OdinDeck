@@ -98,7 +98,7 @@ THEMES = ["Dark", "OLED Black", "Dynamic Console", "Synthwave Neon", "Crimson Sa
 
 def theme(name):
     def f():
-        before = pid(); settings("Appearance & Audio"); tap(f"^{name}$", scroll=6, wait=2); shot(f"theme-{name}-settings"); close_all()
+        before = pid(); settings("Appearance & Audio"); to_top(); tap(f"^{name}$", scroll=16, wait=2); shot(f"theme-{name}-settings"); close_all()
         for t in ("Home", "All Games", "Systems"):
             tab(t); shot(f"theme-{name}-{t}")
         alive(before)

@@ -135,19 +135,19 @@ def bios():
     settings("Storage & Library"); press("^Browse RomM BIOS$", scroll=8, wait=4); shot("bios"); ui_audit("bios")
     assert find("scph5501|gba_bios"), f"no BIOS files; saw {texts()[:30]}"
     if find("^Pick Folder$"):
-        sh("mkdir -p /sdcard/BIOS"); press("^Pick Folder$", wait=4); use_folder("BIOS"); time.sleep(3)
+        sh("mkdir -p /sdcard/AABIOS"); press("^Pick Folder$", wait=4); use_folder("AABIOS"); time.sleep(3)
     if not find("scph5501|gba_bios"):
         settings("Storage & Library"); press("^Browse RomM BIOS$", scroll=8, wait=4)
     mock(clear_log=True); press("^Download$", scroll=3, wait=6); shot("bios-downloaded")
-    got = sh("find /sdcard/BIOS -type f -size +0").split(); assert got, f"no BIOS file on disk; saw {texts()[:40]}; calls {[e['path'] for e in mock_log()][:5]}"
+    got = sh("find /sdcard/AABIOS -type f -size +0").split(); assert got, f"no BIOS file on disk; saw {texts()[:40]}; calls {[e['path'] for e in mock_log()][:5]}"
     return str(got)
 
 
 def custom_theme():
     """A theme pack of the user's own: found, applied, kept after a restart. A broken one must not matter."""
     good = json.dumps({"id": "audit_theme", "name": "Audit Pack", "accentHex": "#FF00AA", "gridColumns": 5})
-    sh(f"mkdir -p /sdcard/Themes/good /sdcard/Themes/broken; echo '{good}' > /sdcard/Themes/good/theme.json; echo '{{oops' > /sdcard/Themes/broken/theme.json")
-    pick_folder("Select Themes Folder", "Themes"); settings("Appearance & Audio"); press("^Audit Pack", scroll=6, wait=2); shot("theme-custom")
+    sh(f"mkdir -p /sdcard/AAThemes/good /sdcard/AAThemes/broken; echo '{good}' > /sdcard/AAThemes/good/theme.json; echo '{{oops' > /sdcard/AAThemes/broken/theme.json")
+    pick_folder("Select Themes Folder", "AAThemes"); settings("Appearance & Audio"); press("^Audit Pack", scroll=6, wait=2); shot("theme-custom")
     stop(); launch(5); settings("Appearance & Audio"); n = None
     for _ in range(6):
         root = ui(); n = find("^Audit Pack", root)
@@ -321,14 +321,14 @@ def player_controls():
 
 def local_videos():
     """Video files on the device are listed without a server."""
-    sh("mkdir -p /sdcard/Movies/Films"); adb("push", "/tmp/clip.mp4", "/sdcard/Movies/Films/Harbor Lights (2019).mp4")
+    sh("mkdir -p /sdcard/AAMovies/Films"); adb("push", "/tmp/clip.mp4", "/sdcard/AAMovies/Films/Harbor Lights (2019).mp4")
     settings("Jellyfin Media"); to_top()
     for _ in range(14):
         root = ui(); a = find("Movies SAF Folder|Movies Folder", root); b = [n for n in root.walk() if a and re.match("(Pick|Change) Folder$", n.label or "") and n.c[1] >= a.b[1]]
         if b:
             break
         swipe_up(root, 6)
-    assert b, "no Movies folder setting"; tap_node(root, b[0], 4); use_folder("Movies"); time.sleep(4); close_all(); tab("Videos"); time.sleep(3)
+    assert b, "no Movies folder setting"; tap_node(root, b[0], 4); use_folder("AAMovies"); time.sleep(4); close_all(); tab("Videos"); time.sleep(3)
     for _ in range(3):
         if find("Harbor Lights"):
             shot("local-video"); return "listed"

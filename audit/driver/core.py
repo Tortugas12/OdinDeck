@@ -53,7 +53,7 @@ def type_into(anchor, nth, value):
 def enable(label, notice):
     """Turn a service on, unless it already is."""
     to_top()
-    for i in range(12):
+    for i in range(30):
         root = ui()
         if find(label, root):
             time.sleep(0.5); swipe_up(root, 12); root = ui()
@@ -294,7 +294,7 @@ def detail():
     return f"{seen[:30]}"
 
 
-DB, ROMS = f"/data/data/{PKG}/databases/odindeck.db", "/sdcard/ROMs"
+DB, ROMS = f"/data/data/{PKG}/databases/odindeck.db", "/sdcard/AAROMs"  # Android's folder picker reports only its first row to scripts, so this must sort first
 
 
 def sql(q):
@@ -329,7 +329,7 @@ def use_folder(folder):
 
 def choose_rom_folder():
     """Answer the app's question about where games go."""
-    sh(f"mkdir -p {ROMS}"); tap("^Choose Folder$", wait=4); use_folder("ROMs")
+    sh(f"mkdir -p {ROMS}"); tap("^Choose Folder$", wait=4); use_folder("AAROMs")
 
 
 def start_download(wait=5):

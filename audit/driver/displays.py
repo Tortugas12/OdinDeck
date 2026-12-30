@@ -1,4 +1,5 @@
 """Second screens: companion, external monitor/TV, simulated XR and side-by-side."""
+import memory
 from common import *
 
 LAYOUTS = {"companion": "1240x1080/320", "monitor": "1920x1080/240", "xr2d": "1920x1200/240", "sbs1080": "3840x1080/240", "sbs1200": "3840x1200/240",
@@ -61,6 +62,8 @@ def leak():
     adb("pull", "/data/local/tmp/leak.hprof", "/tmp/leak.hprof", timeout=200)
     subprocess.run("cd /tmp && curl -sLo s.zip https://github.com/square/leakcanary/releases/download/v2.14/shark-cli-2.14.zip && unzip -qo s.zip && "
                    f"timeout 500 $(find /tmp/shark* -name shark-cli -type f | head -1) --hprof /tmp/leak.hprof analyze > {OUT.resolve()}/leak.txt 2>&1", shell=True)
+    if m["activities"] > live + 2:
+        memory.retained("leak", "dev.odindeck.launcher.ui.companion.ExternalMainActivity", "android.view.ViewRootImpl")
     assert m["activities"] <= live + 2, f"system has {live} open activities, memory holds {m['activities']}; see leak.txt"
     return f"{live} open, {m['activities']} in memory"
 
