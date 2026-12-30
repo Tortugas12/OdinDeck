@@ -433,6 +433,47 @@ def phase5():
     check("fix18.backup-round-trip", backup_round_trip); check("fix18.wrong-file", wrong_backup)
 
 
+# ---------------------------------------------------------------- phase 6: the P3 list
+def not_downloaded_label():
+    """Home must not call a game ready to play while its files are still on the server."""
+    sql("update games set isFavorite=0, lastPlayedAt=null"); stop(); launch(6); tab("Home"); shot("spotlight"); t = texts()
+    n = int(sql("select count(*) from games where isInstalled=1") or 0); hit = [x for x in t if x in ("NOT DOWNLOADED", "READY TO PLAY", "QUICK RESUME")]
+    assert hit, f"no label on Home; saw {t[:20]}"; assert n or hit == ["NOT DOWNLOADED"], f"nothing is installed, but Home says {hit}"
+    return f"{hit}, {n} installed"
+
+
+def wrong_password():
+    """The wrong password first, then the right one."""
+    settings("Jellyfin Media"); enable("Enable Jellyfin Media", "Jellyfin.* is disabled"); type_into("^Connection Mode$", 1, "wrong"); type_into("^Connection Mode$", 0, "audit")
+    type_into("Enable Jellyfin Media", 0, f"{LAN}:8096"); tap("Sign In with Password", scroll=6, wait=3); shot("wrong-password"); t = texts()
+    assert find("The username or password is wrong"), f"saw {t}"; assert not find("API (key|token)"), "still talks about a token"
+    type_into("^Connection Mode$", 1, "audit"); tap("Sign In with Password", scroll=6, wait=4); close_all()
+
+
+def hidden_behind(btn, close):
+    """With a panel open, nothing of the screen behind it is offered to screen readers."""
+    def f():
+        close_all(); tab("All Games"); behind = {n.label for n in nodes() if n.label and dp(n.b[1]) > 70}
+        key(btn, wait=1.5); root = ui(); assert find(close, root), "the panel did not open"
+        still = [t for t in texts(root) if t in behind and re.search(r" \d+", t)]; key("BACK", wait=1.2)
+        assert not still, f"still readable: {still[:5]}"; back = {n.label for n in nodes() if n.label}; assert behind & back, "the screen did not come back"
+    return f
+
+
+def clean_diagnostics():
+    sh("find /sdcard -name 'odindeck_diagnostics*' -delete"); settings("System & Device"); tap("^Export Diagnostics$", scroll=10, wait=4); tap("^Save$", wait=4)
+    made = sh("find /sdcard -name 'odindeck_diagnostics*'").split(); assert made, "no file"; t = sh(f"cat '{made[0]}'"); assert len(t) > 200, "empty file"
+    bad = [w for w in ("10.0.2.2", "audit-token", "jf-token", "content://", "/storage/emulated") if w in t]; assert not bad, f"in the file: {bad}"
+    return f"{len(t)} characters"
+
+
+def phase6():
+    check("fix23.not-downloaded", not_downloaded_label); check("fix34.wrong-password", wrong_password)
+    for b, p in (("SELECT", "Close Settings"), ("L3", "Close App Drawer"), ("START", "Close Menu")):
+        check("fix33.hidden-behind." + p.split()[-1], hidden_behind(b, p))
+    check("fix36.clean-diagnostics", clean_diagnostics)
+
+
 def main():
     bootstrap(("romm",))
     for p in os.environ.get("PHASES", "1").split(","):
