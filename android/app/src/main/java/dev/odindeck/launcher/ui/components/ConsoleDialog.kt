@@ -233,6 +233,7 @@ private fun Frosted2dAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
     ) {
+        PrepareListItemsWhole()
         ConsoleGlassOverlayCard(
             elevated = true,
             shape = RoundedCornerShape(24.dp),

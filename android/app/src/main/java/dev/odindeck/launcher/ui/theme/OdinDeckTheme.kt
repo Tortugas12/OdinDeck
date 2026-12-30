@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import dev.odindeck.launcher.data.theme.LauncherPreferences
 import dev.odindeck.launcher.data.theme.ThemePack
+import dev.odindeck.launcher.ui.components.PrepareListItemsWhole
 
 @Immutable
 data class OdinSemanticColors(
@@ -272,6 +273,7 @@ fun OdinDeckTheme(
     activeConsoleSlug: String? = null,
     content: @Composable () -> Unit,
 ) {
+    PrepareListItemsWhole()
     val targetScheme = buildOdinDeckColorScheme(themePack, activeConsoleSlug)
     val colorScheme =
         if (themePack.id == LauncherPreferences.BUILTIN_DYNAMIC_CONSOLE_ID) {

@@ -317,6 +317,7 @@ internal fun ConsoleOskDialogHost(request: ConsoleOskRequest) {
                 decorFitsSystemWindows = false,
             ),
     ) {
+        PrepareListItemsWhole()
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier =
