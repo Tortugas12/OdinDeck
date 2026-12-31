@@ -35,7 +35,7 @@ internal class TextFieldDraft(
         if (value !in sent) settle(value)
     }
 
-    /** Typing has paused, so the owner has the last word, for example when it removes characters it does not allow. */
+    /** Editing has ended, so the owner has the last word. */
     fun settle(value: String) {
         text = value
         sent.clear()
@@ -46,11 +46,13 @@ internal class TextFieldDraft(
 internal fun rememberTextFieldDraft(
     fieldKey: String,
     value: String,
+    isEditing: Boolean,
 ): TextFieldDraft {
     val draft = remember(fieldKey) { TextFieldDraft(value) }
     LaunchedEffect(draft, value) { draft.onOwnerValue(value) }
-    LaunchedEffect(draft, value, draft.text) {
-        if (draft.text != value) {
+    // Not while typing: an owner that needs a second to answer would bring back its older text.
+    LaunchedEffect(draft, value, draft.text, isEditing) {
+        if (!isEditing && draft.text != value) {
             delay(SETTLE_MS)
             draft.settle(value)
         }
@@ -58,4 +60,4 @@ internal fun rememberTextFieldDraft(
     return draft
 }
 
-private const val SETTLE_MS = 600L
+private const val SETTLE_MS = 3_000L

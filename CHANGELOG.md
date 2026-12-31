@@ -39,6 +39,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A download that lost its connection tries again within a minute or two while OdinDeck is open, instead of waiting until Android allows it.
 - Android no longer closes OdinDeck when a download picks up again after the app was killed.
 - A PC game that cannot be streamed now says why, and no longer starts or installs anything on the PC first.
+- Servers with a self-signed certificate work again on networks that give the PC a name of its own, such as `gaming-pc.fritz.box`.
+- Buttons pressed while a pop-up is still opening no longer act on the screen behind it, which could freeze the app for a few seconds.
 - Letters no longer go missing when you type quickly into a search or filter field.
 - A local film saved as `Film Name (2018)/movie.mp4` is listed under the name of its folder.
 - If a choice in a save conflict fails, the question itself now says why.

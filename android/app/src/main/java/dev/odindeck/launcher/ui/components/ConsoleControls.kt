@@ -390,6 +390,7 @@ fun ConsoleTextField(
     onImeAction: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
     isSecret: Boolean = false,
+    allowedText: (String) -> String = { it },
 ) {
     val isEditing = activeEditingFieldKey == fieldKey
     val containerRequester = focusRequester ?: remember { FocusRequester() }
@@ -405,8 +406,8 @@ fun ConsoleTextField(
     var overlayMounted by remember(fieldKey) { mutableStateOf(true) }
     var textFieldCanFocus by remember(fieldKey) { mutableStateOf(false) }
     var pendingExitFocusDirection by remember(fieldKey) { mutableStateOf<FocusDirection?>(null) }
-    val draft = rememberTextFieldDraft(fieldKey, value)
-    val onType: (String) -> Unit = { onValueChange(draft.type(it)) }
+    val draft = rememberTextFieldDraft(fieldKey, value, isEditing)
+    val onType: (String) -> Unit = { onValueChange(draft.type(allowedText(it))) }
 
     LaunchedEffect(isEditing) {
         editMode =

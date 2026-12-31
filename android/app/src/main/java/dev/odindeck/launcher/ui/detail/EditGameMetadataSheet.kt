@@ -163,15 +163,7 @@ private fun EditGameMetadataForm(
                     onRequestEdit = { state.activeEditingField = it },
                     modifier = Modifier.weight(1f),
                 )
-                ConsoleTextField(
-                    fieldKey = "meta_year",
-                    value = state.releaseYearText,
-                    onValueChange = { state.releaseYearText = it.filter(Char::isDigit).take(4) },
-                    label = stringResource(R.string.ui_year),
-                    activeEditingFieldKey = state.activeEditingField,
-                    onRequestEdit = { state.activeEditingField = it },
-                    modifier = Modifier.weight(0.55f),
-                )
+                ReleaseYearField(state, Modifier.weight(0.55f))
             }
         }
         item(key = "edit_pub_genres") {
@@ -214,6 +206,23 @@ private fun EditGameMetadataForm(
             MetadataArtworkSection(state = state, onPickLocalCover = onPickLocalCover, onPickLocalHero = onPickLocalHero)
         }
     }
+}
+
+@Composable
+private fun ReleaseYearField(
+    state: MetadataEditorState,
+    modifier: Modifier,
+) {
+    ConsoleTextField(
+        fieldKey = "meta_year",
+        value = state.releaseYearText,
+        onValueChange = { state.releaseYearText = it },
+        allowedText = { it.filter(Char::isDigit).take(4) },
+        label = stringResource(R.string.ui_year),
+        activeEditingFieldKey = state.activeEditingField,
+        onRequestEdit = { state.activeEditingField = it },
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
