@@ -370,18 +370,22 @@ def bursts(where):
             field = lambda r: next(iter(fields(r)), None)
         else:
             stop(); launch(5); settings("Remote Play"); to_top()
-            field = lambda r: next((n for n in fields(r) if re.search("Tailscale", n.deep())), None)
+            # Not fields(): with the keyboard open the panel is so short that the field touches its edge.
+            field = lambda r: next((n for n in r.walk() if n.cls.endswith("EditText") and "Tailscale" in n.deep()), None)
             for _ in range(20):
                 r = ui(); n = field(r)
                 if n and not cut_off(n, pane(r)):
                     break
                 swipe_up(r, 8)
-        text = lambda r: re.sub("^.*(Optional.?|Search settings):? *", "", max((k.text or "" for k in field(r).walk()), key=len))
+        def text(r):
+            n = field(r); assert n, f"the field went away; saw {texts(r)[:20]}"
+            return next((k.text for k in n.walk() if k.text and not re.search("Optional|Search settings", k.text)), "")
+
         early, late, lost = [], "", 0
         for i in range(16):
             r = ui(); n = field(r); assert n, f"no field; saw {texts(r)[:20]}"
             sh("input tap %d %d" % n.c); time.sleep((.2, .5, .9, 1.5)[i % 4]); word = "10.0.2.%d" % (10 + i); sh(f"input text {word}"); time.sleep(2)
-            got = text(ui()); early.append((word, got)) if got != word else None
+            got = text(ui()); early.append(((.2, .5, .9, 1.5)[i % 4], word, got)) if got != word else None
             sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * 14); time.sleep(.5)
             if where != "android":
                 sh("input keyevent KEYCODE_ENTER"); time.sleep(1)
