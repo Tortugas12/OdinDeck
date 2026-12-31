@@ -68,6 +68,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.R
@@ -464,6 +465,7 @@ fun ConsoleTextField(
         fieldKey = fieldKey,
         draft = draft,
         onType = onType,
+        onFieldChange = { draft.type(it, allowedText)?.let(onValueChange) },
         label = label,
         placeholder = placeholder,
         leadingIcon = leadingIcon,
@@ -570,6 +572,7 @@ private fun ConsoleTextFieldInputBox(
     fieldKey: String,
     draft: TextFieldDraft,
     onType: (String) -> Unit,
+    onFieldChange: (TextFieldValue) -> Unit,
     label: String?,
     placeholder: String?,
     leadingIcon: (@Composable () -> Unit)?,
@@ -614,8 +617,8 @@ private fun ConsoleTextFieldInputBox(
                 ),
     ) {
         OutlinedTextField(
-            value = draft.text,
-            onValueChange = onType,
+            value = draft.content,
+            onValueChange = onFieldChange,
             label = label?.let { { Text(it) } },
             placeholder =
                 placeholder?.let { { Text(it) } }
