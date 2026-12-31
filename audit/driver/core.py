@@ -82,7 +82,8 @@ def enable(label, notice):
             time.sleep(0.5); swipe_up(root, 12); root = ui()
             for _ in range(6):
                 n = find(label, root); again = ui(); m = find(label, again)
-                if n and m and not find(notice, root) and not find(notice, again):
+                on = clickable_for(again, m) if m else None
+                if on and on.checkable and on.checked:  # the notice may just be further down the page
                     return
                 if not n and not m:  # scrolled past the switch
                     to_top()
@@ -99,7 +100,8 @@ def enable(label, notice):
                 elif n and m and n.b == m.b:  # tap only once the list has stopped moving
                     sh("input tap %d %d" % clickable_for(again, m).c); time.sleep(1.5)
                 root = ui()
-            assert not find(notice, root), f"{label!r} did not turn on"
+            n = find(label, root); on = clickable_for(root, n) if n else None
+            assert on.checked if on and on.checkable else not find(notice, root), f"{label!r} did not turn on"
             return
         if not swipe_up(root):
             break

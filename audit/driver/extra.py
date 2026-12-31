@@ -172,12 +172,16 @@ def custom_theme():
 # ---------------------------------------------------------------- settings
 def switches(cat):
     """Turn every switch on a page the other way, restart, and expect each one to have stayed."""
+    def whole(n, root):
+        """A row cut off at an edge goes by another name, and would be switched twice."""
+        box = pane(root); return not box or (n.b[1] > box.b[1] + 2 and n.b[3] < box.b[3] - 2)
+
     def scan():
         settings(cat); to_top(); found, last = {}, None
         for _ in range(16):
             root = ui()
             for n in (pane(root) or root).walk():
-                if n.checkable and n.deep() and n.h > 0:
+                if n.checkable and n.deep() and n.h > 0 and whole(n, root):
                     found.setdefault(n.deep(), n.checked)
             now = texts(root)
             if now == last or not swipe_up(root, 6):
@@ -192,8 +196,7 @@ def switches(cat):
             for _ in range(16):
                 root = ui(); moved = False
                 for n in (pane(root) or root).walk():
-                    box = pane(root)
-                    if n.checkable and n.deep() in left and n.h > 0 and (not box or n.b[3] <= box.b[3]):
+                    if n.checkable and n.deep() in left and n.h > 0 and whole(n, root):
                         sh("input tap %d %d" % n.c); time.sleep(1.3); left.remove(n.deep()); moved = True; break
                 if moved:
                     if not find("Back to Settings categories|Close Settings"):
@@ -337,9 +340,9 @@ def local_videos():
     settings("Jellyfin Media"); to_top()
     for _ in range(14):
         root = ui(); a = find("Movies SAF Folder|Movies Folder", root); b = [n for n in root.walk() if a and re.match("(Pick|Change) Folder$", n.label or "") and n.c[1] >= a.b[1]]
-        if b:
+        if b and not cut_off(b[0], pane(root)):  # a tap below the page would close Settings
             break
-        swipe_up(root, 6)
+        b = b if not swipe_up(root, 6) else []
     assert b, "no Movies folder setting"; tap_node(root, b[0], 4); use_folder("AAMovies"); time.sleep(4); close_all(); tab("Videos"); time.sleep(3)
     missing = []
     for film in ("Harbor Lights", "Copper Valley"):
