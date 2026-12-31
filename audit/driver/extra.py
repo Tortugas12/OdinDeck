@@ -371,7 +371,7 @@ def bursts(where):
         else:
             stop(); launch(5); settings("Remote Play"); to_top()
             # Not fields(): with the keyboard open the panel is so short that the field touches its edge.
-            field = lambda r: next((n for n in r.walk() if n.cls.endswith("EditText") and "Tailscale" in n.deep()), None)
+            field = lambda r: next((n for n in r.walk() if n.cls.endswith("EditText") and any("Tailscale" in k.text + k.desc for k in n.walk())), None)
             for _ in range(20):
                 r = ui(); n = field(r)
                 if n and not cut_off(n, pane(r)):

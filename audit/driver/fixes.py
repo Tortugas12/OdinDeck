@@ -264,7 +264,7 @@ def unplug_typing():
 def phase3():
     for t in ("Systems", "Home", "All Games"):
         check("fix17.idle-after-touch." + t, idle_after_touch(t))
-    check("fix08.leak", displays.leak); displays.overlay(None); check("fix08.hotplug-50", displays.hotplug); displays.overlay(None)
+    check("fix08.leak", displays.leak); displays.overlay(None); check("fix08.hotplug-100", displays.hotplug); displays.overlay(None)
     check("fix08.typing-after-unplug", unplug_typing); displays.overlay(None)
 
 
