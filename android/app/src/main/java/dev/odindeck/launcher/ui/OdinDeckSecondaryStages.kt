@@ -2,10 +2,8 @@ package dev.odindeck.launcher.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -618,7 +616,7 @@ internal fun MediaStage(
         onMediaDetailDialogOpenChanged,
     )
     CompanionMediaSyncEffect(sessionBus, activeDetailItem, selectedUnifiedItem, focusedEpisode)
-    val (discoverListState, mediaGridState) = rememberMediaScrollStates()
+    val (discoverGridState, mediaGridState) = rememberMediaScrollStates()
     Box(modifier = Modifier.fillMaxSize()) {
         if (activeDetailItem == null) {
             val openDetails: (dev.odindeck.launcher.ui.jellyfin.UnifiedMediaItem) -> Unit = { u ->
@@ -632,7 +630,7 @@ internal fun MediaStage(
                     gridColumns = gridColumns,
                     filterEditingFieldKey = filterEditingFieldKey,
                     hasModalOpen = hasModalOpen,
-                    scrollStates = discoverListState to mediaGridState,
+                    scrollStates = discoverGridState to mediaGridState,
                     deps = deps,
                     prefs = prefs,
                     onUpdateNav = onUpdateNav,
@@ -932,7 +930,7 @@ private data class MediaStageGridParams(
     val gridColumns: Int,
     val filterEditingFieldKey: String?,
     val hasModalOpen: Boolean,
-    val discoverListState: LazyListState,
+    val discoverGridState: LazyGridState,
     val mediaGridState: LazyGridState,
     val jellyfinVm: dev.odindeck.launcher.ui.jellyfin.JellyfinViewModel?,
     val jfDownloadsVm: dev.odindeck.launcher.ui.jellyfin.JellyfinDownloadsViewModel?,
@@ -973,7 +971,7 @@ private fun MediaStageGridContent(p: MediaStageGridParams) {
         onSelectUnifiedItem = p.onSelectUnified,
         onOpenUnifiedDetails = p.onOpenUnifiedDetails,
         onFocusUnifiedItem = p.onFocusUnifiedItem,
-        discoverListState = p.discoverListState,
+        discoverGridState = p.discoverGridState,
         gridState = p.mediaGridState,
         selectedTabOverride = p.navState.mediaSubTab,
         subTabTransitionForward = p.navState.lastSubTabTransitionForward,
@@ -1059,7 +1057,7 @@ private fun buildMediaStageGridParams(
     gridColumns: Int,
     filterEditingFieldKey: String?,
     hasModalOpen: Boolean,
-    scrollStates: Pair<LazyListState, LazyGridState>,
+    scrollStates: Pair<LazyGridState, LazyGridState>,
     deps: HostDeps,
     prefs: dev.odindeck.launcher.data.theme.LauncherPreferences,
     onUpdateNav: (ConsoleNavState) -> Unit,
@@ -1077,7 +1075,7 @@ private fun buildMediaStageGridParams(
         gridColumns = gridColumns,
         filterEditingFieldKey = filterEditingFieldKey,
         hasModalOpen = hasModalOpen,
-        discoverListState = scrollStates.first,
+        discoverGridState = scrollStates.first,
         mediaGridState = scrollStates.second,
         jellyfinVm = deps.jellyfinViewModel,
         jfDownloadsVm = deps.jellyfinDownloadsViewModel,
@@ -1144,7 +1142,7 @@ private fun PendingMediaDetailSyncEffect(
 }
 
 @Composable
-private fun rememberMediaScrollStates(): Pair<LazyListState, LazyGridState> = rememberLazyListState() to rememberLazyGridState()
+private fun rememberMediaScrollStates(): Pair<LazyGridState, LazyGridState> = rememberLazyGridState() to rememberLazyGridState()
 
 @Composable
 private fun MediaDetailOpenSyncEffect(

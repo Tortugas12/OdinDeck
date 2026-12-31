@@ -74,6 +74,7 @@ internal fun LibraryAltLayoutBody(
                 .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
     ) {
         headerContent()
+        if (games.isEmpty()) return@Column
         if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_LIST_DETAIL) {
             LibraryListDetailSplitView(
                 screenKey = screenKey,
