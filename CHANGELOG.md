@@ -29,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
 - Turning off **Remote Play** now also turns off **PC Streaming**: its games, system folder, sync, and Menu drawer controls.
 - Swiping left or right inside a console folder now switches tabs.
+- Pressing the D-pad or stick right after **L1** or **R1** no longer jumps back to the previous tab. The press now counts for the new one.
 - A RomM server error during a sync no longer empties the library.
 - A ROM folder that can't be read (SD card removed, access revoked) no longer counts as an empty one, so its games stay in the library.
 - Playnite games stay when only Apollo can be reached.

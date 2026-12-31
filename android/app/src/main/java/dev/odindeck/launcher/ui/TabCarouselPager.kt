@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,14 +13,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import dev.odindeck.launcher.ui.input.HandFocusToOpenPage
+import dev.odindeck.launcher.ui.input.KeepPagerInPlaceOnFocus
 import dev.odindeck.launcher.ui.input.LocalPagerPageActive
+import dev.odindeck.launcher.ui.input.TabSwitchFocus
 import dev.odindeck.launcher.ui.input.blockFocusEntry
+import dev.odindeck.launcher.ui.input.holdKeysWhileSwitchingTabs
+import dev.odindeck.launcher.ui.input.reportPageFocus
+import dev.odindeck.launcher.ui.motion.OdinDeckMotion
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 
 internal const val INFINITE_PAGER_PAGE_COUNT = Int.MAX_VALUE
 
@@ -133,6 +144,12 @@ internal fun shouldAnimatePagerToTarget(
     isScrollInProgress: Boolean,
 ): Boolean = targetPage != currentPage && !isScrollInProgress
 
+/** Whether the pager still has to slide, or is sliding, to a tab chosen by button, tap or shortcut. */
+internal fun isPagerSyncPending(
+    syncedTab: ConsoleTab,
+    activeTab: ConsoleTab,
+): Boolean = syncedTab != activeTab
+
 /**
  * Only the currently settled active pager page may acquire focus; prefetched or off-screen
  * pages are blocked so `RequestInitialFocus` cannot trigger `HorizontalPager` BringIntoView
@@ -180,12 +197,15 @@ internal fun TabCarouselPager(
         )
 
     val isUserDragged by pagerState.interactionSource.collectIsDraggedAsState()
-    SyncPagerWithNavStateEffect(pagerState, navState, safeTabs, isUserDragged, spatial3dActive)
+    val switchFocus = remember(pagerState) { TabSwitchFocus() }
+    var syncedTab by remember(pagerState) { mutableStateOf(navState.activeTab) }
+    SyncPagerWithNavStateEffect(pagerState, navState, safeTabs, isUserDragged, spatial3dActive) { syncedTab = it }
     ObservePagerTabTransitionsEffect(
         pagerState = pagerState,
         initialVirtualPage = initialVirtualPage,
         safeTabs = safeTabs,
         latestNavState = latestNavState,
+        syncedTab = { syncedTab },
         latestOnSelectTab = latestOnSelectTab,
         latestOnCurrentPageTabChanged = latestOnCurrentPageTabChanged,
     )
@@ -203,7 +223,11 @@ internal fun TabCarouselPager(
         flingBehavior = flingBehavior,
         beyondViewportPageCount = 0,
         key = { virtualIndex -> virtualIndex },
-        modifier = modifier.fillMaxSize(),
+        bringIntoViewSpec = KeepPagerInPlaceOnFocus,
+        modifier =
+            modifier.fillMaxSize().holdKeysWhileSwitchingTabs(switchFocus, pagerState) {
+                pagerState.isScrollInProgress || isPagerSyncPending(syncedTab, latestNavState.activeTab)
+            },
     ) { virtualIndex ->
         val tabIdx = mapVirtualPageToTabIndex(virtualIndex, safeTabs.size)
         val pageTab = safeTabs.getOrNull(tabIdx) ?: return@HorizontalPager
@@ -216,7 +240,15 @@ internal fun TabCarouselPager(
                 activeTab = navState.activeTab,
             )
         CompositionLocalProvider(LocalPagerPageActive provides isPageActive) {
-            Box(modifier = Modifier.fillMaxSize().blockFocusEntry(!isPageActive)) {
+            val pageRequester = HandFocusToOpenPage(switchFocus, virtualIndex, isPageActive)
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .reportPageFocus(switchFocus, virtualIndex)
+                        .focusRequester(pageRequester)
+                        .blockFocusEntry(!isPageActive),
+            ) {
                 pageContent(pageTab)
             }
         }
@@ -230,9 +262,13 @@ private fun SyncPagerWithNavStateEffect(
     safeTabs: List<ConsoleTab>,
     isUserDragged: Boolean,
     spatial3dActive: Boolean,
+    onSynced: (ConsoleTab) -> Unit,
 ) {
     LaunchedEffect(navState.activeTab, navState.lastTransitionForward, safeTabs) {
-        if (isUserDragged) return@LaunchedEffect
+        if (isUserDragged) {
+            onSynced(navState.activeTab)
+            return@LaunchedEffect
+        }
         val currentTabIdx = mapVirtualPageToTabIndex(pagerState.currentPage, safeTabs.size)
         val targetTabIdx = resolveSafePagerPage(navState.activeTab, safeTabs, currentTabIdx)
         val targetVirtualPage =
@@ -242,12 +278,17 @@ private fun SyncPagerWithNavStateEffect(
                 visibleTabCount = safeTabs.size,
                 preferForward = navState.lastTransitionForward,
             )
-        if (shouldAnimatePagerToTarget(targetVirtualPage, pagerState.currentPage, isUserDragged)) {
-            if (spatial3dActive) {
-                pagerState.scrollToPage(targetVirtualPage)
-            } else {
-                pagerState.animateScrollToPage(targetVirtualPage)
+        try {
+            if (shouldAnimatePagerToTarget(targetVirtualPage, pagerState.currentPage, isUserDragged)) {
+                if (spatial3dActive) {
+                    pagerState.scrollToPage(targetVirtualPage)
+                } else {
+                    pagerState.animateScrollToPage(targetVirtualPage, animationSpec = tween(OdinDeckMotion.TAB_TRANSITION_MS))
+                }
             }
+        } finally {
+            // A finger that stops the slide decides where it ends. A newer tab change does its own sync instead.
+            if (currentCoroutineContext().isActive) onSynced(navState.activeTab)
         }
     }
 }
@@ -258,6 +299,7 @@ private fun ObservePagerTabTransitionsEffect(
     initialVirtualPage: Int,
     safeTabs: List<ConsoleTab>,
     latestNavState: ConsoleNavState,
+    syncedTab: () -> ConsoleTab,
     latestOnSelectTab: (ConsoleTab, Boolean) -> Unit,
     latestOnCurrentPageTabChanged: (ConsoleTab, Boolean) -> Unit,
 ) {
@@ -286,7 +328,8 @@ private fun ObservePagerTabTransitionsEffect(
         snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
             .distinctUntilChanged()
             .collect { (settled, scrolling) ->
-                if (scrolling) return@collect
+                // Between two quick presses the slide stops for a moment, on a tab that nobody chose.
+                if (scrolling || isPagerSyncPending(syncedTab(), currentNavState.activeTab)) return@collect
                 val movedForward =
                     if (settled == lastSettledVirtualPage) {
                         currentNavState.lastTransitionForward
