@@ -255,7 +255,7 @@ def main():
         check("stress.popups-early", popups_early(int(os.environ.get("EARLY_TURNS", "400"))))
         check("stress.popups", popups(int(os.environ.get("POPUP_TURNS", "600"))))
     if "cycles" in PARTS:
-        cycles("tab-cycles", 700, tabs_step, samples=10, settle=8)  # the picture and page caches need a few hundred to fill; close_all()
+        cycles("tab-cycles", 700, tabs_step, samples=10, settle=8); close_all()  # the picture and page caches need a few hundred to fill
         cycles("drawer-cycles", 200, drawer_step); close_all()
         cycles("launch-return", 50, return_step)
     if "picker" in PARTS:
