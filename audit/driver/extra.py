@@ -389,6 +389,14 @@ def bursts(where):
             sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * 14); time.sleep(.5)
             if where != "android":
                 sh("input keyevent KEYCODE_ENTER"); time.sleep(1)
+        if where != "android":  # on with a text that is there already: opened by touch, then straight from a keyboard, without opening it
+            for part, want in (("10.0", "10.0"), (".2", "10.0.2"), (".77", "10.0.2.77")):
+                if part != ".77":
+                    sh("input tap %d %d" % field(ui()).c); time.sleep(3)
+                sh(f"input text {part}"); time.sleep(2); got = text(ui())
+                early.append(("goes on", want, got)) if got != want else None
+                sh("input keyevent KEYCODE_ENTER"); time.sleep(1.5)
+            sh("input tap %d %d" % field(ui()).c); time.sleep(3); sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * 14 + " KEYCODE_ENTER"); time.sleep(1.5)
         n = field(ui()); sh("input tap %d %d" % n.c); time.sleep(3); want = ""
         for i in range(20):
             w = f"{i:02d}.abcdef"; want += w; sh(f"input text {w}"); time.sleep(.25)
