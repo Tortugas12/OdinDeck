@@ -110,11 +110,19 @@ def pane(root):
     return max(c, key=lambda k: k.w * k.h, default=None)
 
 
+def lane(root, box):
+    """Where to swipe: on a settings page in the empty margin beside its rows, since a slow device can take a swipe for a tap."""
+    left = min((n.b[0] for n in box.walk() if n is not box and n.clickable and n.w > 0), default=box.b[0])
+    if find("Back to Settings categories", root) and dp(left - box.b[0]) >= 6:
+        return (box.b[0] + left) // 2, box.c[1]
+    return box.c
+
+
 def swipe_up(root, part=4):
     box = pane(root)
     if not box:
         return False
-    x, y = box.c
+    x, y = lane(root, box)
     sh(f"input swipe {x} {y + box.h // part} {x} {y - box.h // part} 400"); time.sleep(0.8)
     return True
 

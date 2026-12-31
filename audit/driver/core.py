@@ -26,7 +26,7 @@ def to_top():
         root = ui(); box = pane(root); now = [(n.label, n.b) for n in box.walk() if n.label] if box else None
         if not box or now == seen:
             return
-        seen = now; x, y = box.c
+        seen = now; x, y = lane(root, box)
         for _ in range(5):
             sh(f"input swipe {x} {y - box.h // 4} {x} {y + box.h // 3} 150")
         time.sleep(0.8)
@@ -84,6 +84,8 @@ def enable(label, notice):
                 n = find(label, root); again = ui(); m = find(label, again)
                 on = clickable_for(again, m) if m else None
                 if on and on.checkable and on.checked:  # the notice may just be further down the page
+                    time.sleep(3); r = ui(); k = find(label, r); k = clickable_for(r, k) if k else None
+                    assert not k or not k.checkable or k.checked, f"{label!r} turned itself off again, with nothing touching it"
                     return
                 if not n and not m:  # scrolled past the switch
                     to_top()
@@ -96,7 +98,7 @@ def enable(label, notice):
                 if m and cut_off(m, box):
                     swipe_up(again, 12)
                 elif row and box and row.b[1] <= box.b[1] + 2:  # half under the page header, where a tap hits the header
-                    x, y = box.c; sh(f"input swipe {x} {y - box.h // 8} {x} {y + box.h // 8} 400"); time.sleep(0.8)
+                    x, y = lane(again, box); sh(f"input swipe {x} {y - box.h // 8} {x} {y + box.h // 8} 400"); time.sleep(0.8)
                 elif n and m and n.b == m.b:  # tap only once the list has stopped moving
                     sh("input tap %d %d" % clickable_for(again, m).c); time.sleep(1.5)
                     for _ in range(5):  # a second tap while a slow device still works on the first would undo it

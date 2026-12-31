@@ -13,7 +13,9 @@ def tap_node(root, n, wait=1.0):
 
 
 def type_here(n, value):
-    sh("input tap %d %d" % n.c); time.sleep(1.2); sh("input keycombination 113 29; input keyevent KEYCODE_DEL")
+    sh("input tap %d %d" % n.c); time.sleep(2.5)
+    old = max((len(k.text) for f in fields(ui()) for k in f.walk() if k.cls.endswith("EditText")), default=0)
+    sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * (old + 2))
     for part in re.findall(".{1,6}", value):
         sh("input text '%s'" % part.replace(" ", "%s")); time.sleep(.2)
     sh("input keyevent KEYCODE_ENTER"); time.sleep(1)
