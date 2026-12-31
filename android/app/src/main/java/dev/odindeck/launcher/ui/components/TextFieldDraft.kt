@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui.components
 
+import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +18,9 @@ internal class TextFieldDraft(
 ) {
     var text by mutableStateOf(initial)
         private set
+
+    /** Takes the keys that still reach the field once the on-screen keyboard is there. */
+    var keyboard: ((KeyEvent) -> Boolean)? = null
 
     private val sent = mutableSetOf<String>()
 

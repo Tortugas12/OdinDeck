@@ -99,6 +99,8 @@ data class ConsoleOskRequest(
     val onCancel: () -> Unit,
     val sessionId: Long = 0L,
     val isSecret: Boolean = false,
+    val currentText: () -> String = { initialValue },
+    val onKeyboardChange: (((KeyEvent) -> Boolean)?) -> Unit = {},
 )
 
 @Stable
@@ -365,7 +367,8 @@ private fun ConsoleVirtualKeyboardSheet(
 ) {
     val originalValue = remember(request.fieldKey, request.sessionId) { request.initialValue }
     var oskState by remember(request.fieldKey, request.sessionId) {
-        mutableStateOf(OskState(text = request.initialValue, cursor = request.initialValue.length))
+        // More can have been typed since the keyboard was asked for.
+        mutableStateOf(OskState(text = request.currentText()))
     }
     val latestRequest by rememberUpdatedState(request)
     val firstKeyFocus = remember(request.fieldKey, request.sessionId) { FocusRequester() }
@@ -408,7 +411,7 @@ private fun ConsoleVirtualKeyboardSheet(
             handleOskPhysicalKey(native = native, state = oskState, onCommit = ::commit, onCancel = ::cancelAndRevert)
         }
 
-    UnfocusedKeyEffect(isActive, ::onPhysicalKey)
+    UnfocusedKeyEffect(isActive, request.onKeyboardChange, ::onPhysicalKey)
 
     if (gamepadActions != null && isActive) {
         LaunchedEffect(gamepadActions, request.fieldKey, request.sessionId) {
@@ -661,6 +664,7 @@ private val ENTER_KEYS = setOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_E
 @Composable
 private fun UnfocusedKeyEffect(
     isActive: Boolean,
+    onKeyboardChange: (((KeyEvent) -> Boolean)?) -> Unit,
     onKey: (KeyEvent) -> Boolean,
 ) {
     val view = LocalView.current
@@ -672,7 +676,11 @@ private fun UnfocusedKeyEffect(
                 (extractPrintableChar(event) != null || event.keyCode == KeyEvent.KEYCODE_DEL) && latest(event)
             }
         view.addOnUnhandledKeyEventListener(listener)
-        onDispose { view.removeOnUnhandledKeyEventListener(listener) }
+        onKeyboardChange { latest(it) }
+        onDispose {
+            view.removeOnUnhandledKeyEventListener(listener)
+            onKeyboardChange(null)
+        }
     }
 }
 
