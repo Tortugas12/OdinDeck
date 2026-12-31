@@ -588,7 +588,8 @@ private fun ConsoleTextFieldInputBox(
     val focusManager = LocalFocusManager.current
     // Shown only at the user's request, and hidden again once editing ends.
     var isRevealed by remember(fieldKey, useSystemIme) { mutableStateOf(false) }
-    val isHidden = isSecret && !isRevealed
+    val draft = rememberTextFieldDraft(fieldKey, value)
+    val onType: (String) -> Unit = { onValueChange(draft.type(it)) }
     val revealButton: @Composable () -> Unit = {
         IconButton(onClick = { isRevealed = !isRevealed }) {
             Icon(
@@ -610,15 +611,15 @@ private fun ConsoleTextFieldInputBox(
                 ),
     ) {
         OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = draft.text,
+            onValueChange = onType,
             label = label?.let { { Text(it) } },
             placeholder =
                 placeholder?.let { { Text(it) } }
                     ?: if (containerFocused && !isEditing) ({ Text(stringResource(R.string.ui_press_a_to_type)) }) else null,
             leadingIcon = leadingIcon,
             trailingIcon = if (isSecret && useSystemIme) revealButton else trailingIcon,
-            visualTransformation = if (isHidden) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (isSecret && !isRevealed) PasswordVisualTransformation() else VisualTransformation.None,
             singleLine = singleLine,
             readOnly = !useSystemIme,
             shape = RoundedCornerShape(RowCornerRadius),
@@ -657,14 +658,14 @@ private fun ConsoleTextFieldInputBox(
         if (overlayMounted) {
             ConsoleTextFieldOverlay(
                 fieldKey = fieldKey,
-                value = value,
+                draft = draft,
                 label = label ?: placeholder,
                 isSecret = isSecret,
                 isEditing = isEditing,
                 overlayMounted = overlayMounted,
                 containerInteraction = containerInteraction,
                 containerRequester = containerRequester,
-                onValueChange = onValueChange,
+                onValueChange = onType,
                 onRequestEdit = onRequestEdit,
                 modifier = Modifier.matchParentSize(),
             )
@@ -743,7 +744,7 @@ private fun handleConsoleTextFieldPreviewKey(
 @Composable
 private fun ConsoleTextFieldOverlay(
     fieldKey: String,
-    value: String,
+    draft: TextFieldDraft,
     label: String?,
     isSecret: Boolean,
     isEditing: Boolean,
@@ -754,8 +755,7 @@ private fun ConsoleTextFieldOverlay(
     onRequestEdit: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Several keys can arrive before the next frame brings the new value.
-    var typed by remember(value) { mutableStateOf(value) }
+    val value = draft.text
     Box(
         modifier =
             modifier
@@ -772,8 +772,7 @@ private fun ConsoleTextFieldOverlay(
                 .onPreviewKeyEvent { keyEvent ->
                     val ch = if (!isEditing) extractPrintableChar(keyEvent.nativeKeyEvent) else null
                     if (ch != null) {
-                        typed += ch
-                        onValueChange(typed)
+                        onValueChange(draft.text + ch)
                         onRequestEdit(fieldKey)
                         true
                     } else {
