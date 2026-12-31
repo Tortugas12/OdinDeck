@@ -43,7 +43,7 @@ def moves_on(bumper, way):
                     back.append(f"{at} to {want} after {d} ms: ended on {now}")
                     if len(back) <= 3:
                         shot(f"back-{bumper}-{way}-{d}-{want}")
-                elif not highlight(root):
+                elif not highlight(root) and not find("^No Active Downloads$", root):  # that page has nothing to select
                     lost.append(f"{want} after {d} ms")
                     if len(lost) <= 3:
                         shot(f"lost-{bumper}-{way}-{d}-{want}")
