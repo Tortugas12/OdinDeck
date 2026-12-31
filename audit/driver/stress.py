@@ -229,12 +229,33 @@ def popups(turns):
     return f
 
 
+def popups_early(turns):
+    """Close a pop-up, or what lies below it, with keys that arrive before the pop-up's window has the focus."""
+    def f():
+        launch(3); before = pid(); health(); adb("logcat", "-c"); log = ""; opened = 0
+        k = lambda *n: "input gamepad keyevent " + " ".join("KEYCODE_" + x for x in n)
+        rows = [("BUTTON_X", "BUTTON_B"), ("BUTTON_X", "BUTTON_B", "BUTTON_B"), ("BUTTON_X", "DPAD_DOWN", "BUTTON_B"), ("BUTTON_X", "BUTTON_A", "BUTTON_B", "BUTTON_B")]
+        for i in range(turns):
+            if i % 25 == 0:
+                log += adb("logcat", "-d"); adb("logcat", "-c"); close_all(); key("L3", wait=2); sh(k("BUTTON_X")); time.sleep(1.5)
+                opened += bool(find("^(Pin to Home|Unpin from Home)$")); sh(k("BUTTON_B")); time.sleep(.6); sh(k("BUTTON_B")); time.sleep(.6)
+            sh(f"{k('BUTTON_THUMBL')}; sleep .9; {k(*rows[i % 4])}; sleep .5; input keyevent KEYCODE_BACK; sleep .3; input keyevent KEYCODE_BACK; sleep .3")
+            if PKG not in on_top():
+                sh(f"am start -n {ACT} >/dev/null"); time.sleep(1)
+            assert pid() == before, f"the app went away at turn {i + 1}; {health()[:1]}"
+        log += adb("logcat", "-d"); close_all(); bad = health(); stalls = len(re.findall(r"dequeueBuffer failed, error = -110", log))
+        note = f"{turns} turns, pop-up seen at {opened} of {-(-turns // 25)} checks, {stalls} stalls of 4 s"
+        assert opened, "the pop-up never opened: " + note; assert not stalls and not bad, note + f"; {bad[:1]}"; return note
+    return f
+
+
 def main():
     bootstrap()
     if "popups" in PARTS:
+        check("stress.popups-early", popups_early(int(os.environ.get("EARLY_TURNS", "400"))))
         check("stress.popups", popups(int(os.environ.get("POPUP_TURNS", "600"))))
     if "cycles" in PARTS:
-        cycles("tab-cycles", 200, tabs_step, settle=8); close_all()
+        cycles("tab-cycles", 700, tabs_step, samples=10, settle=8)  # the picture and page caches need a few hundred to fill; close_all()
         cycles("drawer-cycles", 200, drawer_step); close_all()
         cycles("launch-return", 50, return_step)
     if "picker" in PARTS:

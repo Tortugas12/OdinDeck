@@ -82,8 +82,15 @@ def enable(label, notice):
             time.sleep(0.5); swipe_up(root, 12); root = ui()
             for _ in range(6):
                 n = find(label, root); again = ui(); m = find(label, again)
-                if not find(notice, root):
+                if n and m and not find(notice, root) and not find(notice, again):
                     return
+                if not n and not m:  # scrolled past the switch
+                    to_top()
+                    for _ in range(20):
+                        root = ui()
+                        if find(label, root) or not swipe_up(root, 6):
+                            break
+                    continue
                 box = pane(again); row = clickable_for(again, m) if m else None
                 if m and cut_off(m, box):
                     swipe_up(again, 12)
