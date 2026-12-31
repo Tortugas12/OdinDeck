@@ -419,13 +419,17 @@ def audio_card():
     n = find("^Edit$", root); assert n, f"no Edit; saw {note}"; tap_node(root, n, 2); shot("audio-sources"); ui_audit("audio-sources"); key("BACK", wait=1); key("BACK", wait=1); return str(note)
 
 
+def root_height(root):
+    return max(n.b[3] for n in root.walk())
+
+
 def app_drawer():
     """Options for an Android app: hide, show again, pin."""
     close_all(); key("L3", wait=2.5); root = ui(); a = find("Plain App", root)
-    for _ in range(5):
-        if a:
+    for _ in range(8):
+        if a and a.b[3] < root_height(root) * .85:  # not half under the bar with the button hints
             break
-        swipe_up(root); root = ui(); a = find("Plain App", root)
+        swipe_up(root, 10); root = ui(); a = find("Plain App", root)
     assert a, f"Plain App not listed; saw {texts(root)[:30]}"; n = clickable_for(root, a); sh("input swipe %d %d %d %d 900" % (*n.c, *n.c)); time.sleep(2); shot("app-options"); ui_audit("app-options")
     press("^Hide$", wait=2); assert not find("^Plain App$"), "still listed after hiding"
     press("^Show Hidden Apps$", scroll=4, wait=2); assert find("Plain App"), "not under hidden apps"; close_all()

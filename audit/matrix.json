@@ -31,6 +31,7 @@
   {"profile": "odin3", "api": 35, "w": 1920, "h": 1080, "dpi": 320, "suite": "extra", "tag": "services", "vars": "PARTS=services", "limit": 5400, "mins": 130},
   {"profile": "odin3", "api": 35, "w": 1920, "h": 1080, "dpi": 320, "suite": "extra", "tag": "companion", "vars": "PARTS=companion", "limit": 5400, "mins": 130},
   {"profile": "odin3", "api": 35, "w": 1920, "h": 1080, "dpi": 320, "suite": "stress", "tag": "picker", "vars": "PARTS=picker", "limit": 5400, "mins": 130},
+  {"profile": "odin3", "api": 35, "w": 1920, "h": 1080, "dpi": 320, "suite": "stress", "tag": "popups", "vars": "PARTS=popups", "limit": 5400, "mins": 130},
   {"profile": "odin3", "api": 35, "w": 1920, "h": 1080, "dpi": 320, "suite": "proof", "tag": "clients", "vars": "PARTS=clients", "limit": 5400, "mins": 130},
   {"profile": "odin3", "api": 35, "w": 1920, "h": 1080, "dpi": 320, "suite": "proof", "tag": "misc", "vars": "PARTS=play,trust,labels", "limit": 5400, "mins": 130},
   {"profile": "odin3", "api": 35, "w": 1920, "h": 1080, "dpi": 320, "suite": "proof", "tag": "search", "vars": "PARTS=search"},

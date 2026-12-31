@@ -208,8 +208,31 @@ def picker_stress(cat, label, turns):
     return f
 
 
+def popups(turns):
+    """Open a pop-up and close it again before its window has settled. The app must not stand still."""
+    def f():
+        launch(3); before = pid(); health(); adb("logcat", "-c"); log = ""; opened = 0
+        k = lambda *n: "input gamepad keyevent " + " ".join("KEYCODE_" + x for x in n)
+        closers = [("BUTTON_B",), ("DPAD_DOWN", "BUTTON_A"), ("DPAD_RIGHT", "BUTTON_B"), ("DPAD_DOWN", "DPAD_DOWN", "BUTTON_A")]
+        for i in range(turns):
+            if i % 20 == 0:
+                log += adb("logcat", "-d"); adb("logcat", "-c"); close_all(); key("L3", wait=2)
+                sh(k("BUTTON_X")); time.sleep(1.5); opened += bool(find("^(Pin to Home|Unpin from Home)$")); sh(k("BUTTON_B")); time.sleep(.6)
+            sh(f"{k('BUTTON_X')}; sleep {(0, .05, .1, .15, .2, .3, .4)[i % 7]}; {k(*closers[i % 4])}"); time.sleep(.45)
+            assert pid() == before, f"the app went away at turn {i + 1}; {health()[:1]}"
+        log += adb("logcat", "-d"); close_all(); bad = health()
+        stalls = re.findall(r"dequeueBuffer failed, error = -110", log); late = [int(n) for n in re.findall(r"Skipped (\d+) frames", log)]
+        note = f"{turns} turns, pop-up seen at {opened} of {-(-turns // 20)} checks, {len(stalls)} stalls of 4 s, worst skip {max(late or [0])} frames"
+        assert opened >= turns // 40, "the pop-up did not open often enough to prove anything: " + note
+        assert not stalls and not bad, note + f"; {bad[:1]}"
+        return note
+    return f
+
+
 def main():
     bootstrap()
+    if "popups" in PARTS:
+        check("stress.popups", popups(int(os.environ.get("POPUP_TURNS", "600"))))
     if "cycles" in PARTS:
         cycles("tab-cycles", 200, tabs_step, settle=8); close_all()
         cycles("drawer-cycles", 200, drawer_step); close_all()

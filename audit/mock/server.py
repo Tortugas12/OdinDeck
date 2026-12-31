@@ -298,7 +298,7 @@ class H(BaseHTTPRequestHandler):
             if m == "DELETE":
                 d, S["trash"] = S["trash"], 0
                 return self.out(200, {"deleted": d})
-            return self.out(200, [{"id": f"t{i}", "display_name": title(i), "system_slug": "psx", "size_bytes": 7e8,
+            return self.out(200, [{"id": f"t{i}", "display_name": title(i), "system_slug": "psx", "size_bytes": 700_000_000,
                                    "deleted_at": "2026-12-20T00:00:00Z", "time_remaining": "6 days", "can_restore": i != 1}
                                   for i in range(S["trash"])])
         if g(r"/api/trash/.+/restore"):
