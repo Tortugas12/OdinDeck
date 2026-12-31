@@ -66,6 +66,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Jellyfin Quick Connect code now appears next to its button instead of out of sight at the top of the page.
 - Typing on a physical keyboard now works while the on-screen keyboard is open, and no longer loses letters. **Enter** then finishes the text.
 - Opening a text field that already has text now puts the cursor behind it instead of in front, and letters typed while the field opens keep their order.
+- **Enter** on a physical keyboard no longer adds a `q` when you typed into a field before the on-screen keyboard was open, or only deleted text.
 - Exported diagnostics leave out server addresses, tokens, and file paths.
 - A download that Android stopped before it began no longer stays stuck until OdinDeck is restarted.
 - An unfinished list item can no longer hold on to memory after another app covers OdinDeck.

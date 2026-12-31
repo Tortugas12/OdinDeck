@@ -27,6 +27,9 @@ internal class TextFieldDraft(
     /** Takes the keys that still reach the field once the on-screen keyboard is there. */
     var keyboard: ((KeyEvent) -> Boolean)? = null
 
+    /** This edit began with letters from a real keyboard, before any on-screen one was there. */
+    var isTypedInto = false
+
     private val sent = mutableSetOf<String>()
 
     fun type(newText: String): String {
@@ -49,7 +52,8 @@ internal class TextFieldDraft(
     }
 
     /** The next edit goes on behind the text, wherever the last one ended. */
-    fun moveCursorToEnd() {
+    fun onEditingEnded() {
+        isTypedInto = false
         content = endingAt(text)
     }
 
@@ -77,7 +81,7 @@ internal fun rememberTextFieldDraft(
 ): TextFieldDraft {
     val draft = remember(fieldKey) { TextFieldDraft(value) }
     LaunchedEffect(draft, value) { draft.onOwnerValue(value) }
-    LaunchedEffect(draft, isEditing) { if (!isEditing) draft.moveCursorToEnd() }
+    LaunchedEffect(draft, isEditing) { if (!isEditing) draft.onEditingEnded() }
     // Not while typing: an owner that needs a second to answer would bring back its older text.
     LaunchedEffect(draft, value, draft.text, isEditing) {
         if (!isEditing && draft.text != value) {

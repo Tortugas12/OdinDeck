@@ -52,7 +52,7 @@ class TextFieldDraftTest {
         assertEquals("Haarbor", draft.type(TextFieldValue("Haarbor", TextRange(3))) { it })
         draft.onOwnerValue("Haarbor")
         assertEquals(TextRange(3), draft.content.selection)
-        draft.moveCursorToEnd()
+        draft.onEditingEnded()
         assertEquals(TextRange(7), draft.content.selection)
     }
 

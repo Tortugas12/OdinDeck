@@ -516,6 +516,7 @@ private fun ConsoleTextFieldOskHostEffect(
             fieldKey = fieldKey,
             initialValue = draft.text,
             currentText = { draft.text },
+            isTypedInto = { draft.isTypedInto },
             onKeyboardChange = { draft.keyboard = it },
             label = label,
             isSecret = isSecret,
@@ -790,6 +791,7 @@ private fun ConsoleTextFieldOverlay(
                         keyboard(keyEvent.nativeKeyEvent)
                     } else {
                         // Also while the keyboard is still on its way: it starts with the text typed until then.
+                        draft.isTypedInto = true
                         onValueChange(draft.text + ch)
                         if (!isEditing) onRequestEdit(fieldKey)
                         true

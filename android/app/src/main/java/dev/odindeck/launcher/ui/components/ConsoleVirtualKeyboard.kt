@@ -100,6 +100,7 @@ data class ConsoleOskRequest(
     val sessionId: Long = 0L,
     val isSecret: Boolean = false,
     val currentText: () -> String = { initialValue },
+    val isTypedInto: () -> Boolean = { false },
     val onKeyboardChange: (((KeyEvent) -> Boolean)?) -> Unit = {},
 )
 
@@ -375,7 +376,7 @@ private fun ConsoleVirtualKeyboardSheet(
     val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
     var sheetHasFocus by remember(request.fieldKey, request.sessionId) { mutableStateOf(false) }
-    val keyboard = remember(request.fieldKey, request.sessionId) { OskPhysicalKeyboard() }
+    val keyboard = remember(request.fieldKey, request.sessionId) { OskPhysicalKeyboard(request.isTypedInto()) }
     LaunchedEffect(isActive, request.fieldKey, request.sessionId, sheetHasFocus) {
         if (isActive && !sheetHasFocus) {
             focusManager.clearFocus(force = true)
@@ -635,9 +636,9 @@ private fun OskKeyButton(
 }
 
 /** Someone typing on a real keyboard expects Enter to finish, not to press the highlighted on-screen key. */
-private class OskPhysicalKeyboard {
-    private var isTyping = false
-
+private class OskPhysicalKeyboard(
+    private var isTyping: Boolean = false,
+) {
     fun onKey(
         native: KeyEvent,
         onSubmit: () -> Unit,
@@ -648,7 +649,10 @@ private class OskPhysicalKeyboard {
             if (isDown && native.repeatCount == 0) onSubmit()
             return true
         }
-        if (isDown && native.keyCode != KeyEvent.KEYCODE_DEL && !KeyEvent.isModifierKey(native.keyCode)) {
+        if (isDown && native.keyCode == KeyEvent.KEYCODE_DEL) {
+            // Android also sends this key in place of a gamepad button that nobody took.
+            isTyping = isTyping || (native.flags and KeyEvent.FLAG_FALLBACK) == 0
+        } else if (isDown && !KeyEvent.isModifierKey(native.keyCode)) {
             isTyping = extractPrintableChar(native) != null
         }
         return orElse()
