@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.R
+import dev.odindeck.launcher.ui.input.TypingFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -692,6 +693,12 @@ private fun ConsoleTextFieldFocusEffect(
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputModeManager = LocalInputModeManager.current
     val focusManager = LocalFocusManager.current
+    if (isEditing) {
+        DisposableEffect(Unit) {
+            TypingFocus.onFieldOpened()
+            onDispose { TypingFocus.onFieldClosed() }
+        }
+    }
     LaunchedEffect(isEditing) {
         if (isEditing) {
             onStateChange(true, true, true, null)

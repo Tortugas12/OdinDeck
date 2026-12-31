@@ -202,6 +202,24 @@ fun rememberStageFocusRestoreEpoch(
 }
 
 /**
+ * Whether the user is typing with the system keyboard. Whatever appears meanwhile, such as a card that says that a
+ * search has no results, has to wait for its initial focus: taking it now would close the keyboard mid-word.
+ */
+object TypingFocus {
+    private var fields by mutableIntStateOf(0)
+
+    val isTyping: Boolean get() = fields > 0
+
+    fun onFieldOpened() {
+        fields++
+    }
+
+    fun onFieldClosed() {
+        fields--
+    }
+}
+
+/**
  * Epoch-aware one-shot focus acquisition:
  * - Waits until the host window actually has focus (`LocalWindowInfo.current.isWindowFocused`).
  * - Requests `InputMode.Keyboard` so cold-start Android Touch Mode does not reject button focus.
@@ -225,7 +243,7 @@ fun RequestInitialFocus(
     val isExternalPresentation = LocalExternalPresentationHost.current
     val isPagerPageActive = LocalPagerPageActive.current
     val effectiveWindowFocused = windowInfo.isWindowFocused || isExternalPresentation
-    val effectiveEnabled = enabled && isPagerPageActive
+    val effectiveEnabled = enabled && isPagerPageActive && !TypingFocus.isTyping
     val inputModeManager = LocalInputModeManager.current
     var acquiredForEpoch by remember(key) { mutableIntStateOf(-1) }
     LaunchedEffect(key, effectiveEnabled, effectiveEpoch, effectiveWindowFocused) {
