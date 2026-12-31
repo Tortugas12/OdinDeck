@@ -351,6 +351,53 @@ def local_videos():
     assert not missing, f"not listed: {missing}"; return "both listed"
 
 
+# ---------------------------------------------------------------- typing
+WORDS = ("Harbor", "Copper", "Voyage", "Meridian", "Junction", "Labyrinth")
+
+
+def typed(field, clear, pause=2.0, gap=0.0):
+    """Type each word in turn; what the field shows for it afterwards."""
+    out = []
+    for w in WORDS:
+        clear(); n = field(); assert n, f"no text field; saw {texts()[:20]}"
+        sh("input tap %d %d" % n.c); time.sleep(pause)
+        if gap:
+            for c in w:
+                sh(f"input text {c}"); time.sleep(gap)
+        else:
+            sh(f"input text {w}")
+        time.sleep(3.5); root = ui(); n = field(root); out.append(next((k.text for k in (n.walk() if n else []) if k.text), ""))
+        key("BACK", wait=.8)
+    return out
+
+
+def typing(where, **how):
+    def videos():
+        stop(); launch(5); tab("Videos"); time.sleep(3)
+
+    def library():
+        stop(); launch(5); tab("All Games"); time.sleep(3)
+
+    def android():
+        sh("am force-stop com.google.android.settings.intelligence; am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null"); time.sleep(4)
+    clear = {"videos": videos, "library": library, "android": android}[where]
+    ime = how.pop("ime", True)
+
+    def f():
+        old = sh("settings get secure default_input_method").strip()
+        if not ime:
+            sh(f"ime disable {old}"); time.sleep(1)
+        try:
+            adb("logcat", "-c"); got = typed(lambda r=None: next(iter(fields(r or ui())), None), clear, **how); log = adb("logcat", "-d")
+        finally:
+            if not ime:
+                sh(f"ime enable {old}; ime set {old}"); time.sleep(1)
+        bad = [(w, g) for w, g in zip(WORDS, got) if w.lower() not in g.lower()]; late = log.count("Failed to get the input connection call's result")
+        note = f"{len(WORDS) - len(bad)} of {len(WORDS)} words whole, keyboard waited in vain {late} times; wrong: {bad}"
+        assert not bad, note; return note
+    return f
+
+
 # ---------------------------------------------------------------- services
 def subtab(tab_name, name):
     tab(tab_name)
@@ -483,6 +530,10 @@ def main():
     if "media" in parts:
         check("media.quick-connect", quick_connect); check("media.offline-original", offline_download("Original", 1)); check("media.offline-720p", offline_download("720p", 2))
         check("media.offline-remove", remove_offline); check("media.watched", watched); check("media.player-controls", player_controls); check("media.local-videos", local_videos)
+    if "typing" in parts:
+        check("typing.android-itself", typing("android"))  # the measure for the rest: what the emulator's keyboard does in an app that is not ours
+        check("typing.videos", typing("videos")); check("typing.videos-early", typing("videos", pause=1.0)); check("typing.videos-slow", typing("videos", gap=.4))
+        check("typing.videos-no-ime", typing("videos", ime=False)); check("typing.library", typing("library"))
     if "services" in parts:
         for n, f in (("seerr-request", seerr_request), ("redump-queue", redump_queue), ("redump-trash", trash), ("audio-card", audio_card), ("app-drawer", app_drawer),
                      ("gpu-drivers", gpu_drivers), ("ctrl-k", keyboard_shortcut)):
