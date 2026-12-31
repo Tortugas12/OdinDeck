@@ -170,7 +170,7 @@ def picker_stress(cat, label, turns):
                     break
             raise AssertionError(f"no button {label!r}; saw {texts()[:30]}")
 
-        launch(2); at = place(); before = pid(); health(); adb("logcat", "-b", "main", "-c"); most, froze, slow, seen, placed = 0, [], [], 0, 0
+        launch(2); at = place(); before = pid(); health(); adb("logcat", "-b", "main", "-c"); most, froze, slow, seen, placed, theirs = 0, [], [], 0, 0, 0
         for i in range(turns):
             t0 = time.monotonic()
             if i % 5 == 4:  # open and close another panel first, so that a surface is going away while the picker comes up
@@ -183,6 +183,9 @@ def picker_stress(cat, label, turns):
                     break
                 sh("input keyevent KEYCODE_BACK"); time.sleep(.35)
             else:
+                if "Process: com.google.android.documentsui" in sh("logcat -d -b crash -t 400") and PKG not in on_top():
+                    theirs += 1; sh(f"logcat -b crash -c; am start -n {ACT} >/dev/null"); time.sleep(3)  # Android closes the caller too when its own picker crashes
+                    assert theirs <= 2, "Android's picker keeps crashing"; at = place(); continue
                 shot(f"picker-stuck-{i}"); raise AssertionError(f"turn {i + 1}: cannot get back from {on_top()}")
             took = time.monotonic() - t0
             if took > 12:
@@ -197,7 +200,7 @@ def picker_stress(cat, label, turns):
                     at = place(); placed += 1
         log = adb("logcat", "-d", "-s", "OdinDeckPicker"); (OUT / f"picker-{label[:12]}.txt".replace(" ", "_").replace("|", "_")).write_text(log)
         count = {e: len(re.findall(rf"event={e} ", log)) for e in ("launch", "result", "debounced", "blocked_not_resumed", "aborted_before_launch", "launch_failed", "resume_reset")}
-        note = f"{turns} turns, picker seen {seen} times, most at once {most}, repositioned {placed}; {count}; slow {slow}"
+        note = f"{turns} turns, picker seen {seen} times, most at once {most}, repositioned {placed}; {count}; slow {slow}; Android's picker crashed {theirs} times"
         assert not froze, f"froze at turns {froze}; {note}"; assert most <= 1, "pickers stacked up: " + note
         assert count["launch"] >= turns * .7, "the picker did not open often enough to prove anything: " + note
         assert count["launch"] <= turns * 1.5, "one press opened several pickers: " + note

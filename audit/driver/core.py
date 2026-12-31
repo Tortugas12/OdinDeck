@@ -99,6 +99,11 @@ def enable(label, notice):
                     x, y = box.c; sh(f"input swipe {x} {y - box.h // 8} {x} {y + box.h // 8} 400"); time.sleep(0.8)
                 elif n and m and n.b == m.b:  # tap only once the list has stopped moving
                     sh("input tap %d %d" % clickable_for(again, m).c); time.sleep(1.5)
+                    for _ in range(5):  # a second tap while a slow device still works on the first would undo it
+                        r = ui(); k = find(label, r); k = clickable_for(r, k) if k else None
+                        if not k or k.checked:
+                            break
+                        time.sleep(1.5)
                 root = ui()
             n = find(label, root); on = clickable_for(root, n) if n else None
             assert on.checked if on and on.checkable else not find(notice, root), f"{label!r} did not turn on"

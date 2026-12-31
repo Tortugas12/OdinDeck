@@ -355,6 +355,45 @@ def local_videos():
 WORDS = ("Harbor", "Copper", "Voyage", "Meridian", "Junction", "Labyrinth")
 
 
+def shown(field, word):
+    root = ui()
+    if any(k.text == word for k in root.walk()):
+        return word  # Android's own search field is not always the first one on its screen
+    n = field(root); return next((k.text for k in (n.walk() if n else []) if k.text), "")
+
+
+def bursts(where):
+    """Type at once after the tap, while the keyboard still opens, and then a long text in quick bursts. Counts the letters that got lost."""
+    def f():
+        if where == "android":
+            sh("am force-stop com.google.android.settings.intelligence; am start -a android.settings.APP_SEARCH_SETTINGS >/dev/null"); time.sleep(4)
+            field = lambda r: next(iter(fields(r)), None)
+        else:
+            stop(); launch(5); settings("Remote Play"); to_top()
+            field = lambda r: next((n for n in fields(r) if re.search("Tailscale", n.deep())), None)
+            for _ in range(20):
+                r = ui(); n = field(r)
+                if n and not cut_off(n, pane(r)):
+                    break
+                swipe_up(r, 8)
+        text = lambda r: re.sub("^.*(Optional.?|Search settings):? *", "", max((k.text or "" for k in field(r).walk()), key=len))
+        early, late, lost = [], "", 0
+        for i in range(16):
+            r = ui(); n = field(r); assert n, f"no field; saw {texts(r)[:20]}"
+            sh("input tap %d %d" % n.c); time.sleep((.2, .5, .9, 1.5)[i % 4]); word = "10.0.2.%d" % (10 + i); sh(f"input text {word}"); time.sleep(2)
+            got = text(ui()); early.append((word, got)) if got != word else None
+            sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * 14); time.sleep(.5)
+            if where != "android":
+                sh("input keyevent KEYCODE_ENTER"); time.sleep(1)
+        n = field(ui()); sh("input tap %d %d" % n.c); time.sleep(3); want = ""
+        for i in range(20):
+            w = f"{i:02d}.abcdef"; want += w; sh(f"input text {w}"); time.sleep(.25)
+        time.sleep(3); late = text(ui()); lost = len(want) - len(late); shot("bursts-" + where)
+        note = f"at once: {16 - len(early)} of 16 whole, wrong {early}; bursts: {lost} of {len(want)} letters lost"
+        assert not early and late == want, note; return note
+    return f
+
+
 def typed(field, clear, pause=2.0, gap=0.0):
     """Type each word in turn; what the field shows for it afterwards."""
     out = []
@@ -366,7 +405,7 @@ def typed(field, clear, pause=2.0, gap=0.0):
                 sh(f"input text {c}"); time.sleep(gap)
         else:
             sh(f"input text {w}")
-        time.sleep(3.5); root = ui(); n = field(root); out.append(next((k.text for k in (n.walk() if n else []) if k.text), ""))
+        time.sleep(3.5); out.append(shown(field, w))
         key("BACK", wait=.8)
     return out
 
@@ -532,6 +571,7 @@ def main():
         check("media.offline-remove", remove_offline); check("media.watched", watched); check("media.player-controls", player_controls); check("media.local-videos", local_videos)
     if "typing" in parts:
         check("typing.android-itself", typing("android"))  # the measure for the rest: what the emulator's keyboard does in an app that is not ours
+        check("typing.bursts-android", bursts("android")); check("typing.bursts-settings", bursts("settings"))
         check("typing.videos", typing("videos")); check("typing.videos-early", typing("videos", pause=1.0)); check("typing.videos-slow", typing("videos", gap=.4))
         check("typing.videos-no-ime", typing("videos", ime=False)); check("typing.library", typing("library"))
     if "services" in parts:
