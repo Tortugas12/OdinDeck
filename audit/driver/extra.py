@@ -401,6 +401,10 @@ def bursts(where):
                 sh(f"input text {part}"); time.sleep(2); got = text(ui())
                 early.append(("goes on", want, got)) if got != want else None
                 sh("input keyevent KEYCODE_ENTER"); time.sleep(1.5)
+                r = ui(); early.append(("after Enter", want, text(r))) if not field(r) or text(r) != want else None
+            sh("input keyevent KEYCODE_DPAD_CENTER"); time.sleep(3); sh("input keyevent KEYCODE_DEL"); time.sleep(.5); sh("input keyevent KEYCODE_ENTER"); time.sleep(1.5)
+            r = ui(); early.append(("deleted, then Enter", "10.0.2.7", text(r))) if not field(r) or text(r) != "10.0.2.7" else None
+            assert not early, f"wrong: {early}"
             sh("input tap %d %d" % field(ui()).c); time.sleep(3); sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * 14 + " KEYCODE_ENTER"); time.sleep(1.5)
         n = field(ui()); sh("input tap %d %d" % n.c); time.sleep(3); want = ""
         for i in range(20):
