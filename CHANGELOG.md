@@ -40,6 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Android no longer closes OdinDeck when a download picks up again after the app was killed.
 - A PC game that cannot be streamed now says why, and no longer starts or installs anything on the PC first.
 - Letters no longer go missing when you type quickly into a search or filter field.
+- A local film saved as `Film Name (2018)/movie.mp4` is listed under the name of its folder.
 - If a choice in a save conflict fails, the question itself now says why.
 - OdinDeck now explains that storage is full instead of crashing at launch.
 - Memory use no longer climbs during long sessions until the app closes, and an idle list no longer keeps the processor busy.
