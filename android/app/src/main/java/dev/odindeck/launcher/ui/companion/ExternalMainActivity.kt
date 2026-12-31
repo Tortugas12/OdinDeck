@@ -50,6 +50,7 @@ import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.GamepadTriggerRouter
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.OpeningDialogGate
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
 import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
 import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
@@ -437,6 +438,7 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (OpeningDialogGate.shared.holdsBack(event.keyCode, event.action, event.repeatCount)) return true
         if (tryHandleChordOrShellTriggerKey(event)) return true
         if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {

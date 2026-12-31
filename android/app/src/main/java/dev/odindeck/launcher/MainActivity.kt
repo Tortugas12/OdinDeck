@@ -71,6 +71,7 @@ import dev.odindeck.launcher.ui.input.GamepadTriggerRouter
 import dev.odindeck.launcher.ui.input.InputModalityTracker
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.OpeningDialogGate
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
 import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
 import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
@@ -669,6 +670,7 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         recordGamepadModalityIfNeeded(event)
+        if (OpeningDialogGate.shared.holdsBack(event.keyCode, event.action, event.repeatCount)) return true
         val forwarded =
             forwardKeyToExternalDisplay(
                 snapshot = companionRuntime.sessionBus.state.value,

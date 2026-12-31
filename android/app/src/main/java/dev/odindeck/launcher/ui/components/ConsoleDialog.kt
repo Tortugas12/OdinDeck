@@ -23,6 +23,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
@@ -56,6 +58,7 @@ import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
 import dev.odindeck.launcher.ui.input.LocalOverlayFocusRecoveryEpoch
+import dev.odindeck.launcher.ui.input.OpeningDialogGate
 import dev.odindeck.launcher.ui.input.RequestInitialFocus
 import dev.odindeck.launcher.ui.input.shouldRecoverOverlayFocus
 
@@ -229,11 +232,20 @@ private fun Frosted2dAlertDialog(
     stackButtons: Boolean,
 ) {
     val swapNintendo = dev.odindeck.launcher.ui.input.LocalSwapNintendoButtons.current
+    val opening = remember { Any() }
+    DisposableEffect(opening) {
+        OpeningDialogGate.shared.onOpening(opening)
+        onDispose { OpeningDialogGate.shared.onReady(opening) }
+    }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
     ) {
         PrepareListItemsWhole()
+        val hasFocus = LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(hasFocus) {
+            if (hasFocus) OpeningDialogGate.shared.onReady(opening)
+        }
         ConsoleGlassOverlayCard(
             elevated = true,
             shape = RoundedCornerShape(24.dp),
@@ -283,7 +295,7 @@ private fun InTreeSbsAlertDialog(
 ) {
     val inTreeController = LocalInTreeDialogController.current
     val latestOnDismiss by androidx.compose.runtime.rememberUpdatedState(onDismissRequest)
-    androidx.compose.runtime.DisposableEffect(inTreeController) {
+    DisposableEffect(inTreeController) {
         val token = inTreeController?.register { latestOnDismiss() }
         onDispose {
             if (token != null) inTreeController.unregister(token)
