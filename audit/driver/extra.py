@@ -380,6 +380,9 @@ def bursts(where):
                     break
                 swipe_up(r, 8)
         def text(r):
+            own = next((k.text for k in r.walk() if k.text.endswith("▏")), None)  # a real keyboard brings up OdinDeck's own one, which shows the text itself
+            if own is not None:
+                return own[:-1]
             n = field(r); assert n, f"the field went away; saw {texts(r)[:20]}"
             return next((k.text for k in n.walk() if k.text and not re.search("Optional|Search settings", k.text)), "")
 
