@@ -158,8 +158,8 @@ def offline_play_time():
 
 def above_keyboard():
     """With the on-screen keyboard up, at least one search result is whole and above it."""
-    sh("settings put secure show_ime_with_hard_keyboard 1"); close_all(); key("SEARCH", wait=2); root = ui(); f = fields(root); assert f, f"no search field; saw {texts(root)[:20]}"
-    sh("input tap %d %d" % f[0].c); time.sleep(2); sh("input text Voyager"); time.sleep(3)
+    sh("settings put secure show_ime_with_hard_keyboard 1"); close_all(); key("SEARCH", wait=2); root = ui(); f = find("^Search games, apps", root); assert f, f"no search field; saw {texts(root)[:20]}"
+    sh("input tap %d %d" % clickable_for(root, f).c); time.sleep(2); sh("input text Voyager"); time.sleep(3)
     ime = [tuple(map(int, m)) for m in re.findall(r"type=(?:ITYPE_IME|ime)\b[^\n]*?frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\][^\n]*?visible=true", sh("dumpsys window"))]
     ime = [b for b in ime if b[3] > b[1]]; shot("search-keyboard")
     if not ime:

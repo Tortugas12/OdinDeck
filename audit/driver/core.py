@@ -49,7 +49,7 @@ def type_named(after, name, value):
     to_top(); passed = False
     for _ in range(60):
         root = ui(); box = pane(root) or root; a = find(after, box); passed = passed or bool(a)
-        f = [n for n in fields(root) if re.search(name, n.deep(), re.I) and not cut_off(n, box) and n.b[1] > box.b[1] + 2 and (not a or n.c[1] > a.c[1])]
+        f = [n for n in fields(root) if any(re.search(name, s, re.I) for k in n.walk() for s in (k.desc, k.text)) and not cut_off(n, box) and n.b[1] > box.b[1] + 2 and (not a or n.c[1] > a.c[1])]
         if passed and f:
             enter(root, f[0], value); return
         if not swipe_up(root, 10):
@@ -444,20 +444,28 @@ def settings_page(cat):
     return f
 
 
+def short_screen():
+    W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); real = re.findall(r"density: (\d+)", sh("wm density"))[-1]
+    return dp(min(W, H)) < 480 and W > H, real
+
+
+def zoom(density):
+    odin.DENSITY = None; sh(f"wm density {density}"); stop(); launch(8)
+
+
 def main():
     sh("settings put secure immersive_mode_confirmations confirmed")
     stop(); launch(8)
     check("onboarding.process-death", onboarding_kill)
     if not check("onboarding.walkthrough", onboarding) and find("Skip Setup"):
         tap("Skip Setup", wait=2)
-    W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); real = re.findall(r"density: (\d+)", sh("wm density"))[-1]
-    short = dp(min(W, H)) < 480 and W > H
+    short, real = short_screen()
     if short:  # a phone on its side shows too little of a form for the script to fill in, so zoom out for this part
-        odin.DENSITY = None; sh("wm density 240"); stop(); launch(8)
+        zoom(240)
     for n, f in (("romm", romm), ("redump", redump), ("jellyfin", jellyfin), ("seerr", seerr), ("pc", pc)):
         check("service." + n, f)
     if short:
-        odin.DENSITY = None; sh(f"wm density {real}"); stop(); launch(8)
+        zoom(real)
     close_all(); time.sleep(5)
     for t in TABS:
         check("tab." + t, tab_check(t))

@@ -6,7 +6,11 @@ API=${API:-35} WIDTH=${WIDTH:-1920} HEIGHT=${HEIGHT:-1080} DPI=${DPI:-320} RAM=$
 OUT=${OUT:-audit-out}; mkdir -p "$OUT"
 BIN=$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)")
 IMG="system-images;android-$API;google_apis;x86_64"
-(yes || true) | "$BIN/sdkmanager" --install "$IMG" emulator platform-tools >"$OUT/sdkmanager.log" 2>&1
+# A download that breaks off once must not cost a whole suite.
+for try in 1 2 3 4; do
+  (yes || true) | "$BIN/sdkmanager" --install "$IMG" emulator platform-tools >>"$OUT/sdkmanager.log" 2>&1 && break
+  echo "sdkmanager attempt $try failed"; [ "$try" -lt 4 ]; sleep 15
+done
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$BIN/avdmanager" create avd --force -n audit -k "$IMG" >/dev/null

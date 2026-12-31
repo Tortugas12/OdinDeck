@@ -9,8 +9,13 @@ def bootstrap(services=("romm", "jellyfin")):
     stop(); launch(8)
     if find("Skip Setup"):
         tap("Skip Setup", wait=2)
+    short, real = short_screen()
+    if short:
+        zoom(240)
     for s in services:
         check("setup." + s, globals()[s])
+    if short:
+        zoom(real)
     close_all(); time.sleep(6)
 
 
