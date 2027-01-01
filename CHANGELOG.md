@@ -23,11 +23,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The certificate switches in Settings apply at once to a server that is already connected.
 - The result of an export, import, or update check scrolls into view.
 - Most labels can now be translated.
+- PC games start through the client chosen in **Settings → Remote Play**: Artemis, Artemis-Dual-Screen, Artemide, Nightjar, DELOS, Starwire, or Moonlight. **Auto** picks an installed one.
 
 ### Fixed
 - The floating dock now appears on the companion screen while browsing with OdinDeck on an external display, and no longer covers the in-game companion controls.
 - Turning off **Remote Play** now also turns off **PC Streaming**: its games, system folder, sync, and Menu drawer controls.
 - Swiping left or right inside a console folder now switches tabs.
+- Pressing the D-pad or stick right after **L1** or **R1** no longer jumps back to the previous tab. The press now counts for the new one.
 - A RomM server error during a sync no longer empties the library.
 - A ROM folder that can't be read (SD card removed, access revoked) no longer counts as an empty one, so its games stay in the library.
 - Playnite games stay when only Apollo can be reached.
@@ -37,6 +39,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Downloads cut off by a force stop or a crash continue the next time OdinDeck opens.
 - A download that lost its connection tries again within a minute or two while OdinDeck is open, instead of waiting until Android allows it.
 - Android no longer closes OdinDeck when a download picks up again after the app was killed.
+- A PC game that cannot be streamed now says why, and no longer starts or installs anything on the PC first.
+- Servers with a self-signed certificate work again on networks that give the PC a name of its own, such as `gaming-pc.fritz.box`.
+- Buttons pressed while a pop-up is still opening no longer act on the screen behind it, which could freeze the app for a few seconds.
+- Letters no longer go missing when you type quickly into a search or filter field.
+- A local film saved as `Film Name (2018)/movie.mp4` is listed under the name of its folder.
 - If a choice in a save conflict fails, the question itself now says why.
 - OdinDeck now explains that storage is full instead of crashing at launch.
 - Memory use no longer climbs during long sessions until the app closes, and an idle list no longer keeps the processor busy.
@@ -59,6 +66,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A wrong Jellyfin password is now reported as one.
 - The Jellyfin Quick Connect code now appears next to its button instead of out of sight at the top of the page.
 - Typing on a physical keyboard now works while the on-screen keyboard is open, and no longer loses letters. **Enter** then finishes the text.
+- Opening a text field that already has text now puts the cursor behind it instead of in front, and letters typed while the field opens keep their order.
+- **Enter** on a physical keyboard no longer adds a `q` when you typed into a field before the on-screen keyboard was open, or only deleted text.
 - Exported diagnostics leave out server addresses, tokens, and file paths.
 - A download that Android stopped before it began no longer stays stuck until OdinDeck is restarted.
 - An unfinished list item can no longer hold on to memory after another app covers OdinDeck.

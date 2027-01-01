@@ -95,7 +95,7 @@ def phase1():
     check("fix12.favourite-during-sync", favourite_during_sync)
     check("fix06.unreadable-rom-folder", local_folder)
     check("fix05.playnite-offline", pc_fallback)
-    for v in (1, 2, 3, 4):
+    for v in (1, 2, 3, 4, 5):
         check(f"fix04.migration.v{v}", migrate(v))
 
 
@@ -264,7 +264,7 @@ def unplug_typing():
 def phase3():
     for t in ("Systems", "Home", "All Games"):
         check("fix17.idle-after-touch." + t, idle_after_touch(t))
-    check("fix08.leak", displays.leak); displays.overlay(None); check("fix08.hotplug-50", displays.hotplug); displays.overlay(None)
+    check("fix08.leak", displays.leak); displays.overlay(None); check("fix08.hotplug-100", displays.hotplug); displays.overlay(None)
     check("fix08.typing-after-unplug", unplug_typing); displays.overlay(None)
 
 
@@ -455,18 +455,25 @@ def hidden_secret():
     close_all()
 
 
+def in_view(pat):
+    """The text is on screen without scrolling, and not cut off at the edge of the page."""
+    root = ui(); n = find(pat, root); box = pane(root); assert n, f"{pat!r} is not on screen; saw {texts(root)[-20:]}"
+    assert not box or (n.b[1] >= box.b[1] and n.b[3] <= box.b[3] and dp(n.h) >= 12), f"{pat!r} is cut off: {n.b} in {box.b}"
+
+
 def backup_round_trip():
     """Export the settings through the system picker, change two of them, import the file, and expect the old values."""
     sh("find /sdcard/ -name 'odindeck_*' -delete"); label = "Download ROMs on Wi-Fi Only"
     settings("RomM Server"); row, is_switch, was = switch(label); assert is_switch, "the row is not a switch"
     settings("System & Device"); tap("^Export Settings$", scroll=10, wait=4); shot("backup-save"); tap("^Save$", wait=4)
     said = [t for t in texts() if "xport" in t]; made = sh("find /sdcard/ -name 'odindeck_settings*'").split(); assert made, f"no file; app said {said}"
+    in_view("Settings exported"); shot("backup-saved")
     data = json.loads(sh(f"cat '{made[0]}'")); assert len(data["settings"]) > 50, f"only {len(data['settings'])} settings"
     leaked = [w for w in ("audit-token", "content://", "topsecret9") if w in json.dumps(data)]; assert not leaked, f"in the file: {leaked}"
     settings("RomM Server"); row, _, _ = switch(label); sh("input tap %d %d" % row.c); time.sleep(2)
     assert switch(label)[2] != was, "the switch did not change"
     settings("System & Device"); tap("^Import Settings$", scroll=10, wait=4); shot("backup-open"); tap("^odindeck_settings", scroll=4, wait=4)
-    told = [t for t in texts() if "import" in t.lower()]; settings("RomM Server"); now = switch(label)[2]; shot("backup-restored")
+    told = [t for t in texts() if "import" in t.lower()]; in_view("Settings imported"); settings("RomM Server"); now = switch(label)[2]; shot("backup-restored")
     assert now == was, f"after the import: {now}, wanted {was}; app said {told}"
     settings("System & Device"); tap("^Export Diagnostics$", scroll=10, wait=4); tap("^Save$", wait=4)
     assert sh("find /sdcard/ -name 'odindeck_diagnostics*'").strip(), "no diagnostics file"

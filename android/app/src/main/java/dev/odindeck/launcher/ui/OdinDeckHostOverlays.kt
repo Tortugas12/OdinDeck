@@ -478,6 +478,7 @@ internal fun buildHostSettingsActions(
         onDiscoverPc = settingsVm::discoverPcOnLan,
         onPairPcCode = settingsVm::pairPcWithCode,
         onTestPcConnection = settingsVm::testPcStreamingConnection,
+        onSelectPcStreamingClient = deps.streamingServicesViewModel::selectPcStreamingClient,
         onLaunchStreamingService = { service -> launchHostStreamingService(deps, service) },
         onOpenUsbAnywhere = { launcherVm.launchUsbAnywhere(deps.onLaunchIntent) },
         onConnectTailscale = { settingsVm.manageTailscale("connect", deps.onLaunchIntent) },

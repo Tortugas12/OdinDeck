@@ -19,8 +19,15 @@ for e in json.loads((ROOT / "android/app/src/main/assets/emulators.json").read_t
     pkg = e["packageNames"][0]
     acts = [a for a in [e.get("activity"), *(e.get("fallbackActivities") or [])] if a]
     apps.append((pkg, e["displayName"], [pkg + a if a.startswith(".") else a for a in acts], e.get("action")))
-apps += [("com.limelight.root.noir", "Artemis stub", [], None), ("com.valvesoftware.steamlink", "Steam Link stub", [], None),
+TRAMPOLINE = "com.limelight.ShortcutTrampoline"
+apps += [("com.limelight.root.noir", "Artemis stub", [TRAMPOLINE], None), ("com.valvesoftware.steamlink", "Steam Link stub", [], None),
          ("com.spotify.music", "Spotify stub", [], None), ("com.audit.plainapp", "Plain App", [], None)]
+# PC streaming clients for the client selector checks only, in their own folder: installed everywhere they would change the other suites.
+CLIENTS = [("com.limelight.root.dualscreen", "Artemis-Dual-Screen stub"), ("com.limelight.root.perf", "Artemide stub"), ("com.butterpollo.client", "Nightjar stub"),
+           ("io.github.meitoncz.delos", "DELOS stub"), ("com.starwire.root", "Starwire stub"), ("com.limelight", "Moonlight stub"), ("com.limelight.noirdebug", "Shared debug stub")]
+(out / "clients").mkdir(exist_ok=True)
+clients = {p for p, _ in CLIENTS} | {"com.limelight.unofficial"}
+apps += [(p, n, [TRAMPOLINE], None) for p, n in CLIENTS] + [("com.limelight.unofficial", "Moonlight without a shortcut entry", [], None)]
 for pkg, label, acts, action in apps:
     esc = label.replace("&", "&amp;")
     flt = f'<intent-filter><action android:name="{action}"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>' if action and action != "android.intent.action.MAIN" else ""
@@ -30,7 +37,7 @@ for pkg, label, acts, action in apps:
 <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34"/>
 <application android:label="{esc}" android:resizeableActivity="true"><activity android:name="audit.stub.StubActivity" android:exported="true" android:launchMode="singleTop">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>{alias}</application></manifest>''')
-    raw, apk = w / "raw.apk", out / f"{pkg}.apk"
+    raw, apk = w / "raw.apk", (out / "clients" if pkg in clients else out) / f"{pkg}.apk"
     run(bt / "aapt2", "link", "-I", jar, "--manifest", man, "-o", raw)
     run("zip", "-qj", raw, w / "classes.dex")
     run(bt / "zipalign", "-f", "4", raw, apk)

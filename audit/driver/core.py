@@ -26,7 +26,7 @@ def to_top():
         root = ui(); box = pane(root); now = [(n.label, n.b) for n in box.walk() if n.label] if box else None
         if not box or now == seen:
             return
-        seen = now; x, y = box.c
+        seen = now; x, y = lane(root, box)
         for _ in range(5):
             sh(f"input swipe {x} {y - box.h // 4} {x} {y + box.h // 3} 150")
         time.sleep(0.8)
@@ -49,7 +49,7 @@ def type_named(after, name, value):
     to_top(); passed = False
     for _ in range(60):
         root = ui(); box = pane(root) or root; a = find(after, box); passed = passed or bool(a)
-        f = [n for n in fields(root) if re.search(name, n.deep(), re.I) and not cut_off(n, box) and n.b[1] > box.b[1] + 2 and (not a or n.c[1] > a.c[1])]
+        f = [n for n in fields(root) if any(re.search(name, s, re.I) for k in n.walk() for s in (k.desc, k.text)) and not cut_off(n, box) and n.b[1] > box.b[1] + 2 and (not a or n.c[1] > a.c[1])]
         if passed and f:
             enter(root, f[0], value); return
         if not swipe_up(root, 10):
@@ -82,17 +82,33 @@ def enable(label, notice):
             time.sleep(0.5); swipe_up(root, 12); root = ui()
             for _ in range(6):
                 n = find(label, root); again = ui(); m = find(label, again)
-                if not find(notice, root):
+                on = clickable_for(again, m) if m else None
+                if on and on.checkable and on.checked:  # the notice may just be further down the page
+                    time.sleep(3); r = ui(); k = find(label, r); k = clickable_for(r, k) if k else None
+                    assert not k or not k.checkable or k.checked, f"{label!r} turned itself off again, with nothing touching it"
                     return
+                if not n and not m:  # scrolled past the switch
+                    to_top()
+                    for _ in range(20):
+                        root = ui()
+                        if find(label, root) or not swipe_up(root, 6):
+                            break
+                    continue
                 box = pane(again); row = clickable_for(again, m) if m else None
                 if m and cut_off(m, box):
                     swipe_up(again, 12)
                 elif row and box and row.b[1] <= box.b[1] + 2:  # half under the page header, where a tap hits the header
-                    x, y = box.c; sh(f"input swipe {x} {y - box.h // 8} {x} {y + box.h // 8} 400"); time.sleep(0.8)
+                    x, y = lane(again, box); sh(f"input swipe {x} {y - box.h // 8} {x} {y + box.h // 8} 400"); time.sleep(0.8)
                 elif n and m and n.b == m.b:  # tap only once the list has stopped moving
                     sh("input tap %d %d" % clickable_for(again, m).c); time.sleep(1.5)
+                    for _ in range(5):  # a second tap while a slow device still works on the first would undo it
+                        r = ui(); k = find(label, r); k = clickable_for(r, k) if k else None
+                        if not k or k.checked:
+                            break
+                        time.sleep(1.5)
                 root = ui()
-            assert not find(notice, root), f"{label!r} did not turn on"
+            n = find(label, root); on = clickable_for(root, n) if n else None
+            assert on.checked if on and on.checkable else not find(notice, root), f"{label!r} did not turn on"
             return
         if not swipe_up(root):
             break
@@ -444,20 +460,28 @@ def settings_page(cat):
     return f
 
 
+def short_screen():
+    W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); real = re.findall(r"density: (\d+)", sh("wm density"))[-1]
+    return dp(min(W, H)) < 480 and W > H, real
+
+
+def zoom(density):
+    odin.DENSITY = None; sh(f"wm density {density}"); stop(); launch(8)
+
+
 def main():
     sh("settings put secure immersive_mode_confirmations confirmed")
     stop(); launch(8)
     check("onboarding.process-death", onboarding_kill)
     if not check("onboarding.walkthrough", onboarding) and find("Skip Setup"):
         tap("Skip Setup", wait=2)
-    W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); real = re.findall(r"density: (\d+)", sh("wm density"))[-1]
-    short = dp(min(W, H)) < 480 and W > H
+    short, real = short_screen()
     if short:  # a phone on its side shows too little of a form for the script to fill in, so zoom out for this part
-        odin.DENSITY = None; sh("wm density 240"); stop(); launch(8)
+        zoom(240)
     for n, f in (("romm", romm), ("redump", redump), ("jellyfin", jellyfin), ("seerr", seerr), ("pc", pc)):
         check("service." + n, f)
     if short:
-        odin.DENSITY = None; sh(f"wm density {real}"); stop(); launch(8)
+        zoom(real)
     close_all(); time.sleep(5)
     for t in TABS:
         check("tab." + t, tab_check(t))
@@ -475,6 +499,7 @@ def main():
     check("media.open", media_open); check("media.playback", playback)
     for c in CATS:
         check("settings." + c, settings_page(c))
+    check("text.placeholders", odin.placeholders)
     json.dump(mock_log(), open(OUT / "mock-log.json", "w"))
 
 

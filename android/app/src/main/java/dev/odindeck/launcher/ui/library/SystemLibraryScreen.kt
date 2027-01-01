@@ -33,7 +33,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -152,7 +154,7 @@ fun SystemLibraryScreen(
             gridColumns = gridColumns,
             libraryLayoutMode = libraryLayoutMode,
             showFilterBar = showFilterBar,
-            isActiveLayer = isActiveLayer,
+            isActiveLayer = isActiveLayer && activeFilterEditingFieldKey == null,
             filterCloseEpoch = filterCloseEpoch,
             onOpenGame = onOpenGame,
             onFocusGame = onFocusGame,
@@ -207,12 +209,22 @@ private fun LibraryBodyContent(
     onHeaderVisibleChanged: (Boolean) -> Unit,
     headerContent: @Composable () -> Unit,
 ) {
+    // Once there was something to search, a search without results stays in the same layout. The search box is part of
+    // that layout, and a different one would replace the box while the user is typing in it.
+    var keepsLayout by remember(screenKey) { mutableStateOf(false) }
+    if (!keepsLayout && (games.isNotEmpty() || filter.hasActiveFilters)) keepsLayout = true
+    val headerAndEmptyState: @Composable () -> Unit = {
+        Column {
+            headerContent()
+            if (games.isEmpty()) LibraryEmptyState(platform, filter, showFilterBar, onFilterChange, onSyncNow)
+        }
+    }
     UserPullToRefreshBox(
         isLoading = isRefreshing,
         onRefresh = onSyncNow,
         modifier = Modifier.fillMaxSize().blockFocusEntry(showFilterBar),
     ) {
-        if (games.isEmpty()) {
+        if (!keepsLayout) {
             val emptyScrollState = rememberScrollState()
             LaunchedEffect(screenKey, games.isEmpty()) {
                 delay(180L)
@@ -230,8 +242,7 @@ private fun LibraryBodyContent(
                             bottom = dockClearanceDp.dp,
                         ),
             ) {
-                headerContent()
-                LibraryEmptyState(platform, filter, showFilterBar, onFilterChange, onSyncNow)
+                headerAndEmptyState()
             }
         } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_LIST_DETAIL ||
             libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_COVERFLOW
@@ -246,7 +257,7 @@ private fun LibraryBodyContent(
                 onOpenGame = onOpenGame,
                 onFocusGame = onFocusGame,
                 onOpenQuickActions = onOpenQuickActions,
-                headerContent = headerContent,
+                headerContent = headerAndEmptyState,
             )
         } else if (libraryLayoutMode == LauncherPreferences.LIBRARY_LAYOUT_SINGLE_ROW) {
             Column(
@@ -256,7 +267,7 @@ private fun LibraryBodyContent(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
             ) {
-                headerContent()
+                headerAndEmptyState()
                 LibrarySingleRowCarousel(
                     screenKey = screenKey,
                     games = games,
@@ -280,7 +291,7 @@ private fun LibraryBodyContent(
                 onFocusGame = onFocusGame,
                 onOpenQuickActions = onOpenQuickActions,
                 onHeaderVisibleChanged = onHeaderVisibleChanged,
-                headerContent = headerContent,
+                headerContent = headerAndEmptyState,
                 modifier = Modifier.padding(horizontal = ConsoleScreenChrome.ScreenHorizontalPadding),
             )
         }

@@ -137,6 +137,7 @@ data class SettingsActions(
     val onDiscoverPc: () -> Unit = {},
     val onPairPcCode: (hostIpOrTailscale: String, code: String) -> Unit = { _, _ -> },
     val onTestPcConnection: () -> Unit = {},
+    val onSelectPcStreamingClient: (clientId: String) -> Unit = {},
     val onLaunchStreamingService: (dev.odindeck.launcher.data.pc.ResolvedStreamingService) -> Unit = {},
     val onOpenUsbAnywhere: () -> Unit = {},
     val onConnectTailscale: () -> Unit = {},

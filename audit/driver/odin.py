@@ -44,6 +44,16 @@ class Node:
         return " | ".join(dict.fromkeys(n.label for n in self.walk() if n.label))
 
 
+LABELS = set()  # every text and spoken label of the app that this run has seen
+
+
+def placeholders():
+    """Texts that were filled in wrongly show their placeholder. Looks at everything seen so far."""
+    bad = [t for t in LABELS if re.search(r"%\d+\$[a-z]|%[sd]\b|%\.\d+f|(^|\s)null(\s|$)|\\[nu']|&(amp|lt|gt|quot);", t)]
+    assert len(LABELS) > 40, f"only {len(LABELS)} texts seen"; assert not bad, f"badly filled in: {bad[:10]}"
+    return f"{len(LABELS)} different texts"
+
+
 class UiDumpFailed(Exception):
     pass
 
@@ -58,7 +68,11 @@ def ui(tries=3, display=None):
             sh(f"rm -f /sdcard/ui.xml; uiautomator dump {d}/sdcard/ui.xml", timeout=40); x = adb("exec-out", "cat", "/sdcard/ui.xml", binary=True) or x
         end = x.rfind(b"</hierarchy>"); err = x[-300:].decode(errors="replace") if end < 0 else ""; x = x[:end + 12]
         if x.startswith(b"<?xml"):
-            return Node(ET.fromstring(x))
+            root = Node(ET.fromstring(x))
+            for n in root.walk():
+                if n.pkg == PKG:
+                    LABELS.update(t for t in (n.text, n.desc) if t)
+            return root
         time.sleep(1)
     raise UiDumpFailed(err.strip()[:200])
 
@@ -96,11 +110,19 @@ def pane(root):
     return max(c, key=lambda k: k.w * k.h, default=None)
 
 
+def lane(root, box):
+    """Where to swipe: on a settings page in the empty margin beside its rows, since a slow device can take a swipe for a tap."""
+    left = min((n.b[0] for n in box.walk() if n is not box and n.clickable and n.w > 0), default=box.b[0])
+    if find("Back to Settings categories", root) and dp(left - box.b[0]) >= 6:
+        return (box.b[0] + left) // 2, box.c[1]
+    return box.c
+
+
 def swipe_up(root, part=4):
     box = pane(root)
     if not box:
         return False
-    x, y = box.c
+    x, y = lane(root, box)
     sh(f"input swipe {x} {y + box.h // part} {x} {y - box.h // part} 400"); time.sleep(0.8)
     return True
 

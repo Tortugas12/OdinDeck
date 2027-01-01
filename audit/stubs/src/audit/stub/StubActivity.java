@@ -33,6 +33,7 @@ public class StubActivity extends Activity {
         if (x != null) for (String k : x.keySet()) {
             Object v = x.get(k);
             s.append(" extra[").append(k).append("]=").append(v);
+            if (v != null && !(v instanceof String)) s.append("(").append(v.getClass().getSimpleName()).append(")");
             if (uri == null && String.valueOf(v).startsWith("content://")) uri = Uri.parse(String.valueOf(v));
         }
         if (uri != null && "content".equals(uri.getScheme())) {

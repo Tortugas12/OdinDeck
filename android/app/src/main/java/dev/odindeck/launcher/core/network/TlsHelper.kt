@@ -13,6 +13,7 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedTrustManager
@@ -55,8 +56,7 @@ object TlsHelper {
             authType: String?,
             socket: Socket?,
         ) {
-            val host = socket?.inetAddress?.hostName ?: socket?.inetAddress?.hostAddress
-            if (shouldTrustSelfSignedPeer(host)) return
+            if (shouldTrustSelfSignedPeer(requestedHost(socket))) return
             systemTrustManager.checkServerTrusted(chain, authType)
         }
 
@@ -71,6 +71,14 @@ object TlsHelper {
 
         override fun getAcceptedIssuers(): Array<X509Certificate> = systemTrustManager.acceptedIssuers
     }
+
+    /**
+     * The host as the user entered it. Never `inetAddress.hostName`: for a plain address that asks the network for a
+     * name, and one such as `gaming-pc.fritz.box` would make a PC at home look like a server on the internet.
+     */
+    internal fun requestedHost(socket: Socket?): String? =
+        (socket as? SSLSocket)?.handshakeSession?.peerHost?.takeIf { it.isNotBlank() }
+            ?: socket?.inetAddress?.hostAddress
 
     internal fun shouldTrustSelfSignedPeer(hostname: String?): Boolean = !hostname.isNullOrBlank() && isLanOrLocalHost(hostname)
 

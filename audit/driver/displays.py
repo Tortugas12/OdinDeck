@@ -41,14 +41,14 @@ def scenario(name, kind=None):
 
 def hotplug():
     before = pid(); m = [mem()]
-    for i in range(50):
+    for i in range(100):
         sh("setprop debug.odindeck.xr_sim_kind " + ("viture", "monitor", "tv", "xr")[i % 4])
         sh(f"settings put global overlay_display_devices '{list(LAYOUTS.values())[i % 6]}'"); time.sleep(1.2)
         sh("settings put global overlay_display_devices null"); time.sleep(0.8)
         if i % 10 == 9:
             m.append(mem()); alive(before)
-    record("cycle_memory", name="hotplug", cycles=50, samples=m); shot("after-hotplug"); assert texts(), "blank after hotplug"
-    grew = (m[-1]["pss"] - m[2]["pss"]) / 1024; assert grew < 30, f"{grew:.0f} MB more after the last 30 reconnects; {[round(x['pss'] / 1024) for x in m]}"
+    record("cycle_memory", name="hotplug", cycles=100, samples=m); shot("after-hotplug"); assert texts(), "blank after hotplug"
+    grew = (m[-1]["pss"] - m[5]["pss"]) / 1024; assert grew < 30, f"{grew:.0f} MB more after the last 50 reconnects; {[round(x['pss'] / 1024) for x in m]}"
     return f"PSS MB {[round(x['pss'] / 1024) for x in m]}; activities {[x['activities'] for x in m]}"
 
 

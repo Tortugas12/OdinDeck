@@ -78,12 +78,16 @@ internal fun RedumpTrashTabContent(
             onRefresh = onRefresh,
             onRequestEmptyTrash = { showEmptyTrashDialog = true },
         )
-        state.trashError?.takeIf { it.isNotBlank() }?.let { err ->
+        val loadError = state.trashError?.takeIf { it.isNotBlank() }
+        loadError?.let { err ->
             Spacer(Modifier.height(8.dp))
             Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(10.dp))
-        if (state.trashItems.isEmpty()) {
+        if (state.trashItems.isEmpty() && loadError != null) {
+            // Not known to be empty: the message above says why nothing is listed.
+            Spacer(Modifier.height(10.dp))
+        } else if (state.trashItems.isEmpty()) {
             ConsoleEmptyStateCard(
                 icon = Icons.Rounded.DeleteOutline,
                 title = stringResource(if (state.isTrashLoading) R.string.ui_loading_trash else R.string.ui_trash_is_empty),

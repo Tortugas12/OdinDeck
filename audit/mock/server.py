@@ -3,7 +3,7 @@
 
 One process serves every service, routed by path, on each service's usual port.
 Control:  POST /__ctl {"size": 2000, "rules": [{"match": "regex", "status": 500, "delay": 1.5,
-          "drop": true, "truncate": 1000, "garbage": true, "times": 3}], "clear": true}
+          "drop": true, "truncate": 1000, "garbage": true, "times": 3}], "clear": true, "app_ids": false}
           GET /__log  -> requests seen (method, port, path, status, auth present, body prefix)
 """
 import argparse, hashlib, json, os, re, ssl, struct, subprocess, sys, tempfile, threading, time, zlib
@@ -20,7 +20,7 @@ PLATFORMS = [("snes", "Super Nintendo", ".sfc"), ("psx", "PlayStation", ".chd"),
 ADJ = "Crystal Iron Neon Silent Lunar Turbo Hidden Golden Frozen Rogue Solar Phantom".split()
 NOUN = "Voyager Circuit Kingdom Racer Labyrinth Drifter Arena Garden Outpost Legends Harbor Machine".split()
 
-S = {"size": 50, "rules": [], "requests": {}, "trash": 3, "played": {}, "saves": {}, "qc": {}}
+S = {"size": 50, "rules": [], "requests": {}, "trash": 3, "played": {}, "saves": {}, "qc": {}, "app_ids": True}
 LOG, LOCK, MEDIA = [], threading.Lock(), None
 
 
@@ -209,7 +209,7 @@ class H(BaseHTTPRequestHandler):
                 with LOCK:
                     LOG.append({"t": round(time.time(), 2), "m": self.command, "port": port, "path": self.path[:300],
                                 "status": self.status, "auth": bool(self.headers.get("Authorization") or self.headers.get("X-Api-Key")),
-                                "range": self.headers.get("Range"), "body": raw[:200].decode("latin1")})
+                                "range": self.headers.get("Range"), "body": raw[:600].decode("latin1")})
                     del LOG[:-20000]
 
     do_GET = do_POST = do_DELETE = do_HEAD = do_PUT = handle_any
@@ -221,6 +221,8 @@ class H(BaseHTTPRequestHandler):
             S["rules"] += c.get("rules", [])
             if "size" in c:
                 S["size"] = c["size"]
+            if "app_ids" in c:
+                S["app_ids"] = c["app_ids"]
             if c.get("clear_log"):
                 LOG.clear()
         self.out(200, {"size": S["size"], "rules": S["rules"]})
@@ -296,7 +298,7 @@ class H(BaseHTTPRequestHandler):
             if m == "DELETE":
                 d, S["trash"] = S["trash"], 0
                 return self.out(200, {"deleted": d})
-            return self.out(200, [{"id": f"t{i}", "display_name": title(i), "system_slug": "psx", "size_bytes": 7e8,
+            return self.out(200, [{"id": f"t{i}", "display_name": title(i), "system_slug": "psx", "size_bytes": 700_000_000,
                                    "deleted_at": "2026-12-20T00:00:00Z", "time_remaining": "6 days", "can_restore": i != 1}
                                   for i in range(S["trash"])])
         if g(r"/api/trash/.+/restore"):
@@ -353,7 +355,7 @@ class H(BaseHTTPRequestHandler):
             return self.out(200, {"status": True}, extra={"Set-Cookie": "auth=audit; Path=/"})
         if p == "/api/apps":
             return self.out(200, {"host_uuid": "AUDIT0123456789", "host_name": "AUDIT-PC",
-                                  "apps": [{"uuid": f"APP-{i}", "name": nm, "id": str(i)} for i, nm in enumerate(["Desktop", "Steam Big Picture", "Playnite"])]})
+                                  "apps": [{"uuid": f"APP-{i}", "name": nm} | ({"id": str(i)} if S["app_ids"] else {}) for i, nm in enumerate(["Desktop", "Steam Big Picture", "Playnite"])]})
         # ---- Jellyfin
         user = {"AccessToken": "jf-token", "ServerId": "srv", "User": {"Id": "u1", "Name": "audit"}}
         if p == "/System/Info/Public":

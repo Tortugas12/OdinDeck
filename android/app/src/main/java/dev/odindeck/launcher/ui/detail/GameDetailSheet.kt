@@ -636,7 +636,7 @@ private fun GameDetailPrimaryButton(
         ConsoleButton(onClick = actions.onLaunchViaArtemis, focusRequester = primaryFocusRequester) {
             Icon(Icons.Rounded.PlayArrow, null)
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(if (game.isInstalled) R.string.ui_launch_via_artemis else R.string.ui_install_stream))
+            Text(stringResource(if (game.isInstalled) R.string.pc_streaming_launch_via else R.string.ui_install_stream))
         }
     } else {
         ConsoleButton(onClick = actions.onPrimaryAction, focusRequester = primaryFocusRequester) {
@@ -932,14 +932,7 @@ private fun DetailMetadataBadges(game: GameItem) {
     }
 }
 
-private fun primaryButtonLabel(game: GameItem): String =
-    when {
-        game.sourceType == SourceType.PLAYNITE_PC && game.isInstalled -> "Launch via Artemis"
-        game.sourceType == SourceType.PLAYNITE_PC && !game.isInstalled ->
-            if (!game.steamAppId.isNullOrBlank()) "Install via Steam Big Picture" else "Install via Playnite"
-        game.isInstalled -> "Play"
-        else -> "Download ROM"
-    }
+private fun primaryButtonLabel(game: GameItem): String = if (game.isInstalled) "Play" else "Download ROM"
 
 @Composable
 private fun EmulatorSelectorCard(

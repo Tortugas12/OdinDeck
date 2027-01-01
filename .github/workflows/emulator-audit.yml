@@ -1,18 +1,40 @@
 name: Emulator audit
 
 # Audit harness only. No secrets, read-only token, never signs or releases anything.
-# Runs only when someone starts it: Actions → Emulator audit → Run workflow. It takes hours and about 40 machines.
+# Runs only when someone starts it: Actions → Emulator audit → Run workflow. It takes hours and about 45 machines.
+# The list of suites is audit/matrix.json. The two-hour soak runs only when the pattern asks for it.
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run only suites whose name (profile-suite-tag) matches this pattern, e.g. proof|picker. Empty: all but the soak."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: emulator-audit-${{ github.ref }}
+  group: emulator-audit-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rows: ${{ steps.pick.outputs.rows }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pick
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          jq -c --arg only "$ONLY" '[.[] | ([.profile, .suite, .tag // empty] | join("-")) as $name
+            | select(if $only == "" then .asked != true else ($name | test($only)) end)]' audit/matrix.json > rows.json
+          jq -e 'length > 0' rows.json
+          echo "rows=$(cat rows.json)" >> "$GITHUB_OUTPUT"
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -40,7 +62,7 @@ jobs:
           mkdir -p apks/stubs
           cp android/app/build/outputs/apk/debug/app-debug.apk apks/
           cp android/app/build/outputs/apk/androidTest/debug/*.apk apks/app-androidTest.apk
-          python3 audit/stubs/build.py /tmp/stubs && cp /tmp/stubs/*.apk apks/stubs/
+          python3 audit/stubs/build.py /tmp/stubs && cp -r /tmp/stubs/*.apk /tmp/stubs/clients apks/stubs/
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           # Throwaway key: this APK is only ever installed on the audit emulator.
           "$BT/apksigner" sign --ks /tmp/stubs/stub.jks --ks-pass pass:android \
@@ -86,53 +108,13 @@ jobs:
           retention-days: 14
 
   emulate:
-    needs: [build]
+    needs: [plan, build]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.mins || 100 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: core}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: faults}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: displays}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: touch}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: app}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: instrumented}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: cycles, vars: 'PARTS=cycles'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: lifecycle, vars: 'PARTS=lifecycle'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: s11, vars: 'PARTS=random SEEDS=11', limit: 4500}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: s22, vars: 'PARTS=random SEEDS=22', limit: 4500}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: stress, tag: s33, vars: 'PARTS=random SEEDS=33', limit: 4500}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s50, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher', size: 50}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: perf, tag: s10000, vars: 'APP=app-release.apk PKG=dev.odindeck.launcher', size: 10000}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: hud, vars: 'MODE=hud'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad11, vars: 'MODE=pad SEEDS=11'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad22, vars: 'MODE=pad SEEDS=22'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: memory, tag: pad33, vars: 'MODE=pad SEEDS=33'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p1, vars: 'PHASES=1', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p2, vars: 'PHASES=2', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p3, vars: 'PHASES=3', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p4, vars: 'PHASES=4', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p5, vars: 'PHASES=5', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: p6, vars: 'PHASES=6', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad11, vars: 'PHASES=3m SEEDS=11'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad22, vars: 'PHASES=3m SEEDS=22'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: fixes, tag: pad33, vars: 'PHASES=3m SEEDS=33'}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: library, vars: 'PARTS=library', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: settings, vars: 'PARTS=settings', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: media, vars: 'PARTS=media', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: services, vars: 'PARTS=services', limit: 5400, mins: 130}
-          - {profile: odin3, api: 35, w: 1920, h: 1080, dpi: 320, suite: extra, tag: companion, vars: 'PARTS=companion', limit: 5400, mins: 130}
-          - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: core}
-          - {profile: thor, api: 33, w: 1920, h: 1080, dpi: 360, suite: displays}
-          - {profile: tv, api: 35, w: 1920, h: 1080, dpi: 240, suite: core}
-          - {profile: xr, api: 35, w: 1920, h: 1200, dpi: 240, suite: core}
-          - {profile: phone, api: 29, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api29}
-          - {profile: phone, api: 36, w: 1080, h: 2400, dpi: 420, suite: touch, tag: api36}
-          - {profile: phone-land, api: 36, w: 2400, h: 1080, dpi: 420, suite: core}
-          - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: touch}
-          - {profile: tablet, api: 35, w: 2560, h: 1600, dpi: 320, suite: core}
+        include: ${{ fromJSON(needs.plan.outputs.rows) }}
     env:
       PROFILE: ${{ matrix.profile }}
       API: ${{ matrix.api }}

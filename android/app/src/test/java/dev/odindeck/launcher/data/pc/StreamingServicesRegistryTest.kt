@@ -25,7 +25,7 @@ class StreamingServicesRegistryTest {
 
         val artemis = resolved.first { it.spec.id == StreamingServicesRegistry.SERVICE_ARTEMIS }
         assertFalse(artemis.isInstalled)
-        assertEquals("Artemis", artemis.spec.displayName)
+        assertEquals("PC Stream", artemis.spec.displayName)
         assertEquals(StreamingLaunchMode.NOT_INSTALLED, artemis.launchMode)
         assertNull(StreamingServicesRegistry.resolveLaunchTarget(artemis))
 

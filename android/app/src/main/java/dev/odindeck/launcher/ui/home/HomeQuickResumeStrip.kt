@@ -50,7 +50,7 @@ internal fun QuickResumeStrip(
         if (!lastArtemisHostLabel.isNullOrBlank()) {
             QuickResumeCard(
                 icon = Icons.Rounded.Computer,
-                label = stringResource(R.string.ui_artemis_host),
+                label = stringResource(R.string.pc_streaming_host),
                 title = lastArtemisHostLabel,
                 onClick = onWakePc,
                 modifier = Modifier.weight(1f),

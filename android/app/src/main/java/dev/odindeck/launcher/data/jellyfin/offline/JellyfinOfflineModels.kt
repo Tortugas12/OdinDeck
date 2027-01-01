@@ -453,6 +453,12 @@ object LocalVideoScannerFilter {
                 .replace('_', ' ')
                 .trim()
                 .ifBlank { entry.name }
+                .let { name ->
+                    // "Copper Valley (2018)/movie.mp4": only the folder says which film it is.
+                    val folder = relativeFolderPath.substringAfterLast('/')
+                    val folderNamesIt = folderKind == LocalMediaFolderKind.MOVIE && folder.isNotBlank()
+                    if (folderNamesIt && name.lowercase() in GENERIC_FILM_NAMES) folder else name
+                }
         return LocalVideoFile(
             id = localKey,
             title = title,
@@ -474,4 +480,6 @@ object LocalVideoScannerFilter {
             folderKind = folderKind,
         )
     }
+
+    private val GENERIC_FILM_NAMES = setOf("movie", "film", "video", "main")
 }

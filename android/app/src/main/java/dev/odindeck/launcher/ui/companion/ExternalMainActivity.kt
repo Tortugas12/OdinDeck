@@ -33,7 +33,10 @@ import dev.odindeck.launcher.core.display.isValidExternalHostedDisplayId
 import dev.odindeck.launcher.core.display.onExternalMainActivityAttached
 import dev.odindeck.launcher.core.display.onExternalMainActivityDetached
 import dev.odindeck.launcher.core.model.PlatformCanonicalizer
+import dev.odindeck.launcher.core.storage.DocumentPickerDiagnostics
+import dev.odindeck.launcher.core.storage.DocumentPickerGuard
 import dev.odindeck.launcher.core.storage.SafDirectoryHelper
+import dev.odindeck.launcher.core.storage.launchDocumentPickerSafely
 import dev.odindeck.launcher.data.db.PlatformDao
 import dev.odindeck.launcher.data.theme.ThemePackRepository
 import dev.odindeck.launcher.ui.LauncherViewModel
@@ -47,6 +50,7 @@ import dev.odindeck.launcher.ui.input.GamepadAction
 import dev.odindeck.launcher.ui.input.GamepadTriggerRouter
 import dev.odindeck.launcher.ui.input.KeyDispatchDecision
 import dev.odindeck.launcher.ui.input.KeyDispatchHelper
+import dev.odindeck.launcher.ui.input.OpeningDialogGate
 import dev.odindeck.launcher.ui.input.applyImmersiveFullscreen
 import dev.odindeck.launcher.ui.input.configureImmersiveEdgeToEdge
 import dev.odindeck.launcher.ui.input.installImmersiveInsetsGuard
@@ -140,8 +144,45 @@ class ExternalMainActivity : ComponentActivity() {
     private var isExitStopSurface: Boolean = false
     private var pendingSystemIconTarget: Pair<String, String>? = null
 
+    private val documentPickerGuard = DocumentPickerGuard()
+
+    private fun recordPickerResult(
+        tag: String,
+        hasUri: Boolean,
+    ) {
+        val delta = documentPickerGuard.onResult(tag)
+        DocumentPickerDiagnostics.logBreadcrumb(
+            event = "result",
+            pickerTag = tag,
+            displayId = hostedDisplayId,
+            lifecycleState = lifecycle.currentState,
+            deltaMs = delta,
+            extra = "hasUri=$hasUri",
+        )
+    }
+
+    private fun launchSafPicker(
+        tag: String,
+        launch: () -> Unit,
+    ) {
+        launchDocumentPickerSafely(
+            lifecycleOwner = this,
+            guard = documentPickerGuard,
+            pickerTag = tag,
+            displayId = hostedDisplayId,
+            onUnavailable = {
+                launcherViewModel.postBanner(
+                    getString(dev.odindeck.launcher.R.string.picker_error_unavailable),
+                    isError = true,
+                )
+            },
+            launchAction = launch,
+        )
+    }
+
     private val pickRomFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordPickerResult("ext_rom_folder", uri != null)
             if (uri != null) {
                 persistFolderChoice(uri, isRom = true)
             } else {
@@ -151,11 +192,13 @@ class ExternalMainActivity : ComponentActivity() {
 
     private val pickBiosFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordPickerResult("ext_bios_folder", uri != null)
             if (uri != null) persistFolderChoice(uri, isRom = false)
         }
 
     private val pickThemesFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordPickerResult("ext_themes_folder", uri != null)
             if (uri != null) {
                 safHelper.persistTreePermission(uri)
                 lifecycleScope.launch {
@@ -166,6 +209,7 @@ class ExternalMainActivity : ComponentActivity() {
 
     private val pickDriversFolderLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            recordPickerResult("ext_drivers_folder", uri != null)
             if (uri != null) {
                 safHelper.persistTreePermission(uri)
                 settingsViewModel.updatePreferences {
@@ -176,6 +220,7 @@ class ExternalMainActivity : ComponentActivity() {
 
     private val pickSystemIconLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            recordPickerResult("ext_system_icon", uri != null)
             val target = pendingSystemIconTarget ?: return@registerForActivityResult
             pendingSystemIconTarget = null
             if (uri != null) saveCustomSystemIcon(target, uri)
@@ -239,13 +284,15 @@ class ExternalMainActivity : ComponentActivity() {
                                 val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
                                 runCatching { startActivity(intent) }
                             },
-                            onPickRomFolder = { pickRomFolderLauncher.launch(null) },
-                            onPickBiosFolder = { pickBiosFolderLauncher.launch(null) },
-                            onPickThemesFolder = { pickThemesFolderLauncher.launch(null) },
-                            onPickDriversFolder = { pickDriversFolderLauncher.launch(null) },
+                            onPickRomFolder = { launchSafPicker("ext_rom_folder") { pickRomFolderLauncher.launch(null) } },
+                            onPickBiosFolder = { launchSafPicker("ext_bios_folder") { pickBiosFolderLauncher.launch(null) } },
+                            onPickThemesFolder = { launchSafPicker("ext_themes_folder") { pickThemesFolderLauncher.launch(null) } },
+                            onPickDriversFolder = { launchSafPicker("ext_drivers_folder") { pickDriversFolderLauncher.launch(null) } },
                             onPickSystemIcon = { platformId, slug ->
-                                pendingSystemIconTarget = platformId to slug
-                                pickSystemIconLauncher.launch(arrayOf("image/*"))
+                                launchSafPicker("ext_system_icon") {
+                                    pendingSystemIconTarget = platformId to slug
+                                    pickSystemIconLauncher.launch(arrayOf("image/*"))
+                                }
                             },
                             launcherViewModel = launcherViewModel,
                             settingsViewModel = settingsViewModel,
@@ -271,6 +318,15 @@ class ExternalMainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (documentPickerGuard.onHostResumed()) {
+            DocumentPickerDiagnostics.logBreadcrumb(
+                event = "resume_reset",
+                pickerTag = "ext_activity",
+                displayId = hostedDisplayId,
+                lifecycleState = lifecycle.currentState,
+                deltaMs = documentPickerGuard.elapsedSinceLastEventMs(),
+            )
+        }
         applyImmersiveFullscreen(window)
         companionRuntime.sessionBus.claimCommandHost(CompanionSessionBus.COMMAND_HOST_EXTERNAL)
         resumeEvents.tryEmit(System.currentTimeMillis())
@@ -382,6 +438,7 @@ class ExternalMainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (OpeningDialogGate.shared.holdsBack(event.keyCode, event.action, event.repeatCount)) return true
         if (tryHandleChordOrShellTriggerKey(event)) return true
         if (tryHandleMediaPlayerTriggerKey(event)) return true
         if (!directionalRepeatGate.shouldPass(event.keyCode, event.action, event.repeatCount, event.eventTime)) {

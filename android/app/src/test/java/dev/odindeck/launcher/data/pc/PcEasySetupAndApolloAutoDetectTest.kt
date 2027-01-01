@@ -317,6 +317,9 @@ class PcEasySetupAndApolloAutoDetectTest {
         runTest {
             val pm = mockk<android.content.pm.PackageManager>()
             io.mockk.every { pm.getPackageInfo("com.limelight.root.noir", 0) } returns android.content.pm.PackageInfo()
+            val trampoline = android.content.pm.ActivityInfo()
+            trampoline.exported = true
+            io.mockk.every { pm.getActivityInfo(any(), any<Int>()) } returns trampoline
             val context = mockk<android.content.Context>(relaxed = true)
             io.mockk.every { context.packageManager } returns pm
 

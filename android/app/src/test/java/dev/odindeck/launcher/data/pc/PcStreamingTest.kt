@@ -1,13 +1,20 @@
 package dev.odindeck.launcher.data.pc
 
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import dev.odindeck.launcher.core.display.PcHotkey
 import dev.odindeck.launcher.core.model.ControllerSupport
+import dev.odindeck.launcher.core.model.GameItem
+import dev.odindeck.launcher.core.model.SourceType
 import dev.odindeck.launcher.core.network.ErrorUnwrapper
 import dev.odindeck.launcher.core.storage.SecretStore
 import dev.odindeck.launcher.data.db.ServerConfigDao
 import dev.odindeck.launcher.data.db.ServerConfigEntity
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -391,5 +398,139 @@ class PcStreamingTest {
             nowMs = 15_000L
             dispatcher.sendHotkey(PcHotkey.ALT_TAB) { banners.add(it) }
             assertEquals(2, banners.size)
+        }
+
+    @Test
+    fun `ArtemisLauncher refuses silent fallback when selected client is uninstalled and enforces AppId for Moonlight`() =
+        runTest {
+            val pm = mockk<PackageManager>()
+            every { pm.getPackageInfo(any<String>(), any<Int>()) } throws PackageManager.NameNotFoundException("not installed")
+            every { pm.getPackageInfo("com.limelight", any<Int>()) } returns PackageInfo()
+            every { pm.getActivityInfo(any(), any<Int>()) } returns ActivityInfo().apply { exported = true }
+
+            val context = mockk<Context>(relaxed = true)
+            every { context.packageManager } returns pm
+
+            val apolloClient = mockk<ApolloAdminClient>(relaxed = true)
+            val launcher =
+                ArtemisLauncher(
+                    context = context,
+                    apolloClient = apolloClient,
+                    playniteClient = mockk(relaxed = true),
+                    usbAnywhereClient = mockk(relaxed = true),
+                )
+
+            val game =
+                GameItem(
+                    id = "pc_1",
+                    remoteId = "remote_1",
+                    platformId = "pc",
+                    platformSlug = "pc_streaming",
+                    sourceType = SourceType.PLAYNITE_PC,
+                    title = "Hades II",
+                    sortTitle = "Hades II",
+                    isInstalled = true,
+                    apolloAppUuid = "uuid-hades",
+                    apolloAppId = null,
+                )
+
+            // 1. Explicit DELOS selected while only Moonlight is installed -> explicit error, no silent fallback
+            coEvery { apolloClient.getExtraConfig() } returns
+                ApolloAdminClient.ApolloExtraConfig(
+                    hostUuid = "HOST-1",
+                    pcStreamingClientId = PcStreamingClientRegistry.CLIENT_DELOS,
+                )
+            val missingResult = launcher.preparePcGameLaunch(game)
+            assertTrue(missingResult is ArtemisLauncher.PcLaunchResult.Error)
+            assertTrue((missingResult as ArtemisLauncher.PcLaunchResult.Error).message.contains("DELOS"))
+
+            // 2. Explicit Moonlight selected with missing AppId -> explicit AppId required error
+            coEvery { apolloClient.getExtraConfig() } returns
+                ApolloAdminClient.ApolloExtraConfig(
+                    hostUuid = "HOST-1",
+                    pcStreamingClientId = PcStreamingClientRegistry.CLIENT_MOONLIGHT,
+                )
+            coEvery { apolloClient.fetchApps() } returns
+                Result.success(
+                    ApolloAppsResponse(
+                        hostUuid = "HOST-1",
+                        hostName = "Gaming-PC",
+                        apps = listOf(ApolloAppDto(uuid = "uuid-hades", name = "Hades II", id = null)),
+                    ),
+                )
+            val missingAppIdResult = launcher.preparePcGameLaunch(game)
+            assertTrue(missingAppIdResult is ArtemisLauncher.PcLaunchResult.Error)
+            assertTrue((missingAppIdResult as ArtemisLauncher.PcLaunchResult.Error).message.contains("AppId"))
+
+            // 3. Explicit Moonlight selected with AppId resolved from ApolloAppsResponse -> launches cleanly
+            coEvery { apolloClient.fetchApps() } returns
+                Result.success(
+                    ApolloAppsResponse(
+                        hostUuid = "HOST-1",
+                        hostName = "Gaming-PC",
+                        apps = listOf(ApolloAppDto(uuid = "uuid-hades", name = "Hades II", id = "1042")),
+                    ),
+                )
+            val okResult = launcher.preparePcGameLaunch(game)
+            assertTrue(okResult is ArtemisLauncher.PcLaunchResult.LaunchedIntent)
+            assertEquals("Moonlight", (okResult as ArtemisLauncher.PcLaunchResult.LaunchedIntent).clientDisplayName)
+
+            // 4. Ultra-wide 32:9 route with blank AppId for Moonlight -> fails explicitly instead of blank AppId
+            coEvery { apolloClient.fetchApps() } returns
+                Result.success(
+                    ApolloAppsResponse(
+                        hostUuid = "HOST-1",
+                        hostName = "Gaming-PC",
+                        apps =
+                            listOf(
+                                ApolloAppDto(uuid = "uuid-hades", name = "Hades II", id = "1042"),
+                                ApolloAppDto(uuid = "uuid-uw", name = "Desktop 32:9", id = ""),
+                            ),
+                    ),
+                )
+            val uwError = launcher.preparePcGameLaunch(game, ultraWideConfiguredUuid = "uuid-uw")
+            assertTrue(uwError is ArtemisLauncher.PcLaunchResult.Error)
+            assertTrue((uwError as ArtemisLauncher.PcLaunchResult.Error).message.contains("AppId"))
+        }
+
+    @Test
+    fun `a PC launch that cannot work neither starts nor installs anything on the PC`() =
+        runTest {
+            val trampoline = ActivityInfo().apply { exported = true }
+            val pm = mockk<PackageManager>()
+            every { pm.getPackageInfo(any<String>(), any<Int>()) } throws PackageManager.NameNotFoundException("not installed")
+            every { pm.getPackageInfo("com.limelight", any<Int>()) } returns PackageInfo()
+            every { pm.getActivityInfo(any(), any<Int>()) } returns trampoline
+            val context = mockk<Context>(relaxed = true)
+            every { context.packageManager } returns pm
+            val apolloClient = mockk<ApolloAdminClient>(relaxed = true)
+            coEvery { apolloClient.getExtraConfig() } returns ApolloAdminClient.ApolloExtraConfig(hostUuid = "HOST-1")
+            val playniteClient = mockk<PlayniteBridgeClient>(relaxed = true)
+            val launcher = ArtemisLauncher(context, apolloClient, playniteClient, mockk(relaxed = true))
+            val game =
+                GameItem(
+                    id = "pc_1",
+                    remoteId = "remote_1",
+                    platformId = "pc",
+                    platformSlug = "pc_streaming",
+                    sourceType = SourceType.PLAYNITE_PC,
+                    title = "Hades II",
+                    sortTitle = "Hades II",
+                    isInstalled = true,
+                    apolloAppUuid = "uuid-hades",
+                )
+
+            coEvery { apolloClient.fetchApps() } returns Result.success(ApolloAppsResponse(hostUuid = "HOST-1", hostName = "Gaming-PC"))
+            val notInstalled = launcher.preparePcGameLaunch(game.copy(isInstalled = false, apolloAppUuid = null))
+            val viaPlaynite = launcher.preparePcGameLaunch(game.copy(apolloAppUuid = null))
+            assertTrue(notInstalled is ArtemisLauncher.PcLaunchResult.Error)
+            assertTrue(viaPlaynite is ArtemisLauncher.PcLaunchResult.Error)
+            coVerify(exactly = 0) { playniteClient.triggerRemoteInstall(any()) }
+            coVerify(exactly = 0) { playniteClient.triggerRemoteLaunch(any()) }
+
+            // The client is installed, but other apps may not start its shortcut entry point
+            trampoline.exported = false
+            val closed = launcher.preparePcGameLaunch(game.copy(apolloAppId = "1042"))
+            assertTrue((closed as ArtemisLauncher.PcLaunchResult.Error).message.contains("Could not launch Moonlight"))
         }
 }

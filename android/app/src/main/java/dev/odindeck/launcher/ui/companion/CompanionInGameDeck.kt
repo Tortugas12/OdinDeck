@@ -506,12 +506,14 @@ private fun TelemetryDashboardCard(
             )
             TelemetryTile(
                 title = stringResource(R.string.ui_cpu_clusters),
-                primary = telemetry.cpuFreqMhz.maxOrNull()?.let { "$it MHz max" } ?: "Restricted",
+                primary =
+                    telemetry.cpuFreqMhz.maxOrNull()?.let { "$it MHz max" }
+                        ?: stringResource(R.string.companion_deck_telemetry_restricted),
                 secondary =
                     if (telemetry.cpuFreqMhz.isNotEmpty()) {
                         telemetry.cpuFreqMhz.take(4).joinToString(" / ") { "$it" }
                     } else {
-                        "Zero-root sysfs restricted"
+                        stringResource(R.string.companion_deck_telemetry_sysfs_restricted)
                     },
                 modifier = Modifier.weight(1f).fillMaxSize(),
             )
@@ -524,13 +526,19 @@ private fun TelemetryDashboardCard(
                 modifier = Modifier.weight(1f).fillMaxSize(),
             )
             TelemetryTile(
-                title = "FPS / GPU",
-                primary = telemetry.fps?.let { "${it.roundToInt()} FPS" } ?: if (telemetry.elevatedActive) "Waiting" else "Root/Shizuku",
+                title = stringResource(R.string.companion_deck_telemetry_fps_gpu),
+                primary =
+                    telemetry.fps?.let { "${it.roundToInt()} FPS" }
+                        ?: if (telemetry.elevatedActive) {
+                            stringResource(R.string.companion_deck_telemetry_waiting)
+                        } else {
+                            "Root/Shizuku"
+                        },
                 secondary =
                     telemetry.gpuLoadPercent?.let { load ->
                         val clk = telemetry.gpuFreqMhz?.let { " @ ${it}MHz" }.orEmpty()
                         "Adreno $load%$clk"
-                    } ?: (telemetry.statusNote ?: "Enable Root/Shizuku for GPU"),
+                    } ?: (telemetry.statusNote ?: stringResource(R.string.companion_deck_telemetry_enable_gpu)),
                 modifier = Modifier.weight(1f).fillMaxSize(),
             )
         }

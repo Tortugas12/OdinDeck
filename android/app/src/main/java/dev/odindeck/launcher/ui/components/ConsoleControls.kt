@@ -68,9 +68,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.odindeck.launcher.R
+import dev.odindeck.launcher.ui.input.TypingFocus
 import dev.odindeck.launcher.ui.input.acquireFocusWithRetry
 import dev.odindeck.launcher.ui.input.blockFocusEntry
 import dev.odindeck.launcher.ui.motion.consoleClickable
@@ -390,6 +392,7 @@ fun ConsoleTextField(
     onImeAction: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
     isSecret: Boolean = false,
+    allowedText: (String) -> String = { it },
 ) {
     val isEditing = activeEditingFieldKey == fieldKey
     val containerRequester = focusRequester ?: remember { FocusRequester() }
@@ -405,6 +408,8 @@ fun ConsoleTextField(
     var overlayMounted by remember(fieldKey) { mutableStateOf(true) }
     var textFieldCanFocus by remember(fieldKey) { mutableStateOf(false) }
     var pendingExitFocusDirection by remember(fieldKey) { mutableStateOf<FocusDirection?>(null) }
+    val draft = rememberTextFieldDraft(fieldKey, value, isEditing)
+    val onType: (String) -> Unit = { onValueChange(draft.type(allowedText(it))) }
 
     LaunchedEffect(isEditing) {
         editMode =
@@ -441,7 +446,7 @@ fun ConsoleTextField(
 
     ConsoleTextFieldOskHostEffect(
         fieldKey = fieldKey,
-        value = value,
+        draft = draft,
         label = label ?: placeholder,
         isSecret = isSecret,
         useGamepadOsk = useGamepadOsk,
@@ -450,7 +455,7 @@ fun ConsoleTextField(
         sbsStereoActive = sbsStereoActive,
         oskController = oskController,
         containerRequester = containerRequester,
-        onValueChange = onValueChange,
+        onValueChange = onType,
         onImeAction = onImeAction,
         onRequestEdit = onRequestEdit,
         onEditModeChange = { editMode = it },
@@ -458,8 +463,9 @@ fun ConsoleTextField(
 
     ConsoleTextFieldInputBox(
         fieldKey = fieldKey,
-        value = value,
-        onValueChange = onValueChange,
+        draft = draft,
+        onType = onType,
+        onFieldChange = { draft.type(it, allowedText)?.let(onValueChange) },
         label = label,
         placeholder = placeholder,
         leadingIcon = leadingIcon,
@@ -486,7 +492,7 @@ fun ConsoleTextField(
 @Suppress("LongParameterList")
 private fun ConsoleTextFieldOskHostEffect(
     fieldKey: String,
-    value: String,
+    draft: TextFieldDraft,
     label: String?,
     isSecret: Boolean,
     useGamepadOsk: Boolean,
@@ -502,14 +508,16 @@ private fun ConsoleTextFieldOskHostEffect(
 ) {
     val inputModeManager = LocalInputModeManager.current
     var wasOskEditing by remember(fieldKey) { mutableStateOf(false) }
-    val latestValue by rememberUpdatedState(value)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnImeAction by rememberUpdatedState(onImeAction)
     val latestOnRequestEdit by rememberUpdatedState(onRequestEdit)
     val buildRequest: () -> ConsoleOskRequest = {
         ConsoleOskRequest(
             fieldKey = fieldKey,
-            initialValue = latestValue,
+            initialValue = draft.text,
+            currentText = { draft.text },
+            isTypedInto = { draft.isTypedInto },
+            onKeyboardChange = { draft.keyboard = it },
             label = label,
             isSecret = isSecret,
             allowSystemImeSwitch = !sbsStereoActive,
@@ -563,8 +571,9 @@ private fun ConsoleTextFieldOskHostEffect(
 @Suppress("LongParameterList")
 private fun ConsoleTextFieldInputBox(
     fieldKey: String,
-    value: String,
-    onValueChange: (String) -> Unit,
+    draft: TextFieldDraft,
+    onType: (String) -> Unit,
+    onFieldChange: (TextFieldValue) -> Unit,
     label: String?,
     placeholder: String?,
     leadingIcon: (@Composable () -> Unit)?,
@@ -588,7 +597,6 @@ private fun ConsoleTextFieldInputBox(
     val focusManager = LocalFocusManager.current
     // Shown only at the user's request, and hidden again once editing ends.
     var isRevealed by remember(fieldKey, useSystemIme) { mutableStateOf(false) }
-    val isHidden = isSecret && !isRevealed
     val revealButton: @Composable () -> Unit = {
         IconButton(onClick = { isRevealed = !isRevealed }) {
             Icon(
@@ -610,15 +618,15 @@ private fun ConsoleTextFieldInputBox(
                 ),
     ) {
         OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = draft.content,
+            onValueChange = onFieldChange,
             label = label?.let { { Text(it) } },
             placeholder =
                 placeholder?.let { { Text(it) } }
                     ?: if (containerFocused && !isEditing) ({ Text(stringResource(R.string.ui_press_a_to_type)) }) else null,
             leadingIcon = leadingIcon,
             trailingIcon = if (isSecret && useSystemIme) revealButton else trailingIcon,
-            visualTransformation = if (isHidden) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (isSecret && !isRevealed) PasswordVisualTransformation() else VisualTransformation.None,
             singleLine = singleLine,
             readOnly = !useSystemIme,
             shape = RoundedCornerShape(RowCornerRadius),
@@ -657,14 +665,14 @@ private fun ConsoleTextFieldInputBox(
         if (overlayMounted) {
             ConsoleTextFieldOverlay(
                 fieldKey = fieldKey,
-                value = value,
+                draft = draft,
                 label = label ?: placeholder,
                 isSecret = isSecret,
                 isEditing = isEditing,
                 overlayMounted = overlayMounted,
                 containerInteraction = containerInteraction,
                 containerRequester = containerRequester,
-                onValueChange = onValueChange,
+                onValueChange = onType,
                 onRequestEdit = onRequestEdit,
                 modifier = Modifier.matchParentSize(),
             )
@@ -689,6 +697,12 @@ private fun ConsoleTextFieldFocusEffect(
     val keyboardController = LocalSoftwareKeyboardController.current
     val inputModeManager = LocalInputModeManager.current
     val focusManager = LocalFocusManager.current
+    if (isEditing) {
+        DisposableEffect(Unit) {
+            TypingFocus.onFieldOpened()
+            onDispose { TypingFocus.onFieldClosed() }
+        }
+    }
     LaunchedEffect(isEditing) {
         if (isEditing) {
             onStateChange(true, true, true, null)
@@ -743,7 +757,7 @@ private fun handleConsoleTextFieldPreviewKey(
 @Composable
 private fun ConsoleTextFieldOverlay(
     fieldKey: String,
-    value: String,
+    draft: TextFieldDraft,
     label: String?,
     isSecret: Boolean,
     isEditing: Boolean,
@@ -754,8 +768,7 @@ private fun ConsoleTextFieldOverlay(
     onRequestEdit: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Several keys can arrive before the next frame brings the new value.
-    var typed by remember(value) { mutableStateOf(value) }
+    val value = draft.text
     Box(
         modifier =
             modifier
@@ -770,14 +783,18 @@ private fun ConsoleTextFieldOverlay(
                     }
                 }.focusProperties { canFocus = !isEditing || overlayMounted }
                 .onPreviewKeyEvent { keyEvent ->
-                    val ch = if (!isEditing) extractPrintableChar(keyEvent.nativeKeyEvent) else null
-                    if (ch != null) {
-                        typed += ch
-                        onValueChange(typed)
-                        onRequestEdit(fieldKey)
-                        true
-                    } else {
+                    val ch = extractPrintableChar(keyEvent.nativeKeyEvent)
+                    val keyboard = draft.keyboard
+                    if (ch == null) {
                         false
+                    } else if (isEditing && keyboard != null) {
+                        keyboard(keyEvent.nativeKeyEvent)
+                    } else {
+                        // Also while the keyboard is still on its way: it starts with the text typed until then.
+                        draft.isTypedInto = true
+                        onValueChange(draft.text + ch)
+                        if (!isEditing) onRequestEdit(fieldKey)
+                        true
                     }
                 }.consoleClickable(
                     cornerRadius = RowCornerRadius,

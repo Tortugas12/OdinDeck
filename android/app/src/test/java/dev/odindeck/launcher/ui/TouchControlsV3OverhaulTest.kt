@@ -1,5 +1,6 @@
 package dev.odindeck.launcher.ui
 
+import dev.odindeck.launcher.R
 import dev.odindeck.launcher.data.pc.StreamingLaunchMode
 import dev.odindeck.launcher.data.pc.StreamingServicesRegistry
 import dev.odindeck.launcher.ui.components.DrawerSlideEdge
@@ -156,8 +157,8 @@ class TouchControlsV3OverhaulTest {
             FloatingDockEntries.map { it.drawer },
         )
         assertEquals(
-            listOf("Settings", "Apps", "Menu", "Audio"),
-            FloatingDockEntries.map { it.label },
+            listOf(R.string.hud_dock_settings, R.string.hud_dock_apps, R.string.hud_dock_menu, R.string.hud_dock_audio),
+            FloatingDockEntries.map { it.labelRes },
         )
     }
 

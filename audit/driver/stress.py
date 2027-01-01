@@ -149,12 +149,121 @@ def gamepad(seed):
     return f
 
 
+PICKERS = [("Storage & Library", "Select ROM Folder"), ("Storage & Library", "Select BIOS Folder"), ("Storage & Library", "Select Themes Folder"),
+           ("System & Device", "Export Settings"), ("System & Device", "Import Settings"), ("Jellyfin Media", "(Pick|Change) Folder")]
+
+
+def on_top():
+    return sh("dumpsys activity activities | grep -m1 topResumedActivity")
+
+
+def picker_stress(cat, label, turns):
+    """Mash A and tap a picker button, from the live Settings panel, then come back at different moments. One picker at a time, no freeze."""
+    def f():
+        def place():
+            settings(cat); to_top()
+            for _ in range(14):
+                root = ui(); n = find(f"^{label}$", root)
+                if n and not cut_off(clickable_for(root, n), pane(root)):
+                    return clickable_for(root, n).c
+                if not swipe_up(root, 6):
+                    break
+            raise AssertionError(f"no button {label!r}; saw {texts()[:30]}")
+
+        launch(2); at = place(); before = pid(); health(); adb("logcat", "-b", "main", "-c"); most, froze, slow, seen, placed, theirs = 0, [], [], 0, 0, 0
+        for i in range(turns):
+            t0 = time.monotonic()
+            if i % 5 == 4:  # open and close another panel first, so that a surface is going away while the picker comes up
+                close_all(); key("START", wait=.2); key("BACK", wait=.3); at = place(); t0 = time.monotonic()
+            burst = f"input tap {at[0]} {at[1]}"
+            sh(" & ".join([burst] * 3) + "; wait; input gamepad keyevent " + " ".join(["KEYCODE_BUTTON_A"] * (i % 4 + 1))); time.sleep((.05, .3, .9, 1.6)[i % 4])
+            stack = set(re.findall(r"ActivityRecord\{(\w+) \S+ \S*documentsui/", sh("dumpsys activity activities"))); most = max(most, len(stack)); seen += bool(stack)
+            for n in range(12):
+                if PKG in on_top():
+                    break
+                sh("input keyevent KEYCODE_BACK"); time.sleep(.35)
+            else:
+                if "Process: com.google.android.documentsui" in sh("logcat -d -b crash -t 400") and PKG not in on_top():
+                    theirs += 1; sh(f"logcat -b crash -c; am start -n {ACT} >/dev/null"); time.sleep(3)  # Android closes the caller too when its own picker crashes
+                    assert theirs <= 2, "Android's picker keeps crashing"; at = place(); continue
+                shot(f"picker-stuck-{i}"); raise AssertionError(f"turn {i + 1}: cannot get back from {on_top()}")
+            took = time.monotonic() - t0
+            if took > 12:
+                slow.append((i + 1, round(took, 1)))
+            if "ANR" in health():
+                froze.append(i + 1); (OUT / f"picker-freeze-{i}.txt").write_text(sh("logcat -d -t 600")[-60000:])
+            assert pid() == before, f"the app went away at turn {i + 1}; {health()[:1]}"
+            time.sleep(.6)
+            if i % 5 != 3:
+                root = ui(); n = find(f"^{label}$", root)  # Back can also have closed the panel, or a stray tap opened something
+                if not n or clickable_for(root, n).c != tuple(at):
+                    at = place(); placed += 1
+        log = adb("logcat", "-d", "-s", "OdinDeckPicker"); (OUT / f"picker-{label[:12]}.txt".replace(" ", "_").replace("|", "_")).write_text(log)
+        count = {e: len(re.findall(rf"event={e} ", log)) for e in ("launch", "result", "debounced", "blocked_not_resumed", "aborted_before_launch", "launch_failed", "resume_reset")}
+        note = f"{turns} turns, picker seen {seen} times, most at once {most}, repositioned {placed}; {count}; slow {slow}; Android's picker crashed {theirs} times"
+        assert not froze, f"froze at turns {froze}; {note}"; assert most <= 1, "pickers stacked up: " + note
+        assert count["launch"] >= turns * .7, "the picker did not open often enough to prove anything: " + note
+        assert count["launch"] <= turns * 1.5, "one press opened several pickers: " + note
+        assert not count["launch_failed"], note; assert not slow, "Android did not come back in time: " + note
+        # After all that the button must still work.
+        at = place(); sh("input tap %d %d" % at); time.sleep(4); assert PKG not in on_top(), "the button no longer opens a picker: " + note
+        key("BACK", "BACK", wait=1); launch(2); return note
+    return f
+
+
+def popups(turns):
+    """Open a pop-up and close it again before its window has settled. The app must not stand still."""
+    def f():
+        launch(3); before = pid(); health(); adb("logcat", "-c"); log = ""; opened = 0
+        k = lambda *n: "input gamepad keyevent " + " ".join("KEYCODE_" + x for x in n)
+        closers = [("BUTTON_B",), ("DPAD_DOWN", "BUTTON_A"), ("DPAD_RIGHT", "BUTTON_B"), ("DPAD_DOWN", "DPAD_DOWN", "BUTTON_A")]
+        for i in range(turns):
+            if i % 20 == 0:
+                log += adb("logcat", "-d"); adb("logcat", "-c"); close_all(); key("L3", wait=2)
+                sh(k("BUTTON_X")); time.sleep(1.5); opened += bool(find("^(Pin to Home|Unpin from Home)$")); sh(k("BUTTON_B")); time.sleep(.6)
+            sh(f"{k('BUTTON_X')}; sleep {(0, .05, .1, .15, .2, .3, .4)[i % 7]}; {k(*closers[i % 4])}"); time.sleep(.45)
+            assert pid() == before, f"the app went away at turn {i + 1}; {health()[:1]}"
+        log += adb("logcat", "-d"); close_all(); bad = health()
+        stalls = re.findall(r"dequeueBuffer failed, error = -110", log); late = [int(n) for n in re.findall(r"Skipped (\d+) frames", log)]
+        note = f"{turns} turns, pop-up seen at {opened} of {-(-turns // 20)} checks, {len(stalls)} stalls of 4 s, worst skip {max(late or [0])} frames"
+        assert opened >= turns // 40, "the pop-up did not open often enough to prove anything: " + note
+        assert not stalls and not bad, note + f"; {bad[:1]}"
+        return note
+    return f
+
+
+def popups_early(turns):
+    """Close a pop-up, or what lies below it, with keys that arrive before the pop-up's window has the focus."""
+    def f():
+        launch(3); before = pid(); health(); adb("logcat", "-c"); log = ""; opened = 0
+        k = lambda *n: "input gamepad keyevent " + " ".join("KEYCODE_" + x for x in n)
+        rows = [("BUTTON_X", "BUTTON_B"), ("BUTTON_X", "BUTTON_B", "BUTTON_B"), ("BUTTON_X", "DPAD_DOWN", "BUTTON_B"), ("BUTTON_X", "BUTTON_A", "BUTTON_B", "BUTTON_B")]
+        for i in range(turns):
+            if i % 25 == 0:
+                log += adb("logcat", "-d"); adb("logcat", "-c"); close_all(); key("L3", wait=2); sh(k("BUTTON_X")); time.sleep(1.5)
+                opened += bool(find("^(Pin to Home|Unpin from Home)$")); sh(k("BUTTON_B")); time.sleep(.6); sh(k("BUTTON_B")); time.sleep(.6)
+            sh(f"{k('BUTTON_THUMBL')}; sleep .9; {k(*rows[i % 4])}; sleep .5; input keyevent KEYCODE_BACK; sleep .3; input keyevent KEYCODE_BACK; sleep .3")
+            if PKG not in on_top():
+                sh(f"am start -n {ACT} >/dev/null"); time.sleep(1)
+            assert pid() == before, f"the app went away at turn {i + 1}; {health()[:1]}"
+        log += adb("logcat", "-d"); close_all(); bad = health(); stalls = len(re.findall(r"dequeueBuffer failed, error = -110", log))
+        note = f"{turns} turns, pop-up seen at {opened} of {-(-turns // 25)} checks, {stalls} stalls of 4 s"
+        assert opened, "the pop-up never opened: " + note; assert not stalls and not bad, note + f"; {bad[:1]}"; return note
+    return f
+
+
 def main():
     bootstrap()
+    if "popups" in PARTS:
+        check("stress.popups-early", popups_early(int(os.environ.get("EARLY_TURNS", "400"))))
+        check("stress.popups", popups(int(os.environ.get("POPUP_TURNS", "600"))))
     if "cycles" in PARTS:
-        cycles("tab-cycles", 200, tabs_step, settle=8); close_all()
+        cycles("tab-cycles", 700, tabs_step, samples=10, settle=8); close_all()  # the picture and page caches need a few hundred to fill
         cycles("drawer-cycles", 200, drawer_step); close_all()
         cycles("launch-return", 50, return_step)
+    if "picker" in PARTS:
+        for cat, label in PICKERS:
+            check("stress.picker." + label.strip("(").split("|")[0], picker_stress(cat, label, int(os.environ.get("PICKER_TURNS", "40"))))
     if "lifecycle" in PARTS:
         for n, f in (("rotation", rotate), ("process-death", kill_restore), ("dont-keep-activities", dont_keep), ("low-memory", low_memory),
                      ("config-changes", config_changes), ("clock-change", clock), ("disk-full", disk_full), ("disk-full-again", disk_full), ("permissions-revoked", permissions)):

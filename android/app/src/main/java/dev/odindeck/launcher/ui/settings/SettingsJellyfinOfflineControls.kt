@@ -17,7 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -38,6 +41,7 @@ import dev.odindeck.launcher.ui.components.ConsoleOutlinedButton
 import dev.odindeck.launcher.ui.components.ConsoleScreenChrome
 import dev.odindeck.launcher.ui.components.ConsoleToggleRow
 import dev.odindeck.launcher.ui.components.ConsoleTonalButton
+import dev.odindeck.launcher.ui.components.rememberDocumentPickerController
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.Locale
@@ -111,8 +115,12 @@ private fun JellyfinSafFolderPickerRow(
     onFolderPicked: (String?) -> Unit,
 ) {
     val context = LocalContext.current
+    val pickerController = rememberDocumentPickerController("jellyfin_saf_folder")
+    var pickerError by remember { mutableStateOf<String?>(null) }
+    val unavailableText = stringResource(R.string.picker_error_unavailable)
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            pickerController.recordResult("jellyfin_saf_folder", uri != null)
             if (uri != null) {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 runCatchingCancellable {
@@ -132,20 +140,29 @@ private fun JellyfinSafFolderPickerRow(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-        )
+        Text(text = title, style = MaterialTheme.typography.titleSmall)
         Text(
             text = displayText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        pickerError?.let { errorMsg ->
+            Text(text = errorMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ConsoleTonalButton(onClick = { launcher.launch(null) }) {
+            ConsoleTonalButton(
+                onClick = {
+                    pickerController.launch(
+                        tag = "jellyfin_saf_folder",
+                        onBeforeLaunch = { pickerError = null },
+                        onUnavailable = { pickerError = unavailableText },
+                        open = { launcher.launch(null) },
+                    )
+                },
+            ) {
                 Text(stringResource(if (folderUri.isNullOrBlank()) R.string.ui_pick_folder else R.string.ui_change_folder))
             }
             if (!folderUri.isNullOrBlank()) {

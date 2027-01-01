@@ -186,6 +186,23 @@ class ApolloAdminClient {
         )
     }
 
+    suspend fun setPcStreamingClientId(clientId: String) {
+        val normalized = clientId.trim().ifBlank { PcStreamingClientRegistry.CLIENT_AUTO }
+        val existing = serverConfigDao.getByKey(CONFIG_KEY_APOLLO)
+        val existingExtra = getExtraConfig()
+        val extra =
+            json.encodeToString(
+                ApolloExtraConfig.serializer(),
+                existingExtra.copy(pcStreamingClientId = normalized),
+            )
+        serverConfigDao.upsert(
+            (existing ?: ServerConfigEntity(key = CONFIG_KEY_APOLLO)).copy(
+                extraJson = extra,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     suspend fun login(
         baseUrl: String,
         username: String,
@@ -233,7 +250,7 @@ class ApolloAdminClient {
                 val attempt = fetchAppsFromEndpoint(candidate, config)
                 if (attempt.isSuccess) {
                     val response = attempt.getOrThrow()
-                    persistAutoDetectedMetadata(response, config)
+                    persistAutoDetectedMetadata(response)
                     val enriched = enrichHostMetadataFromServerInfo(response, config)
                     return@runCatching enriched
                 }
@@ -414,11 +431,9 @@ class ApolloAdminClient {
         }
     }
 
-    private suspend fun persistAutoDetectedMetadata(
-        response: ApolloAppsResponse,
-        existing: ServerConfigEntity?,
-    ) {
-        val config = existing ?: serverConfigDao.getByKey(CONFIG_KEY_APOLLO) ?: return
+    private suspend fun persistAutoDetectedMetadata(response: ApolloAppsResponse) {
+        // Read again: the settings may have changed while the request was on its way.
+        val config = serverConfigDao.getByKey(CONFIG_KEY_APOLLO) ?: return
         val currentExtra = decodeExtra(config.extraJson)
         val detected = autoDetectUuids(response.apps)
         val updatedExtra =
@@ -530,6 +545,7 @@ class ApolloAdminClient {
         val hdrEnabled: Boolean = false,
         val artemisPackageOverride: String = "",
         val tailscaleHost: String = "",
+        val pcStreamingClientId: String = PcStreamingClientRegistry.CLIENT_AUTO,
     )
 
     companion object {
