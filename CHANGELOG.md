@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Emulator tests are skipped on pull requests that do not touch the app.
 - Pull down to refresh on **All Games**, system catalogs, **Discover → Movies/TV**, and **Discover → ROMs**.
 - Swipe an open drawer back toward its edge to close it.
 - OdinDeck asks for a ROM folder before the first game download. Games that older versions kept in private storage move there too.

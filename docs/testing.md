@@ -6,3 +6,5 @@ the rules on pull requests (`guard`), and publishes a release when a `release-` 
 ## Settings only the owner can change
 - Protect `main`: require a pull request, an up-to-date branch, and the `verify`, `secrets` and `guard` checks.
 - Create the labels `test-change-approved` and `guard-change-approved`. Only the owner adds them.
+
+Pull requests that only change docs, rules or other workflows skip the emulators, and `emulator` still passes.

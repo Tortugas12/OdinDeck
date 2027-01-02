@@ -16,7 +16,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.changes.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # Pull requests that only change docs, rules or other workflows skip the emulators. Any doubt runs them.
+      - id: changes
+        run: |
+          app=true
+          skip='^(docs|scripts/guard)/|\.md$|^(VERSION|LICENSE|\.gitignore|\.gitleaksignore)$'
+          skip="$skip|^\.github/workflows/(ci|release|guard|test-apk)\.yml$"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files="$(git diff --name-only --no-renames HEAD^1 HEAD)"; then
+            grep -qvE "$skip" <<<"$files" || app=false
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
   instrumented:
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
     name: Emulator Matrix (${{ matrix.profile }})
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -94,11 +115,15 @@ jobs:
 
   emulator:
     name: emulator
-    needs: instrumented
+    needs: [detect, instrumented]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Report one result for branch protection
         env:
+          DETECT: ${{ needs.detect.result }}
+          APP: ${{ needs.detect.outputs.app }}
           TESTS: ${{ needs.instrumented.result }}
-        run: '[ "$TESTS" = success ]'
+        run: |
+          [ "$DETECT" = success ] || exit 1
+          [ "$APP" = false ] || [ "$TESTS" = success ]
