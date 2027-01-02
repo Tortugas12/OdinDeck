@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Release when VERSION has no tag yet. The push that first adds VERSION releases nothing.
+      - name: Is this version new?
+        id: version
+        run: |
+          tag="v$(tr -d '[:space:]' < VERSION)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          new=true
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then new=false; fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && ! git cat-file -e HEAD^1:VERSION 2>/dev/null; then new=false; fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.new == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.version.outputs.new == 'true'
+
+      - name: Run all checks
+        if: steps.version.outputs.new == 'true'
+        run: bash scripts/check.sh
+
+      - name: Build signed release
+        if: steps.version.outputs.new == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::warning::No signing secrets, so no signed build."; exit 0; fi
+          trap 'rm -f release-keystore.jks keystore.properties' EXIT
+          echo "$KEYSTORE_B64" | base64 --decode > release-keystore.jks
+          printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          ./gradlew :app:assembleRelease :viture-beast-plugin:assembleRelease --stacktrace
+
+      - name: Tag and publish the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          files=(android/app/build/outputs/apk/release/*.apk plugins/viture-beast-plugin/build/outputs/apk/release/*.apk)
+          gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
