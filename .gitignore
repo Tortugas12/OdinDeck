@@ -58,3 +58,7 @@ odindeck_icon_packs_part*.zip
 plugins/*/libs/*.aar
 plugins/*/libs/*.jar
 plugins/*/libs/*.so
+
+# Python caches and emulator audit output
+__pycache__/
+test_artifacts/

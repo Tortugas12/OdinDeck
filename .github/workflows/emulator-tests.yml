@@ -1,0 +1,104 @@
+name: Emulator Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_class:
+        description: "Only this test class (empty runs everything)"
+        required: false
+        default: ""
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  instrumented:
+    name: Emulator Matrix (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: phone-portrait
+            avd_profile: pixel_6
+            density: 420
+            resolution: 1080x2400
+            extra_options: "-no-window -no-audio -gpu swiftshader_indirect -camera-back none"
+          - profile: tablet-landscape
+            avd_profile: pixel_tablet
+            density: 320
+            resolution: 2560x1600
+            extra_options: "-no-window -no-audio -gpu swiftshader_indirect -camera-back none"
+          - profile: desktop-resizable
+            avd_profile: desktop_large
+            density: 240
+            resolution: 1920x1080
+            extra_options: "-no-window -no-audio -gpu swiftshader_indirect -camera-back none"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      # A slow emulator can show a "System UI isn't responding" dialog. It would hold window focus and swallow the
+      # key events the tests send, so error dialogs are turned off. scripts/emulator.sh still fails on any ANR.
+      - name: Run instrumented tests on ${{ matrix.profile }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PROFILE: ${{ matrix.profile }}
+          TEST_CLASS: ${{ inputs.test_class }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.avd_profile }}
+          emulator-options: ${{ matrix.extra_options }} -skin ${{ matrix.resolution }}
+          disable-animations: true
+          script: |
+            adb shell wm density ${{ matrix.density }} || true
+            adb shell settings put global hide_error_dialogs 1
+            bash scripts/emulator.sh "$TEST_CLASS"
+
+      - name: Capture logcat on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-artifacts-${{ matrix.profile }}
+          path: |
+            test_artifacts/${{ matrix.profile }}/
+            **/build/reports/androidTests/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  emulator:
+    name: emulator
+    needs: instrumented
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report one result for branch protection
+        env:
+          TESTS: ${{ needs.instrumented.result }}
+        run: '[ "$TESTS" = success ]'
