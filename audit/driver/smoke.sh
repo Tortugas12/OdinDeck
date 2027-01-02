@@ -13,7 +13,8 @@ adb logcat -d > "$OUT/logcat.txt"
 adb shell dumpsys gfxinfo $PKG > "$OUT/gfxinfo.txt"
 adb shell dumpsys meminfo $PKG > "$OUT/meminfo.txt"
 adb shell pidof $PKG
-if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then echo "APP CRASHED ON LAUNCH"; exit 1; fi
+# Only this app's crash counts. Android names the crashed process on the line or two after "FATAL EXCEPTION".
+if grep -A 2 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "Process: ${PKG//./\\.},"; then echo "APP CRASHED ON LAUNCH"; exit 1; fi
 # Self-test of crash detection
 adb shell am crash $PKG; sleep 3
 adb logcat -b crash -d > "$OUT/crash-selftest.txt"
